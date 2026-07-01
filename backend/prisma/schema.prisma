@@ -26,6 +26,20 @@ enum UserStatus {
   DELETED
 }
 
+enum VerificationDocumentType {
+  PERSONAL_ID
+  COMPANY_LEGAL_DOCUMENT
+  TAX_DOCUMENT
+  BUSINESS_LICENSE
+  OTHER
+}
+
+enum VerificationRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model User {
   id                 String                 @id @default(uuid()) @db.Uuid
   name               String                 @db.VarChar(120)
@@ -37,8 +51,10 @@ model User {
   createdAt          DateTime               @default(now()) @map("created_at")
   updatedAt          DateTime               @updatedAt @map("updated_at")
 
-  roles         UserRole[]
-  refreshTokens RefreshToken[]
+  roles                        UserRole[]
+  refreshTokens                RefreshToken[]
+  verificationRequests         VerificationRequest[] @relation("UserVerificationRequests")
+  reviewedVerificationRequests VerificationRequest[] @relation("VerificationReviewer")
 
   @@index([verificationStatus])
   @@index([status])
@@ -83,4 +99,28 @@ model RefreshToken {
   @@index([userId])
   @@index([expiresAt])
   @@map("refresh_tokens")
+}
+
+model VerificationRequest {
+  id             String                    @id @default(uuid()) @db.Uuid
+  userId         String                    @map("user_id") @db.Uuid
+  status         VerificationRequestStatus @default(PENDING)
+  documentType   VerificationDocumentType  @map("document_type")
+  documentNumber String?                   @map("document_number") @db.VarChar(100)
+  documentUrl    String                    @map("document_url") @db.VarChar(500)
+  companyName    String?                   @map("company_name") @db.VarChar(160)
+  submittedNote  String?                   @map("submitted_note") @db.VarChar(1000)
+  reviewNote     String?                   @map("review_note") @db.VarChar(1000)
+  reviewerId     String?                   @map("reviewer_id") @db.Uuid
+  reviewedAt     DateTime?                 @map("reviewed_at")
+  createdAt      DateTime                  @default(now()) @map("created_at")
+  updatedAt      DateTime                  @updatedAt @map("updated_at")
+
+  user     User  @relation("UserVerificationRequests", fields: [userId], references: [id], onDelete: Cascade)
+  reviewer User? @relation("VerificationReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([status])
+  @@index([reviewerId])
+  @@map("verification_requests")
 }
