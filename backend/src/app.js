@@ -4,6 +4,7 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 
 const env = require('./config/env');
+const authRoutes = require('./modules/auth/auth.routes');
 const healthRoutes = require('./modules/health/health.routes');
 const notFoundMiddleware = require('./middlewares/not-found.middleware');
 const errorMiddleware = require('./middlewares/error.middleware');
@@ -19,6 +20,7 @@ if (env.nodeEnv !== 'test') {
   app.use(morgan('dev'));
 }
 
+app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/health', healthRoutes);
 
 app.use(notFoundMiddleware);

@@ -1,0 +1,30 @@
+function getUserRoleNames(user) {
+  return (user.roles || []).map((userRole) => userRole.role.name);
+}
+
+function serializeUser(user) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    verificationStatus: user.verificationStatus,
+    status: user.status,
+    roles: getUserRoleNames(user),
+    createdAt: user.createdAt
+  };
+}
+
+const userWithRolesInclude = {
+  roles: {
+    include: {
+      role: true
+    }
+  }
+};
+
+module.exports = {
+  getUserRoleNames,
+  serializeUser,
+  userWithRolesInclude
+};
