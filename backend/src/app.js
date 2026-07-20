@@ -5,6 +5,8 @@ const morgan = require('morgan');
 
 const env = require('./config/env');
 const authRoutes = require('./modules/auth/auth.routes');
+const assetRoutes = require('./modules/assets/asset.routes');
+const availabilityRoutes = require('./modules/availabilities/availability.routes');
 const healthRoutes = require('./modules/health/health.routes');
 const verificationRoutes = require('./modules/verifications/verification.routes');
 const notFoundMiddleware = require('./middlewares/not-found.middleware');
@@ -22,6 +24,8 @@ if (env.nodeEnv !== 'test') {
 }
 
 app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/assets/:assetId/availabilities', availabilityRoutes);
+app.use('/api/v1/assets', assetRoutes);
 app.use('/api/v1/health', healthRoutes);
 app.use('/api/v1/verifications', verificationRoutes);
 

@@ -40,6 +40,29 @@ enum VerificationRequestStatus {
   REJECTED
 }
 
+enum AssetType {
+  DOCUMENT_HANDLING
+  COURIER_SERVICE
+  VEHICLE
+  WAREHOUSE
+  MANPOWER
+  OTHER
+}
+
+enum AssetStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum AvailabilityStatus {
+  AVAILABLE
+  RESERVED
+  BLOCKED
+  CANCELLED
+}
+
 model User {
   id                 String                 @id @default(uuid()) @db.Uuid
   name               String                 @db.VarChar(120)
@@ -55,6 +78,7 @@ model User {
   refreshTokens                RefreshToken[]
   verificationRequests         VerificationRequest[] @relation("UserVerificationRequests")
   reviewedVerificationRequests VerificationRequest[] @relation("VerificationReviewer")
+  assets                       Asset[]
 
   @@index([verificationStatus])
   @@index([status])
@@ -123,4 +147,50 @@ model VerificationRequest {
   @@index([status])
   @@index([reviewerId])
   @@map("verification_requests")
+}
+
+model Asset {
+  id            String      @id @default(uuid()) @db.Uuid
+  ownerId       String      @map("owner_id") @db.Uuid
+  name          String      @db.VarChar(160)
+  description   String?     @db.VarChar(1000)
+  assetType     AssetType   @map("asset_type")
+  status        AssetStatus @default(DRAFT)
+  baseLocation  String      @map("base_location") @db.VarChar(180)
+  serviceArea   String?     @map("service_area") @db.VarChar(300)
+  capacityValue Decimal?    @map("capacity_value") @db.Decimal(12, 2)
+  capacityUnit  String?     @map("capacity_unit") @db.VarChar(30)
+  metadata      Json?
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  owner          User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  availabilities AssetAvailability[]
+
+  @@index([ownerId])
+  @@index([assetType])
+  @@index([status])
+  @@map("assets")
+}
+
+model AssetAvailability {
+  id          String             @id @default(uuid()) @db.Uuid
+  assetId     String             @map("asset_id") @db.Uuid
+  status      AvailabilityStatus @default(AVAILABLE)
+  startAt     DateTime           @map("start_at")
+  endAt       DateTime           @map("end_at")
+  priceAmount Decimal?           @map("price_amount") @db.Decimal(14, 2)
+  currency    String             @default("IDR") @db.VarChar(3)
+  notes       String?            @db.VarChar(1000)
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId])
+  @@index([status])
+  @@index([startAt])
+  @@index([endAt])
+  @@index([assetId, startAt, endAt])
+  @@map("asset_availabilities")
 }
