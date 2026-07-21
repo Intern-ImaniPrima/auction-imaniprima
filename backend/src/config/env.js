@@ -15,6 +15,7 @@ const env = {
   passwordResetTokenExpiresIn: process.env.PASSWORD_RESET_TOKEN_EXPIRES_IN || '1h',
   auctionAutoCloseEnabled: process.env.AUCTION_AUTO_CLOSE_ENABLED !== 'false',
   auctionAutoCloseIntervalMs: Number(process.env.AUCTION_AUTO_CLOSE_INTERVAL_MS || 60_000),
+  auctionLockTimeoutMs: Number(process.env.AUCTION_LOCK_TIMEOUT_MS || 3_000),
   uploadRoot: process.env.UPLOAD_ROOT || path.resolve(process.cwd(), 'uploads'),
   verificationMaxUploadSizeBytes: Number(process.env.VERIFICATION_MAX_UPLOAD_SIZE_BYTES || 5 * 1024 * 1024)
 };
