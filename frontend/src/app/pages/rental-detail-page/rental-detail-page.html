@@ -1,0 +1,202 @@
+<div class="detail-page">
+  <a routerLink="/rentals" class="back-link">
+    <svg lucideChevronLeft size="17"></svg>
+    Kembali ke katalog
+  </a>
+
+  <app-rental-flow-steps [current]="2" />
+
+  @if (loading()) {
+    <div class="detail-skeleton">
+      <div class="skeleton cover"></div>
+      <div class="skeleton line wide"></div>
+      <div class="skeleton line"></div>
+    </div>
+  } @else if (asset(); as listing) {
+    <section class="listing-hero">
+      <div
+        class="listing-visual"
+        [class.has-image]="listingImageUrl(listing)"
+        [attr.data-type]="listing.assetType"
+      >
+        @if (listingImageUrl(listing); as imageUrl) {
+          <img [src]="imageUrl" [alt]="listing.name" fetchpriority="high" />
+        } @else {
+          @switch (listing.assetType) {
+            @case ('COURIER_SERVICE') {
+              <svg lucideTruck size="52"></svg>
+            }
+            @case ('WAREHOUSE') {
+              <svg lucideWarehouse size="52"></svg>
+            }
+            @case ('MANPOWER') {
+              <svg lucideUsers size="52"></svg>
+            }
+            @case ('DOCUMENT_HANDLING') {
+              <svg lucideFileText size="52"></svg>
+            }
+            @default {
+              <svg lucideBoxes size="52"></svg>
+            }
+          }
+        }
+        <span>{{ assetTypeLabel(listing.assetType) }}</span>
+      </div>
+
+      <div class="hero-copy">
+        <p class="category-label">
+          {{ listing.category?.name || assetTypeLabel(listing.assetType) }}
+        </p>
+        <h1>{{ listing.name }}</h1>
+        <p class="description">
+          {{ listing.description || 'Detail layanan belum ditambahkan oleh seller.' }}
+        </p>
+        <div class="hero-meta">
+          <span><svg lucideMapPin size="16"></svg>{{ listing.baseLocation }}</span>
+          @if (listing.serviceArea) {
+            <span><svg lucideMapPin size="16"></svg>Melayani {{ listing.serviceArea }}</span>
+          }
+        </div>
+        <div class="seller-line">
+          <span>{{ listing.owner?.name || 'Seller marketplace' }}</span>
+          @if (listing.owner?.verificationStatus === 'VERIFIED') {
+            <span class="verified"
+              ><svg lucideShieldCheck size="16"></svg>Seller terverifikasi</span
+            >
+          }
+        </div>
+      </div>
+    </section>
+
+    <div class="detail-layout">
+      <main class="detail-content">
+        <section class="content-section">
+          <h2>Spesifikasi layanan</h2>
+          @if (listing.attributeValues?.length) {
+            <div class="spec-grid">
+              @for (attribute of listing.attributeValues; track attribute.id) {
+                <div class="spec-row">
+                  <span>{{ attributeLabel(attribute) }}</span>
+                  <strong>{{ attributeValue(attribute) }}</strong>
+                </div>
+              }
+            </div>
+          } @else {
+            <div class="spec-grid">
+              @if (listing.capacityValue) {
+                <div class="spec-row">
+                  <span>Kapasitas</span>
+                  <strong
+                    >{{ listing.capacityValue | number: '1.0-2' }}
+                    {{ listing.capacityUnit }}</strong
+                  >
+                </div>
+              }
+              <div class="spec-row">
+                <span>Area layanan</span>
+                <strong>{{ listing.serviceArea || listing.baseLocation }}</strong>
+              </div>
+            </div>
+          }
+        </section>
+
+        <section class="content-section">
+          <h2>Jadwal tersedia</h2>
+          @if (slots().length > 0) {
+            <div class="slot-list">
+              @for (slot of slots(); track slot.id) {
+                <label class="slot-option" [class.selected]="selectedSlotId() === slot.id">
+                  <input
+                    type="radio"
+                    name="availability"
+                    [value]="slot.id"
+                    [checked]="selectedSlotId() === slot.id"
+                    (change)="selectSlot(slot.id)"
+                  />
+                  <span class="radio-mark"></span>
+                  <span class="slot-date">
+                    <strong>{{ slot.startAt | date: 'EEEE, dd MMMM y' }}</strong>
+                    <small
+                      >{{ slot.startAt | date: 'HH:mm' }} -
+                      {{ slot.endAt | date: 'HH:mm' }} WIB</small
+                    >
+                  </span>
+                  <span class="slot-duration"
+                    ><svg lucideClock3 size="15"></svg>{{ durationHours(slot) }} jam</span
+                  >
+                  <span class="slot-price"
+                    >{{ slot.currency }} {{ slot.priceAmount || 0 | number: '1.0-0' }}</span
+                  >
+                </label>
+              }
+            </div>
+          } @else {
+            <div class="no-slots">
+              <svg lucideCalendarDays size="24"></svg>
+              <div>
+                <strong>Belum ada jadwal tersedia</strong>
+                <span>Seller belum membuka jadwal baru untuk listing ini.</span>
+              </div>
+            </div>
+          }
+        </section>
+      </main>
+
+      <aside class="booking-panel">
+        <div class="booking-heading">
+          <span>Ringkasan pemesanan</span>
+          @if (selectedSlot(); as slot) {
+            <strong>{{ slot.currency }} {{ slot.priceAmount || 0 | number: '1.0-0' }}</strong>
+          } @else {
+            <strong>Belum ada jadwal</strong>
+          }
+        </div>
+
+        @if (selectedSlot(); as slot) {
+          <div class="selected-summary">
+            <div>
+              <svg lucideCalendarDays size="17"></svg
+              ><span>{{ slot.startAt | date: 'dd MMM y, HH:mm' }}</span>
+            </div>
+            <div>
+              <svg lucideClock3 size="17"></svg><span>{{ durationHours(slot) }} jam</span>
+            </div>
+            <div><svg lucideCheckCircle2 size="17"></svg><span>Jadwal tersedia</span></div>
+          </div>
+        }
+
+        <form [formGroup]="form" (ngSubmit)="createBooking()">
+          <label for="booking-notes">Catatan untuk seller</label>
+          <textarea
+            id="booking-notes"
+            formControlName="notes"
+            rows="3"
+            maxlength="1000"
+            placeholder="Detail kebutuhan tambahan (opsional)"
+          ></textarea>
+          @if (form.controls.notes.touched && form.controls.notes.hasError('minlength')) {
+            <small class="field-error">Catatan minimal 2 karakter jika diisi.</small>
+          }
+          @if (form.controls.notes.touched && form.controls.notes.hasError('maxlength')) {
+            <small class="field-error">Catatan maksimal 1000 karakter.</small>
+          }
+
+          @if (error()) {
+            <div class="booking-error" role="alert">{{ error() }}</div>
+          }
+
+          <button type="submit" [disabled]="!selectedSlot() || booking() || form.invalid">
+            <span>{{ booking() ? 'Membuat pesanan...' : 'Lanjutkan pemesanan' }}</span>
+            <svg lucideArrowRight size="18"></svg>
+          </button>
+        </form>
+      </aside>
+    </div>
+  } @else {
+    <section class="not-found">
+      <h1>Listing tidak ditemukan</h1>
+      <p>{{ error() || 'Listing mungkin sudah tidak aktif.' }}</p>
+      <a routerLink="/rentals">Kembali ke katalog</a>
+    </section>
+  }
+</div>

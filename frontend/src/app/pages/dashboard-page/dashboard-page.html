@@ -1,0 +1,160 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <p class="page-kicker">Operations</p>
+      <h1 class="page-title">Service rental & logistics auction workspace</h1>
+      <p class="page-subtitle">Ringkasan flow backend yang sudah tersedia dalam frontend Angular.</p>
+    </div>
+    @if (session.hasRole('BUYER')) {
+      <a routerLink="/rentals" class="btn primary">
+        <svg lucideHandshake size="17"></svg>
+        Sewa
+      </a>
+      <a routerLink="/finance" class="btn secondary">
+        <svg lucideWalletCards size="17"></svg>
+        Finance
+      </a>
+    }
+    @if (session.hasRole('VENDOR')) {
+      <a routerLink="/assets" class="btn primary">
+        <svg lucideBoxes size="17"></svg>
+        Assets
+      </a>
+    }
+    @if (session.hasRole('BUYER') || session.hasRole('VENDOR')) {
+      <a routerLink="/auctions" class="btn primary">
+        <svg lucideGavel size="17"></svg>
+        Auctions
+      </a>
+    }
+    @if (session.hasRole('ADMIN')) {
+      <a routerLink="/admin" class="btn primary">
+        <svg lucideActivity size="17"></svg>
+        Admin Ops
+      </a>
+    }
+  </header>
+
+  <section class="grid three">
+    <article class="panel metric blue">
+      <span>Active assets</span>
+      <strong>{{ store.metrics().activeAssets }}</strong>
+    </article>
+    <article class="panel metric green">
+      <span>Available slots</span>
+      <strong>{{ store.metrics().availableSlots }}</strong>
+    </article>
+    <article class="panel metric orange">
+      <span>Running auctions</span>
+      <strong>{{ store.metrics().runningAuctions }}</strong>
+    </article>
+    <article class="panel metric blue">
+      <span>Pending rentals</span>
+      <strong>{{ store.metrics().pendingRentals }}</strong>
+    </article>
+    <article class="panel metric orange">
+      <span>Unread notifications</span>
+      <strong>{{ store.metrics().unreadNotifications }}</strong>
+    </article>
+  </section>
+
+  <section class="grid two">
+    <article class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Module Flow</h2>
+      </div>
+      <div class="panel-body timeline">
+        <a routerLink="/auth">
+          <svg lucideShieldCheck size="18"></svg>
+          Auth & RBAC
+          <svg lucideArrowRight size="16"></svg>
+        </a>
+        @if (!session.hasRole('ADMIN')) {
+          <a routerLink="/verifications">
+            <svg lucideShieldCheck size="18"></svg>
+            Verification
+            <svg lucideArrowRight size="16"></svg>
+          </a>
+        }
+        @if (session.hasRole('VENDOR')) {
+          <a routerLink="/assets">
+            <svg lucideBoxes size="18"></svg>
+            Asset Management
+            <svg lucideArrowRight size="16"></svg>
+          </a>
+          <a routerLink="/assets">
+            <svg lucideCalendarDays size="18"></svg>
+            Availability
+            <svg lucideArrowRight size="16"></svg>
+          </a>
+        }
+        @if (session.hasRole('BUYER')) {
+          <a routerLink="/rentals">
+            <svg lucideHandshake size="18"></svg>
+            Sewa Langsung
+            <svg lucideArrowRight size="16"></svg>
+          </a>
+        }
+        @if (session.hasRole('BUYER') || session.hasRole('VENDOR')) {
+          <a routerLink="/auctions">
+            <svg lucideGavel size="18"></svg>
+            Auctions
+            <svg lucideArrowRight size="16"></svg>
+          </a>
+          <a routerLink="/orders">
+            <svg lucideClipboardList size="18"></svg>
+            Orders
+            <svg lucideArrowRight size="16"></svg>
+          </a>
+        }
+        @if (session.hasRole('BUYER')) {
+          <a routerLink="/finance">
+            <svg lucideWalletCards size="18"></svg>
+            Wallet & Payment
+            <svg lucideArrowRight size="16"></svg>
+          </a>
+        }
+        @if (session.hasRole('ADMIN')) {
+          <a routerLink="/admin">
+            <svg lucideActivity size="18"></svg>
+            Admin Operations
+            <svg lucideArrowRight size="16"></svg>
+          </a>
+        }
+        <a routerLink="/notifications">
+          <svg lucideBellRing size="18"></svg>
+          Notifications
+          <svg lucideArrowRight size="16"></svg>
+        </a>
+      </div>
+    </article>
+
+    <article class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Recent Auctions</h2>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Title</th>
+              <th>Type</th>
+              <th>Status</th>
+              <th>Start</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (auction of recentAuctions(); track auction.id) {
+              <tr>
+                <td>{{ auction.title }}</td>
+                <td>{{ auction.auctionType }}</td>
+                <td><span class="status wait">{{ auction.status }}</span></td>
+                <td>{{ auction.startAt | date: 'dd MMM HH:mm' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+</div>

@@ -1,0 +1,363 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <p class="page-kicker">Admin</p>
+      <h1 class="page-title">Operations Dashboard</h1>
+      <p class="page-subtitle">Central view untuk auction, sewa, order, finance, verification, dan activity.</p>
+    </div>
+    <button type="button" class="btn secondary" [disabled]="loading()" (click)="load()">
+      <svg lucideRefreshCw size="17"></svg>
+      Refresh
+    </button>
+  </header>
+
+  @if (notice()) {
+    <div class="alert ok">{{ notice() }}</div>
+  }
+  @if (error()) {
+    <div class="alert stop">{{ error() }}</div>
+  }
+
+  <section class="grid three">
+    <article class="panel metric blue">
+      <span>Open auctions</span>
+      <strong>{{ openAuctions() }}</strong>
+    </article>
+    <article class="panel metric orange">
+      <span>Pending fulfillment</span>
+      <strong>{{ pendingFulfillment() }}</strong>
+    </article>
+    <article class="panel metric green">
+      <span>Payments succeeded</span>
+      <strong>IDR {{ successfulPaymentAmount() | number: '1.0-0' }}</strong>
+    </article>
+    <article class="panel metric blue">
+      <span>Wallet top ups</span>
+      <strong>IDR {{ topUpAmount() | number: '1.0-0' }}</strong>
+    </article>
+    <article class="panel metric orange">
+      <span>Pending verification</span>
+      <strong>{{ pendingVerifications() }}</strong>
+    </article>
+    <article class="panel metric red">
+      <span>Unread activity</span>
+      <strong>{{ unreadNotifications() }}</strong>
+    </article>
+  </section>
+
+  <section class="panel">
+    <div class="panel-body section-tabs">
+      <button type="button" class="btn" [class.primary]="activeSection() === 'overview'" [class.secondary]="activeSection() !== 'overview'" (click)="setSection('overview')">
+        <svg lucideActivity size="16"></svg>
+        Overview
+      </button>
+      <button type="button" class="btn" [class.primary]="activeSection() === 'orders'" [class.secondary]="activeSection() !== 'orders'" (click)="setSection('orders')">
+        <svg lucideGavel size="16"></svg>
+        Market
+      </button>
+      <button type="button" class="btn" [class.primary]="activeSection() === 'finance'" [class.secondary]="activeSection() !== 'finance'" (click)="setSection('finance')">
+        <svg lucideWalletCards size="16"></svg>
+        Finance
+      </button>
+      <button type="button" class="btn" [class.primary]="activeSection() === 'activity'" [class.secondary]="activeSection() !== 'activity'" (click)="setSection('activity')">
+        <svg lucideBellRing size="16"></svg>
+        Activity
+      </button>
+    </div>
+  </section>
+
+  @if (activeSection() === 'overview') {
+    <section class="grid two">
+      <article class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Operational Queue</h2>
+          <svg lucideShieldCheck size="18"></svg>
+        </div>
+        <div class="panel-body queue-list">
+          <div><span>Service requests</span><strong>{{ openServiceRequests() }}</strong></div>
+          <div><span>Auction bids</span><strong>{{ bids().length }}</strong></div>
+          <div><span>Auction orders</span><strong>{{ orders().length }}</strong></div>
+          <div><span>Direct rentals</span><strong>{{ rentals().length }}</strong></div>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Recent Bids</h2>
+          <svg lucideGavel size="18"></svg>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table compact">
+            <thead>
+              <tr>
+                <th>Bid</th>
+                <th>Bidder</th>
+                <th>Amount</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (bid of recentBids(); track bid.id) {
+                <tr>
+                  <td>{{ bid.auction?.title || bid.auctionId }}</td>
+                  <td>{{ displayUser(bid.bidderId, bid.bidder?.name) }}</td>
+                  <td>{{ bid.currency }} {{ bid.amount | number: '1.0-0' }}</td>
+                  <td><span class="status" [class.ok]="statusClass(bid.status) === 'ok'" [class.wait]="statusClass(bid.status) === 'wait'" [class.stop]="statusClass(bid.status) === 'stop'">{{ bid.status }}</span></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section class="grid two">
+      <article class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Verification Review</h2>
+          <svg lucideShieldCheck size="18"></svg>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table compact">
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Document</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (verification of verifications(); track verification.id) {
+                <tr>
+                  <td>
+                    <strong>{{ displayUser(verification.userId) }}</strong>
+                    <div class="muted">{{ verification.companyName || verification.id }}</div>
+                  </td>
+                  <td>
+                    {{ verification.documentType }}
+                    <div class="muted">{{ verification.createdAt | date: 'dd MMM HH:mm' }}</div>
+                  </td>
+                  <td><span class="status" [class.ok]="statusClass(verification.status) === 'ok'" [class.wait]="statusClass(verification.status) === 'wait'" [class.stop]="statusClass(verification.status) === 'stop'">{{ verification.status }}</span></td>
+                  <td>
+                    <div class="table-actions">
+                      <button type="button" class="btn primary" [disabled]="!canReviewVerification(verification) || isBusy('verification-APPROVE-' + verification.id)" (click)="reviewVerification(verification, 'APPROVE')">
+                        <svg lucideCheckCircle2 size="16"></svg>
+                        Approve
+                      </button>
+                      <button type="button" class="btn danger" [disabled]="!canReviewVerification(verification) || isBusy('verification-REJECT-' + verification.id)" (click)="reviewVerification(verification, 'REJECT')">
+                        <svg lucideXCircle size="16"></svg>
+                        Reject
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+              @if (verifications().length === 0) {
+                <tr>
+                  <td colspan="4" class="muted">No verification requests available.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Auction Control</h2>
+          <svg lucideGavel size="18"></svg>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table compact">
+            <thead>
+              <tr>
+                <th>Auction</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (auction of auctions(); track auction.id) {
+                <tr>
+                  <td>
+                    <strong>{{ auction.title }}</strong>
+                    <div class="muted">{{ auction.endAt | date: 'dd MMM HH:mm' }}</div>
+                  </td>
+                  <td>{{ auction.auctionType }}</td>
+                  <td><span class="status" [class.ok]="statusClass(auction.status) === 'ok'" [class.wait]="statusClass(auction.status) === 'wait'" [class.stop]="statusClass(auction.status) === 'stop'">{{ auction.status }}</span></td>
+                  <td>
+                    <div class="table-actions">
+                      <button type="button" class="btn warn" [disabled]="!canCloseAuction(auction) || isBusy('auction-close-' + auction.id)" (click)="closeAuction(auction)">
+                        <svg lucideGavel size="16"></svg>
+                        Close
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+              @if (auctions().length === 0) {
+                <tr>
+                  <td colspan="4" class="muted">No auctions available.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+  }
+
+  @if (activeSection() === 'orders') {
+    <section class="grid two">
+      <article class="panel">
+        <div class="panel-header"><h2 class="panel-title">Auction Orders</h2></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Order</th><th>Buyer</th><th>Vendor</th><th>Amount</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+              @for (order of orders(); track order.id) {
+                <tr>
+                  <td>{{ order.auction?.title || order.id }}<div class="muted">{{ order.orderType }}</div></td>
+                  <td>{{ displayUser(order.buyerId, order.buyer?.name) }}</td>
+                  <td>{{ displayUser(order.vendorId, order.vendor?.name) }}</td>
+                  <td>{{ order.currency }} {{ order.amount | number: '1.0-0' }}</td>
+                  <td><span class="status" [class.ok]="statusClass(order.status) === 'ok'" [class.wait]="statusClass(order.status) === 'wait'" [class.stop]="statusClass(order.status) === 'stop'">{{ order.status }}</span></td>
+                  <td>
+                    <div class="table-actions">
+                      <button type="button" class="btn secondary" [disabled]="!canCompleteOrder(order) || isBusy('order-complete-' + order.id)" (click)="completeOrder(order)">
+                        <svg lucideCheckCircle2 size="16"></svg>
+                        Complete
+                      </button>
+                      <button type="button" class="btn danger" [disabled]="!canCancelOrder(order) || isBusy('order-cancel-' + order.id)" (click)="cancelOrder(order)">
+                        <svg lucideBan size="16"></svg>
+                        Cancel
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+              @if (orders().length === 0) {
+                <tr>
+                  <td colspan="6" class="muted">No auction orders available.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-header"><h2 class="panel-title">Direct Rentals</h2></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Rental</th><th>Buyer</th><th>Vendor</th><th>Amount</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+              @for (rental of rentals(); track rental.id) {
+                <tr>
+                  <td>{{ rental.asset?.name || rental.id }}<div class="muted">{{ rental.createdAt | date: 'dd MMM HH:mm' }}</div></td>
+                  <td>{{ displayUser(rental.buyerId, rental.buyer?.name) }}</td>
+                  <td>{{ displayUser(rental.vendorId, rental.vendor?.name) }}</td>
+                  <td>{{ rental.currency }} {{ rental.priceAmount | number: '1.0-0' }}</td>
+                  <td><span class="status" [class.ok]="statusClass(rental.status) === 'ok'" [class.wait]="statusClass(rental.status) === 'wait'" [class.stop]="statusClass(rental.status) === 'stop'">{{ rental.status }}</span></td>
+                  <td>
+                    <div class="table-actions">
+                      <button type="button" class="btn secondary" [disabled]="!canCompleteRental(rental) || isBusy('rental-complete-' + rental.id)" (click)="completeRental(rental)">
+                        <svg lucideCheckCircle2 size="16"></svg>
+                        Complete
+                      </button>
+                      <button type="button" class="btn danger" [disabled]="!canCancelRental(rental) || isBusy('rental-cancel-' + rental.id)" (click)="cancelRental(rental)">
+                        <svg lucideBan size="16"></svg>
+                        Cancel
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              }
+              @if (rentals().length === 0) {
+                <tr>
+                  <td colspan="6" class="muted">No direct rentals available.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+  }
+
+  @if (activeSection() === 'finance') {
+    <section class="grid two">
+      <article class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Payments</h2>
+          <svg lucideCreditCard size="18"></svg>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Target</th><th>Payer</th><th>Amount</th><th>Status</th></tr></thead>
+            <tbody>
+              @for (payment of payments(); track payment.id) {
+                <tr>
+                  <td>{{ payment.targetType }}</td>
+                  <td>{{ payment.payerId }}</td>
+                  <td>{{ payment.currency }} {{ payment.amount | number: '1.0-0' }}</td>
+                  <td><span class="status" [class.ok]="statusClass(payment.status) === 'ok'" [class.wait]="statusClass(payment.status) === 'wait'" [class.stop]="statusClass(payment.status) === 'stop'">{{ payment.status }}</span></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-header"><h2 class="panel-title">Wallet Ledger</h2></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>User</th><th>Type</th><th>Amount</th><th>Balance</th></tr></thead>
+            <tbody>
+              @for (transaction of recentWalletTransactions(); track transaction.id) {
+                <tr>
+                  <td>{{ displayUser(transaction.userId, transaction.user?.name) }}</td>
+                  <td>{{ transaction.type }}</td>
+                  <td>{{ transaction.currency }} {{ transaction.amount | number: '1.0-0' }}</td>
+                  <td>{{ transaction.currency }} {{ transaction.balanceAfter | number: '1.0-0' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+  }
+
+  @if (activeSection() === 'activity') {
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Notification Activity</h2>
+        <svg lucideBellRing size="18"></svg>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Time</th><th>User</th><th>Type</th><th>Message</th><th>Read</th></tr></thead>
+          <tbody>
+            @for (notification of recentNotifications(); track notification.id) {
+              <tr>
+                <td>{{ notification.createdAt | date: 'dd MMM HH:mm' }}</td>
+                <td>{{ displayUser(notification.userId, notification.user?.name) }}</td>
+                <td>{{ notification.type }}</td>
+                <td>{{ notification.message }}</td>
+                <td><span class="status" [class.ok]="notification.readAt" [class.wait]="!notification.readAt">{{ notification.readAt ? 'READ' : 'UNREAD' }}</span></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+</div>

@@ -1,0 +1,135 @@
+@if (!session.isActiveSession()) {
+  <main class="guest-shell">
+    <router-outlet></router-outlet>
+  </main>
+} @else {
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" [routerLink]="session.homeRoute()" aria-label="Imani Prima Marketplace">
+        <span class="brand-mark">IP</span>
+        <span class="brand-copy">
+          <strong>Imani Marketplace</strong>
+          <small>Sewa & layanan</small>
+        </span>
+      </a>
+
+      <nav class="nav-list" aria-label="Navigasi utama">
+        @if (session.hasRole('BUYER')) {
+          <span class="nav-section">Marketplace</span>
+          <a
+            routerLink="/rentals"
+            routerLinkActive="active"
+            [class.active]="router.url.startsWith('/checkout/rentals/')"
+          >
+            <svg lucideHandshake size="18"></svg>
+            <span>Jelajahi Sewa</span>
+          </a>
+          <a routerLink="/buyer/requests" routerLinkActive="active">
+            <svg lucideGavel size="18"></svg>
+            <span>Lelang Balik</span>
+          </a>
+          <a routerLink="/orders" routerLinkActive="active">
+            <svg lucideClipboardList size="18"></svg>
+            <span>Pesanan</span>
+          </a>
+          <a routerLink="/finance" routerLinkActive="active">
+            <svg lucideWalletCards size="18"></svg>
+            <span>Wallet</span>
+          </a>
+        }
+
+        @if (session.hasRole('VENDOR')) {
+          <span class="nav-section">Seller Workspace</span>
+          <a routerLink="/dashboard" routerLinkActive="active">
+            <svg lucideLayoutDashboard size="18"></svg>
+            <span>Ringkasan</span>
+          </a>
+          <a routerLink="/assets" routerLinkActive="active">
+            <svg lucideBoxes size="18"></svg>
+            <span>Listing & Jadwal</span>
+          </a>
+          <a routerLink="/seller/requests" routerLinkActive="active">
+            <svg lucideGavel size="18"></svg>
+            <span>Permintaan Buyer</span>
+          </a>
+          <a routerLink="/orders" routerLinkActive="active">
+            <svg lucideClipboardList size="18"></svg>
+            <span>Pesanan Masuk</span>
+          </a>
+        }
+
+        @if (session.hasRole('ADMIN')) {
+          <span class="nav-section">Administration</span>
+          <a routerLink="/dashboard" routerLinkActive="active">
+            <svg lucideLayoutDashboard size="18"></svg>
+            <span>Ringkasan</span>
+          </a>
+          <a routerLink="/admin" routerLinkActive="active">
+            <svg lucideShieldCheck size="18"></svg>
+            <span>Operasional</span>
+          </a>
+        }
+
+        <span class="nav-section">Akun</span>
+        @if (!session.hasRole('ADMIN')) {
+          <a routerLink="/verifications" routerLinkActive="active">
+            <svg lucideShieldCheck size="18"></svg>
+            <span>Verifikasi</span>
+          </a>
+        }
+        <a routerLink="/notifications" routerLinkActive="active">
+          <svg lucideBell size="18"></svg>
+          <span>Notifikasi</span>
+          @if (unreadNotifications() > 0) {
+            <span class="nav-badge">{{ unreadNotifications() }}</span>
+          }
+        </a>
+      </nav>
+
+      <div class="system-status" [class.offline]="api.apiStatus() === 'offline'">
+        <span class="status-dot"></span>
+        <span>{{ apiStatusLabel() }}</span>
+        <button
+          type="button"
+          class="status-refresh"
+          title="Periksa status sistem"
+          (click)="refreshHealth()"
+        >
+          <svg lucideRefreshCw size="14"></svg>
+        </button>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="workspace-title">
+          <strong>{{ workspaceTitle() }}</strong>
+          <span>{{ sessionRoleLabel() }}</span>
+        </div>
+
+        <div class="topbar-actions">
+          <a routerLink="/notifications" class="notification-button" title="Notifikasi">
+            <svg lucideBell size="19"></svg>
+            @if (unreadNotifications() > 0) {
+              <span>{{ unreadNotifications() }}</span>
+            }
+          </a>
+          <div class="identity">
+            <span class="avatar"><svg lucideUserRound size="18"></svg></span>
+            <span class="identity-copy">
+              <strong>{{ session.user().name }}</strong>
+              <small>{{ sessionRoleLabel() }}</small>
+            </span>
+          </div>
+          <button type="button" class="icon-button logout" title="Keluar" (click)="resetSession()">
+            <svg lucideLogOut size="18"></svg>
+          </button>
+        </div>
+      </header>
+
+      <section class="content">
+        <router-outlet></router-outlet>
+      </section>
+    </main>
+  </div>
+}

@@ -1,0 +1,220 @@
+:host {
+  min-width: 0;
+  display: block;
+}
+
+.request-card {
+  min-width: 0;
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto auto auto auto 1fr;
+  gap: 16px;
+  border: 1px solid #d8e0e7;
+  border-top: 3px solid #7e8c9e;
+  border-radius: 8px;
+  padding: 18px;
+  background: #fff;
+}
+
+.request-card[data-status='OPEN'] {
+  border-top-color: #279b7e;
+}
+
+.request-card[data-status='ON_AUCTION'] {
+  border-top-color: #d29a22;
+}
+
+.request-card[data-status='CLOSED'] {
+  border-top-color: #4f7fc1;
+}
+
+.request-card > header,
+.request-card > footer,
+.request-card-route,
+.request-detail-link {
+  display: flex;
+  align-items: center;
+}
+
+.request-card > header,
+.request-card > footer {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.request-category {
+  overflow: hidden;
+  color: #0c6b63;
+  font-size: 13px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.request-status {
+  min-height: 22px;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  padding: 0 7px;
+  color: #0d6459;
+  background: #dcf0ea;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.request-status[data-status='DRAFT'] {
+  color: #5d6878;
+  background: #e9edf1;
+}
+
+.request-status[data-status='ON_AUCTION'] {
+  color: #754d00;
+  background: #fff0ba;
+}
+
+.request-status[data-status='CLOSED'] {
+  color: #24539a;
+  background: #e3edff;
+}
+
+.request-status[data-status='CANCELLED'] {
+  color: #667085;
+  background: #edf0f3;
+}
+
+.request-card-copy h3 {
+  margin: 0;
+  color: #17202e;
+  font-size: 19px;
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+
+.request-card-copy p {
+  display: -webkit-box;
+  min-height: 48px;
+  overflow: hidden;
+  margin: 7px 0 0;
+  color: #5f6d7f;
+  font-size: 14px;
+  line-height: 1.65;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.request-card-route {
+  min-width: 0;
+  gap: 8px;
+  color: #526174;
+  font-size: 14px;
+}
+
+.request-card-route span {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.request-card-route > svg {
+  flex: 0 0 auto;
+  color: #98a2b3;
+}
+
+.request-card-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  border-block: 1px solid #e1e7ec;
+  background: #f8fafb;
+}
+
+.request-card-facts > div {
+  min-width: 0;
+  padding: 12px;
+  border-right: 1px solid #e1e7ec;
+}
+
+.request-card-facts > div:last-child {
+  border-right: 0;
+}
+
+.request-card-facts dt {
+  color: #667085;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.request-card-facts dd {
+  overflow-wrap: anywhere;
+  margin: 5px 0 0;
+  color: #253143;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.request-progress {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.request-progress span {
+  color: #344054;
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.request-progress small {
+  color: #667085;
+  font-size: 12px;
+}
+
+.request-detail-link {
+  flex: 0 0 auto;
+  gap: 7px;
+  min-height: 38px;
+  border-radius: 7px;
+  padding: 0 12px;
+  color: #fff;
+  background: #0f6e66;
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+@media (max-width: 760px) {
+  .request-card {
+    padding: 16px;
+  }
+
+  .request-card-copy p {
+    min-height: 0;
+  }
+
+  .request-card-facts {
+    grid-template-columns: 1fr;
+  }
+
+  .request-card-facts > div {
+    border-right: 0;
+    border-bottom: 1px solid #e1e7ec;
+  }
+
+  .request-card-facts > div:last-child {
+    border-bottom: 0;
+  }
+
+  .request-card > footer {
+    align-items: flex-end;
+  }
+}

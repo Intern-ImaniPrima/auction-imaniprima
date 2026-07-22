@@ -1,0 +1,80 @@
+.flow-steps {
+  min-height: 58px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  margin: 18px 0 20px;
+}
+
+.flow-steps::before {
+  content: '';
+  height: 1px;
+  position: absolute;
+  top: 15px;
+  right: 12.5%;
+  left: 12.5%;
+  background: #ccd5dc;
+}
+
+.flow-step {
+  min-width: 0;
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  color: #7a8695;
+}
+
+.step-marker {
+  width: 31px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #cbd4db;
+  border-radius: 50%;
+  background: #f4f6f8;
+  color: #697586;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.step-label {
+  width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flow-step.active,
+.flow-step.complete {
+  color: #17685d;
+}
+
+.flow-step.active .step-marker {
+  border-color: #17685d;
+  background: #17685d;
+  color: #ffffff;
+  box-shadow: 0 0 0 4px #e4f1ee;
+}
+
+.flow-step.complete .step-marker {
+  border-color: #78b5a9;
+  background: #e7f4f1;
+  color: #17685d;
+}
+
+@media (max-width: 520px) {
+  .flow-steps {
+    min-height: 54px;
+    margin: 14px 0 17px;
+  }
+
+  .step-label {
+    font-size: 12px;
+  }
+}

@@ -1,0 +1,51 @@
+.access-panel {
+  max-width: 760px;
+  display: grid;
+  gap: 18px;
+  padding: 22px;
+}
+
+.access-icon {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.access-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.access-grid div {
+  min-height: 74px;
+  border: 1px solid #edf0f4;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.access-grid span {
+  display: block;
+  color: #667085;
+  font-size: 14px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.access-grid strong {
+  display: block;
+  margin-top: 8px;
+  color: #17202a;
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+@media (max-width: 640px) {
+  .access-grid {
+    grid-template-columns: 1fr;
+  }
+}
