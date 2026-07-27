@@ -1,0 +1,257 @@
+.listing-editor .form-section + .form-section {
+  margin-top: 25px;
+  border-top: 1px solid #e2e7ea;
+  padding-top: 22px;
+}
+
+.listing-editor .form-section > h3,
+.listing-editor .attribute-heading h3 {
+  margin: 0 0 14px;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+.listing-editor .attribute-heading {
+  margin-bottom: 15px;
+}
+
+.listing-editor .attribute-heading h3 {
+  margin-bottom: 4px;
+}
+
+.listing-editor .attribute-heading p {
+  color: #697586;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: none;
+}
+
+:is(.listing-editor, .schedule-dialog) .form-grid {
+  display: grid;
+  gap: 14px;
+}
+
+:is(.listing-editor, .schedule-dialog) .form-grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+:is(.listing-editor, .schedule-dialog) .field-control {
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+  margin-top: 14px;
+  color: #344054;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+:is(.listing-editor, .schedule-dialog) .form-grid .field-control {
+  margin-top: 0;
+}
+
+:is(.listing-editor, .schedule-dialog) .field-control > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.listing-editor .field-control em {
+  color: #a53730;
+  font-size: 10px;
+  font-style: normal;
+  text-transform: uppercase;
+}
+
+:is(.listing-editor, .schedule-dialog) .field-control input,
+:is(.listing-editor, .schedule-dialog) .field-control select,
+:is(.listing-editor, .schedule-dialog) .field-control textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid #c8d1d8;
+  border-radius: 6px;
+  padding: 10px 11px;
+  outline: 0;
+  background: #fff;
+  color: #182230;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+:is(.listing-editor, .schedule-dialog) .field-control input,
+:is(.listing-editor, .schedule-dialog) .field-control select {
+  min-height: 42px;
+}
+
+:is(.listing-editor, .schedule-dialog) .field-control textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+:is(.listing-editor, .schedule-dialog) .field-control input:focus,
+:is(.listing-editor, .schedule-dialog) .field-control select:focus,
+:is(.listing-editor, .schedule-dialog) .field-control textarea:focus {
+  border-color: #238575;
+  box-shadow: 0 0 0 3px rgb(35 133 117 / 12%);
+}
+
+:is(.listing-editor, .schedule-dialog) .field-control small,
+:is(.listing-editor, .schedule-dialog) .field-control.invalid > small {
+  color: #a53730;
+  font-size: 11px;
+}
+
+:is(.listing-editor, .schedule-dialog) .field-control.invalid input,
+:is(.listing-editor, .schedule-dialog) .field-control.invalid select,
+:is(.listing-editor, .schedule-dialog) .field-control.invalid textarea {
+  border-color: #cf5149;
+}
+
+.listing-editor .boolean-control {
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #d7dfe4;
+  border-radius: 7px;
+  padding: 10px 12px;
+}
+
+.listing-editor .boolean-control.invalid {
+  border-color: #cf5149;
+}
+
+.listing-editor .boolean-control input {
+  width: 17px;
+  height: 17px;
+  accent-color: #17685d;
+}
+
+.listing-editor .boolean-control span,
+.listing-editor .boolean-control strong,
+.listing-editor .boolean-control small {
+  display: block;
+}
+
+.listing-editor .boolean-control strong {
+  font-size: 13px;
+}
+
+.listing-editor .boolean-control small {
+  margin-top: 3px;
+  color: #697586;
+  font-size: 11px;
+}
+
+.listing-editor .editor-actions {
+  margin-top: 24px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  border-top: 1px solid #e2e7ea;
+  padding-top: 18px;
+}
+
+.listing-schedule-backdrop {
+  position: fixed;
+  z-index: 1200;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 24px;
+  background: rgb(20 29 38 / 58%);
+}
+
+.schedule-dialog {
+  width: min(100%, 720px);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 20px 55px rgb(20 29 38 / 25%);
+}
+
+.schedule-dialog > header {
+  min-height: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid #e0e5e8;
+  padding: 13px 18px;
+}
+
+.schedule-dialog > header h2 {
+  font-size: 19px;
+}
+
+.schedule-dialog > header button {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #52606f;
+  cursor: pointer;
+}
+
+.schedule-dialog .dialog-body {
+  padding: 20px;
+}
+
+.schedule-dialog footer {
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-top: 1px solid #e0e5e8;
+  padding: 12px 18px;
+  background: #f7f9fa;
+}
+
+.schedule-dialog footer > span {
+  color: #697586;
+  font-size: 12px;
+}
+
+.schedule-dialog footer > div {
+  display: flex;
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  :is(.listing-editor, .schedule-dialog) .form-grid.two {
+    grid-template-columns: 1fr;
+  }
+
+  .listing-editor .editor-actions,
+  .schedule-dialog footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .listing-editor .editor-actions button,
+  .schedule-dialog footer > div,
+  .schedule-dialog footer button {
+    width: 100%;
+  }
+
+  .listing-schedule-backdrop {
+    align-items: end;
+    padding: 0;
+  }
+
+  .schedule-dialog {
+    max-height: 94vh;
+    border-radius: 8px 8px 0 0;
+  }
+
+  .schedule-dialog footer > div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}

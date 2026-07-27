@@ -30,7 +30,11 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/styles.scss", "src/buyer-dialogs.scss"]
+            "styles": [
+              "src/styles.scss",
+              "src/buyer-dialogs.scss",
+              "src/seller-listing-forms.scss"
+            ]
           },
           "configurations": {
             "production": {
@@ -83,7 +87,7 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/styles.scss"]
+            "styles": ["src/styles.scss", "src/seller-listing-forms.scss"]
           }
         }
       }

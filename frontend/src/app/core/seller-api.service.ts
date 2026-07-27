@@ -36,6 +36,8 @@ export interface CreateListingPayload {
   attributeValues: ListingAttributePayload[];
 }
 
+export type UpdateListingPayload = Partial<CreateListingPayload>;
+
 export interface CreateAvailabilityPayload {
   startAt: string;
   endAt: string;
@@ -43,6 +45,15 @@ export interface CreateAvailabilityPayload {
   priceAmount?: number;
   currency?: string;
   notes?: string;
+}
+
+export interface UpdateAvailabilityPayload {
+  startAt?: string;
+  endAt?: string;
+  status?: AvailabilityStatus;
+  priceAmount?: number;
+  currency?: string;
+  notes?: string | null;
 }
 
 @Injectable({
@@ -69,8 +80,16 @@ export class SellerApiService {
     return this.api.post<Asset>('/assets', payload);
   }
 
+  updateListing(id: string, payload: UpdateListingPayload): Observable<Asset> {
+    return this.api.patch<Asset>(`/assets/${id}`, payload);
+  }
+
   submitListing(id: string): Observable<Asset> {
     return this.api.patch<Asset>(`/assets/${id}/submit`);
+  }
+
+  deactivateListing(id: string): Observable<Asset> {
+    return this.api.patch<Asset>(`/assets/${id}/deactivate`);
   }
 
   archiveListing(id: string): Observable<Asset> {
@@ -87,6 +106,17 @@ export class SellerApiService {
 
   createAvailability(assetId: string, payload: CreateAvailabilityPayload): Observable<Availability> {
     return this.api.post<Availability>(`/assets/${assetId}/availabilities`, payload);
+  }
+
+  updateAvailability(
+    assetId: string,
+    availabilityId: string,
+    payload: UpdateAvailabilityPayload
+  ): Observable<Availability> {
+    return this.api.patch<Availability>(
+      `/assets/${assetId}/availabilities/${availabilityId}`,
+      payload
+    );
   }
 
   cancelAvailability(assetId: string, availabilityId: string): Observable<Availability> {

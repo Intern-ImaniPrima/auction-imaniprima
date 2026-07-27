@@ -86,7 +86,7 @@
                   }
                 </span>
                 <span class="listing-copy">
-                  <strong>{{ asset.name }}</strong>
+                  <a [routerLink]="['/assets', asset.id]"><strong>{{ asset.name }}</strong></a>
                   <small>{{ asset.description || 'Belum ada deskripsi listing.' }}</small>
                   @if (asset.status === 'REJECTED' && asset.reviewNote) {
                     <em>{{ asset.reviewNote }}</em>
@@ -122,9 +122,17 @@
                   <button type="button" class="text-action" (click)="archiveConfirmationId.set(null)">Batal</button>
                   <button type="button" class="text-action danger" [disabled]="action() === 'ARCHIVE:' + asset.id" (click)="archiveListing(asset)">Ya</button>
                 } @else {
-                  <button type="button" class="icon-action" title="Kelola jadwal" (click)="manageSchedules(asset.id)">
+                  <a class="icon-action" [routerLink]="['/assets', asset.id]" title="Buka detail listing">
+                    <svg lucidePencilLine size="16"></svg>
+                  </a>
+                  <a
+                    class="icon-action"
+                    [routerLink]="['/assets', asset.id]"
+                    [queryParams]="{ tab: 'availability' }"
+                    title="Kelola jadwal"
+                  >
                     <svg lucideCalendarDays size="16"></svg>
-                  </button>
+                  </a>
                   @if (canSubmit(asset)) {
                     <button type="button" class="submit-action" [disabled]="action() === 'SUBMIT:' + asset.id" (click)="submitListing(asset)">
                       <svg lucideSend size="15"></svg>

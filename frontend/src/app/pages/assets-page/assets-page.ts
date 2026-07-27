@@ -1,6 +1,7 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import {
   LucideArchive,
   LucideBoxes,
@@ -9,6 +10,7 @@ import {
   LucideClock3,
   LucideFileText,
   LucideMapPin,
+  LucidePencilLine,
   LucidePlus,
   LucideRefreshCw,
   LucideSearch,
@@ -51,6 +53,7 @@ function toLocalDateTime(daysFromNow: number, hour: number): string {
     DatePipe,
     DecimalPipe,
     ReactiveFormsModule,
+    RouterLink,
     LucideArchive,
     LucideBoxes,
     LucideCalendarDays,
@@ -58,6 +61,7 @@ function toLocalDateTime(daysFromNow: number, hour: number): string {
     LucideClock3,
     LucideFileText,
     LucideMapPin,
+    LucidePencilLine,
     LucidePlus,
     LucideRefreshCw,
     LucideSearch,
@@ -208,11 +212,6 @@ export class AssetsPage implements OnInit {
   selectAsset(assetId: string): void {
     this.selectedAssetId.set(assetId);
     this.cancelSlotConfirmationId.set(null);
-  }
-
-  manageSchedules(assetId: string): void {
-    this.selectAsset(assetId);
-    this.setTab('SCHEDULES');
   }
 
   openListingForm(): void {

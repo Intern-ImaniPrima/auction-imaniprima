@@ -27,6 +27,15 @@ export const routes: Routes = [
       import('./pages/verification-page/verification-page').then((m) => m.VerificationPage),
   },
   {
+    path: 'assets/:id',
+    canActivate: [roleGuard],
+    data: { roles: ['VENDOR'] },
+    loadComponent: () =>
+      import('./pages/seller-listing-detail-page/seller-listing-detail-page').then(
+        (m) => m.SellerListingDetailPage,
+      ),
+  },
+  {
     path: 'assets',
     canActivate: [roleGuard],
     data: { roles: ['VENDOR'] },

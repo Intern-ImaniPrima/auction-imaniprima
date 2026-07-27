@@ -4,7 +4,8 @@ import { ApiClientService } from './api-client.service';
 import {
   CreateAvailabilityPayload,
   CreateListingPayload,
-  SellerApiService
+  SellerApiService,
+  UpdateAvailabilityPayload
 } from './seller-api.service';
 
 describe('SellerApiService', () => {
@@ -45,11 +46,17 @@ describe('SellerApiService', () => {
     };
 
     service.createListing(payload);
+    service.updateListing('listing-1', { name: 'Ruang Rapat Diperbarui' });
     service.submitListing('listing-1');
+    service.deactivateListing('listing-1');
     service.archiveListing('listing-1');
 
     expect(api.post).toHaveBeenCalledWith('/assets', payload);
+    expect(api.patch).toHaveBeenCalledWith('/assets/listing-1', {
+      name: 'Ruang Rapat Diperbarui'
+    });
     expect(api.patch).toHaveBeenCalledWith('/assets/listing-1/submit');
+    expect(api.patch).toHaveBeenCalledWith('/assets/listing-1/deactivate');
     expect(api.patch).toHaveBeenCalledWith('/assets/listing-1/archive');
   });
 
@@ -62,15 +69,24 @@ describe('SellerApiService', () => {
       currency: 'IDR',
       notes: 'Tersedia pada jam operasional.'
     };
+    const updatePayload: UpdateAvailabilityPayload = {
+      priceAmount: 800000,
+      status: 'BLOCKED'
+    };
 
     service.listCategories();
     service.listAvailabilities('listing-1');
     service.createAvailability('listing-1', payload);
+    service.updateAvailability('listing-1', 'availability-1', updatePayload);
     service.cancelAvailability('listing-1', 'availability-1');
 
     expect(api.get).toHaveBeenCalledWith('/categories?includeAttributes=true&limit=100');
     expect(api.get).toHaveBeenCalledWith('/assets/listing-1/availabilities?limit=100');
     expect(api.post).toHaveBeenCalledWith('/assets/listing-1/availabilities', payload);
+    expect(api.patch).toHaveBeenCalledWith(
+      '/assets/listing-1/availabilities/availability-1',
+      updatePayload
+    );
     expect(api.patch).toHaveBeenCalledWith(
       '/assets/listing-1/availabilities/availability-1/cancel'
     );
