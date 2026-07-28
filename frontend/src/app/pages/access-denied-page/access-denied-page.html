@@ -1,0 +1,42 @@
+<div class="page">
+  <section class="panel access-panel">
+    <div class="access-icon">
+      <svg lucideShieldAlert size="34"></svg>
+    </div>
+    <div>
+      <p class="page-kicker">Access</p>
+      <h1 class="page-title">Access Denied</h1>
+      <p class="page-subtitle">Halaman ini tidak tersedia untuk role aktif saat ini.</p>
+    </div>
+
+    <div class="access-grid">
+      <div>
+        <span>Role aktif</span>
+        <strong>{{ session.user().roles.join(', ') || 'Belum login' }}</strong>
+      </div>
+      <div>
+        <span>Role yang dibutuhkan</span>
+        <strong>{{ requiredRoles().join(', ') || '-' }}</strong>
+      </div>
+      <div>
+        <span>Mode</span>
+        <strong>{{ modeLabel() }}</strong>
+      </div>
+      <div>
+        <span>User</span>
+        <strong>{{ session.user().name }}</strong>
+      </div>
+    </div>
+
+    <div class="button-row">
+      <a routerLink="/auth" class="btn secondary">
+        <svg lucideUserRound size="17"></svg>
+        Change Session
+      </a>
+      <a [routerLink]="suggestedRoute()" class="btn primary">
+        <svg lucideArrowLeft size="17"></svg>
+        Go to {{ suggestedLabel() }}
+      </a>
+    </div>
+  </section>
+</div>

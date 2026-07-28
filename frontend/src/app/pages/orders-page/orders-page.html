@@ -1,0 +1,218 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <p class="page-kicker">Operations</p>
+      <h1 class="page-title">Orders & Fulfillment</h1>
+      <p class="page-subtitle">
+        Pantau auction orders dan direct rentals dari payment sampai completion.
+      </p>
+    </div>
+    <button type="button" class="btn secondary" [disabled]="loading()" (click)="load()">
+      <svg lucideRefreshCw size="17"></svg>
+      Refresh
+    </button>
+  </header>
+
+  @if (notice()) {
+    <div class="alert ok">{{ notice() }}</div>
+  }
+  @if (error()) {
+    <div class="alert stop">{{ error() }}</div>
+  }
+
+  <section class="grid three">
+    <article class="panel metric orange">
+      <span>Pending payment</span>
+      <strong>{{ pendingPayment() }}</strong>
+    </article>
+    <article class="panel metric blue">
+      <span>Confirmed</span>
+      <strong>{{ confirmed() }}</strong>
+    </article>
+    <article class="panel metric green">
+      <span>Completed</span>
+      <strong>{{ completed() }}</strong>
+    </article>
+  </section>
+
+  <section class="grid two">
+    <article class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Lifecycle</h2>
+        <svg lucideClipboardList size="18"></svg>
+      </div>
+      <div class="panel-body lifecycle">
+        <div>
+          <span class="status wait">PENDING_PAYMENT</span
+          ><strong>Buyer needs to pay from wallet</strong>
+        </div>
+        <div><span class="status ok">CONFIRMED</span><strong>Service can be fulfilled</strong></div>
+        <div><span class="status ok">COMPLETED</span><strong>Work has been finished</strong></div>
+        <div>
+          <span class="status stop">CANCELLED</span><strong>Pending work was cancelled</strong>
+        </div>
+      </div>
+    </article>
+
+    <article class="panel metric red">
+      <span>Cancelled</span>
+      <strong>{{ cancelled() }}</strong>
+    </article>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Auction Orders</h2>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Order</th>
+            <th>Source</th>
+            <th>Role</th>
+            <th>Status</th>
+            <th>Amount</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (order of orders(); track order.id) {
+            <tr>
+              <td>
+                <strong>{{ order.id }}</strong>
+                <div class="muted">
+                  {{ order.orderType }} · {{ order.createdAt | date: 'dd MMM HH:mm' }}
+                </div>
+              </td>
+              <td>{{ orderSource(order) }}</td>
+              <td>{{ roleLabel(order.buyerId, order.vendorId) }}</td>
+              <td>
+                <span
+                  class="status"
+                  [class.ok]="statusClass(order.status) === 'ok'"
+                  [class.wait]="statusClass(order.status) === 'wait'"
+                  [class.stop]="statusClass(order.status) === 'stop'"
+                >
+                  {{ order.status }}
+                </span>
+              </td>
+              <td>{{ order.currency }} {{ order.amount | number: '1.0-0' }}</td>
+              <td>
+                <div class="table-actions">
+                  @if (canPayBuyer(order.buyerId, order.status)) {
+                    <a [routerLink]="['/orders', order.id]" class="btn primary">
+                      <svg lucideCreditCard size="16"></svg>
+                      Pay
+                    </a>
+                  } @else {
+                    <a [routerLink]="['/orders', order.id]" class="btn secondary"> Detail </a>
+                  }
+                  <button
+                    type="button"
+                    class="btn secondary"
+                    [disabled]="!canCompleteOrder(order) || actionBusy()"
+                    (click)="completeOrder(order)"
+                  >
+                    <svg lucideCheckCircle2 size="16"></svg>
+                    Complete
+                  </button>
+                  <button
+                    type="button"
+                    class="btn danger"
+                    [disabled]="order.status !== 'PENDING_PAYMENT' || actionBusy()"
+                    (click)="cancelOrder(order)"
+                  >
+                    <svg lucideBan size="16"></svg>
+                    Cancel
+                  </button>
+                </div>
+              </td>
+            </tr>
+          }
+          @if (orders().length === 0) {
+            <tr>
+              <td colspan="6" class="muted">No auction orders available.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Direct Rental Orders</h2>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Rental</th>
+            <th>Asset</th>
+            <th>Role</th>
+            <th>Status</th>
+            <th>Amount</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (rental of rentals(); track rental.id) {
+            <tr>
+              <td>
+                <strong>{{ rental.id }}</strong>
+                <div class="muted">{{ rental.createdAt | date: 'dd MMM HH:mm' }}</div>
+              </td>
+              <td>{{ rentalSource(rental) }}</td>
+              <td>{{ roleLabel(rental.buyerId, rental.vendorId) }}</td>
+              <td>
+                <span
+                  class="status"
+                  [class.ok]="statusClass(rental.status) === 'ok'"
+                  [class.wait]="statusClass(rental.status) === 'wait'"
+                  [class.stop]="statusClass(rental.status) === 'stop'"
+                >
+                  {{ rental.status }}
+                </span>
+              </td>
+              <td>{{ rental.currency }} {{ rental.priceAmount | number: '1.0-0' }}</td>
+              <td>
+                <div class="table-actions">
+                  @if (canPayBuyer(rental.buyerId, rental.status)) {
+                    <a [routerLink]="['/checkout/rentals', rental.id]" class="btn primary">
+                      <svg lucideCreditCard size="16"></svg>
+                      Pay
+                    </a>
+                  }
+                  <button
+                    type="button"
+                    class="btn secondary"
+                    [disabled]="!canCompleteRental(rental) || actionBusy()"
+                    (click)="completeRental(rental)"
+                  >
+                    <svg lucideCheckCircle2 size="16"></svg>
+                    Complete
+                  </button>
+                  <button
+                    type="button"
+                    class="btn danger"
+                    [disabled]="rental.status !== 'PENDING_PAYMENT' || actionBusy()"
+                    (click)="cancelRental(rental)"
+                  >
+                    <svg lucideBan size="16"></svg>
+                    Cancel
+                  </button>
+                </div>
+              </td>
+            </tr>
+          }
+          @if (rentals().length === 0) {
+            <tr>
+              <td colspan="6" class="muted">No direct rental orders available.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>

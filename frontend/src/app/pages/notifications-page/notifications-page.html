@@ -1,0 +1,97 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <p class="page-kicker">Activity</p>
+      <h1 class="page-title">Notifications & Timeline</h1>
+      <p class="page-subtitle">Jejak aktivitas wallet, payment, auction order, dan direct rental.</p>
+    </div>
+    <div class="button-row">
+      <button type="button" class="btn secondary" [disabled]="loading()" (click)="load()">
+        <svg lucideRefreshCw size="17"></svg>
+        Refresh
+      </button>
+      <button type="button" class="btn primary" [disabled]="unreadCount() === 0 || actionBusy()" (click)="markAllRead()">
+        <svg lucideCheckCheck size="17"></svg>
+        Mark all read
+      </button>
+    </div>
+  </header>
+
+  @if (notice()) {
+    <div class="alert ok">{{ notice() }}</div>
+  }
+  @if (error()) {
+    <div class="alert stop">{{ error() }}</div>
+  }
+
+  <section class="grid three">
+    <article class="panel metric blue">
+      <span>Total notifications</span>
+      <strong>{{ notifications().length }}</strong>
+    </article>
+    <article class="panel metric orange">
+      <span>Unread</span>
+      <strong>{{ unreadCount() }}</strong>
+    </article>
+    <article class="panel metric green">
+      <span>Read</span>
+      <strong>{{ readCount() }}</strong>
+    </article>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Notification Center</h2>
+      <svg lucideBellRing size="18"></svg>
+    </div>
+    <div class="panel-body">
+      <div class="filter-row">
+        <button type="button" class="btn" [class.primary]="readFilter() === 'ALL'" [class.secondary]="readFilter() !== 'ALL'" (click)="setFilter('ALL')">
+          All
+        </button>
+        <button type="button" class="btn" [class.primary]="readFilter() === 'UNREAD'" [class.secondary]="readFilter() !== 'UNREAD'" (click)="setFilter('UNREAD')">
+          Unread
+        </button>
+        <button type="button" class="btn" [class.primary]="readFilter() === 'READ'" [class.secondary]="readFilter() !== 'READ'" (click)="setFilter('READ')">
+          Read
+        </button>
+      </div>
+
+      <div class="notification-list">
+        @for (notification of filteredNotifications(); track notification.id) {
+          <article class="notification-item" [class.unread]="!notification.readAt">
+            <div class="notification-marker">
+              <svg lucideCircle size="12"></svg>
+            </div>
+            <div class="notification-content">
+              <div class="notification-heading">
+                <div>
+                  <strong>{{ notification.title }}</strong>
+                  <span class="muted">{{ notification.createdAt | date: 'dd MMM yyyy HH:mm' }}</span>
+                </div>
+                <span class="status" [class.ok]="statusClass(notification) === 'ok'" [class.wait]="statusClass(notification) === 'wait'" [class.stop]="statusClass(notification) === 'stop'">
+                  {{ typeLabel(notification.type) }}
+                </span>
+              </div>
+              <p>{{ notification.message }}</p>
+              <div class="notification-actions">
+                <a class="btn secondary" [routerLink]="referenceLink(notification)">Open context</a>
+                <button type="button" class="btn secondary" [disabled]="!!notification.readAt || actionBusy()" (click)="markRead(notification)">
+                  <svg lucideCheck size="16"></svg>
+                  Mark read
+                </button>
+              </div>
+            </div>
+          </article>
+        }
+
+        @if (filteredNotifications().length === 0) {
+          <div class="empty-state">
+            <strong>No notifications</strong>
+            <span class="muted">Current filter has no activity yet.</span>
+          </div>
+        }
+      </div>
+    </div>
+  </section>
+</div>

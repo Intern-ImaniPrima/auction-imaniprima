@@ -2,13 +2,9 @@ export type RoleName = 'BUYER' | 'VENDOR' | 'ADMIN';
 export type VerificationStatus = 'UNVERIFIED' | 'PENDING' | 'VERIFIED' | 'REJECTED';
 export type UserStatus = 'ACTIVE' | 'SUSPENDED' | 'DELETED';
 export type AssetType =
-  | 'DOCUMENT_HANDLING'
-  | 'COURIER_SERVICE'
-  | 'VEHICLE'
-  | 'WAREHOUSE'
-  | 'MANPOWER'
-  | 'OTHER';
-export type AssetStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'ACTIVE' | 'REJECTED' | 'INACTIVE' | 'ARCHIVED';
+  'DOCUMENT_HANDLING' | 'COURIER_SERVICE' | 'VEHICLE' | 'WAREHOUSE' | 'MANPOWER' | 'OTHER';
+export type AssetStatus =
+  'DRAFT' | 'PENDING_APPROVAL' | 'ACTIVE' | 'REJECTED' | 'INACTIVE' | 'ARCHIVED';
 export type AvailabilityStatus = 'AVAILABLE' | 'RESERVED' | 'BLOCKED' | 'CANCELLED';
 export type AuctionType = 'FORWARD' | 'REVERSE';
 export type AuctionStatus = 'DRAFT' | 'SCHEDULED' | 'OPEN' | 'CLOSED' | 'CANCELLED';
@@ -37,11 +33,7 @@ export type NotificationType =
   | 'VERIFICATION_REJECTED';
 export type NotificationReadFilter = 'ALL' | 'READ' | 'UNREAD';
 export type DocumentType =
-  | 'PERSONAL_ID'
-  | 'COMPANY_LEGAL_DOCUMENT'
-  | 'TAX_DOCUMENT'
-  | 'BUSINESS_LICENSE'
-  | 'OTHER';
+  'PERSONAL_ID' | 'COMPANY_LEGAL_DOCUMENT' | 'TAX_DOCUMENT' | 'BUSINESS_LICENSE' | 'OTHER';
 
 export interface User {
   id: string;
@@ -173,6 +165,7 @@ export interface AvailabilityAsset {
   serviceArea?: string | null;
   capacityValue?: number | null;
   capacityUnit?: string | null;
+  metadata?: Record<string, unknown> | null;
   owner?: Pick<User, 'id' | 'name' | 'email' | 'verificationStatus'> | null;
 }
 
@@ -199,7 +192,7 @@ export interface Auction {
   updatedAt?: string;
   asset?: AvailabilityAsset | null;
   availability?: Availability | null;
-  serviceRequest?: ServiceRequestSummary | null;
+  serviceRequest?: ServiceRequest | null;
   order?: {
     id: string;
     orderType: OrderType;
@@ -218,6 +211,7 @@ export interface Bid {
   id: string;
   auctionId: string;
   bidderId: string;
+  assetId?: string | null;
   amount: number;
   currency: string;
   status: BidStatus;
@@ -228,11 +222,23 @@ export interface Bid {
   updatedAt?: string;
   bidder?: Pick<User, 'id' | 'name' | 'email' | 'verificationStatus'> | null;
   auction?: Auction | null;
+  asset?: Pick<
+    Asset,
+    | 'id'
+    | 'ownerId'
+    | 'categoryId'
+    | 'name'
+    | 'assetType'
+    | 'status'
+    | 'baseLocation'
+    | 'serviceArea'
+  > | null;
 }
 
 export interface ServiceRequest {
   id: string;
   buyerId: string;
+  categoryId?: string | null;
   requestType: AssetType;
   title: string;
   description?: string | null;
@@ -250,6 +256,21 @@ export interface ServiceRequest {
   createdAt: string;
   updatedAt?: string;
   buyer?: Pick<User, 'id' | 'name' | 'email' | 'verificationStatus'> | null;
+  category?: Category | null;
+  requestedAttributeValues?: RequestedAttributeValue[];
+}
+
+export interface RequestedAttributeValue {
+  id: string;
+  serviceRequestId: string;
+  categoryAttributeId: string;
+  value: unknown;
+  normalizedText?: string | null;
+  normalizedNumber?: number | null;
+  normalizedBoolean?: boolean | null;
+  createdAt?: string;
+  updatedAt?: string;
+  categoryAttribute?: CategoryAttribute | null;
 }
 
 export interface ServiceRequestSummary {
@@ -278,6 +299,7 @@ export interface Order {
   currency: string;
   status: OrderStatus;
   notes?: string | null;
+  paymentExpiresAt?: string | null;
   confirmedAt?: string | null;
   cancelledAt?: string | null;
   completedAt?: string | null;
@@ -295,6 +317,33 @@ export interface Order {
     startAt: string;
     endAt: string;
   } | null;
+  winningBid?: {
+    id: string;
+    bidderId: string;
+    amount: number;
+    currency: string;
+    status: BidStatus;
+    submittedAt: string;
+  } | null;
+  serviceRequest?: ServiceRequestSummary | null;
+  timeline?: OrderTimelineEvent[];
+}
+
+export interface OrderTimelineEvent {
+  id: string;
+  targetType: 'AUCTION_ORDER' | 'RENTAL_ORDER';
+  orderId?: string | null;
+  rentalOrderId?: string | null;
+  actorId?: string | null;
+  eventType: string;
+  fromStatus?: string | null;
+  toStatus?: string | null;
+  title: string;
+  message?: string | null;
+  metadata?: Record<string, unknown> | null;
+  occurredAt: string;
+  createdAt: string;
+  actor?: Pick<User, 'id' | 'name' | 'email'> | null;
 }
 
 export interface RentalOrder {
@@ -307,6 +356,7 @@ export interface RentalOrder {
   currency: string;
   status: RentalOrderStatus;
   notes?: string | null;
+  paymentExpiresAt?: string | null;
   confirmedAt?: string | null;
   cancelledAt?: string | null;
   completedAt?: string | null;

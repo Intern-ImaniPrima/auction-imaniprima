@@ -1,0 +1,19 @@
+<nav class="flow-steps" aria-label="Progres pemesanan sewa">
+  @for (step of steps; track step.number) {
+    <div
+      class="flow-step"
+      [class.active]="current() === step.number"
+      [class.complete]="current() > step.number"
+      [attr.aria-current]="current() === step.number ? 'step' : null"
+    >
+      <span class="step-marker">
+        @if (current() > step.number) {
+          <svg lucideCheck size="14"></svg>
+        } @else {
+          {{ step.number }}
+        }
+      </span>
+      <span class="step-label">{{ step.label }}</span>
+    </div>
+  }
+</nav>

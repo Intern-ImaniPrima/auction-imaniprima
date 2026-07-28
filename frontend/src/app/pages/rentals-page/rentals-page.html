@@ -1,0 +1,187 @@
+<div class="catalog-page">
+  <header class="catalog-header">
+    <div>
+      <p class="eyebrow">Sewa langsung</p>
+      <h1>Temukan layanan yang tersedia</h1>
+      <p>Pilih listing, periksa jadwal, lalu lanjutkan ke pemesanan.</p>
+    </div>
+    <button
+      type="button"
+      class="refresh-button"
+      title="Muat ulang katalog"
+      [disabled]="loading()"
+      (click)="load()"
+    >
+      <svg lucideRefreshCw size="18"></svg>
+    </button>
+  </header>
+
+  <app-rental-flow-steps [current]="1" />
+
+  <form class="catalog-toolbar" [formGroup]="filterForm" (ngSubmit)="applyFilters()">
+    <label class="search-control">
+      <svg lucideSearch size="18"></svg>
+      <input
+        type="search"
+        formControlName="query"
+        placeholder="Cari layanan, seller, atau lokasi"
+      />
+    </label>
+
+    <label class="select-control">
+      <span>Kategori</span>
+      <select formControlName="assetType">
+        <option value="">Semua kategori</option>
+        <option value="DOCUMENT_HANDLING">Penanganan Dokumen</option>
+        <option value="COURIER_SERVICE">Layanan Kurir</option>
+        <option value="VEHICLE">Kendaraan</option>
+        <option value="WAREHOUSE">Gudang</option>
+        <option value="MANPOWER">Tenaga Kerja</option>
+        <option value="OTHER">Layanan Lain</option>
+      </select>
+    </label>
+
+    <label class="date-control">
+      <span>Mulai setelah</span>
+      <input type="datetime-local" formControlName="startFrom" />
+    </label>
+
+    <label class="price-control">
+      <span>Budget maksimum</span>
+      <input type="number" min="0" formControlName="maxPrice" placeholder="Rp" />
+    </label>
+
+    <button type="submit" class="filter-button">
+      <svg lucideSearch size="17"></svg>
+      Terapkan
+    </button>
+    @if (activeFilterCount() > 0) {
+      <button type="button" class="clear-button" title="Hapus filter" (click)="clearFilters()">
+        <svg lucideX size="17"></svg>
+      </button>
+    }
+  </form>
+
+  <div class="catalog-summary">
+    <p>
+      <strong>{{ listings().length }}</strong>
+      listing tersedia
+      @if (activeFilterCount() > 0) {
+        <span>{{ activeFilterCount() }} filter aktif</span>
+      }
+    </p>
+    <label>
+      <span>Urutkan</span>
+      <select [value]="sortMode()" (change)="changeSort($any($event.target).value)">
+        <option value="SOONEST">Jadwal terdekat</option>
+        <option value="PRICE_ASC">Harga terendah</option>
+        <option value="PRICE_DESC">Harga tertinggi</option>
+      </select>
+    </label>
+  </div>
+
+  @if (error()) {
+    <div class="catalog-alert" role="alert">{{ error() }}</div>
+  }
+
+  @if (loading()) {
+    <section class="listing-grid" aria-label="Memuat katalog">
+      @for (item of [1, 2, 3, 4]; track item) {
+        <article class="listing-card skeleton-card">
+          <div class="skeleton visual"></div>
+          <div class="skeleton line wide"></div>
+          <div class="skeleton line"></div>
+          <div class="skeleton line short"></div>
+        </article>
+      }
+    </section>
+  } @else if (listings().length > 0) {
+    <section class="listing-grid" aria-label="Katalog sewa">
+      @for (listing of listings(); track listing.asset.id) {
+        <article class="listing-card">
+          <div
+            class="listing-visual"
+            [class.has-image]="listingImageUrl(listing.asset)"
+            [attr.data-type]="listing.asset.assetType"
+          >
+            @if (listingImageUrl(listing.asset); as imageUrl) {
+              <img [src]="imageUrl" [alt]="listing.asset.name" loading="lazy" />
+            } @else {
+              @switch (listing.asset.assetType) {
+                @case ('COURIER_SERVICE') {
+                  <svg lucideTruck size="38"></svg>
+                }
+                @case ('WAREHOUSE') {
+                  <svg lucideWarehouse size="38"></svg>
+                }
+                @case ('MANPOWER') {
+                  <svg lucideUsers size="38"></svg>
+                }
+                @case ('DOCUMENT_HANDLING') {
+                  <svg lucideFileText size="38"></svg>
+                }
+                @default {
+                  <svg lucideBoxes size="38"></svg>
+                }
+              }
+            }
+            <span>{{ assetTypeLabel(listing.asset.assetType) }}</span>
+          </div>
+
+          <div class="listing-content">
+            <div class="listing-title-row">
+              <div>
+                <p class="category-label">{{ assetTypeLabel(listing.asset.assetType) }}</p>
+                <h2>{{ listing.asset.name }}</h2>
+              </div>
+              @if (listing.asset.owner?.verificationStatus === 'VERIFIED') {
+                <span class="verified" title="Seller terverifikasi"
+                  ><svg lucideCheckCircle2 size="16"></svg
+                ></span>
+              }
+            </div>
+
+            <p class="description">
+              {{ listing.asset.description || 'Informasi layanan tersedia pada halaman detail.' }}
+            </p>
+
+            <div class="listing-meta">
+              <span><svg lucideMapPin size="15"></svg>{{ listing.asset.baseLocation }}</span>
+              <span
+                ><svg lucideCalendarDays size="15"></svg
+                >{{ listing.nextSlot.startAt | date: 'dd MMM, HH:mm' }}</span
+              >
+            </div>
+
+            <div class="seller-row">
+              <span>{{ listing.asset.owner?.name || 'Seller marketplace' }}</span>
+              <small>{{ listing.slots.length }} jadwal tersedia</small>
+            </div>
+
+            <div class="listing-footer">
+              <div class="price">
+                <small>Mulai dari</small>
+                <strong
+                  >{{ listing.nextSlot.currency }}
+                  {{ listing.minimumPrice | number: '1.0-0' }}</strong
+                >
+                <span>/ {{ durationHours(listing.minimumPriceSlot) }} jam</span>
+              </div>
+              <a [routerLink]="['/rentals', listing.asset.id]" class="detail-link">
+                Lihat detail
+                <svg lucideArrowRight size="17"></svg>
+              </a>
+            </div>
+          </div>
+        </article>
+      }
+    </section>
+  } @else {
+    <section class="empty-state">
+      <span class="empty-icon"><svg lucideSearch size="28"></svg></span>
+      <h2>Belum ada listing yang cocok</h2>
+      <p>Ubah kategori, jadwal, atau budget pencarian.</p>
+      <button type="button" (click)="clearFilters()">Hapus filter</button>
+    </section>
+  }
+</div>

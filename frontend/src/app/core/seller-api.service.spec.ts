@@ -1,0 +1,78 @@
+import { TestBed } from '@angular/core/testing';
+
+import { ApiClientService } from './api-client.service';
+import {
+  CreateAvailabilityPayload,
+  CreateListingPayload,
+  SellerApiService
+} from './seller-api.service';
+
+describe('SellerApiService', () => {
+  let service: SellerApiService;
+  let api: jasmine.SpyObj<ApiClientService>;
+
+  beforeEach(() => {
+    api = jasmine.createSpyObj<ApiClientService>('ApiClientService', ['get', 'post', 'patch']);
+
+    TestBed.configureTestingModule({
+      providers: [SellerApiService, { provide: ApiClientService, useValue: api }]
+    });
+
+    service = TestBed.inject(SellerApiService);
+  });
+
+  it('builds seller listing filters into the request query', () => {
+    service.listMyListings({
+      limit: 25,
+      status: 'ACTIVE',
+      categoryId: 'category-1',
+      assetType: 'OTHER'
+    });
+
+    expect(api.get).toHaveBeenCalledOnceWith(
+      '/assets/me?limit=25&status=ACTIVE&categoryId=category-1&assetType=OTHER'
+    );
+  });
+
+  it('uses the listing lifecycle endpoints and preserves the create payload', () => {
+    const payload: CreateListingPayload = {
+      name: 'Ruang Rapat Jakarta',
+      description: 'Ruang rapat untuk penggunaan harian.',
+      categoryId: 'category-1',
+      assetType: 'OTHER',
+      baseLocation: 'Jakarta Pusat',
+      attributeValues: [{ categoryAttributeId: 'attribute-1', value: 20 }]
+    };
+
+    service.createListing(payload);
+    service.submitListing('listing-1');
+    service.archiveListing('listing-1');
+
+    expect(api.post).toHaveBeenCalledWith('/assets', payload);
+    expect(api.patch).toHaveBeenCalledWith('/assets/listing-1/submit');
+    expect(api.patch).toHaveBeenCalledWith('/assets/listing-1/archive');
+  });
+
+  it('uses category and availability endpoints with the original schedule payload', () => {
+    const payload: CreateAvailabilityPayload = {
+      startAt: '2026-07-20T01:00:00.000Z',
+      endAt: '2026-07-20T09:00:00.000Z',
+      status: 'AVAILABLE',
+      priceAmount: 750000,
+      currency: 'IDR',
+      notes: 'Tersedia pada jam operasional.'
+    };
+
+    service.listCategories();
+    service.listAvailabilities('listing-1');
+    service.createAvailability('listing-1', payload);
+    service.cancelAvailability('listing-1', 'availability-1');
+
+    expect(api.get).toHaveBeenCalledWith('/categories?includeAttributes=true&limit=100');
+    expect(api.get).toHaveBeenCalledWith('/assets/listing-1/availabilities?limit=100');
+    expect(api.post).toHaveBeenCalledWith('/assets/listing-1/availabilities', payload);
+    expect(api.patch).toHaveBeenCalledWith(
+      '/assets/listing-1/availabilities/availability-1/cancel'
+    );
+  });
+});

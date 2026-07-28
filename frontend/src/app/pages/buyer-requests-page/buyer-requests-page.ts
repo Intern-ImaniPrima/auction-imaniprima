@@ -1,0 +1,779 @@
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import {
+  LucideAlertCircle,
+  LucideArrowRight,
+  LucideBadgeCheck,
+  LucideCalendarClock,
+  LucideCheck,
+  LucideCheckCircle2,
+  LucideChevronLeft,
+  LucideClock3,
+  LucideFileText,
+  LucideGavel,
+  LucideMapPin,
+  LucidePlus,
+  LucideRefreshCw,
+  LucideRoute,
+  LucideSearch,
+  LucideSend,
+  LucideShieldCheck,
+  LucideTrophy,
+  LucideUserRound,
+  LucideX,
+} from '@lucide/angular';
+import { Observable, catchError, finalize, forkJoin, map, of, switchMap } from 'rxjs';
+
+import { CreateServiceRequestPayload, MarketApiService } from '../../core/market-api.service';
+import {
+  Auction,
+  Bid,
+  Category,
+  CategoryAttribute,
+  RequestedAttributeValue,
+  ServiceRequest,
+  ServiceRequestStatus,
+} from '../../core/models';
+import { BuyerRequestCard } from './buyer-request-card/buyer-request-card';
+
+type RequestFilter = 'ALL' | ServiceRequestStatus;
+
+function toLocalDateTime(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function localDateTime(daysFromNow: number, hour: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + daysFromNow);
+  date.setHours(hour, 0, 0, 0);
+  return toLocalDateTime(date);
+}
+
+@Component({
+  selector: 'app-buyer-requests-page',
+  imports: [
+    DatePipe,
+    DecimalPipe,
+    ReactiveFormsModule,
+    RouterLink,
+    BuyerRequestCard,
+    LucideAlertCircle,
+    LucideArrowRight,
+    LucideBadgeCheck,
+    LucideCalendarClock,
+    LucideCheck,
+    LucideCheckCircle2,
+    LucideChevronLeft,
+    LucideClock3,
+    LucideFileText,
+    LucideGavel,
+    LucideMapPin,
+    LucidePlus,
+    LucideRefreshCw,
+    LucideRoute,
+    LucideSearch,
+    LucideSend,
+    LucideShieldCheck,
+    LucideTrophy,
+    LucideUserRound,
+    LucideX,
+  ],
+  templateUrl: './buyer-requests-page.html',
+  styleUrl: './buyer-requests-page.scss',
+})
+export class BuyerRequestsPage implements OnInit {
+  private readonly fb = inject(FormBuilder);
+  private readonly api = inject(MarketApiService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+
+  readonly requests = signal<ServiceRequest[]>([]);
+  readonly auctions = signal<Auction[]>([]);
+  readonly bidsByAuction = signal<Record<string, Bid[]>>({});
+  readonly categories = signal<Category[]>([]);
+  readonly loading = signal(true);
+  readonly action = signal<string | null>(null);
+  readonly error = signal<string | null>(null);
+  readonly notice = signal<string | null>(null);
+  readonly query = signal('');
+  readonly statusFilter = signal<RequestFilter>('ALL');
+  readonly routeRequestId = toSignal(
+    this.route.paramMap.pipe(map((params) => params.get('requestId'))),
+    { initialValue: this.route.snapshot.paramMap.get('requestId') },
+  );
+  readonly detailMode = computed(() => Boolean(this.routeRequestId()));
+  readonly selectedRequestId = computed(() => this.routeRequestId());
+  readonly selectedCategoryId = signal('');
+  readonly attributeValues = signal<Record<string, unknown>>({});
+  readonly showRequestDialog = signal(false);
+  readonly showAuctionDialog = signal(false);
+  readonly requestFormSubmitted = signal(false);
+  readonly auctionFormSubmitted = signal(false);
+  readonly winnerConfirmationId = signal<string | null>(null);
+  readonly cancelRequestConfirmationId = signal<string | null>(null);
+  readonly cancelAuctionConfirmationId = signal<string | null>(null);
+
+  readonly requestForm = this.fb.nonNullable.group({
+    categoryId: ['', Validators.required],
+    title: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(180)]],
+    description: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(1000)]],
+    originLocation: ['', [Validators.maxLength(180)]],
+    destinationLocation: ['', [Validators.maxLength(180)]],
+    startAt: [localDateTime(4, 9), Validators.required],
+    endAt: [localDateTime(4, 17), Validators.required],
+    maxBudget: [0, [Validators.required, Validators.min(1)]],
+    currency: ['IDR', [Validators.required, Validators.minLength(3), Validators.maxLength(3)]],
+  });
+
+  readonly auctionForm = this.fb.nonNullable.group({
+    title: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(180)]],
+    description: ['', [Validators.maxLength(1000)]],
+    startAt: ['', Validators.required],
+    endAt: ['', Validators.required],
+    startingPrice: [0, [Validators.required, Validators.min(1)]],
+    bidStepAmount: [10000, [Validators.required, Validators.min(1)]],
+    currency: ['IDR', [Validators.required, Validators.minLength(3), Validators.maxLength(3)]],
+  });
+
+  readonly selectedCategory = computed(
+    () => this.categories().find((category) => category.id === this.selectedCategoryId()) || null,
+  );
+  readonly selectedRequest = computed(
+    () => this.requests().find((request) => request.id === this.selectedRequestId()) || null,
+  );
+  readonly selectedAuction = computed(() => this.auctionForRequest(this.selectedRequestId()));
+  readonly selectedBids = computed(() => {
+    const auctionId = this.selectedAuction()?.id;
+    if (!auctionId) return [];
+
+    return [...(this.bidsByAuction()[auctionId] || [])].sort((left, right) => {
+      const statusRank = (status: Bid['status']) => {
+        if (status === 'WINNING') return 0;
+        if (status === 'ACTIVE') return 1;
+        return 2;
+      };
+      return statusRank(left.status) - statusRank(right.status) || left.amount - right.amount;
+    });
+  });
+  readonly activeSelectedBids = computed(() =>
+    this.selectedBids().filter((bid) => bid.status === 'ACTIVE'),
+  );
+  readonly bestSelectedBid = computed(
+    () => this.selectedBids().find((bid) => ['WINNING', 'ACTIVE'].includes(bid.status)) || null,
+  );
+  readonly selectedWinningBid = computed(
+    () => this.selectedBids().find((bid) => bid.status === 'WINNING') || null,
+  );
+  readonly filteredRequests = computed(() => {
+    const query = this.query().trim().toLowerCase();
+    const filter = this.statusFilter();
+
+    return [...this.requests()]
+      .filter((request) => filter === 'ALL' || request.status === filter)
+      .filter((request) => {
+        if (!query) return true;
+        return [
+          request.title,
+          request.description,
+          request.category?.name,
+          request.originLocation,
+          request.destinationLocation,
+        ]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(query));
+      })
+      .sort((left, right) => {
+        const rank: Record<ServiceRequestStatus, number> = {
+          ON_AUCTION: 0,
+          OPEN: 1,
+          DRAFT: 2,
+          CLOSED: 3,
+          CANCELLED: 4,
+        };
+        return (
+          rank[left.status] - rank[right.status] ||
+          new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()
+        );
+      });
+  });
+  readonly summary = computed(() => {
+    const requests = this.requests();
+    const allBids = Object.values(this.bidsByAuction()).flat();
+
+    return {
+      active: requests.filter((request) => ['OPEN', 'ON_AUCTION'].includes(request.status)).length,
+      drafts: requests.filter((request) => request.status === 'DRAFT').length,
+      offers: allBids.filter((bid) => bid.status === 'ACTIVE').length,
+      selected: allBids.filter((bid) => bid.status === 'WINNING').length,
+    };
+  });
+
+  ngOnInit(): void {
+    this.loadWorkspace();
+  }
+
+  loadWorkspace(): void {
+    this.loading.set(true);
+    this.clearFeedback();
+
+    forkJoin({
+      requests: this.api.listMyServiceRequests(),
+      auctions: this.api.listMyAuctions({ auctionType: 'REVERSE' }),
+      categories: this.api.listCategories(),
+    })
+      .pipe(
+        switchMap((result) =>
+          this.loadBidMap(result.auctions.items).pipe(
+            map((bidsByAuction) => ({ ...result, bidsByAuction })),
+          ),
+        ),
+        finalize(() => this.loading.set(false)),
+      )
+      .subscribe({
+        next: ({ requests, auctions, categories, bidsByAuction }) => {
+          this.requests.set(requests.items);
+          this.auctions.set(auctions.items);
+          this.categories.set(categories.items.filter((category) => category.status === 'ACTIVE'));
+          this.bidsByAuction.set(bidsByAuction);
+        },
+        error: (error) =>
+          this.error.set(this.errorMessage(error, 'Kebutuhan dan penawaran belum dapat dimuat.')),
+      });
+  }
+
+  updateQuery(event: Event): void {
+    this.query.set((event.target as HTMLInputElement).value);
+  }
+
+  setStatusFilter(event: Event): void {
+    this.statusFilter.set((event.target as HTMLSelectElement).value as RequestFilter);
+  }
+
+  openRequestForm(): void {
+    this.requestForm.reset({
+      categoryId: '',
+      title: '',
+      description: '',
+      originLocation: '',
+      destinationLocation: '',
+      startAt: localDateTime(4, 9),
+      endAt: localDateTime(4, 17),
+      maxBudget: 0,
+      currency: 'IDR',
+    });
+    this.selectedCategoryId.set('');
+    this.attributeValues.set({});
+    this.requestFormSubmitted.set(false);
+    this.clearFeedback();
+    this.showRequestDialog.set(true);
+  }
+
+  closeRequestForm(): void {
+    if (this.action() !== 'CREATE_REQUEST') this.showRequestDialog.set(false);
+  }
+
+  chooseCategory(event: Event): void {
+    const categoryId = (event.target as HTMLSelectElement).value;
+    this.requestForm.controls.categoryId.setValue(categoryId);
+    this.selectedCategoryId.set(categoryId);
+    this.attributeValues.set({});
+  }
+
+  updateAttribute(attribute: CategoryAttribute, event: Event): void {
+    const target = event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+    const valueType = attribute.attributeType?.valueType;
+    let value: unknown = target.value;
+
+    if (valueType === 'NUMBER') value = target.value === '' ? undefined : Number(target.value);
+    if (valueType === 'BOOLEAN') value = (target as HTMLInputElement).checked;
+
+    this.attributeValues.update((current) => {
+      const next = { ...current };
+      if (value === undefined || value === '') delete next[attribute.id];
+      else next[attribute.id] = value;
+      return next;
+    });
+  }
+
+  attributeValue(attributeId: string): unknown {
+    return this.attributeValues()[attributeId];
+  }
+
+  attributeOptions(attribute: CategoryAttribute): string[] {
+    const values = attribute.options?.['values'];
+    return Array.isArray(values) ? values.map(String) : [];
+  }
+
+  attributeInvalid(attribute: CategoryAttribute): boolean {
+    if (!this.requestFormSubmitted() || !attribute.isRequired) return false;
+    const value = this.attributeValue(attribute.id);
+    return value === undefined || value === null || value === '';
+  }
+
+  createRequest(): void {
+    this.requestFormSubmitted.set(true);
+    this.requestForm.markAllAsTouched();
+
+    const category = this.selectedCategory();
+    if (this.requestForm.invalid || !category || !this.dynamicAttributesValid(category)) return;
+
+    const value = this.requestForm.getRawValue();
+    const startAt = new Date(value.startAt);
+    const endAt = new Date(value.endAt);
+
+    if (startAt.getTime() <= Date.now()) {
+      this.error.set('Jadwal layanan harus dimulai di masa mendatang.');
+      return;
+    }
+
+    if (endAt <= startAt) {
+      this.error.set('Waktu layanan selesai harus setelah waktu mulai.');
+      return;
+    }
+
+    let requestedAttributeValues: CreateServiceRequestPayload['requestedAttributeValues'];
+    try {
+      requestedAttributeValues = (category.attributes || [])
+        .filter((attribute) => this.attributeValue(attribute.id) !== undefined)
+        .map((attribute) => ({
+          categoryAttributeId: attribute.id,
+          value: this.normalizedAttributeValue(attribute, this.attributeValue(attribute.id)),
+        }));
+    } catch {
+      this.error.set('Nilai atribut JSON belum menggunakan format yang valid.');
+      return;
+    }
+
+    this.action.set('CREATE_REQUEST');
+    this.clearFeedback();
+    this.api
+      .createServiceRequest({
+        categoryId: category.id,
+        requestType: 'OTHER',
+        title: value.title.trim(),
+        description: value.description.trim(),
+        originLocation: value.originLocation.trim() || undefined,
+        destinationLocation: value.destinationLocation.trim() || undefined,
+        startAt: startAt.toISOString(),
+        endAt: endAt.toISOString(),
+        maxBudget: value.maxBudget,
+        currency: value.currency.toUpperCase(),
+        status: 'DRAFT',
+        requestedAttributeValues,
+      })
+      .pipe(finalize(() => this.action.set(null)))
+      .subscribe({
+        next: (request) => {
+          this.requests.update((requests) => [request, ...requests]);
+          this.statusFilter.set('ALL');
+          this.showRequestDialog.set(false);
+          this.notice.set(
+            'Draft kebutuhan berhasil dibuat. Periksa detailnya sebelum dibuka ke seller.',
+          );
+          void this.router.navigate(['/buyer/requests', request.id]);
+        },
+        error: (error) =>
+          this.error.set(this.errorMessage(error, 'Draft kebutuhan belum berhasil dibuat.')),
+      });
+  }
+
+  openRequest(request: ServiceRequest): void {
+    if (request.status !== 'DRAFT' || this.action()) return;
+
+    this.action.set(`OPEN_REQUEST:${request.id}`);
+    this.clearFeedback();
+    this.api
+      .openServiceRequest(request.id)
+      .pipe(finalize(() => this.action.set(null)))
+      .subscribe({
+        next: (updated) => {
+          this.replaceRequest(updated);
+          this.notice.set('Kebutuhan sudah dibuka. Seller kini dapat melihat spesifikasinya.');
+        },
+        error: (error) => this.error.set(this.errorMessage(error, 'Kebutuhan belum dapat dibuka.')),
+      });
+  }
+
+  openAuctionForm(): void {
+    const request = this.selectedRequest();
+    const existingAuction = this.selectedAuction();
+    if (
+      !request ||
+      request.status !== 'OPEN' ||
+      (existingAuction && existingAuction.status !== 'CANCELLED')
+    ) {
+      return;
+    }
+
+    const serviceStart = new Date(request.startAt).getTime();
+    const auctionStart = new Date(Date.now() - 60_000);
+    const preferredEnd = Math.min(Date.now() + 48 * 3_600_000, serviceStart - 24 * 3_600_000);
+    const fallbackEnd = serviceStart - 15 * 60_000;
+    const auctionEnd = new Date(preferredEnd > Date.now() ? preferredEnd : fallbackEnd);
+
+    if (auctionEnd.getTime() <= Date.now()) {
+      this.error.set('Jadwal layanan terlalu dekat untuk membuka periode penawaran baru.');
+      return;
+    }
+
+    this.auctionForm.reset({
+      title: `Lelang balik - ${request.title}`.slice(0, 180),
+      description: request.description || '',
+      startAt: toLocalDateTime(auctionStart),
+      endAt: toLocalDateTime(auctionEnd),
+      startingPrice: request.maxBudget || 0,
+      bidStepAmount: 10000,
+      currency: request.currency,
+    });
+    this.auctionFormSubmitted.set(false);
+    this.clearFeedback();
+    this.showAuctionDialog.set(true);
+  }
+
+  closeAuctionForm(): void {
+    if (this.action() !== 'CREATE_AUCTION') this.showAuctionDialog.set(false);
+  }
+
+  createAuction(): void {
+    this.auctionFormSubmitted.set(true);
+    this.auctionForm.markAllAsTouched();
+
+    const request = this.selectedRequest();
+    if (!request || this.auctionForm.invalid || this.action()) return;
+
+    const value = this.auctionForm.getRawValue();
+    const startAt = new Date(value.startAt);
+    const endAt = new Date(value.endAt);
+    const serviceStart = new Date(request.startAt);
+
+    if (endAt <= startAt) {
+      this.error.set('Periode penawaran selesai harus setelah waktu mulai.');
+      return;
+    }
+
+    if (endAt.getTime() <= Date.now()) {
+      this.error.set('Periode penawaran harus berakhir di masa mendatang.');
+      return;
+    }
+
+    if (endAt > serviceStart) {
+      this.error.set('Periode penawaran harus selesai sebelum jadwal layanan dimulai.');
+      return;
+    }
+
+    this.action.set('CREATE_AUCTION');
+    this.clearFeedback();
+    this.api
+      .createAuction({
+        serviceRequestId: request.id,
+        title: value.title.trim(),
+        description: value.description.trim() || undefined,
+        auctionType: 'REVERSE',
+        startAt: startAt.toISOString(),
+        endAt: endAt.toISOString(),
+        startingPrice: value.startingPrice,
+        bidStepAmount: value.bidStepAmount,
+        currency: value.currency.toUpperCase(),
+      })
+      .pipe(finalize(() => this.action.set(null)))
+      .subscribe({
+        next: (auction) => {
+          this.auctions.update((auctions) => [auction, ...auctions]);
+          this.bidsByAuction.update((map) => ({ ...map, [auction.id]: [] }));
+          this.showAuctionDialog.set(false);
+          this.notice.set(
+            'Draft lelang balik berhasil dibuat. Terbitkan saat periode penawaran sudah benar.',
+          );
+        },
+        error: (error) =>
+          this.error.set(this.errorMessage(error, 'Draft lelang belum berhasil dibuat.')),
+      });
+  }
+
+  publishAuction(auction: Auction): void {
+    if (auction.status !== 'DRAFT' || this.action()) return;
+
+    this.action.set(`PUBLISH_AUCTION:${auction.id}`);
+    this.clearFeedback();
+    this.api
+      .publishAuction(auction.id)
+      .pipe(finalize(() => this.action.set(null)))
+      .subscribe({
+        next: (updated) => {
+          this.replaceAuction(updated);
+          if (updated.serviceRequest) this.replaceRequest(updated.serviceRequest);
+          else this.patchRequestStatus(updated.serviceRequestId, 'ON_AUCTION');
+          this.notice.set(
+            updated.status === 'OPEN'
+              ? 'Lelang balik sudah terbuka dan menerima penawaran seller.'
+              : 'Lelang balik sudah dijadwalkan.',
+          );
+        },
+        error: (error) =>
+          this.error.set(this.errorMessage(error, 'Lelang belum dapat diterbitkan.')),
+      });
+  }
+
+  requestWinnerSelection(bidId: string): void {
+    this.winnerConfirmationId.set(bidId);
+    this.clearFeedback();
+  }
+
+  cancelWinnerSelection(): void {
+    this.winnerConfirmationId.set(null);
+  }
+
+  selectWinner(bid: Bid): void {
+    const auction = this.selectedAuction();
+    if (!auction || bid.status !== 'ACTIVE' || !this.canSelectWinner(auction) || this.action())
+      return;
+
+    this.action.set(`SELECT_WINNER:${bid.id}`);
+    this.clearFeedback();
+    this.api
+      .selectAuctionWinner(auction.id, bid.id)
+      .pipe(finalize(() => this.action.set(null)))
+      .subscribe({
+        next: (updated) => {
+          this.replaceAuction(updated);
+          if (updated.serviceRequest) this.replaceRequest(updated.serviceRequest);
+          else this.patchRequestStatus(updated.serviceRequestId, 'CLOSED');
+          this.bidsByAuction.update((map) => ({
+            ...map,
+            [auction.id]: (map[auction.id] || []).map((item) => ({
+              ...item,
+              status:
+                item.id === bid.id
+                  ? 'WINNING'
+                  : item.status === 'ACTIVE'
+                    ? 'REJECTED'
+                    : item.status,
+            })),
+          }));
+          this.winnerConfirmationId.set(null);
+          this.notice.set(
+            'Seller terpilih. Pesanan baru sudah dibuat dan menunggu pembayaran simulasi.',
+          );
+        },
+        error: (error) => this.error.set(this.errorMessage(error, 'Pemenang belum dapat dipilih.')),
+      });
+  }
+
+  requestCancelRequest(requestId: string): void {
+    this.cancelRequestConfirmationId.set(requestId);
+    this.clearFeedback();
+  }
+
+  cancelRequest(request: ServiceRequest): void {
+    if (!['DRAFT', 'OPEN'].includes(request.status) || this.action()) return;
+
+    this.action.set(`CANCEL_REQUEST:${request.id}`);
+    this.clearFeedback();
+    this.api
+      .cancelServiceRequest(request.id)
+      .pipe(finalize(() => this.action.set(null)))
+      .subscribe({
+        next: (updated) => {
+          this.replaceRequest(updated);
+          this.cancelRequestConfirmationId.set(null);
+          this.notice.set('Kebutuhan telah dibatalkan.');
+        },
+        error: (error) =>
+          this.error.set(this.errorMessage(error, 'Kebutuhan belum dapat dibatalkan.')),
+      });
+  }
+
+  requestCancelAuction(auctionId: string): void {
+    this.cancelAuctionConfirmationId.set(auctionId);
+    this.clearFeedback();
+  }
+
+  cancelAuction(auction: Auction): void {
+    if (!['DRAFT', 'SCHEDULED', 'OPEN'].includes(auction.status) || this.action()) return;
+
+    this.action.set(`CANCEL_AUCTION:${auction.id}`);
+    this.clearFeedback();
+    this.api
+      .cancelAuction(auction.id)
+      .pipe(finalize(() => this.action.set(null)))
+      .subscribe({
+        next: (updated) => {
+          this.replaceAuction(updated);
+          if (updated.serviceRequest) this.replaceRequest(updated.serviceRequest);
+          else this.patchRequestStatus(updated.serviceRequestId, 'OPEN');
+          this.cancelAuctionConfirmationId.set(null);
+          this.notice.set('Lelang dibatalkan. Kebutuhan dapat dijadwalkan ulang.');
+        },
+        error: (error) =>
+          this.error.set(this.errorMessage(error, 'Lelang belum dapat dibatalkan.')),
+      });
+  }
+
+  auctionForRequest(requestId: string | null): Auction | null {
+    if (!requestId) return null;
+
+    const priority: Record<Auction['status'], number> = {
+      DRAFT: 0,
+      SCHEDULED: 0,
+      OPEN: 0,
+      CLOSED: 1,
+      CANCELLED: 2,
+    };
+    return (
+      this.auctions()
+        .filter((auction) => auction.serviceRequestId === requestId)
+        .sort(
+          (left, right) =>
+            priority[left.status] - priority[right.status] ||
+            new Date(right.createdAt || 0).getTime() - new Date(left.createdAt || 0).getTime(),
+        )[0] || null
+    );
+  }
+
+  bidsForRequest(requestId: string): Bid[] {
+    const auction = this.auctionForRequest(requestId);
+    return auction ? this.bidsByAuction()[auction.id] || [] : [];
+  }
+
+  bidStatusLabel(status: Bid['status']): string {
+    const labels: Record<Bid['status'], string> = {
+      ACTIVE: 'Aktif',
+      WITHDRAWN: 'Ditarik',
+      WINNING: 'Terpilih',
+      REJECTED: 'Tidak dipilih',
+    };
+    return labels[status];
+  }
+
+  requestStatusLabel(status: ServiceRequestStatus): string {
+    const labels: Record<ServiceRequestStatus, string> = {
+      DRAFT: 'Draft',
+      OPEN: 'Terbuka',
+      ON_AUCTION: 'Dalam lelang',
+      CLOSED: 'Selesai',
+      CANCELLED: 'Dibatalkan',
+    };
+    return labels[status];
+  }
+
+  auctionStatusLabel(auction: Auction): string {
+    const labels: Record<Auction['status'], string> = {
+      DRAFT: 'Draft',
+      SCHEDULED: 'Terjadwal',
+      OPEN: 'Menerima penawaran',
+      CLOSED: 'Ditutup',
+      CANCELLED: 'Dibatalkan',
+    };
+
+    if (auction.status === 'OPEN' && new Date(auction.endAt).getTime() <= Date.now()) {
+      return 'Menunggu pemenang';
+    }
+
+    return labels[auction.status];
+  }
+
+  attributeDisplay(attribute: RequestedAttributeValue): string {
+    const value = attribute.value;
+    if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
+    if (value && typeof value === 'object') return JSON.stringify(value);
+    if (typeof value === 'string') {
+      const labels: Record<string, string> = {
+        STANDARD: 'Standar',
+        SECURE: 'Aman',
+        PRIORITY: 'Prioritas',
+        NEW: 'Baru',
+        GOOD: 'Baik',
+        FAIR: 'Cukup',
+      };
+      return labels[value] || value;
+    }
+    return String(value ?? '-');
+  }
+
+  canSelectWinner(auction: Auction): boolean {
+    return auction.status === 'OPEN' && new Date(auction.startAt).getTime() <= Date.now();
+  }
+
+  workflowStage(request: ServiceRequest, auction: Auction | null): number {
+    if (request.status === 'CLOSED' || auction?.order) return 4;
+    if (request.status === 'ON_AUCTION' || ['OPEN', 'SCHEDULED'].includes(auction?.status || ''))
+      return 3;
+    if (request.status === 'OPEN' || auction?.status === 'DRAFT') return 2;
+    return 1;
+  }
+
+  savingsFromBudget(bid: Bid, request: ServiceRequest): number | null {
+    if (!request.maxBudget) return null;
+    return request.maxBudget - bid.amount;
+  }
+
+  private loadBidMap(auctions: Auction[]): Observable<Record<string, Bid[]>> {
+    if (auctions.length === 0) return of({});
+
+    return forkJoin(
+      auctions.map((auction) =>
+        this.api.listBids(auction.id).pipe(
+          map((result) => [auction.id, result.items] as const),
+          catchError(() => of([auction.id, []] as const)),
+        ),
+      ),
+    ).pipe(map((entries) => Object.fromEntries(entries)));
+  }
+
+  private dynamicAttributesValid(category: Category): boolean {
+    return (category.attributes || []).every((attribute) => {
+      if (!attribute.isRequired) return true;
+      const value = this.attributeValue(attribute.id);
+      return value !== undefined && value !== null && value !== '';
+    });
+  }
+
+  private normalizedAttributeValue(attribute: CategoryAttribute, value: unknown): unknown {
+    if (attribute.attributeType?.valueType === 'JSON' && typeof value === 'string')
+      return JSON.parse(value);
+    return value;
+  }
+
+  private replaceRequest(updated: ServiceRequest): void {
+    this.requests.update((requests) =>
+      requests.map((request) => (request.id === updated.id ? updated : request)),
+    );
+  }
+
+  private patchRequestStatus(
+    requestId: string | null | undefined,
+    status: ServiceRequestStatus,
+  ): void {
+    if (!requestId) return;
+    this.requests.update((requests) =>
+      requests.map((request) => (request.id === requestId ? { ...request, status } : request)),
+    );
+  }
+
+  private replaceAuction(updated: Auction): void {
+    this.auctions.update((auctions) =>
+      auctions.map((auction) => (auction.id === updated.id ? updated : auction)),
+    );
+  }
+
+  private clearConfirmations(): void {
+    this.winnerConfirmationId.set(null);
+    this.cancelRequestConfirmationId.set(null);
+    this.cancelAuctionConfirmationId.set(null);
+  }
+
+  private clearFeedback(): void {
+    this.error.set(null);
+    this.notice.set(null);
+  }
+
+  private errorMessage(error: unknown, fallback: string): string {
+    const response = error as { error?: { message?: string } };
+    return response?.error?.message || fallback;
+  }
+}

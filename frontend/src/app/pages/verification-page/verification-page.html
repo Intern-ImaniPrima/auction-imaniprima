@@ -1,0 +1,96 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <p class="page-kicker">Compliance</p>
+      <h1 class="page-title">Verification</h1>
+      <p class="page-subtitle">Status akun: {{ session.user().verificationStatus }}</p>
+    </div>
+  </header>
+
+  <section class="grid two">
+    <article class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Submit Request</h2>
+      </div>
+      <form class="panel-body form-grid" [formGroup]="form" (ngSubmit)="submit()">
+        <div class="inline-fields">
+          <div class="field">
+            <label for="document-type">Document Type</label>
+            <select id="document-type" formControlName="documentType">
+              <option value="PERSONAL_ID">PERSONAL_ID</option>
+              <option value="COMPANY_LEGAL_DOCUMENT">COMPANY_LEGAL_DOCUMENT</option>
+              <option value="TAX_DOCUMENT">TAX_DOCUMENT</option>
+              <option value="BUSINESS_LICENSE">BUSINESS_LICENSE</option>
+              <option value="OTHER">OTHER</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="document-number">Document Number</label>
+            <input id="document-number" type="text" formControlName="documentNumber" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="document-url">Document URL</label>
+          <input id="document-url" type="url" formControlName="documentUrl" />
+        </div>
+        <div class="field">
+          <label for="company-name">Company Name</label>
+          <input id="company-name" type="text" formControlName="companyName" />
+        </div>
+        <div class="field">
+          <label for="submitted-note">Note</label>
+          <textarea id="submitted-note" formControlName="submittedNote"></textarea>
+        </div>
+        <button type="submit" class="btn primary">
+          <svg lucideSend size="17"></svg>
+          Submit
+        </button>
+      </form>
+    </article>
+
+    <article class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Review Queue</h2>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Company</th>
+              <th>Document</th>
+              <th>Status</th>
+              <th>Created</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (request of store.verifications(); track request.id) {
+              <tr>
+                <td>{{ request.companyName || '-' }}</td>
+                <td>{{ request.documentType }}</td>
+                <td>
+                  <span class="status" [class.ok]="request.status === 'APPROVED'" [class.stop]="request.status === 'REJECTED'" [class.wait]="request.status === 'PENDING'">
+                    {{ request.status }}
+                  </span>
+                </td>
+                <td>{{ request.createdAt | date: 'dd MMM HH:mm' }}</td>
+                <td>
+                  <div class="button-row">
+                    <button type="button" class="btn secondary" [disabled]="!canReview() || request.status !== 'PENDING'" (click)="store.approveVerification(request.id)">
+                      <svg lucideCircleCheck size="16"></svg>
+                      Approve
+                    </button>
+                    <button type="button" class="btn danger" [disabled]="!canReview() || request.status !== 'PENDING'" (click)="store.rejectVerification(request.id)">
+                      <svg lucideX size="16"></svg>
+                      Reject
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+</div>

@@ -1,0 +1,23 @@
+.timeline {
+  display: grid;
+  gap: 8px;
+}
+
+.timeline a {
+  min-height: 42px;
+  display: grid;
+  grid-template-columns: 22px 1fr 18px;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #edf0f4;
+  border-radius: 8px;
+  padding: 0 10px;
+  color: #344054;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.timeline a:hover {
+  border-color: #0f766e;
+  color: #0f766e;
+}
