@@ -40,6 +40,26 @@ enum VerificationRequestStatus {
   REJECTED
 }
 
+enum MarketplaceMode {
+  MULTI_SELLER
+  SINGLE_SELLER
+}
+
+enum CategoryStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum AttributeValueType {
+  TEXT
+  NUMBER
+  SINGLE_SELECT
+  BOOLEAN
+  LOCATION
+  DIMENSION
+  JSON
+}
+
 enum AssetType {
   DOCUMENT_HANDLING
   COURIER_SERVICE
@@ -51,7 +71,9 @@ enum AssetType {
 
 enum AssetStatus {
   DRAFT
+  PENDING_APPROVAL
   ACTIVE
+  REJECTED
   INACTIVE
   ARCHIVED
 }
@@ -63,12 +85,127 @@ enum AvailabilityStatus {
   CANCELLED
 }
 
+enum AuctionType {
+  FORWARD
+  REVERSE
+}
+
+enum AuctionStatus {
+  DRAFT
+  SCHEDULED
+  OPEN
+  CLOSED
+  CANCELLED
+}
+
+enum BidStatus {
+  ACTIVE
+  WITHDRAWN
+  WINNING
+  REJECTED
+}
+
+enum OrderType {
+  FORWARD_AUCTION
+  REVERSE_AUCTION
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum WalletTransactionType {
+  TOP_UP
+  PAYMENT
+  REFUND
+}
+
+enum WalletTransactionStatus {
+  SUCCEEDED
+  FAILED
+}
+
+enum PaymentTargetType {
+  AUCTION_ORDER
+  RENTAL_ORDER
+}
+
+enum OrderTimelineEventType {
+  CREATED
+  PAYMENT_PENDING
+  PAYMENT_SUCCEEDED
+  STATUS_CHANGED
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+enum PaymentSimulationMode {
+  WALLET
+  MARK_AS_PAID
+}
+
+enum IdempotencyOperation {
+  WALLET_TOP_UP
+  WALLET_PAYMENT
+  PAYMENT_MARK_AS_PAID
+}
+
+enum RentalOrderStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
+enum ServiceRequestStatus {
+  DRAFT
+  OPEN
+  ON_AUCTION
+  CLOSED
+  CANCELLED
+}
+
+enum NotificationType {
+  WALLET_TOP_UP
+  PAYMENT_SUCCEEDED
+  BID_SUBMITTED
+  BID_WITHDRAWN
+  AUCTION_CLOSED
+  AUCTION_WINNER_SELECTED
+  ORDER_CANCELLED
+  ORDER_COMPLETED
+  RENTAL_CANCELLED
+  RENTAL_COMPLETED
+  VERIFICATION_APPROVED
+  VERIFICATION_REJECTED
+  LISTING_APPROVED
+  LISTING_REJECTED
+}
+
+enum NotificationOutboxStatus {
+  PENDING
+  PROCESSING
+  PUBLISHED
+  FAILED
+}
+
 model User {
   id                 String                 @id @default(uuid()) @db.Uuid
   name               String                 @db.VarChar(120)
   email              String                 @unique @db.VarChar(180)
   passwordHash       String                 @map("password_hash")
   phone              String?                @db.VarChar(30)
+  emailVerifiedAt    DateTime?              @map("email_verified_at")
   verificationStatus UserVerificationStatus @default(UNVERIFIED) @map("verification_status")
   status             UserStatus             @default(ACTIVE)
   createdAt          DateTime               @default(now()) @map("created_at")
@@ -76,9 +213,27 @@ model User {
 
   roles                        UserRole[]
   refreshTokens                RefreshToken[]
-  verificationRequests         VerificationRequest[] @relation("UserVerificationRequests")
-  reviewedVerificationRequests VerificationRequest[] @relation("VerificationReviewer")
-  assets                       Asset[]
+  emailVerificationTokens      EmailVerificationToken[]
+  passwordResetTokens          PasswordResetToken[]
+  verificationRequests         VerificationRequest[]    @relation("UserVerificationRequests")
+  reviewedVerificationRequests VerificationRequest[]    @relation("VerificationReviewer")
+  assets                       Asset[]                  @relation("AssetOwner")
+  reviewedAssets               Asset[]                  @relation("AssetReviewer")
+  createdAuctions              Auction[]
+  bids                         Bid[]
+  ordersAsBuyer                Order[]                  @relation("OrderBuyer")
+  ordersAsVendor               Order[]                  @relation("OrderVendor")
+  paymentsAsPayer              Payment[]                @relation("PaymentPayer")
+  paymentsMarkedAsPaid         Payment[]                @relation("PaymentMarkedPaidBy")
+  rentalOrdersAsBuyer          RentalOrder[]            @relation("RentalBuyer")
+  rentalOrdersAsVendor         RentalOrder[]            @relation("RentalVendor")
+  serviceRequests              ServiceRequest[]
+  wallet                       Wallet?
+  walletTransactions           WalletTransaction[]
+  notifications                Notification[]
+  auditLogs                    AuditLog[]
+  orderTimelineEvents          OrderTimelineEvent[]
+  idempotencyRecords           IdempotencyRecord[]
 
   @@index([verificationStatus])
   @@index([status])
@@ -125,20 +280,77 @@ model RefreshToken {
   @@map("refresh_tokens")
 }
 
+model EmailVerificationToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([consumedAt])
+  @@map("email_verification_tokens")
+}
+
+model PasswordResetToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([consumedAt])
+  @@map("password_reset_tokens")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  actorRole  String?  @map("actor_role") @db.VarChar(40)
+  action     String   @db.VarChar(120)
+  entityType String?  @map("entity_type") @db.VarChar(120)
+  entityId   String?  @map("entity_id") @db.VarChar(120)
+  statusCode Int?     @map("status_code")
+  ipAddress  String?  @map("ip_address") @db.VarChar(80)
+  userAgent  String?  @map("user_agent") @db.VarChar(500)
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId])
+  @@index([action])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
 model VerificationRequest {
-  id             String                    @id @default(uuid()) @db.Uuid
-  userId         String                    @map("user_id") @db.Uuid
-  status         VerificationRequestStatus @default(PENDING)
-  documentType   VerificationDocumentType  @map("document_type")
-  documentNumber String?                   @map("document_number") @db.VarChar(100)
-  documentUrl    String                    @map("document_url") @db.VarChar(500)
-  companyName    String?                   @map("company_name") @db.VarChar(160)
-  submittedNote  String?                   @map("submitted_note") @db.VarChar(1000)
-  reviewNote     String?                   @map("review_note") @db.VarChar(1000)
-  reviewerId     String?                   @map("reviewer_id") @db.Uuid
-  reviewedAt     DateTime?                 @map("reviewed_at")
-  createdAt      DateTime                  @default(now()) @map("created_at")
-  updatedAt      DateTime                  @updatedAt @map("updated_at")
+  id                   String                    @id @default(uuid()) @db.Uuid
+  userId               String                    @map("user_id") @db.Uuid
+  status               VerificationRequestStatus @default(PENDING)
+  documentType         VerificationDocumentType  @map("document_type")
+  documentNumber       String?                   @map("document_number") @db.VarChar(100)
+  documentUrl          String                    @map("document_url") @db.VarChar(500)
+  documentOriginalName String?                   @map("document_original_name") @db.VarChar(255)
+  documentMimeType     String?                   @map("document_mime_type") @db.VarChar(120)
+  documentSizeBytes    Int?                      @map("document_size_bytes")
+  companyName          String?                   @map("company_name") @db.VarChar(160)
+  submittedNote        String?                   @map("submitted_note") @db.VarChar(1000)
+  reviewNote           String?                   @map("review_note") @db.VarChar(1000)
+  reviewerId           String?                   @map("reviewer_id") @db.Uuid
+  reviewedAt           DateTime?                 @map("reviewed_at")
+  createdAt            DateTime                  @default(now()) @map("created_at")
+  updatedAt            DateTime                  @updatedAt @map("updated_at")
 
   user     User  @relation("UserVerificationRequests", fields: [userId], references: [id], onDelete: Cascade)
   reviewer User? @relation("VerificationReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
@@ -149,9 +361,88 @@ model VerificationRequest {
   @@map("verification_requests")
 }
 
+model MarketplaceConfig {
+  id                      String                @id @default(uuid()) @db.Uuid
+  listingApprovalRequired Boolean               @default(true) @map("listing_approval_required")
+  sellerKybRequired       Boolean               @default(true) @map("seller_kyb_required")
+  buyerKycRequired        Boolean               @default(false) @map("buyer_kyc_required")
+  buyerKycThresholdAmount Decimal?              @map("buyer_kyc_threshold_amount") @db.Decimal(14, 2)
+  marketplaceMode         MarketplaceMode       @default(MULTI_SELLER) @map("marketplace_mode")
+  defaultCurrency         String                @default("IDR") @map("default_currency") @db.VarChar(3)
+  paymentSimulationMode   PaymentSimulationMode @default(WALLET) @map("payment_simulation_mode")
+  createdAt               DateTime              @default(now()) @map("created_at")
+  updatedAt               DateTime              @updatedAt @map("updated_at")
+
+  @@map("marketplace_configs")
+}
+
+model Category {
+  id           String         @id @default(uuid()) @db.Uuid
+  name         String         @db.VarChar(120)
+  slug         String         @unique @db.VarChar(140)
+  description  String?        @db.VarChar(1000)
+  durationUnit String         @default("day") @map("duration_unit") @db.VarChar(40)
+  status       CategoryStatus @default(ACTIVE)
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  attributes      CategoryAttribute[]
+  assets          Asset[]
+  serviceRequests ServiceRequest[]
+
+  @@index([status])
+  @@map("categories")
+}
+
+model AttributeType {
+  id           String             @id @default(uuid()) @db.Uuid
+  code         String             @unique @db.VarChar(80)
+  name         String             @db.VarChar(120)
+  valueType    AttributeValueType @map("value_type")
+  description  String?            @db.VarChar(1000)
+  configSchema Json?              @map("config_schema")
+  isActive     Boolean            @default(true) @map("is_active")
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+
+  categoryAttributes CategoryAttribute[]
+
+  @@index([valueType])
+  @@index([isActive])
+  @@map("attribute_types")
+}
+
+model CategoryAttribute {
+  id              String   @id @default(uuid()) @db.Uuid
+  categoryId      String   @map("category_id") @db.Uuid
+  attributeTypeId String   @map("attribute_type_id") @db.Uuid
+  label           String   @db.VarChar(140)
+  isRequired      Boolean  @default(false) @map("is_required")
+  isFilterable    Boolean  @default(false) @map("is_filterable")
+  options         Json?
+  validation      Json?
+  sortOrder       Int      @default(0) @map("sort_order")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  category         Category                   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  attributeType    AttributeType              @relation(fields: [attributeTypeId], references: [id], onDelete: Restrict)
+  listingValues    ListingAttributeValue[]
+  jobRequestValues JobRequestAttributeValue[]
+
+  @@unique([categoryId, label])
+  @@index([categoryId])
+  @@index([attributeTypeId])
+  @@index([categoryId, isActive])
+  @@index([categoryId, isFilterable])
+  @@map("category_attributes")
+}
+
 model Asset {
   id            String      @id @default(uuid()) @db.Uuid
   ownerId       String      @map("owner_id") @db.Uuid
+  categoryId    String?     @map("category_id") @db.Uuid
   name          String      @db.VarChar(160)
   description   String?     @db.VarChar(1000)
   assetType     AssetType   @map("asset_type")
@@ -161,16 +452,52 @@ model Asset {
   capacityValue Decimal?    @map("capacity_value") @db.Decimal(12, 2)
   capacityUnit  String?     @map("capacity_unit") @db.VarChar(30)
   metadata      Json?
+  submittedAt   DateTime?   @map("submitted_at")
+  reviewerId    String?     @map("reviewer_id") @db.Uuid
+  reviewedAt    DateTime?   @map("reviewed_at")
+  reviewNote    String?     @map("review_note") @db.VarChar(1000)
   createdAt     DateTime    @default(now()) @map("created_at")
   updatedAt     DateTime    @updatedAt @map("updated_at")
 
-  owner          User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  availabilities AssetAvailability[]
+  owner           User                    @relation("AssetOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  reviewer        User?                   @relation("AssetReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  category        Category?               @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  attributeValues ListingAttributeValue[]
+  availabilities  AssetAvailability[]
+  auctions        Auction[]
+  bids            Bid[]
+  orders          Order[]
+  rentalOrders    RentalOrder[]
 
   @@index([ownerId])
+  @@index([reviewerId])
+  @@index([categoryId])
   @@index([assetType])
   @@index([status])
   @@map("assets")
+}
+
+model ListingAttributeValue {
+  id                  String   @id @default(uuid()) @db.Uuid
+  assetId             String   @map("asset_id") @db.Uuid
+  categoryAttributeId String   @map("category_attribute_id") @db.Uuid
+  value               Json
+  normalizedText      String?  @map("normalized_text") @db.VarChar(500)
+  normalizedNumber    Decimal? @map("normalized_number") @db.Decimal(14, 2)
+  normalizedBoolean   Boolean? @map("normalized_boolean")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  asset             Asset             @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  categoryAttribute CategoryAttribute @relation(fields: [categoryAttributeId], references: [id], onDelete: Restrict)
+
+  @@unique([assetId, categoryAttributeId])
+  @@index([assetId])
+  @@index([categoryAttributeId])
+  @@index([normalizedText])
+  @@index([normalizedNumber])
+  @@index([normalizedBoolean])
+  @@map("listing_attribute_values")
 }
 
 model AssetAvailability {
@@ -185,7 +512,10 @@ model AssetAvailability {
   createdAt   DateTime           @default(now()) @map("created_at")
   updatedAt   DateTime           @updatedAt @map("updated_at")
 
-  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  asset        Asset         @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  auctions     Auction[]
+  orders       Order[]
+  rentalOrders RentalOrder[]
 
   @@index([assetId])
   @@index([status])
@@ -193,4 +523,381 @@ model AssetAvailability {
   @@index([endAt])
   @@index([assetId, startAt, endAt])
   @@map("asset_availabilities")
+}
+
+model RentalOrder {
+  id                    String            @id @default(uuid()) @db.Uuid
+  buyerId               String            @map("buyer_id") @db.Uuid
+  vendorId              String            @map("vendor_id") @db.Uuid
+  assetId               String            @map("asset_id") @db.Uuid
+  availabilityId        String            @map("availability_id") @db.Uuid
+  priceAmount           Decimal           @map("price_amount") @db.Decimal(14, 2)
+  currency              String            @default("IDR") @db.VarChar(3)
+  status                RentalOrderStatus @default(PENDING_PAYMENT)
+  notes                 String?           @db.VarChar(1000)
+  specificationSnapshot Json              @map("specification_snapshot")
+  paymentExpiresAt      DateTime?         @map("payment_expires_at")
+  confirmedAt           DateTime?         @map("confirmed_at")
+  cancelledAt           DateTime?         @map("cancelled_at")
+  completedAt           DateTime?         @map("completed_at")
+  createdAt             DateTime          @default(now()) @map("created_at")
+  updatedAt             DateTime          @updatedAt @map("updated_at")
+
+  buyer        User                 @relation("RentalBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+  vendor       User                 @relation("RentalVendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  asset        Asset                @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  availability AssetAvailability    @relation(fields: [availabilityId], references: [id], onDelete: Restrict)
+  payment      Payment?
+  timeline     OrderTimelineEvent[]
+
+  @@index([buyerId])
+  @@index([vendorId])
+  @@index([assetId])
+  @@index([availabilityId])
+  @@index([status])
+  @@index([status, paymentExpiresAt])
+  @@index([createdAt])
+  @@map("rental_orders")
+}
+
+model ServiceRequest {
+  id                  String               @id @default(uuid()) @db.Uuid
+  buyerId             String               @map("buyer_id") @db.Uuid
+  categoryId          String?              @map("category_id") @db.Uuid
+  requestType         AssetType            @map("request_type")
+  title               String               @db.VarChar(180)
+  description         String?              @db.VarChar(1000)
+  originLocation      String?              @map("origin_location") @db.VarChar(180)
+  destinationLocation String?              @map("destination_location") @db.VarChar(180)
+  startAt             DateTime             @map("start_at")
+  endAt               DateTime             @map("end_at")
+  maxBudget           Decimal?             @map("max_budget") @db.Decimal(14, 2)
+  currency            String               @default("IDR") @db.VarChar(3)
+  status              ServiceRequestStatus @default(DRAFT)
+  metadata            Json?
+  openedAt            DateTime?            @map("opened_at")
+  cancelledAt         DateTime?            @map("cancelled_at")
+  closedAt            DateTime?            @map("closed_at")
+  createdAt           DateTime             @default(now()) @map("created_at")
+  updatedAt           DateTime             @updatedAt @map("updated_at")
+
+  buyer                    User                       @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  category                 Category?                  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  requestedAttributeValues JobRequestAttributeValue[]
+  auctions                 Auction[]
+  orders                   Order[]
+
+  @@index([buyerId])
+  @@index([categoryId])
+  @@index([requestType])
+  @@index([status])
+  @@index([startAt])
+  @@index([endAt])
+  @@map("service_requests")
+}
+
+model JobRequestAttributeValue {
+  id                  String   @id @default(uuid()) @db.Uuid
+  serviceRequestId    String   @map("service_request_id") @db.Uuid
+  categoryAttributeId String   @map("category_attribute_id") @db.Uuid
+  value               Json
+  normalizedText      String?  @map("normalized_text") @db.VarChar(500)
+  normalizedNumber    Decimal? @map("normalized_number") @db.Decimal(14, 2)
+  normalizedBoolean   Boolean? @map("normalized_boolean")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  serviceRequest    ServiceRequest    @relation(fields: [serviceRequestId], references: [id], onDelete: Cascade)
+  categoryAttribute CategoryAttribute @relation(fields: [categoryAttributeId], references: [id], onDelete: Restrict)
+
+  @@unique([serviceRequestId, categoryAttributeId])
+  @@index([serviceRequestId])
+  @@index([categoryAttributeId])
+  @@index([normalizedText])
+  @@index([normalizedNumber])
+  @@index([normalizedBoolean])
+  @@map("job_request_attribute_values")
+}
+
+model Auction {
+  id               String        @id @default(uuid()) @db.Uuid
+  creatorId        String        @map("creator_id") @db.Uuid
+  assetId          String?       @map("asset_id") @db.Uuid
+  availabilityId   String?       @map("availability_id") @db.Uuid
+  serviceRequestId String?       @map("service_request_id") @db.Uuid
+  title            String        @db.VarChar(180)
+  description      String?       @db.VarChar(1000)
+  auctionType      AuctionType   @map("auction_type")
+  status           AuctionStatus @default(DRAFT)
+  startAt          DateTime      @map("start_at")
+  endAt            DateTime      @map("end_at")
+  startingPrice    Decimal       @map("starting_price") @db.Decimal(14, 2)
+  reservePrice     Decimal?      @map("reserve_price") @db.Decimal(14, 2)
+  bidStepAmount    Decimal?      @map("bid_step_amount") @db.Decimal(14, 2)
+  currency         String        @default("IDR") @db.VarChar(3)
+  publishedAt      DateTime?     @map("published_at")
+  cancelledAt      DateTime?     @map("cancelled_at")
+  closedAt         DateTime?     @map("closed_at")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  creator        User               @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  asset          Asset?             @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  availability   AssetAvailability? @relation(fields: [availabilityId], references: [id], onDelete: Restrict)
+  serviceRequest ServiceRequest?    @relation(fields: [serviceRequestId], references: [id], onDelete: Restrict)
+  bids           Bid[]
+  order          Order?
+
+  @@index([creatorId])
+  @@index([assetId])
+  @@index([availabilityId])
+  @@index([serviceRequestId])
+  @@index([auctionType])
+  @@index([status])
+  @@index([startAt])
+  @@index([endAt])
+  @@map("auctions")
+}
+
+model Bid {
+  id          String    @id @default(uuid()) @db.Uuid
+  auctionId   String    @map("auction_id") @db.Uuid
+  bidderId    String    @map("bidder_id") @db.Uuid
+  assetId     String?   @map("asset_id") @db.Uuid
+  amount      Decimal   @db.Decimal(14, 2)
+  currency    String    @default("IDR") @db.VarChar(3)
+  status      BidStatus @default(ACTIVE)
+  notes       String?   @db.VarChar(1000)
+  submittedAt DateTime  @default(now()) @map("submitted_at")
+  withdrawnAt DateTime? @map("withdrawn_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  auction Auction @relation(fields: [auctionId], references: [id], onDelete: Restrict)
+  bidder  User    @relation(fields: [bidderId], references: [id], onDelete: Restrict)
+  asset   Asset?  @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  order   Order?
+
+  @@index([auctionId])
+  @@index([bidderId])
+  @@index([assetId])
+  @@index([status])
+  @@index([amount])
+  @@index([submittedAt])
+  @@map("bids")
+}
+
+model Order {
+  id                    String      @id @default(uuid()) @db.Uuid
+  orderType             OrderType   @map("order_type")
+  auctionId             String      @unique @map("auction_id") @db.Uuid
+  winningBidId          String      @unique @map("winning_bid_id") @db.Uuid
+  buyerId               String      @map("buyer_id") @db.Uuid
+  vendorId              String      @map("vendor_id") @db.Uuid
+  assetId               String?     @map("asset_id") @db.Uuid
+  availabilityId        String?     @map("availability_id") @db.Uuid
+  serviceRequestId      String?     @map("service_request_id") @db.Uuid
+  amount                Decimal     @db.Decimal(14, 2)
+  currency              String      @default("IDR") @db.VarChar(3)
+  status                OrderStatus @default(PENDING_PAYMENT)
+  notes                 String?     @db.VarChar(1000)
+  specificationSnapshot Json        @map("specification_snapshot")
+  paymentExpiresAt      DateTime?   @map("payment_expires_at")
+  confirmedAt           DateTime?   @map("confirmed_at")
+  cancelledAt           DateTime?   @map("cancelled_at")
+  completedAt           DateTime?   @map("completed_at")
+  createdAt             DateTime    @default(now()) @map("created_at")
+  updatedAt             DateTime    @updatedAt @map("updated_at")
+
+  auction        Auction              @relation(fields: [auctionId], references: [id], onDelete: Restrict)
+  winningBid     Bid                  @relation(fields: [winningBidId], references: [id], onDelete: Restrict)
+  buyer          User                 @relation("OrderBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+  vendor         User                 @relation("OrderVendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  asset          Asset?               @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  availability   AssetAvailability?   @relation(fields: [availabilityId], references: [id], onDelete: Restrict)
+  serviceRequest ServiceRequest?      @relation(fields: [serviceRequestId], references: [id], onDelete: Restrict)
+  payment        Payment?
+  timeline       OrderTimelineEvent[]
+
+  @@index([orderType])
+  @@index([buyerId])
+  @@index([vendorId])
+  @@index([assetId])
+  @@index([availabilityId])
+  @@index([serviceRequestId])
+  @@index([status])
+  @@index([status, paymentExpiresAt])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderTimelineEvent {
+  id            String                 @id @default(uuid()) @db.Uuid
+  targetType    PaymentTargetType      @map("target_type")
+  orderId       String?                @map("order_id") @db.Uuid
+  rentalOrderId String?                @map("rental_order_id") @db.Uuid
+  actorId       String?                @map("actor_id") @db.Uuid
+  eventType     OrderTimelineEventType @map("event_type")
+  fromStatus    String?                @map("from_status") @db.VarChar(60)
+  toStatus      String?                @map("to_status") @db.VarChar(60)
+  title         String                 @db.VarChar(160)
+  message       String                 @db.VarChar(1000)
+  metadata      Json?
+  occurredAt    DateTime               @default(now()) @map("occurred_at")
+  createdAt     DateTime               @default(now()) @map("created_at")
+
+  order       Order?       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  rentalOrder RentalOrder? @relation(fields: [rentalOrderId], references: [id], onDelete: Cascade)
+  actor       User?        @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([targetType])
+  @@index([orderId])
+  @@index([rentalOrderId])
+  @@index([actorId])
+  @@index([eventType])
+  @@index([occurredAt])
+  @@map("order_timeline_events")
+}
+
+model Wallet {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique @map("user_id") @db.Uuid
+  balance   Decimal  @default(0) @db.Decimal(14, 2)
+  currency  String   @default("IDR") @db.VarChar(3)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payments     Payment[]
+  transactions WalletTransaction[]
+
+  @@index([currency])
+  @@map("wallets")
+}
+
+model WalletTransaction {
+  id            String                  @id @default(uuid()) @db.Uuid
+  walletId      String                  @map("wallet_id") @db.Uuid
+  userId        String                  @map("user_id") @db.Uuid
+  paymentId     String?                 @map("payment_id") @db.Uuid
+  type          WalletTransactionType
+  status        WalletTransactionStatus @default(SUCCEEDED)
+  amount        Decimal                 @db.Decimal(14, 2)
+  currency      String                  @default("IDR") @db.VarChar(3)
+  balanceBefore Decimal                 @map("balance_before") @db.Decimal(14, 2)
+  balanceAfter  Decimal                 @map("balance_after") @db.Decimal(14, 2)
+  description   String?                 @db.VarChar(1000)
+  referenceType String?                 @map("reference_type") @db.VarChar(60)
+  referenceId   String?                 @map("reference_id") @db.Uuid
+  createdAt     DateTime                @default(now()) @map("created_at")
+
+  wallet  Wallet   @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  user    User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([walletId])
+  @@index([userId])
+  @@index([paymentId])
+  @@index([type])
+  @@index([status])
+  @@index([createdAt])
+  @@map("wallet_transactions")
+}
+
+model Payment {
+  id              String                @id @default(uuid()) @db.Uuid
+  payerId         String                @map("payer_id") @db.Uuid
+  walletId        String?               @map("wallet_id") @db.Uuid
+  markedPaidById  String?               @map("marked_paid_by_id") @db.Uuid
+  targetType      PaymentTargetType     @map("target_type")
+  simulationMode  PaymentSimulationMode @default(WALLET) @map("simulation_mode")
+  orderId         String?               @unique @map("order_id") @db.Uuid
+  rentalOrderId   String?               @unique @map("rental_order_id") @db.Uuid
+  amount          Decimal               @db.Decimal(14, 2)
+  currency        String                @default("IDR") @db.VarChar(3)
+  status          PaymentStatus         @default(PENDING)
+  paidAt          DateTime?             @map("paid_at")
+  markedPaidNote  String?               @map("marked_paid_note") @db.VarChar(1000)
+  failedReason    String?               @map("failed_reason") @db.VarChar(1000)
+  receiptNumber   String?               @unique @map("receipt_number") @db.VarChar(40)
+  receiptSnapshot Json?                 @map("receipt_snapshot")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+
+  payer        User                @relation("PaymentPayer", fields: [payerId], references: [id], onDelete: Restrict)
+  wallet       Wallet?             @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  markedPaidBy User?               @relation("PaymentMarkedPaidBy", fields: [markedPaidById], references: [id], onDelete: Restrict)
+  order        Order?              @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  rentalOrder  RentalOrder?        @relation(fields: [rentalOrderId], references: [id], onDelete: Restrict)
+  transactions WalletTransaction[]
+
+  @@index([payerId])
+  @@index([walletId])
+  @@index([markedPaidById])
+  @@index([targetType])
+  @@index([simulationMode])
+  @@index([status])
+  @@index([createdAt])
+  @@map("payments")
+}
+
+model IdempotencyRecord {
+  id           String               @id @default(uuid()) @db.Uuid
+  userId       String               @map("user_id") @db.Uuid
+  operation    IdempotencyOperation
+  key          String               @db.VarChar(128)
+  requestHash  String               @map("request_hash") @db.Char(64)
+  responseBody Json?                @map("response_body")
+  createdAt    DateTime             @default(now()) @map("created_at")
+  updatedAt    DateTime             @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, operation, key])
+  @@index([createdAt])
+  @@map("idempotency_records")
+}
+
+model Notification {
+  id            String           @id @default(uuid()) @db.Uuid
+  userId        String           @map("user_id") @db.Uuid
+  type          NotificationType
+  title         String           @db.VarChar(160)
+  message       String           @db.VarChar(1000)
+  referenceType String?          @map("reference_type") @db.VarChar(60)
+  referenceId   String?          @map("reference_id") @db.Uuid
+  readAt        DateTime?        @map("read_at")
+  createdAt     DateTime         @default(now()) @map("created_at")
+
+  user        User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  outboxEvent NotificationOutboxEvent?
+
+  @@index([userId])
+  @@index([type])
+  @@index([readAt])
+  @@index([createdAt])
+  @@index([referenceType, referenceId])
+  @@map("notifications")
+}
+
+model NotificationOutboxEvent {
+  id             String                   @id @default(uuid()) @db.Uuid
+  notificationId String                   @unique @map("notification_id") @db.Uuid
+  status         NotificationOutboxStatus @default(PENDING)
+  attemptCount   Int                      @default(0) @map("attempt_count")
+  availableAt    DateTime                 @default(now()) @map("available_at")
+  lockedAt       DateTime?                @map("locked_at")
+  publishedAt    DateTime?                @map("published_at")
+  lastError      String?                  @map("last_error") @db.VarChar(1000)
+  createdAt      DateTime                 @default(now()) @map("created_at")
+  updatedAt      DateTime                 @updatedAt @map("updated_at")
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([status, availableAt])
+  @@index([status, lockedAt])
+  @@index([status, publishedAt])
+  @@index([status, createdAt])
+  @@index([createdAt])
+  @@map("notification_outbox_events")
 }

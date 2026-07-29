@@ -1,0 +1,20 @@
+ALTER TYPE "AssetStatus" ADD VALUE IF NOT EXISTS 'PENDING_APPROVAL';
+ALTER TYPE "AssetStatus" ADD VALUE IF NOT EXISTS 'REJECTED';
+
+ALTER TYPE "NotificationType" ADD VALUE IF NOT EXISTS 'LISTING_APPROVED';
+ALTER TYPE "NotificationType" ADD VALUE IF NOT EXISTS 'LISTING_REJECTED';
+
+ALTER TABLE "assets"
+ADD COLUMN "submitted_at" TIMESTAMP(3),
+ADD COLUMN "reviewer_id" UUID,
+ADD COLUMN "reviewed_at" TIMESTAMP(3),
+ADD COLUMN "review_note" VARCHAR(1000);
+
+CREATE INDEX "assets_reviewer_id_idx" ON "assets"("reviewer_id");
+
+ALTER TABLE "assets"
+ADD CONSTRAINT "assets_reviewer_id_fkey"
+FOREIGN KEY ("reviewer_id")
+REFERENCES "users"("id")
+ON DELETE SET NULL
+ON UPDATE CASCADE;
