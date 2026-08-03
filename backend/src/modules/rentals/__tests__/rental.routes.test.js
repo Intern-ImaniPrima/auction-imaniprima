@@ -1,0 +1,328 @@
+const mockAuthState = {
+  userId: '11111111-1111-4111-8111-111111111111',
+  roles: ['BUYER'],
+  verificationStatus: 'VERIFIED'
+};
+
+jest.mock('../../../middlewares/auth.middleware', () => ({
+  authenticate: (req, res, next) => {
+    req.auth = {
+      userId: mockAuthState.userId,
+      roles: mockAuthState.roles
+    };
+    req.user = {
+      id: mockAuthState.userId,
+      roles: mockAuthState.roles,
+      verificationStatus: mockAuthState.verificationStatus
+    };
+    next();
+  },
+  authorizeRoles:
+    (...allowedRoles) =>
+    (req, res, next) => {
+      const HttpError = require('../../../utils/http-error');
+      const hasAllowedRole = req.auth.roles.some((role) => allowedRoles.includes(role));
+
+      if (!hasAllowedRole) {
+        return next(new HttpError(403, 'Insufficient role permission'));
+      }
+
+      return next();
+    }
+}));
+
+jest.mock('../rental.service', () => ({
+  cancel: jest.fn(),
+  complete: jest.fn(),
+  create: jest.fn(),
+  getById: jest.fn(),
+  listAvailableSlots: jest.fn(),
+  list: jest.fn(),
+  listTimeline: jest.fn(),
+  listMine: jest.fn()
+}));
+
+const request = require('supertest');
+
+const app = require('../../../app');
+const { RENTAL_ORDER_STATUSES } = require('../../../constants/rentals');
+const rentalService = require('../rental.service');
+
+const rentalId = '22222222-2222-4222-8222-222222222222';
+const availabilityId = '33333333-3333-4333-8333-333333333333';
+
+function createRental(overrides = {}) {
+  return {
+    id: rentalId,
+    buyerId: mockAuthState.userId,
+    vendorId: '44444444-4444-4444-8444-444444444444',
+    assetId: '55555555-5555-4555-8555-555555555555',
+    availabilityId,
+    priceAmount: 100000,
+    currency: 'IDR',
+    status: RENTAL_ORDER_STATUSES.PENDING_PAYMENT,
+    notes: null,
+    paymentExpiresAt: '2026-07-01T00:30:00.000Z',
+    confirmedAt: null,
+    cancelledAt: null,
+    completedAt: null,
+    createdAt: '2026-07-01T00:00:00.000Z',
+    updatedAt: '2026-07-01T00:00:00.000Z',
+    buyer: null,
+    vendor: null,
+    asset: null,
+    availability: null,
+    ...overrides
+  };
+}
+
+function createTimelineEvent(overrides = {}) {
+  return {
+    id: '99999999-9999-4999-8999-999999999999',
+    targetType: 'RENTAL_ORDER',
+    orderId: null,
+    rentalOrderId: rentalId,
+    actorId: mockAuthState.userId,
+    eventType: 'CREATED',
+    fromStatus: null,
+    toStatus: RENTAL_ORDER_STATUSES.PENDING_PAYMENT,
+    title: 'Rental order dibuat',
+    message: 'Rental order dibuat dan menunggu pembayaran.',
+    metadata: null,
+    occurredAt: '2026-07-01T00:00:00.000Z',
+    createdAt: '2026-07-01T00:00:00.000Z',
+    actor: null,
+    ...overrides
+  };
+}
+
+describe('Rental routes', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockAuthState.userId = '11111111-1111-4111-8111-111111111111';
+    mockAuthState.roles = ['BUYER'];
+    mockAuthState.verificationStatus = 'VERIFIED';
+  });
+
+  it('creates rental for buyer users', async () => {
+    rentalService.create.mockResolvedValue(createRental());
+
+    const response = await request(app).post('/api/v1/rentals').send({
+      availabilityId,
+      notes: 'Need secure pickup'
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body.message).toBe('Rental created successfully');
+    expect(rentalService.create).toHaveBeenCalledWith(
+      {
+        userId: mockAuthState.userId,
+        roles: mockAuthState.roles
+      },
+      expect.objectContaining({
+        roles: ['BUYER']
+      }),
+      {
+        availabilityId,
+        notes: 'Need secure pickup'
+      }
+    );
+  });
+
+  it('blocks non-buyer users from creating rental', async () => {
+    mockAuthState.roles = ['VENDOR'];
+
+    const response = await request(app).post('/api/v1/rentals').send({
+      availabilityId
+    });
+
+    expect(response.status).toBe(403);
+    expect(response.body.message).toBe('Insufficient role permission');
+    expect(rentalService.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid availability id', async () => {
+    const response = await request(app).post('/api/v1/rentals').send({
+      availabilityId: 'not-a-uuid'
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('Validation failed');
+    expect(rentalService.create).not.toHaveBeenCalled();
+  });
+
+  it('lists rentals related to the current user with parsed query values', async () => {
+    rentalService.listMine.mockResolvedValue({
+      items: [createRental()],
+      meta: {
+        page: 2,
+        limit: 5,
+        total: 6,
+        totalPages: 2
+      }
+    });
+
+    const response = await request(app).get(`/api/v1/rentals/me?status=${RENTAL_ORDER_STATUSES.PENDING_PAYMENT}&page=2&limit=5`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('My rentals retrieved successfully');
+    expect(rentalService.listMine).toHaveBeenCalledWith(
+      {
+        userId: mockAuthState.userId,
+        roles: mockAuthState.roles
+      },
+      {
+        status: RENTAL_ORDER_STATUSES.PENDING_PAYMENT,
+        page: 2,
+        limit: 5
+      }
+    );
+  });
+
+  it('lists available rental slots with parsed filters', async () => {
+    rentalService.listAvailableSlots.mockResolvedValue({
+      items: [
+        {
+          id: availabilityId,
+          assetId: '55555555-5555-4555-8555-555555555555',
+          status: 'AVAILABLE',
+          startAt: '2026-07-02T01:00:00.000Z',
+          endAt: '2026-07-02T03:00:00.000Z',
+          priceAmount: 100000,
+          currency: 'IDR',
+          asset: null
+        }
+      ],
+      meta: {
+        page: 1,
+        limit: 10,
+        total: 1,
+        totalPages: 1
+      }
+    });
+
+    const response = await request(app).get(
+      '/api/v1/rentals/available-slots?assetType=COURIER_SERVICE&location=Jakarta&minPrice=50000&maxPrice=250000&page=1&limit=10'
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Available rental slots retrieved successfully');
+    expect(rentalService.listAvailableSlots).toHaveBeenCalledWith(
+      {
+        userId: mockAuthState.userId,
+        roles: mockAuthState.roles
+      },
+      {
+        assetType: 'COURIER_SERVICE',
+        location: 'Jakarta',
+        minPrice: 50000,
+        maxPrice: 250000,
+        page: 1,
+        limit: 10
+      }
+    );
+  });
+
+  it('rejects invalid available slot price range', async () => {
+    const response = await request(app).get('/api/v1/rentals/available-slots?minPrice=250000&maxPrice=50000');
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('Validation failed');
+    expect(rentalService.listAvailableSlots).not.toHaveBeenCalled();
+  });
+
+  it('lists all rentals for admin users', async () => {
+    mockAuthState.roles = ['ADMIN'];
+    rentalService.list.mockResolvedValue({
+      items: [createRental()],
+      meta: {
+        page: 1,
+        limit: 20,
+        total: 1,
+        totalPages: 1
+      }
+    });
+
+    const response = await request(app).get('/api/v1/rentals');
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Rentals retrieved successfully');
+    expect(rentalService.list).toHaveBeenCalledWith({
+      page: 1,
+      limit: 20
+    });
+  });
+
+  it('retrieves rental detail', async () => {
+    rentalService.getById.mockResolvedValue(createRental());
+
+    const response = await request(app).get(`/api/v1/rentals/${rentalId}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Rental retrieved successfully');
+    expect(rentalService.getById).toHaveBeenCalledWith(rentalId, {
+      userId: mockAuthState.userId,
+      roles: mockAuthState.roles
+    });
+  });
+
+  it('retrieves rental timeline', async () => {
+    rentalService.listTimeline.mockResolvedValue([createTimelineEvent()]);
+
+    const response = await request(app).get(`/api/v1/rentals/${rentalId}/timeline`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Rental timeline retrieved successfully');
+    expect(response.body.data).toHaveLength(1);
+    expect(rentalService.listTimeline).toHaveBeenCalledWith(rentalId, {
+      userId: mockAuthState.userId,
+      roles: mockAuthState.roles
+    });
+  });
+
+  it('cancels a rental', async () => {
+    rentalService.cancel.mockResolvedValue(
+      createRental({
+        status: RENTAL_ORDER_STATUSES.CANCELLED,
+        cancelledAt: '2026-07-01T01:00:00.000Z'
+      })
+    );
+
+    const response = await request(app).patch(`/api/v1/rentals/${rentalId}/cancel`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Rental cancelled successfully');
+    expect(rentalService.cancel).toHaveBeenCalledWith(rentalId, {
+      userId: mockAuthState.userId,
+      roles: mockAuthState.roles
+    });
+  });
+
+  it('does not expose a manual rental confirmation endpoint', async () => {
+    mockAuthState.roles = ['VENDOR'];
+
+    const response = await request(app).patch(`/api/v1/rentals/${rentalId}/confirm`);
+
+    expect(response.status).toBe(404);
+    expect(response.body.message).toContain('not found');
+  });
+
+  it('completes a rental for vendor users', async () => {
+    mockAuthState.roles = ['VENDOR'];
+    rentalService.complete.mockResolvedValue(
+      createRental({
+        status: RENTAL_ORDER_STATUSES.COMPLETED,
+        completedAt: '2026-07-01T02:00:00.000Z'
+      })
+    );
+
+    const response = await request(app).patch(`/api/v1/rentals/${rentalId}/complete`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Rental completed successfully');
+    expect(rentalService.complete).toHaveBeenCalledWith(rentalId, {
+      userId: mockAuthState.userId,
+      roles: mockAuthState.roles
+    });
+  });
+});

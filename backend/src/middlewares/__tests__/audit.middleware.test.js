@@ -1,0 +1,79 @@
+const { EventEmitter } = require('events');
+
+jest.mock('../../modules/audit-logs/audit-log.service', () => ({
+  createSafely: jest.fn(),
+  sanitizeValue: jest.fn((value) => value)
+}));
+
+const auditLogService = require('../../modules/audit-logs/audit-log.service');
+const auditMiddleware = require('../audit.middleware');
+
+function createResponse() {
+  const response = new EventEmitter();
+  response.statusCode = 201;
+  response.locals = {};
+  response.json = jest.fn((body) => body);
+  return response;
+}
+
+function createRequest() {
+  return {
+    method: 'POST',
+    originalUrl: '/api/v1/wallet/top-ups',
+    body: {
+      amount: 100000,
+      currency: 'IDR'
+    },
+    auth: {
+      userId: '11111111-1111-4111-8111-111111111111',
+      roles: ['BUYER']
+    },
+    params: {},
+    ip: '127.0.0.1',
+    get: jest.fn((header) => (header === 'user-agent' ? 'jest' : null))
+  };
+}
+
+describe('Audit middleware', () => {
+  const originalNodeEnv = process.env.NODE_ENV;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.NODE_ENV = 'development';
+  });
+
+  afterAll(() => {
+    process.env.NODE_ENV = originalNodeEnv;
+  });
+
+  it('marks a replayed idempotent mutation without recording it as a new business action', () => {
+    const req = createRequest();
+    const res = createResponse();
+    res.locals.idempotencyReplayed = true;
+
+    auditMiddleware(req, res, jest.fn());
+    res.json({
+      message: 'Wallet topped up successfully',
+      data: {
+        id: '22222222-2222-4222-8222-222222222222'
+      }
+    });
+    res.emit('finish');
+
+    expect(auditLogService.createSafely).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: req.auth.userId,
+        actorRole: 'BUYER',
+        action: 'WALLET_TOP_UP_REPLAYED',
+        entityType: 'WALLET',
+        entityId: '22222222-2222-4222-8222-222222222222',
+        statusCode: 201,
+        metadata: expect.objectContaining({
+          idempotencyReplayed: true,
+          method: 'POST',
+          path: '/api/v1/wallet/top-ups'
+        })
+      })
+    );
+  });
+});

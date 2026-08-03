@@ -28,9 +28,30 @@ const refreshSchema = z.object({
 
 const logoutSchema = refreshSchema;
 
+const requestEmailVerificationSchema = z.object({
+  email: normalizedEmail
+});
+
+const confirmEmailVerificationSchema = z.object({
+  token: z.string().trim().min(32, 'Email verification token is required').max(512)
+});
+
+const forgotPasswordSchema = z.object({
+  email: normalizedEmail
+});
+
+const resetPasswordSchema = z.object({
+  token: z.string().trim().min(32, 'Password reset token is required').max(512),
+  password
+});
+
 module.exports = {
+  confirmEmailVerificationSchema,
+  forgotPasswordSchema,
   loginSchema,
   logoutSchema,
   refreshSchema,
-  registerSchema
+  registerSchema,
+  requestEmailVerificationSchema,
+  resetPasswordSchema
 };

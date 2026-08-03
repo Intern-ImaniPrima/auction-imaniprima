@@ -9,9 +9,16 @@ const ASSET_TYPES = Object.freeze({
 
 const ASSET_STATUSES = Object.freeze({
   DRAFT: 'DRAFT',
+  PENDING_APPROVAL: 'PENDING_APPROVAL',
   ACTIVE: 'ACTIVE',
+  REJECTED: 'REJECTED',
   INACTIVE: 'INACTIVE',
   ARCHIVED: 'ARCHIVED'
+});
+
+const ASSET_REVIEW_DECISIONS = Object.freeze({
+  APPROVE: 'APPROVE',
+  REJECT: 'REJECT'
 });
 
 const AVAILABILITY_STATUSES = Object.freeze({
@@ -22,6 +29,7 @@ const AVAILABILITY_STATUSES = Object.freeze({
 });
 
 module.exports = {
+  ASSET_REVIEW_DECISIONS,
   ASSET_STATUSES,
   ASSET_TYPES,
   AVAILABILITY_STATUSES

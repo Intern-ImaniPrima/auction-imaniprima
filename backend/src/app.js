@@ -1,33 +1,43 @@
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-const morgan = require('morgan');
 
 const env = require('./config/env');
-const authRoutes = require('./modules/auth/auth.routes');
-const assetRoutes = require('./modules/assets/asset.routes');
-const availabilityRoutes = require('./modules/availabilities/availability.routes');
-const healthRoutes = require('./modules/health/health.routes');
-const verificationRoutes = require('./modules/verifications/verification.routes');
+const { API_PREFIX, routeMounts } = require('./contracts/route-mounts');
+const auditMiddleware = require('./middlewares/audit.middleware');
 const notFoundMiddleware = require('./middlewares/not-found.middleware');
 const errorMiddleware = require('./middlewares/error.middleware');
+const { authRateLimiter, mutationRateLimiter } = require('./middlewares/rate-limit.middleware');
+const { requestContextMiddleware } = require('./middlewares/request-context.middleware');
+const requestLoggerMiddleware = require('./middlewares/request-logger.middleware');
 
 const app = express();
 
+app.set('trust proxy', env.trustProxyHops);
+app.use(requestContextMiddleware);
 app.use(helmet());
-app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(
+  cors({
+    exposedHeaders: ['Idempotency-Replayed', 'X-Request-Id']
+  })
+);
 
 if (env.nodeEnv !== 'test') {
-  app.use(morgan('dev'));
+  app.use(requestLoggerMiddleware);
 }
 
-app.use('/api/v1/auth', authRoutes);
-app.use('/api/v1/assets/:assetId/availabilities', availabilityRoutes);
-app.use('/api/v1/assets', assetRoutes);
-app.use('/api/v1/health', healthRoutes);
-app.use('/api/v1/verifications', verificationRoutes);
+if (env.rateLimitEnabled && env.nodeEnv !== 'test') {
+  app.use(mutationRateLimiter);
+  app.use('/api/v1/auth', authRateLimiter);
+}
+
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(auditMiddleware);
+
+for (const { basePath, router } of routeMounts) {
+  app.use(`${API_PREFIX}${basePath}`, router);
+}
 
 app.use(notFoundMiddleware);
 app.use(errorMiddleware);

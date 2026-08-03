@@ -9,13 +9,19 @@ jest.mock('../../../config/prisma', () => ({
     findFirst: jest.fn(),
     findMany: jest.fn(),
     findUnique: jest.fn(),
-    update: jest.fn()
+    update: jest.fn(),
+    updateMany: jest.fn()
   }
+}));
+
+jest.mock('../../marketplace-config/marketplace-config.service', () => ({
+  ensureConfig: jest.fn()
 }));
 
 const prisma = require('../../../config/prisma');
 const { ASSET_STATUSES, ASSET_TYPES, AVAILABILITY_STATUSES } = require('../../../constants/assets');
 const ROLES = require('../../../constants/roles');
+const marketplaceConfigService = require('../../marketplace-config/marketplace-config.service');
 const availabilityService = require('../availability.service');
 
 const ownerId = '11111111-1111-4111-8111-111111111111';
@@ -72,10 +78,26 @@ function createAvailability(overrides = {}) {
   };
 }
 
+function createOverlapConstraintError() {
+  return new Error(
+    'PostgresError { code: "23P01", constraint: "asset_availabilities_no_active_schedule_overlap" }'
+  );
+}
+
+function createDeadlockError() {
+  return new Error('PostgresError { code: "40P01", message: "deadlock detected" }');
+}
+
 describe('Availability service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    prisma.$transaction.mockImplementation(async (operations) => Promise.all(operations));
+    marketplaceConfigService.ensureConfig.mockResolvedValue({
+      sellerKybRequired: true,
+      defaultCurrency: 'IDR'
+    });
+    prisma.$transaction.mockImplementation(async (operation) =>
+      typeof operation === 'function' ? operation(prisma) : Promise.all(operation)
+    );
   });
 
   it('creates availability for verified asset owners when schedule does not overlap', async () => {
@@ -115,6 +137,59 @@ describe('Availability service', () => {
     expect(result.id).toBe(availabilityId);
   });
 
+  it('uses the configured currency when creating availability without a currency', async () => {
+    marketplaceConfigService.ensureConfig.mockResolvedValue({
+      sellerKybRequired: true,
+      defaultCurrency: 'USD'
+    });
+    prisma.asset.findUnique.mockResolvedValue(createAsset());
+    prisma.assetAvailability.findFirst.mockResolvedValue(null);
+    prisma.assetAvailability.create.mockResolvedValue(
+      createAvailability({
+        currency: 'USD'
+      })
+    );
+
+    const result = await availabilityService.create(assetId, vendorAuth, createUser(), {
+      startAt: new Date('2026-07-02T01:00:00.000Z'),
+      endAt: new Date('2026-07-02T03:00:00.000Z'),
+      priceAmount: 100000
+    });
+
+    expect(prisma.assetAvailability.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        currency: 'USD'
+      })
+    });
+    expect(result.currency).toBe('USD');
+  });
+
+  it('allows unverified sellers to create availability when seller KYB is disabled', async () => {
+    marketplaceConfigService.ensureConfig.mockResolvedValue({
+      sellerKybRequired: false,
+      defaultCurrency: 'IDR'
+    });
+    prisma.asset.findUnique.mockResolvedValue(createAsset());
+    prisma.assetAvailability.findFirst.mockResolvedValue(null);
+    prisma.assetAvailability.create.mockResolvedValue(createAvailability());
+
+    const result = await availabilityService.create(
+      assetId,
+      vendorAuth,
+      createUser({
+        verificationStatus: 'UNVERIFIED'
+      }),
+      {
+        startAt: new Date('2026-07-02T01:00:00.000Z'),
+        endAt: new Date('2026-07-02T03:00:00.000Z'),
+        priceAmount: 100000,
+        currency: 'IDR'
+      }
+    );
+
+    expect(result.id).toBe(availabilityId);
+  });
+
   it('rejects overlapping availability schedules', async () => {
     prisma.asset.findUnique.mockResolvedValue(createAsset());
     prisma.assetAvailability.findFirst.mockResolvedValue(createAvailability());
@@ -131,6 +206,39 @@ describe('Availability service', () => {
     });
 
     expect(prisma.assetAvailability.create).not.toHaveBeenCalled();
+  });
+
+  it('maps database overlap constraints during concurrent creation to conflict', async () => {
+    prisma.asset.findUnique.mockResolvedValue(createAsset());
+    prisma.assetAvailability.findFirst.mockResolvedValue(null);
+    prisma.assetAvailability.create.mockRejectedValue(createOverlapConstraintError());
+
+    await expect(
+      availabilityService.create(assetId, vendorAuth, createUser(), {
+        startAt: new Date('2026-07-02T01:00:00.000Z'),
+        endAt: new Date('2026-07-02T03:00:00.000Z'),
+        currency: 'IDR'
+      })
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Availability overlaps with an existing schedule'
+    });
+  });
+
+  it('does not mask unrelated availability creation errors', async () => {
+    const databaseError = new Error('Database connection lost');
+
+    prisma.asset.findUnique.mockResolvedValue(createAsset());
+    prisma.assetAvailability.findFirst.mockResolvedValue(null);
+    prisma.assetAvailability.create.mockRejectedValue(databaseError);
+
+    await expect(
+      availabilityService.create(assetId, vendorAuth, createUser(), {
+        startAt: new Date('2026-07-02T01:00:00.000Z'),
+        endAt: new Date('2026-07-02T03:00:00.000Z'),
+        currency: 'IDR'
+      })
+    ).rejects.toBe(databaseError);
   });
 
   it('lists public availabilities as available only for non-owners', async () => {
@@ -158,17 +266,19 @@ describe('Availability service', () => {
     const nextStartAt = new Date('2026-07-03T01:00:00.000Z');
     const nextEndAt = new Date('2026-07-03T03:00:00.000Z');
 
-    prisma.assetAvailability.findUnique.mockResolvedValue({
-      ...createAvailability(),
-      asset: createAsset()
-    });
-    prisma.assetAvailability.findFirst.mockResolvedValue(null);
-    prisma.assetAvailability.update.mockResolvedValue(
-      createAvailability({
-        startAt: nextStartAt,
-        endAt: nextEndAt
+    prisma.assetAvailability.findUnique
+      .mockResolvedValueOnce({
+        ...createAvailability(),
+        asset: createAsset()
       })
-    );
+      .mockResolvedValueOnce(
+        createAvailability({
+          startAt: nextStartAt,
+          endAt: nextEndAt
+        })
+      );
+    prisma.assetAvailability.findFirst.mockResolvedValue(null);
+    prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
 
     const result = await availabilityService.update(assetId, availabilityId, vendorAuth, createUser(), {
       startAt: nextStartAt,
@@ -189,30 +299,116 @@ describe('Availability service', () => {
         }
       })
     });
+    expect(prisma.assetAvailability.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: availabilityId,
+        status: AVAILABILITY_STATUSES.AVAILABLE,
+        updatedAt: new Date('2026-07-01T00:00:00.000Z')
+      },
+      data: {
+        startAt: nextStartAt,
+        endAt: nextEndAt
+      }
+    });
     expect(result.startAt).toEqual(nextStartAt);
   });
 
   it('cancels availability for asset owners', async () => {
-    prisma.assetAvailability.findUnique.mockResolvedValue({
-      ...createAvailability(),
-      asset: createAsset()
-    });
-    prisma.assetAvailability.update.mockResolvedValue(
-      createAvailability({
-        status: AVAILABILITY_STATUSES.CANCELLED
+    prisma.assetAvailability.findUnique
+      .mockResolvedValueOnce({
+        ...createAvailability(),
+        asset: createAsset()
       })
-    );
+      .mockResolvedValueOnce(
+        createAvailability({
+          status: AVAILABILITY_STATUSES.CANCELLED
+        })
+      );
+    prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
 
     const result = await availabilityService.cancel(assetId, availabilityId, vendorAuth);
 
-    expect(prisma.assetAvailability.update).toHaveBeenCalledWith({
+    expect(prisma.assetAvailability.updateMany).toHaveBeenCalledWith({
       where: {
-        id: availabilityId
+        id: availabilityId,
+        status: AVAILABILITY_STATUSES.AVAILABLE,
+        updatedAt: new Date('2026-07-01T00:00:00.000Z')
       },
       data: {
         status: AVAILABILITY_STATUSES.CANCELLED
       }
     });
     expect(result.status).toBe(AVAILABILITY_STATUSES.CANCELLED);
+  });
+
+  it('rejects an update when availability changes after it is read', async () => {
+    prisma.assetAvailability.findUnique.mockResolvedValue({
+      ...createAvailability(),
+      asset: createAsset()
+    });
+    prisma.assetAvailability.findFirst.mockResolvedValue(null);
+    prisma.assetAvailability.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(
+      availabilityService.update(assetId, availabilityId, vendorAuth, createUser(), {
+        notes: 'Updated notes'
+      })
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Availability changed while being updated. Please retry'
+    });
+  });
+
+  it('maps database overlap constraints during concurrent update to conflict', async () => {
+    prisma.assetAvailability.findUnique.mockResolvedValue({
+      ...createAvailability({
+        status: AVAILABILITY_STATUSES.CANCELLED
+      }),
+      asset: createAsset()
+    });
+    prisma.assetAvailability.findFirst.mockResolvedValue(null);
+    prisma.assetAvailability.updateMany.mockRejectedValue(createOverlapConstraintError());
+
+    await expect(
+      availabilityService.update(assetId, availabilityId, vendorAuth, createUser(), {
+        status: AVAILABILITY_STATUSES.AVAILABLE
+      })
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Availability overlaps with an existing schedule'
+    });
+  });
+
+  it('maps concurrent availability deadlocks to a retryable conflict', async () => {
+    prisma.assetAvailability.findUnique.mockResolvedValue({
+      ...createAvailability({
+        status: AVAILABILITY_STATUSES.CANCELLED
+      }),
+      asset: createAsset()
+    });
+    prisma.assetAvailability.findFirst.mockResolvedValue(null);
+    prisma.assetAvailability.updateMany.mockRejectedValue(createDeadlockError());
+
+    await expect(
+      availabilityService.update(assetId, availabilityId, vendorAuth, createUser(), {
+        status: AVAILABILITY_STATUSES.AVAILABLE
+      })
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Availability is being processed by another request. Please retry'
+    });
+  });
+
+  it('rejects cancellation when availability changes after it is read', async () => {
+    prisma.assetAvailability.findUnique.mockResolvedValue({
+      ...createAvailability(),
+      asset: createAsset()
+    });
+    prisma.assetAvailability.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(availabilityService.cancel(assetId, availabilityId, vendorAuth)).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Availability changed while being cancelled. Please retry'
+    });
   });
 });

@@ -1,0 +1,123 @@
+const { serializeOrderTimelineEvent, timelineInclude } = require('../order-timeline/order-timeline.serializer');
+
+function decimalToNumber(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  return Number(value);
+}
+
+function serializeUserSummary(user) {
+  if (!user) {
+    return null;
+  }
+
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    verificationStatus: user.verificationStatus
+  };
+}
+
+function serializeAssetSummary(asset) {
+  if (!asset) {
+    return null;
+  }
+
+  return {
+    id: asset.id,
+    ownerId: asset.ownerId,
+    name: asset.name,
+    description: asset.description,
+    assetType: asset.assetType,
+    status: asset.status,
+    baseLocation: asset.baseLocation,
+    serviceArea: asset.serviceArea,
+    capacityValue: decimalToNumber(asset.capacityValue),
+    capacityUnit: asset.capacityUnit,
+    metadata: asset.metadata || null,
+    owner: serializeUserSummary(asset.owner)
+  };
+}
+
+function serializeAvailabilitySummary(availability) {
+  if (!availability) {
+    return null;
+  }
+
+  return {
+    id: availability.id,
+    assetId: availability.assetId,
+    status: availability.status,
+    startAt: availability.startAt,
+    endAt: availability.endAt,
+    priceAmount: decimalToNumber(availability.priceAmount),
+    currency: availability.currency,
+    notes: availability.notes,
+    asset: serializeAssetSummary(availability.asset)
+  };
+}
+
+function serializeAvailableSlot(availability) {
+  return {
+    ...serializeAvailabilitySummary(availability),
+    createdAt: availability.createdAt,
+    updatedAt: availability.updatedAt
+  };
+}
+
+function serializeRentalOrder(rental) {
+  return {
+    id: rental.id,
+    buyerId: rental.buyerId,
+    vendorId: rental.vendorId,
+    assetId: rental.assetId,
+    availabilityId: rental.availabilityId,
+    priceAmount: decimalToNumber(rental.priceAmount),
+    currency: rental.currency,
+    status: rental.status,
+    notes: rental.notes,
+    specificationSnapshot: rental.specificationSnapshot || null,
+    paymentExpiresAt: rental.paymentExpiresAt,
+    confirmedAt: rental.confirmedAt,
+    cancelledAt: rental.cancelledAt,
+    completedAt: rental.completedAt,
+    createdAt: rental.createdAt,
+    updatedAt: rental.updatedAt,
+    buyer: serializeUserSummary(rental.buyer),
+    vendor: serializeUserSummary(rental.vendor),
+    asset: serializeAssetSummary(rental.asset),
+    availability: serializeAvailabilitySummary(rental.availability),
+    timeline: rental.timeline ? rental.timeline.map(serializeOrderTimelineEvent) : undefined
+  };
+}
+
+const rentalInclude = {
+  buyer: {
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      verificationStatus: true
+    }
+  },
+  vendor: {
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      verificationStatus: true
+    }
+  },
+  asset: true,
+  availability: true,
+  timeline: timelineInclude
+};
+
+module.exports = {
+  rentalInclude,
+  serializeAvailableSlot,
+  serializeRentalOrder
+};

@@ -1,0 +1,15 @@
+const IDEMPOTENCY_OPERATIONS = Object.freeze({
+  WALLET_TOP_UP: 'WALLET_TOP_UP',
+  WALLET_PAYMENT: 'WALLET_PAYMENT',
+  PAYMENT_MARK_AS_PAID: 'PAYMENT_MARK_AS_PAID'
+});
+
+const IDEMPOTENCY_HEADERS = Object.freeze({
+  KEY: 'Idempotency-Key',
+  REPLAYED: 'Idempotency-Replayed'
+});
+
+module.exports = {
+  IDEMPOTENCY_HEADERS,
+  IDEMPOTENCY_OPERATIONS
+};

@@ -1,0 +1,234 @@
+const mockAuthState = {
+  userId: '11111111-1111-4111-8111-111111111111',
+  roles: ['BUYER']
+};
+
+jest.mock('../../../middlewares/auth.middleware', () => ({
+  authenticate: (req, res, next) => {
+    req.auth = {
+      userId: mockAuthState.userId,
+      roles: mockAuthState.roles
+    };
+    req.user = {
+      id: mockAuthState.userId,
+      roles: mockAuthState.roles,
+      verificationStatus: 'UNVERIFIED'
+    };
+    next();
+  },
+  authorizeRoles:
+    (...allowedRoles) =>
+    (req, res, next) => {
+      const HttpError = require('../../../utils/http-error');
+      const hasAllowedRole = req.auth.roles.some((role) => allowedRoles.includes(role));
+
+      if (!hasAllowedRole) {
+        return next(new HttpError(403, 'Insufficient role permission'));
+      }
+
+      return next();
+    }
+}));
+
+jest.mock('../order.service', () => ({
+  cancel: jest.fn(),
+  complete: jest.fn(),
+  getById: jest.fn(),
+  list: jest.fn(),
+  listTimeline: jest.fn(),
+  listMine: jest.fn()
+}));
+
+const request = require('supertest');
+
+const app = require('../../../app');
+const { ORDER_STATUSES, ORDER_TYPES } = require('../../../constants/orders');
+const orderService = require('../order.service');
+
+const orderId = '22222222-2222-4222-8222-222222222222';
+const auctionId = '33333333-3333-4333-8333-333333333333';
+const winningBidId = '44444444-4444-4444-8444-444444444444';
+
+function createOrder(overrides = {}) {
+  return {
+    id: orderId,
+    orderType: ORDER_TYPES.FORWARD_AUCTION,
+    auctionId,
+    winningBidId,
+    buyerId: mockAuthState.userId,
+    vendorId: '55555555-5555-4555-8555-555555555555',
+    assetId: '66666666-6666-4666-8666-666666666666',
+    availabilityId: '77777777-7777-4777-8777-777777777777',
+    serviceRequestId: null,
+    amount: 150000,
+    currency: 'IDR',
+    status: ORDER_STATUSES.PENDING_PAYMENT,
+    notes: null,
+    paymentExpiresAt: '2026-07-01T00:30:00.000Z',
+    confirmedAt: null,
+    cancelledAt: null,
+    completedAt: null,
+    createdAt: '2026-07-01T00:00:00.000Z',
+    updatedAt: '2026-07-01T00:00:00.000Z',
+    buyer: null,
+    vendor: null,
+    auction: null,
+    winningBid: null,
+    asset: null,
+    availability: null,
+    serviceRequest: null,
+    ...overrides
+  };
+}
+
+function createTimelineEvent(overrides = {}) {
+  return {
+    id: '99999999-9999-4999-8999-999999999999',
+    targetType: 'AUCTION_ORDER',
+    orderId,
+    rentalOrderId: null,
+    actorId: mockAuthState.userId,
+    eventType: 'CREATED',
+    fromStatus: null,
+    toStatus: ORDER_STATUSES.PENDING_PAYMENT,
+    title: 'Order dibuat',
+    message: 'Order dibuat dan menunggu pembayaran.',
+    metadata: null,
+    occurredAt: '2026-07-01T00:00:00.000Z',
+    createdAt: '2026-07-01T00:00:00.000Z',
+    actor: null,
+    ...overrides
+  };
+}
+
+describe('Order routes', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockAuthState.userId = '11111111-1111-4111-8111-111111111111';
+    mockAuthState.roles = ['BUYER'];
+  });
+
+  it('lists own orders', async () => {
+    orderService.listMine.mockResolvedValue({
+      items: [createOrder()],
+      meta: {
+        page: 1,
+        limit: 20,
+        total: 1,
+        totalPages: 1
+      }
+    });
+
+    const response = await request(app).get('/api/v1/orders/me');
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('My orders retrieved successfully');
+    expect(orderService.listMine).toHaveBeenCalledWith(
+      {
+        userId: mockAuthState.userId,
+        roles: mockAuthState.roles
+      },
+      {
+        page: 1,
+        limit: 20
+      }
+    );
+  });
+
+  it('blocks non-admin users from listing all orders', async () => {
+    const response = await request(app).get('/api/v1/orders');
+
+    expect(response.status).toBe(403);
+    expect(response.body.message).toBe('Insufficient role permission');
+    expect(orderService.list).not.toHaveBeenCalled();
+  });
+
+  it('lists all orders for admin with parsed filters', async () => {
+    mockAuthState.roles = ['ADMIN'];
+    orderService.list.mockResolvedValue({
+      items: [createOrder()],
+      meta: {
+        page: 2,
+        limit: 5,
+        total: 6,
+        totalPages: 2
+      }
+    });
+
+    const response = await request(app).get(
+      `/api/v1/orders?status=${ORDER_STATUSES.PENDING_PAYMENT}&orderType=${ORDER_TYPES.FORWARD_AUCTION}&page=2&limit=5`
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Orders retrieved successfully');
+    expect(orderService.list).toHaveBeenCalledWith({
+      status: ORDER_STATUSES.PENDING_PAYMENT,
+      orderType: ORDER_TYPES.FORWARD_AUCTION,
+      page: 2,
+      limit: 5
+    });
+  });
+
+  it('retrieves order detail', async () => {
+    orderService.getById.mockResolvedValue(createOrder());
+
+    const response = await request(app).get(`/api/v1/orders/${orderId}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Order retrieved successfully');
+    expect(orderService.getById).toHaveBeenCalledWith(orderId, {
+      userId: mockAuthState.userId,
+      roles: mockAuthState.roles
+    });
+  });
+
+  it('retrieves order timeline', async () => {
+    orderService.listTimeline.mockResolvedValue([createTimelineEvent()]);
+
+    const response = await request(app).get(`/api/v1/orders/${orderId}/timeline`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Order timeline retrieved successfully');
+    expect(response.body.data).toHaveLength(1);
+    expect(orderService.listTimeline).toHaveBeenCalledWith(orderId, {
+      userId: mockAuthState.userId,
+      roles: mockAuthState.roles
+    });
+  });
+
+  it('cancels order', async () => {
+    orderService.cancel.mockResolvedValue(
+      createOrder({
+        status: ORDER_STATUSES.CANCELLED,
+        cancelledAt: '2026-07-01T02:00:00.000Z'
+      })
+    );
+
+    const response = await request(app).patch(`/api/v1/orders/${orderId}/cancel`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Order cancelled successfully');
+    expect(orderService.cancel).toHaveBeenCalledWith(orderId, {
+      userId: mockAuthState.userId,
+      roles: mockAuthState.roles
+    });
+  });
+
+  it('completes order', async () => {
+    orderService.complete.mockResolvedValue(
+      createOrder({
+        status: ORDER_STATUSES.COMPLETED,
+        completedAt: '2026-07-01T03:00:00.000Z'
+      })
+    );
+
+    const response = await request(app).patch(`/api/v1/orders/${orderId}/complete`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Order completed successfully');
+    expect(orderService.complete).toHaveBeenCalledWith(orderId, {
+      userId: mockAuthState.userId,
+      roles: mockAuthState.roles
+    });
+  });
+});

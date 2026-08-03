@@ -1,0 +1,567 @@
+const prisma = require('../../config/prisma');
+const env = require('../../config/env');
+const { ASSET_STATUSES, AVAILABILITY_STATUSES } = require('../../constants/assets');
+const { NOTIFICATION_TYPES } = require('../../constants/notifications');
+const { ORDER_TIMELINE_EVENT_TYPES } = require('../../constants/order-timeline');
+const { PAYMENT_TARGET_TYPES } = require('../../constants/payments');
+const { RENTAL_ORDER_STATUSES } = require('../../constants/rentals');
+const HttpError = require('../../utils/http-error');
+const { isAdmin } = require('../assets/asset.service');
+const { assertBuyerEligible, assertBuyerRole } = require('../marketplace-config/marketplace-policy.service');
+const notificationService = require('../notifications/notification.service');
+const {
+  buildOrderSpecificationSnapshot,
+  specificationListingInclude
+} = require('../orders/order-specification.service');
+const { serializeOrderTimelineEvent, timelineInclude } = require('../order-timeline/order-timeline.serializer');
+const orderTimelineService = require('../order-timeline/order-timeline.service');
+const { rentalInclude, serializeAvailableSlot, serializeRentalOrder } = require('./rental.serializer');
+
+const MINUTE_IN_MS = 60 * 1000;
+
+function createPaymentDeadline(now = new Date()) {
+  if (!Number.isFinite(env.rentalPaymentExpiryMinutes) || env.rentalPaymentExpiryMinutes <= 0) {
+    throw new TypeError('RENTAL_PAYMENT_EXPIRY_MINUTES must be a positive number');
+  }
+
+  return new Date(now.getTime() + env.rentalPaymentExpiryMinutes * MINUTE_IN_MS);
+}
+
+function assertCanViewRental(auth, rental) {
+  if (isAdmin(auth) || rental.buyerId === auth.userId || rental.vendorId === auth.userId) {
+    return;
+  }
+
+  throw new HttpError(403, 'Rental access is not allowed');
+}
+
+function assertCanManageVendorSide(auth, rental) {
+  if (isAdmin(auth) || rental.vendorId === auth.userId) {
+    return;
+  }
+
+  throw new HttpError(403, 'Rental management is not allowed');
+}
+
+async function getAvailabilityForRental(availabilityId) {
+  const availability = await prisma.assetAvailability.findUnique({
+    where: {
+      id: availabilityId
+    },
+    include: {
+      asset: {
+        include: specificationListingInclude
+      }
+    }
+  });
+
+  if (!availability) {
+    throw new HttpError(404, 'Availability not found');
+  }
+
+  return availability;
+}
+
+function assertAvailabilityCanBeRented(auth, availability, now = new Date()) {
+  if (availability.asset.status !== ASSET_STATUSES.ACTIVE) {
+    throw new HttpError(409, 'Asset must be active before rental');
+  }
+
+  if (availability.status !== AVAILABILITY_STATUSES.AVAILABLE) {
+    throw new HttpError(409, 'Availability must be available before rental');
+  }
+
+  if (!availability.priceAmount) {
+    throw new HttpError(409, 'Availability price is required before rental');
+  }
+
+  if (availability.startAt <= now || availability.endAt <= now) {
+    throw new HttpError(409, 'Availability must start in the future before rental');
+  }
+
+  if (availability.asset.ownerId === auth.userId) {
+    throw new HttpError(409, 'Buyer cannot rent their own asset');
+  }
+}
+
+async function create(auth, user, payload) {
+  assertBuyerRole(user);
+
+  const availability = await getAvailabilityForRental(payload.availabilityId);
+  assertAvailabilityCanBeRented(auth, availability);
+  await assertBuyerEligible(user, availability.priceAmount, availability.currency);
+  const now = new Date();
+  const paymentExpiresAt = createPaymentDeadline(now);
+
+  const rental = await prisma.$transaction(async (tx) => {
+    const lockedAvailability = await tx.assetAvailability.updateMany({
+      where: {
+        id: availability.id,
+        status: AVAILABILITY_STATUSES.AVAILABLE,
+        updatedAt: availability.updatedAt
+      },
+      data: {
+        status: AVAILABILITY_STATUSES.RESERVED
+      }
+    });
+
+    if (lockedAvailability.count !== 1) {
+      throw new HttpError(409, 'Availability is no longer available');
+    }
+
+    const snapshotAvailability = await tx.assetAvailability.findUnique({
+      where: {
+        id: availability.id
+      },
+      include: {
+        asset: {
+          include: specificationListingInclude
+        }
+      }
+    });
+
+    if (!snapshotAvailability) {
+      throw new HttpError(409, 'Availability is no longer available');
+    }
+
+    return tx.rentalOrder.create({
+      data: {
+        buyerId: auth.userId,
+        vendorId: availability.asset.ownerId,
+        assetId: availability.assetId,
+        availabilityId: availability.id,
+        priceAmount: availability.priceAmount,
+        currency: availability.currency,
+        notes: payload.notes || null,
+        specificationSnapshot: buildOrderSpecificationSnapshot({
+          listing: snapshotAvailability.asset,
+          availability: snapshotAvailability,
+          capturedAt: now
+        }),
+        paymentExpiresAt,
+        timeline: {
+          create: {
+            targetType: PAYMENT_TARGET_TYPES.RENTAL_ORDER,
+            eventType: ORDER_TIMELINE_EVENT_TYPES.CREATED,
+            fromStatus: null,
+            toStatus: RENTAL_ORDER_STATUSES.PENDING_PAYMENT,
+            actorId: auth.userId,
+            title: 'Rental order dibuat',
+            message: `Rental order dibuat untuk ${availability.asset.name} dan menunggu pembayaran.`,
+            metadata: {
+              availabilityId: availability.id,
+              assetId: availability.assetId,
+              paymentExpiresAt: paymentExpiresAt.toISOString()
+            }
+          }
+        }
+      },
+      include: rentalInclude
+    });
+  });
+
+  return serializeRentalOrder(rental);
+}
+
+async function listMine(auth, query) {
+  const page = query.page || 1;
+  const limit = query.limit || 20;
+  const where = {
+    OR: [
+      {
+        buyerId: auth.userId
+      },
+      {
+        vendorId: auth.userId
+      }
+    ]
+  };
+
+  if (query.status) {
+    where.status = query.status;
+  }
+
+  const [total, rentals] = await prisma.$transaction([
+    prisma.rentalOrder.count({
+      where
+    }),
+    prisma.rentalOrder.findMany({
+      where,
+      orderBy: {
+        createdAt: 'desc'
+      },
+      skip: (page - 1) * limit,
+      take: limit,
+      include: rentalInclude
+    })
+  ]);
+
+  return {
+    items: rentals.map(serializeRentalOrder),
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit)
+    }
+  };
+}
+
+async function listAvailableSlots(auth, query) {
+  const page = query.page || 1;
+  const limit = query.limit || 20;
+  const now = new Date();
+  const earliestStartAt = query.startFrom && query.startFrom > now ? query.startFrom : now;
+  const assetWhere = {
+    status: ASSET_STATUSES.ACTIVE
+  };
+  const where = {
+    status: AVAILABILITY_STATUSES.AVAILABLE,
+    startAt: {
+      gte: earliestStartAt
+    },
+    priceAmount: {
+      not: null
+    },
+    asset: assetWhere
+  };
+
+  if (!isAdmin(auth)) {
+    assetWhere.ownerId = {
+      not: auth.userId
+    };
+  }
+
+  if (query.assetType) {
+    assetWhere.assetType = query.assetType;
+  }
+
+  if (query.location) {
+    assetWhere.OR = [
+      {
+        baseLocation: {
+          contains: query.location,
+          mode: 'insensitive'
+        }
+      },
+      {
+        serviceArea: {
+          contains: query.location,
+          mode: 'insensitive'
+        }
+      }
+    ];
+  }
+
+  if (query.startTo) {
+    where.startAt.lte = query.startTo;
+  }
+
+  if (query.minPrice !== undefined) {
+    where.priceAmount.gte = query.minPrice;
+  }
+
+  if (query.maxPrice !== undefined) {
+    where.priceAmount.lte = query.maxPrice;
+  }
+
+  const [total, availabilities] = await prisma.$transaction([
+    prisma.assetAvailability.count({
+      where
+    }),
+    prisma.assetAvailability.findMany({
+      where,
+      orderBy: {
+        startAt: 'asc'
+      },
+      skip: (page - 1) * limit,
+      take: limit,
+      include: {
+        asset: {
+          include: {
+            owner: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                verificationStatus: true
+              }
+            }
+          }
+        }
+      }
+    })
+  ]);
+
+  return {
+    items: availabilities.map(serializeAvailableSlot),
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit)
+    }
+  };
+}
+
+async function list(query) {
+  const page = query.page || 1;
+  const limit = query.limit || 20;
+  const where = {};
+
+  if (query.status) {
+    where.status = query.status;
+  }
+
+  const [total, rentals] = await prisma.$transaction([
+    prisma.rentalOrder.count({
+      where
+    }),
+    prisma.rentalOrder.findMany({
+      where,
+      orderBy: {
+        createdAt: 'desc'
+      },
+      skip: (page - 1) * limit,
+      take: limit,
+      include: rentalInclude
+    })
+  ]);
+
+  return {
+    items: rentals.map(serializeRentalOrder),
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit)
+    }
+  };
+}
+
+async function getById(id, auth) {
+  const rental = await prisma.rentalOrder.findUnique({
+    where: {
+      id
+    },
+    include: rentalInclude
+  });
+
+  if (!rental) {
+    throw new HttpError(404, 'Rental not found');
+  }
+
+  assertCanViewRental(auth, rental);
+
+  return serializeRentalOrder(rental);
+}
+
+async function listTimeline(id, auth) {
+  const rental = await prisma.rentalOrder.findUnique({
+    where: {
+      id
+    },
+    include: {
+      timeline: timelineInclude
+    }
+  });
+
+  if (!rental) {
+    throw new HttpError(404, 'Rental not found');
+  }
+
+  assertCanViewRental(auth, rental);
+
+  return rental.timeline.map(serializeOrderTimelineEvent);
+}
+
+async function cancel(id, auth) {
+  const existingRental = await prisma.rentalOrder.findUnique({
+    where: {
+      id
+    },
+    include: rentalInclude
+  });
+
+  if (!existingRental) {
+    throw new HttpError(404, 'Rental not found');
+  }
+
+  assertCanViewRental(auth, existingRental);
+
+  if (existingRental.status !== RENTAL_ORDER_STATUSES.PENDING_PAYMENT) {
+    throw new HttpError(409, 'Only pending payment rentals can be cancelled');
+  }
+
+  const cancelledAt = new Date();
+  const rental = await prisma.$transaction(async (tx) => {
+    const statusUpdate = await tx.rentalOrder.updateMany({
+      where: {
+        id,
+        status: RENTAL_ORDER_STATUSES.PENDING_PAYMENT
+      },
+      data: {
+        status: RENTAL_ORDER_STATUSES.CANCELLED,
+        cancelledAt
+      }
+    });
+
+    if (statusUpdate.count !== 1) {
+      throw new HttpError(409, 'Only pending payment rentals can be cancelled');
+    }
+
+    const availabilityRelease = await tx.assetAvailability.updateMany({
+      where: {
+        id: existingRental.availabilityId,
+        status: AVAILABILITY_STATUSES.RESERVED
+      },
+      data: {
+        status: AVAILABILITY_STATUSES.AVAILABLE
+      }
+    });
+
+    const cancelledRental = await tx.rentalOrder.findUnique({
+      where: {
+        id
+      },
+      include: rentalInclude
+    });
+
+    if (!cancelledRental) {
+      throw new HttpError(409, 'Rental is no longer available');
+    }
+
+    await orderTimelineService.recordStatusChanged(tx, {
+      targetType: PAYMENT_TARGET_TYPES.RENTAL_ORDER,
+      targetId: cancelledRental.id,
+      actorId: auth.userId,
+      eventType: ORDER_TIMELINE_EVENT_TYPES.CANCELLED,
+      fromStatus: RENTAL_ORDER_STATUSES.PENDING_PAYMENT,
+      toStatus: RENTAL_ORDER_STATUSES.CANCELLED,
+      occurredAt: cancelledAt,
+      title: 'Direct rental dibatalkan',
+      message: `Direct rental ${cancelledRental.id} dibatalkan sebelum pembayaran.`,
+      metadata: {
+        reason: 'MANUAL_CANCEL',
+        availabilityReleased: availabilityRelease.count === 1
+      }
+    });
+
+    await notificationService.createManyForUsers(tx, [
+      {
+        userId: cancelledRental.buyerId,
+        type: NOTIFICATION_TYPES.RENTAL_CANCELLED,
+        title: 'Direct rental dibatalkan',
+        message: `Direct rental ${cancelledRental.id} dibatalkan sebelum pembayaran.`,
+        referenceType: 'RENTAL_ORDER',
+        referenceId: cancelledRental.id
+      },
+      {
+        userId: cancelledRental.vendorId,
+        type: NOTIFICATION_TYPES.RENTAL_CANCELLED,
+        title: 'Direct rental dibatalkan',
+        message: `Direct rental ${cancelledRental.id} dibatalkan sebelum pembayaran.`,
+        referenceType: 'RENTAL_ORDER',
+        referenceId: cancelledRental.id
+      }
+    ]);
+
+    return cancelledRental;
+  });
+
+  return serializeRentalOrder(rental);
+}
+
+async function complete(id, auth) {
+  const existingRental = await prisma.rentalOrder.findUnique({
+    where: {
+      id
+    },
+    include: rentalInclude
+  });
+
+  if (!existingRental) {
+    throw new HttpError(404, 'Rental not found');
+  }
+
+  assertCanManageVendorSide(auth, existingRental);
+
+  if (existingRental.status !== RENTAL_ORDER_STATUSES.CONFIRMED) {
+    throw new HttpError(409, 'Only confirmed rentals can be completed');
+  }
+
+  const completedAt = new Date();
+  const rental = await prisma.$transaction(async (tx) => {
+    const statusUpdate = await tx.rentalOrder.updateMany({
+      where: {
+        id,
+        status: RENTAL_ORDER_STATUSES.CONFIRMED
+      },
+      data: {
+        status: RENTAL_ORDER_STATUSES.COMPLETED,
+        completedAt
+      }
+    });
+
+    if (statusUpdate.count !== 1) {
+      throw new HttpError(409, 'Only confirmed rentals can be completed');
+    }
+
+    const completedRental = await tx.rentalOrder.findUnique({
+      where: {
+        id
+      },
+      include: rentalInclude
+    });
+
+    if (!completedRental) {
+      throw new HttpError(409, 'Rental is no longer available');
+    }
+
+    await orderTimelineService.recordStatusChanged(tx, {
+      targetType: PAYMENT_TARGET_TYPES.RENTAL_ORDER,
+      targetId: completedRental.id,
+      actorId: auth.userId,
+      eventType: ORDER_TIMELINE_EVENT_TYPES.COMPLETED,
+      fromStatus: RENTAL_ORDER_STATUSES.CONFIRMED,
+      toStatus: RENTAL_ORDER_STATUSES.COMPLETED,
+      occurredAt: completedAt,
+      title: 'Direct rental selesai',
+      message: `Direct rental ${completedRental.id} sudah ditandai selesai.`
+    });
+
+    await notificationService.createManyForUsers(tx, [
+      {
+        userId: completedRental.buyerId,
+        type: NOTIFICATION_TYPES.RENTAL_COMPLETED,
+        title: 'Direct rental selesai',
+        message: `Direct rental ${completedRental.id} sudah ditandai selesai.`,
+        referenceType: 'RENTAL_ORDER',
+        referenceId: completedRental.id
+      },
+      {
+        userId: completedRental.vendorId,
+        type: NOTIFICATION_TYPES.RENTAL_COMPLETED,
+        title: 'Direct rental selesai',
+        message: `Direct rental ${completedRental.id} sudah ditandai selesai.`,
+        referenceType: 'RENTAL_ORDER',
+        referenceId: completedRental.id
+      }
+    ]);
+
+    return completedRental;
+  });
+
+  return serializeRentalOrder(rental);
+}
+
+module.exports = {
+  cancel,
+  complete,
+  create,
+  getById,
+  listAvailableSlots,
+  listTimeline,
+  list,
+  listMine
+};

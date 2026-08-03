@@ -1,17 +1,124 @@
 const app = require('./app');
 const env = require('./config/env');
+const prisma = require('./config/prisma');
+const { startAuctionAutoCloseScheduler } = require('./modules/auctions/auction-scheduler.service');
+const {
+  startAuthEmailOutboxCleanupScheduler
+} = require('./modules/auth/auth-email-outbox-cleanup.service');
+const {
+  startAuthEmailOutboxPublisher
+} = require('./modules/auth/auth-email-outbox.service');
+const { startIdempotencyCleanupScheduler } = require('./modules/idempotency/idempotency-cleanup.service');
+const { startNotificationOutboxCleanupScheduler } = require('./modules/notifications/notification-outbox-cleanup.service');
+const { startNotificationOutboxPublisher } = require('./modules/notifications/notification-outbox.service');
+const { startOrderPaymentExpiryScheduler } = require('./modules/orders/order-expiration.service');
+const { startRentalPaymentExpiryScheduler } = require('./modules/rentals/rental-expiration.service');
+const authEmailService = require('./modules/auth/auth-email.service');
+const { closeRealtime, createHttpServer, initializeRealtime } = require('./realtime/socket');
+const logger = require('./utils/logger');
 
-const server = app.listen(env.port, () => {
-  console.log(`API server running on port ${env.port}`);
+const server = createHttpServer(app);
+initializeRealtime(server);
+const stopAuctionAutoCloseScheduler = startAuctionAutoCloseScheduler();
+const stopAuthEmailOutboxCleanupScheduler = startAuthEmailOutboxCleanupScheduler();
+const stopAuthEmailOutboxPublisher = startAuthEmailOutboxPublisher();
+const stopIdempotencyCleanupScheduler = startIdempotencyCleanupScheduler();
+const stopNotificationOutboxCleanupScheduler = startNotificationOutboxCleanupScheduler();
+const stopNotificationOutboxPublisher = startNotificationOutboxPublisher();
+const stopOrderPaymentExpiryScheduler = startOrderPaymentExpiryScheduler();
+const stopRentalPaymentExpiryScheduler = startRentalPaymentExpiryScheduler();
+let shuttingDown = false;
+
+server.listen(env.port, () => {
+  const authEmailStatus = authEmailService.getConfigurationStatus();
+
+  logger.info('server_started', {
+    port: env.port,
+    nodeEnv: env.nodeEnv,
+    mailProvider: authEmailStatus.provider
+  });
+
+  if (authEmailStatus.provider === 'preview') {
+    logger.warn('auth_email_preview_provider_enabled', {
+      nodeEnv: env.nodeEnv
+    });
+  }
 });
 
-function shutdown(signal) {
-  console.log(`${signal} received. Closing server...`);
-  server.close(() => {
-    console.log('Server closed.');
-    process.exit(0);
+function closeHttpServer() {
+  if (!server.listening) {
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve, reject) => {
+    server.close((error) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+
+      resolve();
+    });
   });
 }
 
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
+async function shutdown(signal, { exitCode = 0, error = null } = {}) {
+  if (shuttingDown) {
+    return;
+  }
+
+  shuttingDown = true;
+  logger.info('server_shutdown_started', {
+    signal,
+    exitCode,
+    error: logger.serializeError(error)
+  });
+
+  stopAuctionAutoCloseScheduler();
+  stopAuthEmailOutboxCleanupScheduler();
+  stopAuthEmailOutboxPublisher();
+  stopIdempotencyCleanupScheduler();
+  stopNotificationOutboxCleanupScheduler();
+  stopNotificationOutboxPublisher();
+  stopOrderPaymentExpiryScheduler();
+  stopRentalPaymentExpiryScheduler();
+
+  const forceTimeout = setTimeout(() => {
+    logger.error('server_shutdown_timeout', {
+      signal,
+      timeoutMs: env.shutdownTimeoutMs
+    });
+    server.closeAllConnections?.();
+    process.exit(1);
+  }, env.shutdownTimeoutMs);
+  forceTimeout.unref?.();
+
+  try {
+    await closeRealtime();
+    await closeHttpServer();
+    await prisma.$disconnect();
+    clearTimeout(forceTimeout);
+    logger.info('server_shutdown_completed', {
+      signal,
+      exitCode
+    });
+    process.exitCode = exitCode;
+  } catch (shutdownError) {
+    clearTimeout(forceTimeout);
+    logger.error('server_shutdown_failed', {
+      signal,
+      error: logger.serializeError(shutdownError)
+    });
+    process.exit(1);
+  }
+}
+
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
+process.on('uncaughtException', (error) => void shutdown('UNCAUGHT_EXCEPTION', { exitCode: 1, error }));
+process.on('unhandledRejection', (error) =>
+  void shutdown('UNHANDLED_REJECTION', {
+    exitCode: 1,
+    error: error instanceof Error ? error : new Error(String(error))
+  })
+);

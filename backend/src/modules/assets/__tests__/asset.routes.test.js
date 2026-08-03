@@ -34,9 +34,12 @@ jest.mock('../../../middlewares/auth.middleware', () => ({
 jest.mock('../asset.service', () => ({
   archive: jest.fn(),
   create: jest.fn(),
+  deactivate: jest.fn(),
   getById: jest.fn(),
   list: jest.fn(),
   listMine: jest.fn(),
+  review: jest.fn(),
+  submit: jest.fn(),
   update: jest.fn()
 }));
 
@@ -47,6 +50,8 @@ const { ASSET_STATUSES, ASSET_TYPES } = require('../../../constants/assets');
 const assetService = require('../asset.service');
 
 const assetId = '22222222-2222-4222-8222-222222222222';
+const categoryId = '33333333-3333-4333-8333-333333333333';
+const categoryAttributeId = '44444444-4444-4444-8444-444444444444';
 
 function createAsset(overrides = {}) {
   return {
@@ -146,6 +151,52 @@ describe('Asset routes', () => {
     );
   });
 
+  it('lists assets with parsed category attribute filters', async () => {
+    assetService.list.mockResolvedValue({
+      items: [createAsset({ categoryId })],
+      meta: {
+        page: 1,
+        limit: 20,
+        total: 1,
+        totalPages: 1
+      }
+    });
+
+    const attributeFilters = encodeURIComponent(
+      JSON.stringify([
+        {
+          categoryAttributeId,
+          min: 20,
+          max: 30
+        }
+      ])
+    );
+
+    const response = await request(app).get(
+      `/api/v1/assets?categoryId=${categoryId}&attributeFilters=${attributeFilters}`
+    );
+
+    expect(response.status).toBe(200);
+    expect(assetService.list).toHaveBeenCalledWith(
+      {
+        categoryId,
+        attributeFilters: [
+          {
+            categoryAttributeId,
+            min: 20,
+            max: 30
+          }
+        ],
+        page: 1,
+        limit: 20
+      },
+      {
+        userId: mockAuthState.userId,
+        roles: mockAuthState.roles
+      }
+    );
+  });
+
   it('blocks non-vendor users from listing own assets', async () => {
     mockAuthState.roles = ['BUYER'];
 
@@ -168,6 +219,98 @@ describe('Asset routes', () => {
     expect(response.status).toBe(200);
     expect(response.body.message).toBe('Asset archived successfully');
     expect(assetService.archive).toHaveBeenCalledWith(assetId, {
+      userId: mockAuthState.userId,
+      roles: mockAuthState.roles
+    });
+  });
+
+  it('submits a vendor listing for approval', async () => {
+    assetService.submit.mockResolvedValue(
+      createAsset({
+        status: ASSET_STATUSES.PENDING_APPROVAL
+      })
+    );
+
+    const response = await request(app).patch(`/api/v1/assets/${assetId}/submit`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Asset submitted successfully');
+    expect(response.body.data.status).toBe(ASSET_STATUSES.PENDING_APPROVAL);
+    expect(assetService.submit).toHaveBeenCalledWith(
+      assetId,
+      {
+        userId: mockAuthState.userId,
+        roles: mockAuthState.roles
+      },
+      expect.objectContaining({
+        id: mockAuthState.userId,
+        roles: mockAuthState.roles
+      })
+    );
+  });
+
+  it('allows admins to review pending listings', async () => {
+    mockAuthState.roles = ['ADMIN'];
+    assetService.review.mockResolvedValue(
+      createAsset({
+        status: ASSET_STATUSES.ACTIVE
+      })
+    );
+
+    const response = await request(app).patch(`/api/v1/assets/${assetId}/review`).send({
+      decision: 'APPROVE',
+      reviewNote: 'Listing is complete'
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Asset review completed successfully');
+    expect(assetService.review).toHaveBeenCalledWith(
+      assetId,
+      {
+        userId: mockAuthState.userId,
+        roles: ['ADMIN']
+      },
+      {
+        decision: 'APPROVE',
+        reviewNote: 'Listing is complete'
+      }
+    );
+  });
+
+  it('requires a review note when rejecting a listing', async () => {
+    mockAuthState.roles = ['ADMIN'];
+
+    const response = await request(app).patch(`/api/v1/assets/${assetId}/review`).send({
+      decision: 'REJECT'
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('Validation failed');
+    expect(assetService.review).not.toHaveBeenCalled();
+  });
+
+  it('prevents status activation through the generic update endpoint', async () => {
+    const response = await request(app).patch(`/api/v1/assets/${assetId}`).send({
+      status: ASSET_STATUSES.ACTIVE
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('Validation failed');
+    expect(assetService.update).not.toHaveBeenCalled();
+  });
+
+  it('deactivates an active listing for vendor users', async () => {
+    assetService.deactivate.mockResolvedValue(
+      createAsset({
+        status: ASSET_STATUSES.INACTIVE
+      })
+    );
+
+    const response = await request(app).patch(`/api/v1/assets/${assetId}/deactivate`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Asset deactivated successfully');
+    expect(assetService.deactivate).toHaveBeenCalledWith(assetId, {
       userId: mockAuthState.userId,
       roles: mockAuthState.roles
     });

@@ -59,8 +59,10 @@ async function authenticate(req, res, next) {
   }
 }
 
+authenticate.contractAuthentication = 'BEARER';
+
 function authorizeRoles(...allowedRoles) {
-  return (req, res, next) => {
+  const middleware = (req, res, next) => {
     if (!req.auth) {
       return next(new HttpError(401, 'Authentication is required'));
     }
@@ -73,6 +75,9 @@ function authorizeRoles(...allowedRoles) {
 
     return next();
   };
+
+  middleware.contractRoles = Object.freeze([...allowedRoles]);
+  return middleware;
 }
 
 module.exports = {

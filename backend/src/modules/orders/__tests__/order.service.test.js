@@ -1,0 +1,422 @@
+jest.mock('../../../config/prisma', () => ({
+  $transaction: jest.fn(),
+  assetAvailability: {
+    updateMany: jest.fn()
+  },
+  order: {
+    count: jest.fn(),
+    findMany: jest.fn(),
+    findUnique: jest.fn(),
+    update: jest.fn(),
+    updateMany: jest.fn()
+  },
+  orderTimelineEvent: {
+    create: jest.fn()
+  },
+  notification: {
+    create: jest.fn()
+  }
+}));
+
+const prisma = require('../../../config/prisma');
+const { ORDER_STATUSES, ORDER_TYPES } = require('../../../constants/orders');
+const ROLES = require('../../../constants/roles');
+const orderService = require('../order.service');
+
+const orderId = '11111111-1111-4111-8111-111111111111';
+const auctionId = '22222222-2222-4222-8222-222222222222';
+const winningBidId = '33333333-3333-4333-8333-333333333333';
+const buyerId = '44444444-4444-4444-8444-444444444444';
+const vendorId = '55555555-5555-4555-8555-555555555555';
+
+const buyerAuth = {
+  userId: buyerId,
+  roles: [ROLES.BUYER]
+};
+
+const vendorAuth = {
+  userId: vendorId,
+  roles: [ROLES.VENDOR]
+};
+
+const adminAuth = {
+  userId: '66666666-6666-4666-8666-666666666666',
+  roles: [ROLES.ADMIN]
+};
+
+function createOrder(overrides = {}) {
+  return {
+    id: orderId,
+    orderType: ORDER_TYPES.FORWARD_AUCTION,
+    auctionId,
+    winningBidId,
+    buyerId,
+    vendorId,
+    assetId: '77777777-7777-4777-8777-777777777777',
+    availabilityId: '88888888-8888-4888-8888-888888888888',
+    serviceRequestId: null,
+    amount: 150000,
+    currency: 'IDR',
+    status: ORDER_STATUSES.PENDING_PAYMENT,
+    notes: null,
+    paymentExpiresAt: new Date('2099-07-01T00:30:00.000Z'),
+    confirmedAt: null,
+    cancelledAt: null,
+    completedAt: null,
+    createdAt: new Date('2026-07-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-07-01T00:00:00.000Z'),
+    buyer: {
+      id: buyerId,
+      name: 'Buyer User',
+      email: 'buyer@example.com',
+      verificationStatus: 'UNVERIFIED'
+    },
+    vendor: {
+      id: vendorId,
+      name: 'Vendor User',
+      email: 'vendor@example.com',
+      verificationStatus: 'VERIFIED'
+    },
+    auction: {
+      id: auctionId,
+      title: 'Secure Document Delivery Auction',
+      auctionType: 'FORWARD',
+      status: 'CLOSED',
+      startAt: new Date('2026-07-01T00:00:00.000Z'),
+      endAt: new Date('2026-07-01T01:00:00.000Z')
+    },
+    winningBid: {
+      id: winningBidId,
+      bidderId: buyerId,
+      amount: 150000,
+      currency: 'IDR',
+      status: 'WINNING',
+      submittedAt: new Date('2026-07-01T00:30:00.000Z')
+    },
+    asset: null,
+    availability: null,
+    serviceRequest: null,
+    ...overrides
+  };
+}
+
+function createTimelineEvent(overrides = {}) {
+  return {
+    id: '99999999-9999-4999-8999-999999999999',
+    targetType: 'AUCTION_ORDER',
+    orderId,
+    rentalOrderId: null,
+    actorId: buyerId,
+    eventType: 'CREATED',
+    fromStatus: null,
+    toStatus: ORDER_STATUSES.PENDING_PAYMENT,
+    title: 'Order dibuat',
+    message: 'Order dibuat dan menunggu pembayaran.',
+    metadata: null,
+    occurredAt: new Date('2026-07-01T00:00:00.000Z'),
+    createdAt: new Date('2026-07-01T00:00:00.000Z'),
+    actor: {
+      id: buyerId,
+      name: 'Buyer User',
+      email: 'buyer@example.com'
+    },
+    ...overrides
+  };
+}
+
+describe('Order service', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prisma.$transaction.mockImplementation(async (operations) => {
+      if (typeof operations === 'function') {
+        return operations(prisma);
+      }
+
+      return Promise.all(operations);
+    });
+  });
+
+  it('lists orders for admin users', async () => {
+    prisma.order.count.mockResolvedValue(1);
+    prisma.order.findMany.mockResolvedValue([createOrder()]);
+
+    const result = await orderService.list({
+      status: ORDER_STATUSES.PENDING_PAYMENT,
+      orderType: ORDER_TYPES.FORWARD_AUCTION,
+      page: 1,
+      limit: 20
+    });
+
+    expect(prisma.order.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          status: ORDER_STATUSES.PENDING_PAYMENT,
+          orderType: ORDER_TYPES.FORWARD_AUCTION
+        }
+      })
+    );
+    expect(result.items).toHaveLength(1);
+  });
+
+  it('lists orders related to current user', async () => {
+    prisma.order.count.mockResolvedValue(1);
+    prisma.order.findMany.mockResolvedValue([createOrder()]);
+
+    const result = await orderService.listMine(buyerAuth, {
+      page: 1,
+      limit: 20
+    });
+
+    expect(prisma.order.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          OR: [
+            {
+              buyerId
+            },
+            {
+              vendorId: buyerId
+            }
+          ]
+        }
+      })
+    );
+    expect(result.items[0].id).toBe(orderId);
+  });
+
+  it('allows vendor to retrieve related order detail', async () => {
+    prisma.order.findUnique.mockResolvedValue(createOrder());
+
+    const result = await orderService.getById(orderId, vendorAuth);
+
+    expect(result.id).toBe(orderId);
+    expect(result.vendorId).toBe(vendorId);
+  });
+
+  it('rejects unrelated user from retrieving order detail', async () => {
+    prisma.order.findUnique.mockResolvedValue(createOrder());
+
+    await expect(
+      orderService.getById(orderId, {
+        userId: '99999999-9999-4999-8999-999999999999',
+        roles: [ROLES.BUYER]
+      })
+    ).rejects.toMatchObject({
+      statusCode: 403,
+      message: 'Order access is not allowed'
+    });
+  });
+
+  it('lists timeline for related order users', async () => {
+    prisma.order.findUnique.mockResolvedValue(
+      createOrder({
+        timeline: [createTimelineEvent()]
+      })
+    );
+
+    const result = await orderService.listTimeline(orderId, vendorAuth);
+
+    expect(prisma.order.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: orderId
+        },
+        include: expect.objectContaining({
+          timeline: expect.any(Object)
+        })
+      })
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      id: '99999999-9999-4999-8999-999999999999',
+      targetType: 'AUCTION_ORDER',
+      orderId,
+      eventType: 'CREATED',
+      actor: {
+        id: buyerId,
+        name: 'Buyer User'
+      }
+    });
+  });
+
+  it('rejects unrelated user from listing order timeline', async () => {
+    prisma.order.findUnique.mockResolvedValue(
+      createOrder({
+        timeline: [createTimelineEvent()]
+      })
+    );
+
+    await expect(
+      orderService.listTimeline(orderId, {
+        userId: '99999999-9999-4999-8999-999999999998',
+        roles: [ROLES.BUYER]
+      })
+    ).rejects.toMatchObject({
+      statusCode: 403,
+      message: 'Order access is not allowed'
+    });
+  });
+
+  it('cancels pending payment order', async () => {
+    prisma.order.findUnique
+      .mockResolvedValueOnce(createOrder())
+      .mockResolvedValueOnce(
+        createOrder({
+          status: ORDER_STATUSES.CANCELLED,
+          cancelledAt: new Date('2026-07-01T02:00:00.000Z')
+        })
+      );
+    prisma.order.updateMany.mockResolvedValue({ count: 1 });
+    prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
+    prisma.notification.create.mockResolvedValue({});
+    prisma.orderTimelineEvent.create.mockResolvedValue({});
+
+    const result = await orderService.cancel(orderId, buyerAuth);
+
+    expect(prisma.order.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: orderId,
+        status: ORDER_STATUSES.PENDING_PAYMENT
+      },
+      data: {
+        status: ORDER_STATUSES.CANCELLED,
+        cancelledAt: expect.any(Date)
+      }
+    });
+    expect(prisma.assetAvailability.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: '88888888-8888-4888-8888-888888888888',
+        status: 'RESERVED'
+      },
+      data: {
+        status: 'AVAILABLE'
+      }
+    });
+    expect(result.status).toBe(ORDER_STATUSES.CANCELLED);
+    expect(prisma.orderTimelineEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        targetType: 'AUCTION_ORDER',
+        orderId,
+        eventType: 'CANCELLED',
+        fromStatus: ORDER_STATUSES.PENDING_PAYMENT,
+        toStatus: ORDER_STATUSES.CANCELLED,
+        metadata: {
+          reason: 'MANUAL_CANCEL',
+          availabilityReleased: true
+        }
+      })
+    });
+    expect(prisma.notification.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: buyerId,
+        type: 'ORDER_CANCELLED',
+        referenceId: orderId
+      })
+    });
+  });
+
+  it('does not release availability or create side effects when cancellation loses a status race', async () => {
+    prisma.order.findUnique.mockResolvedValue(createOrder());
+    prisma.order.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(orderService.cancel(orderId, buyerAuth)).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Only pending payment orders can be cancelled'
+    });
+
+    expect(prisma.assetAvailability.updateMany).not.toHaveBeenCalled();
+    expect(prisma.orderTimelineEvent.create).not.toHaveBeenCalled();
+    expect(prisma.notification.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects cancellation when order is not pending payment', async () => {
+    prisma.order.findUnique.mockResolvedValue(
+      createOrder({
+        status: ORDER_STATUSES.CONFIRMED
+      })
+    );
+
+    await expect(orderService.cancel(orderId, adminAuth)).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Only pending payment orders can be cancelled'
+    });
+
+    expect(prisma.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('completes confirmed order', async () => {
+    prisma.order.findUnique
+      .mockResolvedValueOnce(
+        createOrder({
+          status: ORDER_STATUSES.CONFIRMED
+        })
+      )
+      .mockResolvedValueOnce(
+        createOrder({
+          status: ORDER_STATUSES.COMPLETED,
+          completedAt: new Date('2026-07-01T03:00:00.000Z')
+        })
+      );
+    prisma.order.updateMany.mockResolvedValue({ count: 1 });
+    prisma.notification.create.mockResolvedValue({});
+    prisma.orderTimelineEvent.create.mockResolvedValue({});
+
+    const result = await orderService.complete(orderId, vendorAuth);
+
+    expect(prisma.order.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: orderId,
+        status: ORDER_STATUSES.CONFIRMED
+      },
+      data: {
+        status: ORDER_STATUSES.COMPLETED,
+        completedAt: expect.any(Date)
+      }
+    });
+    expect(result.status).toBe(ORDER_STATUSES.COMPLETED);
+    expect(prisma.orderTimelineEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        targetType: 'AUCTION_ORDER',
+        orderId,
+        eventType: 'COMPLETED',
+        fromStatus: ORDER_STATUSES.CONFIRMED,
+        toStatus: ORDER_STATUSES.COMPLETED
+      })
+    });
+    expect(prisma.notification.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: vendorId,
+        type: 'ORDER_COMPLETED',
+        referenceId: orderId
+      })
+    });
+  });
+
+  it('does not create completion side effects when the confirmed status was already consumed', async () => {
+    prisma.order.findUnique.mockResolvedValue(
+      createOrder({
+        status: ORDER_STATUSES.CONFIRMED
+      })
+    );
+    prisma.order.updateMany.mockResolvedValue({ count: 0 });
+
+    await expect(orderService.complete(orderId, vendorAuth)).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Only confirmed orders can be completed'
+    });
+
+    expect(prisma.orderTimelineEvent.create).not.toHaveBeenCalled();
+    expect(prisma.notification.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects completion when order is not confirmed', async () => {
+    prisma.order.findUnique.mockResolvedValue(createOrder());
+
+    await expect(orderService.complete(orderId, adminAuth)).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Only confirmed orders can be completed'
+    });
+
+    expect(prisma.order.updateMany).not.toHaveBeenCalled();
+  });
+});

@@ -1,0 +1,101 @@
+const { PAYMENT_STATUSES, PAYMENT_TARGET_TYPES } = require('../../constants/payments');
+
+const RECEIPT_DISCLAIMER =
+  'Bukti ini berasal dari pembayaran simulasi dan tidak menunjukkan perpindahan uang nyata.';
+
+function dateToIso(value) {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+function cloneJson(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  return JSON.parse(JSON.stringify(value));
+}
+
+function buildReceiptNumber(paymentId, paidAt) {
+  const datePart = dateToIso(paidAt).slice(0, 10).replaceAll('-', '');
+  const paymentPart = paymentId.replaceAll('-', '').slice(0, 12).toUpperCase();
+
+  return `SIM-${datePart}-${paymentPart}`;
+}
+
+function serializeParty(user, fallbackName) {
+  return {
+    id: user.id,
+    name: user.name || fallbackName,
+    email: user.email
+  };
+}
+
+function resolveTransactionTitle(target) {
+  const snapshot = target.entity.specificationSnapshot;
+
+  return (
+    snapshot?.request?.title ||
+    snapshot?.listing?.name ||
+    `${target.targetType === PAYMENT_TARGET_TYPES.RENTAL_ORDER ? 'Rental' : 'Auction'} order`
+  );
+}
+
+function createPaymentReceipt({
+  paymentId,
+  target,
+  buyer,
+  seller,
+  simulationMode,
+  amount,
+  currency,
+  paidAt,
+  markedPaidNote = null
+}) {
+  const receiptNumber = buildReceiptNumber(paymentId, paidAt);
+
+  return {
+    receiptNumber,
+    receiptSnapshot: {
+      version: 1,
+      receiptNumber,
+      issuedAt: dateToIso(paidAt),
+      issuer: {
+        name: 'Imani Prima Marketplace',
+        documentType: 'SIMULATED_PAYMENT_RECEIPT'
+      },
+      payment: {
+        id: paymentId,
+        status: PAYMENT_STATUSES.SUCCEEDED,
+        simulationMode,
+        amount: Number(amount),
+        currency,
+        paidAt: dateToIso(paidAt),
+        markedPaidNote
+      },
+      transaction: {
+        targetType: target.targetType,
+        targetId: target.orderId || target.rentalOrderId,
+        orderType:
+          target.targetType === PAYMENT_TARGET_TYPES.RENTAL_ORDER
+            ? 'DIRECT_RENTAL'
+            : target.entity.orderType,
+        title: resolveTransactionTitle(target),
+        status: target.confirmedStatus,
+        createdAt: dateToIso(target.entity.createdAt),
+        notes: target.entity.notes || null,
+        specificationSnapshot: cloneJson(target.entity.specificationSnapshot)
+      },
+      parties: {
+        buyer: serializeParty(buyer, 'Buyer'),
+        seller: serializeParty(seller, 'Seller')
+      },
+      disclaimer: RECEIPT_DISCLAIMER
+    }
+  };
+}
+
+module.exports = {
+  RECEIPT_DISCLAIMER,
+  buildReceiptNumber,
+  createPaymentReceipt
+};

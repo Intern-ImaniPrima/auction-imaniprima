@@ -8,6 +8,7 @@ function serializeUser(user) {
     name: user.name,
     email: user.email,
     phone: user.phone,
+    emailVerifiedAt: user.emailVerifiedAt,
     verificationStatus: user.verificationStatus,
     status: user.status,
     roles: getUserRoleNames(user),

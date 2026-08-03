@@ -15,6 +15,20 @@ async function submit(req, res, next) {
   }
 }
 
+async function submitWithUpload(req, res, next) {
+  try {
+    const data = await verificationService.submitWithUpload(req.auth.userId, req.body, req.file);
+
+    return successResponse(res, {
+      statusCode: 201,
+      message: 'Verification request with document uploaded successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 async function getMine(req, res, next) {
   try {
     const data = await verificationService.getMine(req.auth.userId);
@@ -54,9 +68,21 @@ async function review(req, res, next) {
   }
 }
 
+async function getDocument(req, res, next) {
+  try {
+    const document = await verificationService.getDocument(req.params.id, req.auth);
+
+    return res.download(document.absolutePath, document.downloadName);
+  } catch (error) {
+    return next(error);
+  }
+}
+
 module.exports = {
+  getDocument,
   getMine,
   list,
   review,
-  submit
+  submit,
+  submitWithUpload
 };

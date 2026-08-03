@@ -6,7 +6,10 @@ function successResponse(res, { statusCode = 200, message = 'Success', data = nu
   });
 }
 
-function errorResponse(res, { statusCode = 500, message = 'Internal server error', errors = null } = {}) {
+function errorResponse(
+  res,
+  { statusCode = 500, message = 'Internal server error', errors = null, requestId = null } = {}
+) {
   const body = {
     success: false,
     message
@@ -14,6 +17,10 @@ function errorResponse(res, { statusCode = 500, message = 'Internal server error
 
   if (errors) {
     body.errors = errors;
+  }
+
+  if (requestId) {
+    body.requestId = requestId;
   }
 
   return res.status(statusCode).json(body);

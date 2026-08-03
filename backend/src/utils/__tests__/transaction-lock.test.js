@@ -22,7 +22,8 @@ describe('Transaction lock utility', () => {
     [{ code: 'P2034' }],
     [{ code: 'P2010', meta: { code: '55P03' } }],
     [{ code: 'P2010', meta: { code: '40P01' } }],
-    [{ code: '40001' }]
+    [{ code: '40001' }],
+    [{ message: 'PostgresError { code: "40P01", message: "deadlock detected" }' }]
   ])('recognizes retryable database contention errors', (error) => {
     expect(isRetryableTransactionError(error)).toBe(true);
   });

@@ -30,10 +30,12 @@ jest.mock('../../../middlewares/auth.middleware', () => ({
 }));
 
 jest.mock('../verification.service', () => ({
+  getDocument: jest.fn(),
   getMine: jest.fn(),
   list: jest.fn(),
   review: jest.fn(),
-  submit: jest.fn()
+  submit: jest.fn(),
+  submitWithUpload: jest.fn()
 }));
 
 const request = require('supertest');
@@ -99,6 +101,66 @@ describe('Verification routes', () => {
     });
   });
 
+  it('submits a verification request with uploaded document file', async () => {
+    verificationService.submitWithUpload.mockResolvedValue(
+      createVerificationRequest({
+        documentUrl: 'storage://verifications/document.pdf'
+      })
+    );
+
+    const response = await request(app)
+      .post('/api/v1/verifications/upload')
+      .field('documentType', VERIFICATION_DOCUMENT_TYPES.COMPANY_LEGAL_DOCUMENT)
+      .field('documentNumber', 'NIB-123')
+      .field('companyName', 'PT Example')
+      .field('submittedNote', 'Initial upload')
+      .attach('document', Buffer.from('%PDF-1.4\n%test'), {
+        filename: 'document.pdf',
+        contentType: 'application/pdf'
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.message).toBe('Verification request with document uploaded successfully');
+    expect(verificationService.submitWithUpload).toHaveBeenCalledWith(
+      mockAuthState.userId,
+      {
+        documentType: VERIFICATION_DOCUMENT_TYPES.COMPANY_LEGAL_DOCUMENT,
+        documentNumber: 'NIB-123',
+        companyName: 'PT Example',
+        submittedNote: 'Initial upload'
+      },
+      expect.objectContaining({
+        originalname: 'document.pdf',
+        mimetype: 'application/pdf',
+        buffer: expect.any(Buffer)
+      })
+    );
+  });
+
+  it('rejects unsupported verification upload file type', async () => {
+    const response = await request(app)
+      .post('/api/v1/verifications/upload')
+      .field('documentType', VERIFICATION_DOCUMENT_TYPES.COMPANY_LEGAL_DOCUMENT)
+      .attach('document', Buffer.from('plain text'), {
+        filename: 'document.txt',
+        contentType: 'text/plain'
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('Verification document must be a PDF, JPG, or PNG file');
+    expect(verificationService.submitWithUpload).not.toHaveBeenCalled();
+  });
+
+  it('rejects verification upload when file is missing', async () => {
+    const response = await request(app)
+      .post('/api/v1/verifications/upload')
+      .field('documentType', VERIFICATION_DOCUMENT_TYPES.COMPANY_LEGAL_DOCUMENT);
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('Verification document file is required');
+    expect(verificationService.submitWithUpload).not.toHaveBeenCalled();
+  });
+
   it('rejects invalid submit payloads', async () => {
     const response = await request(app).post('/api/v1/verifications').send({
       documentType: 'UNKNOWN',
@@ -119,6 +181,22 @@ describe('Verification routes', () => {
     expect(response.body.success).toBe(true);
     expect(response.body.data).toHaveLength(1);
     expect(verificationService.getMine).toHaveBeenCalledWith(mockAuthState.userId);
+  });
+
+  it('downloads a verification document for authorized users', async () => {
+    verificationService.getDocument.mockResolvedValue({
+      absolutePath: __filename,
+      downloadName: 'document.pdf'
+    });
+
+    const response = await request(app).get(`/api/v1/verifications/${verificationId}/document`);
+
+    expect(response.status).toBe(200);
+    expect(response.headers['content-disposition']).toContain('document.pdf');
+    expect(verificationService.getDocument).toHaveBeenCalledWith(verificationId, {
+      userId: mockAuthState.userId,
+      roles: mockAuthState.roles
+    });
   });
 
   it('blocks non-admin users from listing all verification requests', async () => {

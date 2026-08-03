@@ -20,10 +20,74 @@ function serializeOwner(owner) {
   };
 }
 
+function serializeCategory(category) {
+  if (!category) {
+    return null;
+  }
+
+  return {
+    id: category.id,
+    name: category.name,
+    slug: category.slug,
+    description: category.description,
+    durationUnit: category.durationUnit,
+    status: category.status
+  };
+}
+
+function serializeAttributeType(attributeType) {
+  if (!attributeType) {
+    return null;
+  }
+
+  return {
+    id: attributeType.id,
+    code: attributeType.code,
+    name: attributeType.name,
+    valueType: attributeType.valueType
+  };
+}
+
+function serializeCategoryAttribute(categoryAttribute) {
+  if (!categoryAttribute) {
+    return null;
+  }
+
+  return {
+    id: categoryAttribute.id,
+    categoryId: categoryAttribute.categoryId,
+    attributeTypeId: categoryAttribute.attributeTypeId,
+    label: categoryAttribute.label,
+    isRequired: categoryAttribute.isRequired,
+    isFilterable: categoryAttribute.isFilterable,
+    isActive: categoryAttribute.isActive ?? true,
+    options: categoryAttribute.options || null,
+    validation: categoryAttribute.validation || null,
+    sortOrder: categoryAttribute.sortOrder,
+    attributeType: serializeAttributeType(categoryAttribute.attributeType)
+  };
+}
+
+function serializeListingAttributeValue(attributeValue) {
+  return {
+    id: attributeValue.id,
+    assetId: attributeValue.assetId,
+    categoryAttributeId: attributeValue.categoryAttributeId,
+    value: attributeValue.value,
+    normalizedText: attributeValue.normalizedText,
+    normalizedNumber: decimalToNumber(attributeValue.normalizedNumber),
+    normalizedBoolean: attributeValue.normalizedBoolean,
+    createdAt: attributeValue.createdAt,
+    updatedAt: attributeValue.updatedAt,
+    categoryAttribute: serializeCategoryAttribute(attributeValue.categoryAttribute)
+  };
+}
+
 function serializeAsset(asset) {
   return {
     id: asset.id,
     ownerId: asset.ownerId,
+    categoryId: asset.categoryId,
     name: asset.name,
     description: asset.description,
     assetType: asset.assetType,
@@ -33,9 +97,16 @@ function serializeAsset(asset) {
     capacityValue: decimalToNumber(asset.capacityValue),
     capacityUnit: asset.capacityUnit,
     metadata: asset.metadata || null,
+    submittedAt: asset.submittedAt,
+    reviewerId: asset.reviewerId,
+    reviewedAt: asset.reviewedAt,
+    reviewNote: asset.reviewNote,
     createdAt: asset.createdAt,
     updatedAt: asset.updatedAt,
-    owner: serializeOwner(asset.owner)
+    owner: serializeOwner(asset.owner),
+    reviewer: serializeOwner(asset.reviewer),
+    category: serializeCategory(asset.category),
+    attributeValues: asset.attributeValues ? asset.attributeValues.map(serializeListingAttributeValue) : undefined
   };
 }
 
@@ -48,10 +119,33 @@ const assetInclude = {
       verificationStatus: true,
       status: true
     }
+  },
+  reviewer: {
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      verificationStatus: true,
+      status: true
+    }
+  },
+  category: true,
+  attributeValues: {
+    orderBy: {
+      createdAt: 'asc'
+    },
+    include: {
+      categoryAttribute: {
+        include: {
+          attributeType: true
+        }
+      }
+    }
   }
 };
 
 module.exports = {
   assetInclude,
-  serializeAsset
+  serializeAsset,
+  serializeListingAttributeValue
 };

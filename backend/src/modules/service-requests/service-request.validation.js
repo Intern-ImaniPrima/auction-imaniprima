@@ -1,0 +1,84 @@
+const { z } = require('zod');
+
+const { ASSET_TYPES } = require('../../constants/assets');
+const { SERVICE_REQUEST_STATUSES } = require('../../constants/service-requests');
+
+const requestTypeValues = Object.values(ASSET_TYPES);
+const serviceRequestStatusValues = Object.values(SERVICE_REQUEST_STATUSES);
+const createStatusValues = [SERVICE_REQUEST_STATUSES.DRAFT, SERVICE_REQUEST_STATUSES.OPEN];
+
+function normalizeCurrency(value) {
+  return value.trim().toUpperCase();
+}
+
+function validateDateRange(value, ctx) {
+  if (value.startAt && value.endAt && value.endAt <= value.startAt) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['endAt'],
+      message: 'End time must be after start time'
+    });
+  }
+}
+
+const requestedAttributeValueSchema = z.object({
+  categoryAttributeId: z.string().uuid(),
+  value: z.union([z.string(), z.number(), z.boolean(), z.record(z.string(), z.unknown())])
+});
+
+const createServiceRequestSchema = z
+  .object({
+    categoryId: z.string().uuid().optional(),
+    requestType: z.enum(requestTypeValues),
+    title: z.string().trim().min(3).max(180),
+    description: z.string().trim().min(2).max(1000).optional(),
+    originLocation: z.string().trim().min(2).max(180).optional(),
+    destinationLocation: z.string().trim().min(2).max(180).optional(),
+    startAt: z.coerce.date(),
+    endAt: z.coerce.date(),
+    maxBudget: z.coerce.number().positive().max(999999999999.99).optional(),
+    currency: z.string().trim().length(3).transform(normalizeCurrency).optional(),
+    status: z.enum(createStatusValues).default(SERVICE_REQUEST_STATUSES.DRAFT),
+    metadata: z.record(z.string(), z.unknown()).optional(),
+    requestedAttributeValues: z.array(requestedAttributeValueSchema).max(80).optional()
+  })
+  .superRefine(validateDateRange);
+
+const updateServiceRequestSchema = z
+  .object({
+    categoryId: z.string().uuid().nullable().optional(),
+    requestType: z.enum(requestTypeValues).optional(),
+    title: z.string().trim().min(3).max(180).optional(),
+    description: z.string().trim().min(2).max(1000).nullable().optional(),
+    originLocation: z.string().trim().min(2).max(180).nullable().optional(),
+    destinationLocation: z.string().trim().min(2).max(180).nullable().optional(),
+    startAt: z.coerce.date().optional(),
+    endAt: z.coerce.date().optional(),
+    maxBudget: z.coerce.number().positive().max(999999999999.99).nullable().optional(),
+    currency: z.string().trim().length(3).transform(normalizeCurrency).optional(),
+    metadata: z.record(z.string(), z.unknown()).nullable().optional(),
+    requestedAttributeValues: z.array(requestedAttributeValueSchema).max(80).optional()
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: 'At least one field is required'
+  })
+  .superRefine(validateDateRange);
+
+const listServiceRequestQuerySchema = z.object({
+  status: z.enum(serviceRequestStatusValues).optional(),
+  requestType: z.enum(requestTypeValues).optional(),
+  categoryId: z.string().uuid().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20)
+});
+
+const serviceRequestIdParamsSchema = z.object({
+  id: z.string().uuid()
+});
+
+module.exports = {
+  createServiceRequestSchema,
+  listServiceRequestQuerySchema,
+  serviceRequestIdParamsSchema,
+  updateServiceRequestSchema
+};

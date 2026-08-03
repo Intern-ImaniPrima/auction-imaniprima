@@ -18,8 +18,18 @@ function isRetryableTransactionError(error) {
     return true;
   }
 
-  return [error?.code, error?.meta?.code, error?.cause?.code].some((code) =>
-    POSTGRES_RETRYABLE_TRANSACTION_CODES.has(code)
+  if (
+    [error?.code, error?.meta?.code, error?.cause?.code].some((code) =>
+      POSTGRES_RETRYABLE_TRANSACTION_CODES.has(code)
+    )
+  ) {
+    return true;
+  }
+
+  const message = typeof error?.message === 'string' ? error.message : '';
+
+  return [...POSTGRES_RETRYABLE_TRANSACTION_CODES].some(
+    (code) => message.includes(`code: "${code}"`) || message.includes(`SQLSTATE ${code}`)
   );
 }
 

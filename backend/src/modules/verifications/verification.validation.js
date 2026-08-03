@@ -17,6 +17,10 @@ const submitVerificationSchema = z.object({
   submittedNote: z.string().trim().min(2).max(1000).optional()
 });
 
+const submitVerificationUploadSchema = submitVerificationSchema.omit({
+  documentUrl: true
+});
+
 const listVerificationQuerySchema = z.object({
   status: z.enum(requestStatusValues).optional(),
   page: z.coerce.number().int().min(1).default(1),
@@ -46,5 +50,6 @@ module.exports = {
   listVerificationQuerySchema,
   reviewVerificationSchema,
   submitVerificationSchema,
+  submitVerificationUploadSchema,
   verificationIdParamsSchema
 };

@@ -80,11 +80,53 @@ async function archive(req, res, next) {
   }
 }
 
+async function submit(req, res, next) {
+  try {
+    const data = await assetService.submit(req.params.id, req.auth, req.user);
+
+    return successResponse(res, {
+      message: 'Asset submitted successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function review(req, res, next) {
+  try {
+    const data = await assetService.review(req.params.id, req.auth, req.body);
+
+    return successResponse(res, {
+      message: 'Asset review completed successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function deactivate(req, res, next) {
+  try {
+    const data = await assetService.deactivate(req.params.id, req.auth);
+
+    return successResponse(res, {
+      message: 'Asset deactivated successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 module.exports = {
   archive,
   create,
+  deactivate,
   getById,
   list,
   listMine,
+  review,
+  submit,
   update
 };

@@ -1,0 +1,165 @@
+const { serializeOrderTimelineEvent, timelineInclude } = require('../order-timeline/order-timeline.serializer');
+
+function decimalToNumber(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  return Number(value);
+}
+
+function serializeUserSummary(user) {
+  if (!user) {
+    return null;
+  }
+
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    verificationStatus: user.verificationStatus
+  };
+}
+
+function serializeAuctionSummary(auction) {
+  if (!auction) {
+    return null;
+  }
+
+  return {
+    id: auction.id,
+    title: auction.title,
+    auctionType: auction.auctionType,
+    status: auction.status,
+    startAt: auction.startAt,
+    endAt: auction.endAt
+  };
+}
+
+function serializeBidSummary(bid) {
+  if (!bid) {
+    return null;
+  }
+
+  return {
+    id: bid.id,
+    bidderId: bid.bidderId,
+    amount: decimalToNumber(bid.amount),
+    currency: bid.currency,
+    status: bid.status,
+    submittedAt: bid.submittedAt
+  };
+}
+
+function serializeAssetSummary(asset) {
+  if (!asset) {
+    return null;
+  }
+
+  return {
+    id: asset.id,
+    ownerId: asset.ownerId,
+    name: asset.name,
+    assetType: asset.assetType,
+    status: asset.status,
+    baseLocation: asset.baseLocation,
+    serviceArea: asset.serviceArea
+  };
+}
+
+function serializeAvailabilitySummary(availability) {
+  if (!availability) {
+    return null;
+  }
+
+  return {
+    id: availability.id,
+    assetId: availability.assetId,
+    status: availability.status,
+    startAt: availability.startAt,
+    endAt: availability.endAt,
+    priceAmount: decimalToNumber(availability.priceAmount),
+    currency: availability.currency
+  };
+}
+
+function serializeServiceRequestSummary(serviceRequest) {
+  if (!serviceRequest) {
+    return null;
+  }
+
+  return {
+    id: serviceRequest.id,
+    buyerId: serviceRequest.buyerId,
+    requestType: serviceRequest.requestType,
+    title: serviceRequest.title,
+    status: serviceRequest.status,
+    startAt: serviceRequest.startAt,
+    endAt: serviceRequest.endAt,
+    maxBudget: decimalToNumber(serviceRequest.maxBudget),
+    currency: serviceRequest.currency
+  };
+}
+
+function serializeOrder(order) {
+  return {
+    id: order.id,
+    orderType: order.orderType,
+    auctionId: order.auctionId,
+    winningBidId: order.winningBidId,
+    buyerId: order.buyerId,
+    vendorId: order.vendorId,
+    assetId: order.assetId,
+    availabilityId: order.availabilityId,
+    serviceRequestId: order.serviceRequestId,
+    amount: decimalToNumber(order.amount),
+    currency: order.currency,
+    status: order.status,
+    notes: order.notes,
+    specificationSnapshot: order.specificationSnapshot || null,
+    paymentExpiresAt: order.paymentExpiresAt,
+    confirmedAt: order.confirmedAt,
+    cancelledAt: order.cancelledAt,
+    completedAt: order.completedAt,
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+    buyer: serializeUserSummary(order.buyer),
+    vendor: serializeUserSummary(order.vendor),
+    auction: serializeAuctionSummary(order.auction),
+    winningBid: serializeBidSummary(order.winningBid),
+    asset: serializeAssetSummary(order.asset),
+    availability: serializeAvailabilitySummary(order.availability),
+    serviceRequest: serializeServiceRequestSummary(order.serviceRequest),
+    timeline: order.timeline ? order.timeline.map(serializeOrderTimelineEvent) : undefined
+  };
+}
+
+const orderInclude = {
+  buyer: {
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      verificationStatus: true
+    }
+  },
+  vendor: {
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      verificationStatus: true
+    }
+  },
+  auction: true,
+  winningBid: true,
+  asset: true,
+  availability: true,
+  serviceRequest: true,
+  timeline: timelineInclude
+};
+
+module.exports = {
+  orderInclude,
+  serializeOrder
+};

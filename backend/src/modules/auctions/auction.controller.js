@@ -1,0 +1,132 @@
+const { successResponse } = require('../../utils/api-response');
+const auctionService = require('./auction.service');
+
+async function create(req, res, next) {
+  try {
+    const data = await auctionService.create(req.auth, req.user, req.body);
+
+    return successResponse(res, {
+      statusCode: 201,
+      message: 'Auction created successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function list(req, res, next) {
+  try {
+    const data = await auctionService.list(req.query, req.auth);
+
+    return successResponse(res, {
+      message: 'Auctions retrieved successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function listMine(req, res, next) {
+  try {
+    const data = await auctionService.listMine(req.auth.userId, req.query);
+
+    return successResponse(res, {
+      message: 'My auctions retrieved successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function getById(req, res, next) {
+  try {
+    const data = await auctionService.getById(req.params.id, req.auth);
+
+    return successResponse(res, {
+      message: 'Auction retrieved successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function update(req, res, next) {
+  try {
+    const data = await auctionService.update(req.params.id, req.auth, req.user, req.body);
+
+    return successResponse(res, {
+      message: 'Auction updated successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function publish(req, res, next) {
+  try {
+    const data = await auctionService.publish(req.params.id, req.auth, req.user);
+
+    return successResponse(res, {
+      message: 'Auction published successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function cancel(req, res, next) {
+  try {
+    const data = await auctionService.cancel(req.params.id, req.auth);
+
+    return successResponse(res, {
+      message: 'Auction cancelled successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function close(req, res, next) {
+  try {
+    const data = await auctionService.close(req.params.id, req.auth);
+
+    return successResponse(res, {
+      message: 'Auction closed successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function selectWinner(req, res, next) {
+  try {
+    const data = await auctionService.selectWinner(req.params.id, req.auth, req.body.bidId);
+
+    return successResponse(res, {
+      message: 'Auction winner selected successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+module.exports = {
+  cancel,
+  close,
+  create,
+  getById,
+  list,
+  listMine,
+  publish,
+  selectWinner,
+  update
+};

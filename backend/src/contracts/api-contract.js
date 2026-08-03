@@ -1,0 +1,363 @@
+const ROLES = require('../constants/roles');
+const { API_PREFIX } = require('./route-mounts.constants');
+
+const CONTRACT_VERSION = '1.0.0';
+
+const AUTHENTICATION = Object.freeze({
+  PUBLIC: 'PUBLIC',
+  BEARER: 'BEARER'
+});
+
+const AUTHORIZATION = Object.freeze({
+  PUBLIC: 'PUBLIC',
+  AUTHENTICATED: 'AUTHENTICATED',
+  ROLE: 'ROLE',
+  RESOURCE_POLICY: 'RESOURCE_POLICY',
+  ROLE_AND_RESOURCE_POLICY: 'ROLE_AND_RESOURCE_POLICY'
+});
+
+const PHASES = Object.freeze({
+  CORE: 'CORE',
+  SUPPORTING: 'SUPPORTING',
+  EXPERIMENTAL: 'EXPERIMENTAL',
+  OPERATIONS: 'OPERATIONS'
+});
+
+const SCOPES = Object.freeze({
+  PHASE_1: 'PHASE_1',
+  CORE_WITH_EXPERIMENTAL_FORWARD_SUBTYPE: 'CORE_WITH_EXPERIMENTAL_FORWARD_SUBTYPE',
+  INTERNAL_OPERATIONS: 'INTERNAL_OPERATIONS'
+});
+
+const PUBLIC = Object.freeze({
+  authentication: AUTHENTICATION.PUBLIC,
+  authorization: AUTHORIZATION.PUBLIC
+});
+const ADMIN = Object.freeze({ roles: [ROLES.ADMIN] });
+const BUYER = Object.freeze({ roles: [ROLES.BUYER] });
+const SELLER = Object.freeze({ roles: [ROLES.VENDOR] });
+const BUYER_OR_SELLER = Object.freeze({ roles: [ROLES.BUYER, ROLES.VENDOR] });
+const SELLER_OR_ADMIN = Object.freeze({ roles: [ROLES.VENDOR, ROLES.ADMIN] });
+const BUYER_OR_ADMIN_RESOURCE = Object.freeze({
+  roles: [ROLES.BUYER, ROLES.ADMIN],
+  authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY
+});
+const RESOURCE = Object.freeze({ authorization: AUTHORIZATION.RESOURCE_POLICY });
+
+function joinPath(basePath, suffix) {
+  return `${API_PREFIX}${basePath}${suffix === '/' ? '' : suffix}`;
+}
+
+function defineGroup(config, rows) {
+  return rows.map(([method, suffix, operationId, summary, options = {}]) => {
+    const authentication = options.authentication || config.authentication || AUTHENTICATION.BEARER;
+    const roles = [...(options.roles || config.roles || [])];
+    const authorization =
+      options.authorization ||
+      config.authorization ||
+      (authentication === AUTHENTICATION.PUBLIC
+        ? AUTHORIZATION.PUBLIC
+        : roles.length > 0
+          ? AUTHORIZATION.ROLE
+          : AUTHORIZATION.AUTHENTICATED);
+
+    return Object.freeze({
+      method,
+      path: joinPath(config.basePath, suffix),
+      operationId,
+      tag: config.tag,
+      summary,
+      authentication,
+      authorization,
+      roles: Object.freeze(roles),
+      phase: options.phase || config.phase || PHASES.CORE,
+      scope: options.scope || config.scope || SCOPES.PHASE_1,
+      successStatus: options.successStatus || (method === 'POST' ? 201 : 200),
+      idempotencyRequired: Boolean(options.idempotencyRequired),
+      contentType: options.contentType || 'application/json',
+      rawResponse: Boolean(options.rawResponse)
+    });
+  });
+}
+
+const API_ENDPOINTS = Object.freeze([
+  ...defineGroup(
+    {
+      basePath: '/admin/dashboard',
+      tag: 'Admin Dashboard',
+      phase: PHASES.OPERATIONS,
+      scope: SCOPES.INTERNAL_OPERATIONS,
+      ...ADMIN
+    },
+    [
+      ['GET', '/reports/finance-transactions', 'listAdminFinanceTransactions', 'List finance transactions'],
+      ['GET', '/reports/payments', 'getAdminPaymentReport', 'Get payment report'],
+      ['GET', '/reports/marketplace', 'getAdminMarketplaceReport', 'Get marketplace report'],
+      ['GET', '/reports/timeseries', 'getAdminTimeseriesReport', 'Get marketplace time-series report'],
+      ['GET', '/summary', 'getAdminDashboardSummary', 'Get admin dashboard summary']
+    ]
+  ),
+  ...defineGroup(
+    {
+      basePath: '/audit-logs',
+      tag: 'Audit Logs',
+      phase: PHASES.SUPPORTING,
+      ...ADMIN
+    },
+    [
+      ['GET', '/', 'listAuditLogs', 'List audit logs'],
+      ['GET', '/:id', 'getAuditLog', 'Get an audit log']
+    ]
+  ),
+  ...defineGroup({ basePath: '/auth', tag: 'Authentication', ...PUBLIC }, [
+    ['POST', '/register', 'registerAccount', 'Register a buyer or seller account', { successStatus: 201 }],
+    ['POST', '/login', 'loginAccount', 'Log in to an account', { successStatus: 200 }],
+    ['POST', '/refresh', 'refreshAccessToken', 'Refresh an access token', { successStatus: 200 }],
+    ['POST', '/logout', 'logoutAccount', 'Revoke a refresh token', { successStatus: 200 }],
+    ['POST', '/email-verification/request', 'requestEmailVerification', 'Request email verification', { successStatus: 200 }],
+    ['POST', '/email-verification/confirm', 'confirmEmailVerification', 'Confirm email verification', { successStatus: 200 }],
+    ['POST', '/password/forgot', 'requestPasswordReset', 'Request a password reset', { successStatus: 200 }],
+    ['POST', '/password/reset', 'resetPassword', 'Reset an account password', { successStatus: 200 }]
+  ]),
+  ...defineGroup(
+    {
+      basePath: '/auctions',
+      tag: 'Auctions',
+      scope: SCOPES.CORE_WITH_EXPERIMENTAL_FORWARD_SUBTYPE
+    },
+    [
+      ['POST', '/', 'createAuction', 'Create an auction', BUYER_OR_SELLER],
+      ['GET', '/', 'listAuctions', 'List visible auctions'],
+      ['GET', '/me', 'listMyAuctions', 'List auctions created by the current account'],
+      ['GET', '/:id', 'getAuction', 'Get an auction', RESOURCE],
+      ['PATCH', '/:id', 'updateAuction', 'Update a draft auction', RESOURCE],
+      ['PATCH', '/:id/publish', 'publishAuction', 'Publish an auction', RESOURCE],
+      ['PATCH', '/:id/cancel', 'cancelAuction', 'Cancel an auction', RESOURCE],
+      ['PATCH', '/:id/select-winner', 'selectReverseAuctionWinner', 'Select a reverse auction winning bid', BUYER_OR_ADMIN_RESOURCE],
+      ['PATCH', '/:id/close', 'closeAuction', 'Close an auction', RESOURCE]
+    ]
+  ),
+  ...defineGroup({ basePath: '/assets/:assetId/availabilities', tag: 'Availabilities' }, [
+    ['POST', '/', 'createAvailability', 'Create a listing availability slot', SELLER],
+    ['GET', '/', 'listAvailabilities', 'List listing availability slots'],
+    ['PATCH', '/:availabilityId', 'updateAvailability', 'Update an availability slot', RESOURCE],
+    ['PATCH', '/:availabilityId/cancel', 'cancelAvailability', 'Cancel an availability slot', RESOURCE]
+  ]),
+  ...defineGroup({ basePath: '/assets', tag: 'Listings' }, [
+    ['POST', '/', 'createListing', 'Create a listing', SELLER],
+    ['GET', '/', 'listListings', 'Browse and filter listings'],
+    ['GET', '/me', 'listMyListings', 'List listings owned by the current seller', SELLER],
+    ['GET', '/:id', 'getListing', 'Get a listing'],
+    ['PATCH', '/:id/submit', 'submitListing', 'Submit a listing for approval', SELLER],
+    ['PATCH', '/:id/review', 'reviewListing', 'Approve or reject a listing', ADMIN],
+    ['PATCH', '/:id/deactivate', 'deactivateListing', 'Deactivate a listing', SELLER_OR_ADMIN],
+    ['PATCH', '/:id', 'updateListing', 'Update a listing', RESOURCE],
+    ['PATCH', '/:id/archive', 'archiveListing', 'Archive a listing', RESOURCE]
+  ]),
+  ...defineGroup({ basePath: '/attribute-types', tag: 'Attribute Types', ...ADMIN }, [
+    ['GET', '/', 'listAttributeTypes', 'List predefined attribute types']
+  ]),
+  ...defineGroup(
+    {
+      basePath: '/bids',
+      tag: 'Bids',
+      scope: SCOPES.CORE_WITH_EXPERIMENTAL_FORWARD_SUBTYPE
+    },
+    [
+      ['POST', '/', 'createBid', 'Submit an auction bid', BUYER_OR_SELLER],
+      ['GET', '/me', 'listMyBids', 'List bids submitted by the current account'],
+      ['GET', '/', 'listBids', 'List permitted auction bids', RESOURCE],
+      ['GET', '/:id', 'getBid', 'Get a bid', RESOURCE],
+      ['PATCH', '/:id/withdraw', 'withdrawBid', 'Withdraw an active bid', RESOURCE]
+    ]
+  ),
+  ...defineGroup({ basePath: '/categories', tag: 'Categories' }, [
+    ['POST', '/', 'createCategory', 'Create a marketplace category', ADMIN],
+    ['GET', '/', 'listCategories', 'List marketplace categories'],
+    ['POST', '/:categoryId/attributes', 'createCategoryAttribute', 'Assign an attribute slot to a category', ADMIN],
+    ['GET', '/:categoryId/attributes', 'listCategoryAttributes', 'List category attribute slots'],
+    ['PATCH', '/:categoryId/attributes/:attributeId', 'updateCategoryAttribute', 'Update a category attribute slot', ADMIN],
+    ['DELETE', '/:categoryId/attributes/:attributeId', 'deleteCategoryAttribute', 'Remove a category attribute slot', ADMIN],
+    ['GET', '/:id', 'getCategory', 'Get a marketplace category'],
+    ['PATCH', '/:id', 'updateCategory', 'Update a marketplace category', ADMIN],
+    ['PATCH', '/:id/archive', 'archiveCategory', 'Archive a marketplace category', ADMIN]
+  ]),
+  ...defineGroup(
+    {
+      basePath: '/health',
+      tag: 'Health',
+      phase: PHASES.OPERATIONS,
+      scope: SCOPES.INTERNAL_OPERATIONS,
+      ...PUBLIC
+    },
+    [
+      ['GET', '/', 'getLegacyHealth', 'Get backward-compatible health status'],
+      ['GET', '/live', 'getLiveness', 'Get process liveness status'],
+      ['GET', '/ready', 'getReadiness', 'Get dependency readiness status'],
+      ['GET', '/db', 'getDatabaseHealth', 'Get database health status']
+    ]
+  ),
+  ...defineGroup({ basePath: '/marketplace-config', tag: 'Marketplace Configuration', ...ADMIN }, [
+    ['GET', '/', 'getMarketplaceConfig', 'Get marketplace policy configuration'],
+    ['PATCH', '/', 'updateMarketplaceConfig', 'Update marketplace policy configuration']
+  ]),
+  ...defineGroup(
+    {
+      basePath: '/meta',
+      tag: 'API Metadata',
+      phase: PHASES.OPERATIONS,
+      scope: SCOPES.INTERNAL_OPERATIONS,
+      ...PUBLIC
+    },
+    [
+      ['GET', '/', 'getApiMetadata', 'Get API and product capability metadata'],
+      ['GET', '/contract', 'getApiContract', 'Get the machine-readable endpoint contract'],
+      ['GET', '/openapi.json', 'getOpenApiDocument', 'Get the OpenAPI document', { rawResponse: true }]
+    ]
+  ),
+  ...defineGroup({ basePath: '/notifications', tag: 'Notifications', phase: PHASES.SUPPORTING }, [
+    ['GET', '/outbox/metrics', 'getNotificationOutboxMetrics', 'Get notification outbox operational metrics', ADMIN],
+    ['GET', '/outbox/events', 'listNotificationOutboxEvents', 'List notification outbox events', ADMIN],
+    ['POST', '/outbox/events/:id/retry', 'retryNotificationOutboxEvent', 'Retry a failed notification outbox event', ADMIN],
+    ['GET', '/me', 'listMyNotifications', 'List current account notifications'],
+    ['GET', '/', 'listNotifications', 'List all notifications', ADMIN],
+    ['PATCH', '/read-all', 'markAllNotificationsRead', 'Mark all current account notifications as read'],
+    ['PATCH', '/:id/read', 'markNotificationRead', 'Mark a notification as read', RESOURCE]
+  ]),
+  ...defineGroup({ basePath: '/orders', tag: 'Auction Orders' }, [
+    ['GET', '/me', 'listMyAuctionOrders', 'List current account auction orders'],
+    ['GET', '/', 'listAuctionOrders', 'List all auction orders', ADMIN],
+    ['GET', '/:id/timeline', 'listAuctionOrderTimeline', 'List an auction order timeline', RESOURCE],
+    ['GET', '/:id', 'getAuctionOrder', 'Get an auction order', RESOURCE],
+    ['PATCH', '/:id/cancel', 'cancelAuctionOrder', 'Cancel a pending auction order', RESOURCE],
+    ['PATCH', '/:id/complete', 'completeAuctionOrder', 'Complete a confirmed auction order', RESOURCE]
+  ]),
+  ...defineGroup({ basePath: '/payments', tag: 'Simulated Payments' }, [
+    ['POST', '/', 'createSimulatedPayment', 'Pay an order using simulated wallet funds', { ...BUYER, idempotencyRequired: true }],
+    ['POST', '/mark-as-paid', 'markPaymentAsPaid', 'Mark an order as paid through admin simulation', { ...ADMIN, idempotencyRequired: true }],
+    ['GET', '/me', 'listMyPayments', 'List current account payments'],
+    ['GET', '/', 'listPayments', 'List all payments', ADMIN],
+    ['GET', '/receipts/:targetType/:targetId', 'getPaymentReceipt', 'Get an immutable simulated payment receipt', RESOURCE],
+    ['GET', '/:id', 'getPayment', 'Get a payment', RESOURCE]
+  ]),
+  ...defineGroup({ basePath: '/rentals', tag: 'Direct Booking' }, [
+    ['POST', '/', 'createRentalBooking', 'Book an available listing slot', BUYER],
+    ['GET', '/available-slots', 'listAvailableRentalSlots', 'Browse available rental slots'],
+    ['GET', '/me', 'listMyRentalBookings', 'List current account rental bookings'],
+    ['GET', '/', 'listRentalBookings', 'List all rental bookings', ADMIN],
+    ['GET', '/:id/timeline', 'listRentalTimeline', 'List a rental booking timeline', RESOURCE],
+    ['GET', '/:id', 'getRentalBooking', 'Get a rental booking', RESOURCE],
+    ['PATCH', '/:id/cancel', 'cancelRentalBooking', 'Cancel a rental booking', RESOURCE],
+    ['PATCH', '/:id/complete', 'completeRentalBooking', 'Complete a confirmed rental booking', { ...SELLER_OR_ADMIN, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }]
+  ]),
+  ...defineGroup({ basePath: '/service-requests', tag: 'Job Requests' }, [
+    ['POST', '/', 'createJobRequest', 'Create a reverse-auction job request', BUYER],
+    ['GET', '/me', 'listMyJobRequests', 'List job requests owned by the current buyer', BUYER],
+    ['GET', '/', 'listOpenJobRequests', 'List job requests visible to sellers and admins', SELLER_OR_ADMIN],
+    ['GET', '/:id', 'getJobRequest', 'Get a job request', RESOURCE],
+    ['PATCH', '/:id', 'updateJobRequest', 'Update a draft job request', RESOURCE],
+    ['PATCH', '/:id/open', 'openJobRequest', 'Open a job request', RESOURCE],
+    ['PATCH', '/:id/cancel', 'cancelJobRequest', 'Cancel a job request', RESOURCE]
+  ]),
+  ...defineGroup({ basePath: '/users', tag: 'Users', phase: PHASES.SUPPORTING }, [
+    ['GET', '/me', 'getCurrentUser', 'Get the current account profile'],
+    ['PATCH', '/me', 'updateCurrentUser', 'Update the current account profile'],
+    ['GET', '/', 'listUsers', 'List accounts', ADMIN],
+    ['GET', '/:id/activity', 'getUserActivity', 'Get account activity summary', ADMIN],
+    ['GET', '/:id/audit-logs', 'listUserAuditLogs', 'List audit logs for an account', ADMIN],
+    ['GET', '/:id', 'getUser', 'Get an account', ADMIN],
+    ['PATCH', '/:id/status', 'updateUserStatus', 'Update account status', ADMIN],
+    ['PATCH', '/:id/roles', 'updateUserRoles', 'Update account roles', ADMIN]
+  ]),
+  ...defineGroup({ basePath: '/verifications', tag: 'KYC and KYB' }, [
+    ['POST', '/', 'submitVerification', 'Submit verification metadata'],
+    ['POST', '/upload', 'uploadVerificationDocument', 'Upload and submit a verification document', { contentType: 'multipart/form-data' }],
+    ['GET', '/me', 'listMyVerifications', 'List current account verification requests'],
+    ['GET', '/', 'listVerifications', 'List verification requests', ADMIN],
+    ['GET', '/:id/document', 'downloadVerificationDocument', 'Download a permitted verification document', RESOURCE],
+    ['PATCH', '/:id/review', 'reviewVerification', 'Approve or reject a verification request', ADMIN]
+  ]),
+  ...defineGroup({ basePath: '/wallet', tag: 'Wallet Simulation', phase: PHASES.SUPPORTING }, [
+    ['GET', '/me', 'getMyWallet', 'Get the current account simulated wallet'],
+    ['POST', '/top-ups', 'topUpWallet', 'Create a simulated wallet top-up', { idempotencyRequired: true }],
+    ['GET', '/transactions/all', 'listAllWalletTransactions', 'List all simulated wallet transactions', ADMIN],
+    ['GET', '/transactions', 'listMyWalletTransactions', 'List current account wallet transactions']
+  ])
+]);
+
+const API_CAPABILITIES = Object.freeze({
+  product: 'Generic Rental and Reverse-Auction Marketplace Engine',
+  apiVersion: 'v1',
+  contractVersion: CONTRACT_VERSION,
+  frozenAt: '2026-07-15',
+  primaryMechanisms: Object.freeze({
+    directBooking: Object.freeze({
+      status: 'SUPPORTED',
+      selectionModel: 'PREDEFINED_AVAILABILITY_SLOT',
+      doubleBookingProtection: true,
+      confirmationTrigger: 'SIMULATED_PAYMENT',
+      manualConfirmationEndpoint: false
+    }),
+    reverseAuction: Object.freeze({
+      status: 'SUPPORTED',
+      winnerSelection: 'EXPLICIT_BUYER_SELECTION',
+      bidOrdering: 'LOWEST_PRICE_FIRST',
+      winningAssetScheduleLock: true
+    })
+  }),
+  experimentalMechanisms: Object.freeze({
+    forwardAuction: Object.freeze({
+      status: 'EXPERIMENTAL',
+      expandWithoutReconfirmation: false
+    })
+  }),
+  marketplaceConfiguration: Object.freeze({
+    genericCategories: true,
+    predefinedAttributeTypes: true,
+    configurableListingApproval: true,
+    configurableSellerKyb: true,
+    configurableBuyerKycAndThreshold: true
+  }),
+  identity: Object.freeze({
+    accountTypes: Object.freeze([ROLES.BUYER, ROLES.VENDOR, ROLES.ADMIN]),
+    sellerTechnicalAlias: ROLES.VENDOR,
+    buyerAndSellerUseSeparateAccounts: true
+  }),
+  payments: Object.freeze({
+    realPaymentGateway: false,
+    supportedSimulationModes: Object.freeze(['WALLET', 'MARK_AS_PAID']),
+    idempotencyHeader: 'Idempotency-Key',
+    immutableReceipts: true,
+    receiptAudience: Object.freeze([ROLES.BUYER, ROLES.VENDOR, ROLES.ADMIN])
+  }),
+  realtimeNotifications: Object.freeze({
+    transactionalOutbox: true,
+    deliveryGuarantee: 'AT_LEAST_ONCE',
+    failedEventAdminRetry: true,
+    adminDashboardMonitoring: true,
+    configurableBacklogThresholds: true
+  }),
+  conventions: Object.freeze({
+    requestIdHeader: 'X-Request-Id',
+    authentication: 'JWT_BEARER',
+    successEnvelope: Object.freeze(['success', 'message', 'data']),
+    errorEnvelope: Object.freeze(['success', 'message', 'errors', 'requestId'])
+  }),
+  outOfScope: Object.freeze([
+    'REAL_PAYMENT_GATEWAY',
+    'PHYSICAL_GOODS_OWNERSHIP_AUCTION',
+    'RECURRING_BOOKINGS',
+    'DISPUTE_AND_REFUND_WORKFLOW',
+    'MULTI_TENANT_DATABASE_ISOLATION'
+  ])
+});
+
+module.exports = {
+  API_CAPABILITIES,
+  API_ENDPOINTS,
+  AUTHENTICATION,
+  AUTHORIZATION,
+  CONTRACT_VERSION,
+  PHASES,
+  SCOPES
+};

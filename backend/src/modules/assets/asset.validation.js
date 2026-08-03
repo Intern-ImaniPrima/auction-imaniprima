@@ -1,32 +1,107 @@
 const { z } = require('zod');
 
-const { ASSET_STATUSES, ASSET_TYPES } = require('../../constants/assets');
+const { ASSET_REVIEW_DECISIONS, ASSET_STATUSES, ASSET_TYPES } = require('../../constants/assets');
 
 const assetTypeValues = Object.values(ASSET_TYPES);
 const assetStatusValues = Object.values(ASSET_STATUSES);
+const assetReviewDecisionValues = Object.values(ASSET_REVIEW_DECISIONS);
+
+const listingAttributeValueSchema = z.object({
+  categoryAttributeId: z.string().uuid(),
+  value: z.unknown()
+});
+
+function parseBooleanValue(value) {
+  if (value === undefined || typeof value === 'boolean') {
+    return value;
+  }
+
+  if (value === 'true') {
+    return true;
+  }
+
+  if (value === 'false') {
+    return false;
+  }
+
+  return value;
+}
+
+function parseAttributeFilters(value) {
+  if (value === undefined || Array.isArray(value)) {
+    return value;
+  }
+
+  if (typeof value !== 'string') {
+    return value;
+  }
+
+  try {
+    return JSON.parse(value);
+  } catch (error) {
+    return value;
+  }
+}
+
+const listAttributeFilterSchema = z
+  .object({
+    categoryAttributeId: z.string().uuid(),
+    value: z.unknown().optional(),
+    text: z.string().trim().min(1).max(500).optional(),
+    number: z.coerce.number().optional(),
+    min: z.coerce.number().optional(),
+    max: z.coerce.number().optional(),
+    boolean: z.preprocess(parseBooleanValue, z.boolean().optional())
+  })
+  .refine(
+    (filter) =>
+      filter.value !== undefined ||
+      filter.text !== undefined ||
+      filter.number !== undefined ||
+      filter.min !== undefined ||
+      filter.max !== undefined ||
+      filter.boolean !== undefined,
+    {
+      message: 'At least one attribute filter value is required'
+    }
+  );
 
 const createAssetSchema = z.object({
   name: z.string().trim().min(2).max(160),
   description: z.string().trim().min(2).max(1000).optional(),
+  categoryId: z.string().uuid().optional(),
   assetType: z.enum(assetTypeValues),
   baseLocation: z.string().trim().min(2).max(180),
   serviceArea: z.string().trim().min(2).max(300).optional(),
   capacityValue: z.coerce.number().positive().max(9999999999.99).optional(),
   capacityUnit: z.string().trim().min(1).max(30).optional(),
-  metadata: z.record(z.string(), z.unknown()).optional()
+  metadata: z.record(z.string(), z.unknown()).optional(),
+  attributeValues: z.array(listingAttributeValueSchema).optional()
 });
 
-const updateAssetSchema = createAssetSchema
-  .partial()
-  .extend({
-    status: z.enum([ASSET_STATUSES.DRAFT, ASSET_STATUSES.ACTIVE, ASSET_STATUSES.INACTIVE]).optional()
+const updateAssetSchema = createAssetSchema.partial().refine((value) => Object.keys(value).length > 0, {
+  message: 'At least one field is required'
+});
+
+const reviewAssetSchema = z
+  .object({
+    decision: z.enum(assetReviewDecisionValues),
+    reviewNote: z.string().trim().min(2).max(1000).optional()
   })
-  .refine((value) => Object.keys(value).length > 0, {
-    message: 'At least one field is required'
+  .superRefine((value, ctx) => {
+    if (value.decision === ASSET_REVIEW_DECISIONS.REJECT && !value.reviewNote) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['reviewNote'],
+        message: 'Review note is required when rejecting a listing'
+      });
+    }
   });
 
 const listAssetQuerySchema = z.object({
   assetType: z.enum(assetTypeValues).optional(),
+  categoryId: z.string().uuid().optional(),
+  attributeFilters: z.preprocess(parseAttributeFilters, z.array(listAttributeFilterSchema).max(20).optional()),
   status: z.enum(assetStatusValues).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20)
@@ -39,6 +114,8 @@ const assetIdParamsSchema = z.object({
 module.exports = {
   assetIdParamsSchema,
   createAssetSchema,
+  listingAttributeValueSchema,
   listAssetQuerySchema,
+  reviewAssetSchema,
   updateAssetSchema
 };

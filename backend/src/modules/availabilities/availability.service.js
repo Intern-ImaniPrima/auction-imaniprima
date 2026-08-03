@@ -1,7 +1,14 @@
 const prisma = require('../../config/prisma');
 const { ASSET_STATUSES, AVAILABILITY_STATUSES } = require('../../constants/assets');
+const { ORDER_STATUSES } = require('../../constants/orders');
+const { RENTAL_ORDER_STATUSES } = require('../../constants/rentals');
 const HttpError = require('../../utils/http-error');
-const { assertCanManageAsset, assertVerifiedVendor, isAdmin } = require('../assets/asset.service');
+const { isRetryableTransactionError } = require('../../utils/transaction-lock');
+const { assertCanManageAsset, isAdmin } = require('../assets/asset.service');
+const {
+  assertSellerEligible,
+  resolveMarketplaceCurrency
+} = require('../marketplace-config/marketplace-policy.service');
 const { serializeAvailability } = require('./availability.serializer');
 
 const NON_OVERLAP_STATUSES = [
@@ -9,6 +16,56 @@ const NON_OVERLAP_STATUSES = [
   AVAILABILITY_STATUSES.RESERVED,
   AVAILABILITY_STATUSES.BLOCKED
 ];
+const AVAILABILITY_OVERLAP_CONSTRAINT = 'asset_availabilities_no_active_schedule_overlap';
+const AVAILABILITY_OVERLAP_MESSAGE = 'Availability overlaps with an existing schedule';
+const AVAILABILITY_CONTENTION_MESSAGE = 'Availability is being processed by another request. Please retry';
+
+const availabilityManagementInclude = {
+  asset: true,
+  rentalOrders: {
+    where: {
+      status: {
+        not: RENTAL_ORDER_STATUSES.CANCELLED
+      }
+    },
+    select: {
+      id: true
+    },
+    take: 1
+  },
+  orders: {
+    where: {
+      status: {
+        not: ORDER_STATUSES.CANCELLED
+      }
+    },
+    select: {
+      id: true
+    },
+    take: 1
+  }
+};
+
+function assertAvailabilityCanBeManaged(availability) {
+  const hasActiveRental = (availability.rentalOrders?.length || 0) > 0;
+  const hasActiveAuctionOrder = (availability.orders?.length || 0) > 0;
+
+  if (availability.status === AVAILABILITY_STATUSES.RESERVED || hasActiveRental || hasActiveAuctionOrder) {
+    throw new HttpError(409, 'Reserved or booked availability cannot be modified');
+  }
+}
+
+function rethrowAvailabilityConstraintError(error) {
+  if (error?.message?.includes(AVAILABILITY_OVERLAP_CONSTRAINT)) {
+    throw new HttpError(409, AVAILABILITY_OVERLAP_MESSAGE);
+  }
+
+  if (isRetryableTransactionError(error)) {
+    throw new HttpError(409, AVAILABILITY_CONTENTION_MESSAGE);
+  }
+
+  throw error;
+}
 
 async function getAssetOrThrow(assetId) {
   const asset = await prisma.asset.findUnique({
@@ -46,7 +103,7 @@ async function assertNoOverlap(assetId, startAt, endAt, excludeAvailabilityId = 
   });
 
   if (overlappingAvailability) {
-    throw new HttpError(409, 'Availability overlaps with an existing schedule');
+    throw new HttpError(409, AVAILABILITY_OVERLAP_MESSAGE);
   }
 }
 
@@ -63,8 +120,36 @@ function buildAvailabilityData(payload) {
   return data;
 }
 
+async function updateAvailabilityIfUnchanged(availability, data, conflictMessage) {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const updateResult = await tx.assetAvailability.updateMany({
+        where: {
+          id: availability.id,
+          status: availability.status,
+          updatedAt: availability.updatedAt
+        },
+        data
+      });
+
+      if (updateResult.count !== 1) {
+        throw new HttpError(409, conflictMessage);
+      }
+
+      return tx.assetAvailability.findUnique({
+        where: {
+          id: availability.id
+        }
+      });
+    });
+  } catch (error) {
+    return rethrowAvailabilityConstraintError(error);
+  }
+}
+
 async function create(assetId, auth, user, payload) {
-  assertVerifiedVendor(user);
+  const marketplaceConfig = await assertSellerEligible(user);
+  const currency = await resolveMarketplaceCurrency(payload.currency, marketplaceConfig);
 
   const asset = await getAssetOrThrow(assetId);
   assertCanManageAsset(auth, asset);
@@ -75,17 +160,23 @@ async function create(assetId, auth, user, payload) {
 
   await assertNoOverlap(assetId, payload.startAt, payload.endAt);
 
-  const availability = await prisma.assetAvailability.create({
-    data: {
-      assetId,
-      status: payload.status || AVAILABILITY_STATUSES.AVAILABLE,
-      startAt: payload.startAt,
-      endAt: payload.endAt,
-      priceAmount: payload.priceAmount,
-      currency: payload.currency,
-      notes: payload.notes || null
-    }
-  });
+  let availability;
+
+  try {
+    availability = await prisma.assetAvailability.create({
+      data: {
+        assetId,
+        status: payload.status || AVAILABILITY_STATUSES.AVAILABLE,
+        startAt: payload.startAt,
+        endAt: payload.endAt,
+        priceAmount: payload.priceAmount,
+        currency,
+        notes: payload.notes || null
+      }
+    });
+  } catch (error) {
+    rethrowAvailabilityConstraintError(error);
+  }
 
   return serializeAvailability(availability);
 }
@@ -152,9 +243,7 @@ async function update(assetId, availabilityId, auth, user, payload) {
     where: {
       id: availabilityId
     },
-    include: {
-      asset: true
-    }
+    include: availabilityManagementInclude
   });
 
   if (!availability || availability.assetId !== assetId) {
@@ -162,9 +251,12 @@ async function update(assetId, availabilityId, auth, user, payload) {
   }
 
   assertCanManageAsset(auth, availability.asset);
+  assertAvailabilityCanBeManaged(availability);
+
+  let marketplaceConfig = null;
 
   if (!isAdmin(auth)) {
-    assertVerifiedVendor(user);
+    marketplaceConfig = await assertSellerEligible(user);
   }
 
   const nextStartAt = payload.startAt || availability.startAt;
@@ -175,16 +267,19 @@ async function update(assetId, availabilityId, auth, user, payload) {
     throw new HttpError(400, 'End time must be after start time');
   }
 
+  if (payload.currency !== undefined || payload.priceAmount !== undefined) {
+    await resolveMarketplaceCurrency(payload.currency || availability.currency, marketplaceConfig);
+  }
+
   if (NON_OVERLAP_STATUSES.includes(nextStatus)) {
     await assertNoOverlap(assetId, nextStartAt, nextEndAt, availabilityId);
   }
 
-  const updatedAvailability = await prisma.assetAvailability.update({
-    where: {
-      id: availabilityId
-    },
-    data: buildAvailabilityData(payload)
-  });
+  const updatedAvailability = await updateAvailabilityIfUnchanged(
+    availability,
+    buildAvailabilityData(payload),
+    'Availability changed while being updated. Please retry'
+  );
 
   return serializeAvailability(updatedAvailability);
 }
@@ -194,9 +289,7 @@ async function cancel(assetId, availabilityId, auth) {
     where: {
       id: availabilityId
     },
-    include: {
-      asset: true
-    }
+    include: availabilityManagementInclude
   });
 
   if (!availability || availability.assetId !== assetId) {
@@ -204,15 +297,15 @@ async function cancel(assetId, availabilityId, auth) {
   }
 
   assertCanManageAsset(auth, availability.asset);
+  assertAvailabilityCanBeManaged(availability);
 
-  const updatedAvailability = await prisma.assetAvailability.update({
-    where: {
-      id: availabilityId
-    },
-    data: {
+  const updatedAvailability = await updateAvailabilityIfUnchanged(
+    availability,
+    {
       status: AVAILABILITY_STATUSES.CANCELLED
-    }
-  });
+    },
+    'Availability changed while being cancelled. Please retry'
+  );
 
   return serializeAvailability(updatedAvailability);
 }

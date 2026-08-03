@@ -1,0 +1,143 @@
+name: Backend CI
+
+on:
+  push:
+    branches:
+      - main
+      - staging
+      - feature
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+      - staging
+  workflow_dispatch:
+
+concurrency:
+  group: backend-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_ENV: test
+  DATABASE_URL: postgresql://auction_ci:ci_password@127.0.0.1:5432/auction_ci?schema=public
+  JWT_ACCESS_SECRET: ci-only-access-secret-ci-only-access-secret
+  JWT_REFRESH_SECRET: ci-only-refresh-secret-ci-only-refresh-secret
+  AUCTION_AUTO_CLOSE_ENABLED: "false"
+  AUCTION_ORDER_PAYMENT_EXPIRY_ENABLED: "false"
+  RENTAL_PAYMENT_EXPIRY_ENABLED: "false"
+  IDEMPOTENCY_CLEANUP_ENABLED: "false"
+  AUTH_EMAIL_OUTBOX_PUBLISHER_ENABLED: "false"
+  AUTH_EMAIL_OUTBOX_CLEANUP_ENABLED: "false"
+  NOTIFICATION_OUTBOX_PUBLISHER_ENABLED: "false"
+  NOTIFICATION_OUTBOX_CLEANUP_ENABLED: "false"
+  RATE_LIMIT_ENABLED: "false"
+
+jobs:
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan Git history with Gitleaks
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/repo" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git --redact --no-banner /repo
+
+  backend-test:
+    name: Migration and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: auction_ci
+          POSTGRES_USER: auction_ci
+          POSTGRES_PASSWORD: ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U auction_ci -d auction_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npm run prisma:generate
+
+      - name: Apply database migrations
+        run: npm run prisma:migrate:deploy
+
+      - name: Verify migration state
+        run: npx prisma migrate status
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Run PostgreSQL integration tests
+        run: npm run test:integration
+
+      - name: Audit dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+  docker-build:
+    name: Docker build (${{ matrix.target }})
+    needs:
+      - secret-scan
+      - backend-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - migrate
+          - production
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4
+
+      - name: Build backend image
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          target: ${{ matrix.target }}
+          push: false
+          tags: auction-imaniprima:${{ matrix.target }}-ci
+          cache-from: type=gha,scope=backend-${{ matrix.target }}
+          cache-to: type=gha,mode=max,scope=backend-${{ matrix.target }}

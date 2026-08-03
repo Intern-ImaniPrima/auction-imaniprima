@@ -199,6 +199,18 @@ enum NotificationOutboxStatus {
   FAILED
 }
 
+enum AuthEmailPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum AuthEmailOutboxStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+}
+
 model User {
   id                 String                 @id @default(uuid()) @db.Uuid
   name               String                 @db.VarChar(120)
@@ -215,6 +227,7 @@ model User {
   refreshTokens                RefreshToken[]
   emailVerificationTokens      EmailVerificationToken[]
   passwordResetTokens          PasswordResetToken[]
+  authEmailOutboxEvents        AuthEmailOutboxEvent[]
   verificationRequests         VerificationRequest[]    @relation("UserVerificationRequests")
   reviewedVerificationRequests VerificationRequest[]    @relation("VerificationReviewer")
   assets                       Asset[]                  @relation("AssetOwner")
@@ -288,7 +301,8 @@ model EmailVerificationToken {
   consumedAt DateTime? @map("consumed_at")
   createdAt  DateTime  @default(now()) @map("created_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  outboxEvent AuthEmailOutboxEvent?
 
   @@index([userId])
   @@index([expiresAt])
@@ -304,12 +318,48 @@ model PasswordResetToken {
   consumedAt DateTime? @map("consumed_at")
   createdAt  DateTime  @default(now()) @map("created_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  outboxEvent AuthEmailOutboxEvent?
 
   @@index([userId])
   @@index([expiresAt])
   @@index([consumedAt])
   @@map("password_reset_tokens")
+}
+
+model AuthEmailOutboxEvent {
+  id                       String                @id @default(uuid()) @db.Uuid
+  userId                   String                @map("user_id") @db.Uuid
+  purpose                  AuthEmailPurpose
+  status                   AuthEmailOutboxStatus @default(PENDING)
+  recipientEmail           String                @map("recipient_email") @db.VarChar(180)
+  recipientName            String                @map("recipient_name") @db.VarChar(120)
+  encryptedToken           String                @map("encrypted_token") @db.Text
+  tokenKeyVersion          Int                   @default(1) @map("token_key_version")
+  emailVerificationTokenId String?               @unique @map("email_verification_token_id") @db.Uuid
+  passwordResetTokenId     String?               @unique @map("password_reset_token_id") @db.Uuid
+  expiresAt                DateTime              @map("expires_at")
+  attemptCount             Int                   @default(0) @map("attempt_count")
+  availableAt              DateTime              @default(now()) @map("available_at")
+  lockedAt                 DateTime?             @map("locked_at")
+  lockToken                String?               @map("lock_token") @db.Uuid
+  sentAt                   DateTime?             @map("sent_at")
+  messageId                String?               @map("message_id") @db.VarChar(255)
+  lastError                String?               @map("last_error") @db.VarChar(1000)
+  createdAt                DateTime              @default(now()) @map("created_at")
+  updatedAt                DateTime              @updatedAt @map("updated_at")
+
+  user                   User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emailVerificationToken EmailVerificationToken? @relation(fields: [emailVerificationTokenId], references: [id], onDelete: SetNull)
+  passwordResetToken     PasswordResetToken?     @relation(fields: [passwordResetTokenId], references: [id], onDelete: SetNull)
+
+  @@index([status, availableAt])
+  @@index([status, lockedAt])
+  @@index([status, sentAt])
+  @@index([status, updatedAt])
+  @@index([userId, purpose, createdAt])
+  @@index([createdAt])
+  @@map("auth_email_outbox_events")
 }
 
 model AuditLog {

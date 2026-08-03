@@ -11,6 +11,9 @@ node_modules/
 coverage/
 dist/
 build/
+playwright-report/
+test-results/
+blob-report/
 uploads/
 **/uploads/
 

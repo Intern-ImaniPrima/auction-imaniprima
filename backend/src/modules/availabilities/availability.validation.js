@@ -28,7 +28,7 @@ const createAvailabilitySchema = z
     ...availabilityDateFields,
     status: z.enum([AVAILABILITY_STATUSES.AVAILABLE, AVAILABILITY_STATUSES.BLOCKED]).optional(),
     priceAmount: z.coerce.number().nonnegative().max(999999999999.99).optional(),
-    currency: z.string().trim().length(3).transform(normalizeCurrency).default('IDR'),
+    currency: z.string().trim().length(3).transform(normalizeCurrency).optional(),
     notes: z.string().trim().min(2).max(1000).optional()
   })
   .superRefine(validateDateRange);

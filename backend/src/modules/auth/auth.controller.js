@@ -54,9 +54,65 @@ async function logout(req, res, next) {
   }
 }
 
+async function requestEmailVerification(req, res, next) {
+  try {
+    const data = await authService.requestEmailVerification(req.body);
+
+    return successResponse(res, {
+      message: 'If the email can be verified, a verification link has been sent',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function confirmEmailVerification(req, res, next) {
+  try {
+    const data = await authService.confirmEmailVerification(req.body);
+
+    return successResponse(res, {
+      message: 'Email verified successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function forgotPassword(req, res, next) {
+  try {
+    const data = await authService.forgotPassword(req.body);
+
+    return successResponse(res, {
+      message: 'If the email is registered, a password reset link has been sent',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function resetPassword(req, res, next) {
+  try {
+    const data = await authService.resetPassword(req.body);
+
+    return successResponse(res, {
+      message: 'Password reset successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 module.exports = {
+  confirmEmailVerification,
+  forgotPassword,
   login,
   logout,
   refresh,
-  register
+  register,
+  requestEmailVerification,
+  resetPassword
 };

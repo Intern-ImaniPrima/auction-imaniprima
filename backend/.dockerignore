@@ -1,0 +1,10 @@
+node_modules
+coverage
+integration-tests
+uploads
+*.log
+.env
+.env.*
+!.env.example
+README.md
+src/**/__tests__
