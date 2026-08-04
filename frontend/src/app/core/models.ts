@@ -1,6 +1,11 @@
 export type RoleName = 'BUYER' | 'VENDOR' | 'ADMIN';
 export type VerificationStatus = 'UNVERIFIED' | 'PENDING' | 'VERIFIED' | 'REJECTED';
 export type UserStatus = 'ACTIVE' | 'SUSPENDED' | 'DELETED';
+export type CategoryStatus = 'ACTIVE' | 'ARCHIVED';
+export type MarketplaceMode = 'MULTI_SELLER' | 'SINGLE_SELLER';
+export type PaymentSimulationMode = 'WALLET' | 'MARK_AS_PAID';
+export type AttributeValueType =
+  'TEXT' | 'NUMBER' | 'SINGLE_SELECT' | 'BOOLEAN' | 'LOCATION' | 'DIMENSION' | 'JSON';
 export type AssetType =
   'DOCUMENT_HANDLING' | 'COURIER_SERVICE' | 'VEHICLE' | 'WAREHOUSE' | 'MANPOWER' | 'OTHER';
 export type AssetStatus =
@@ -30,7 +35,9 @@ export type NotificationType =
   | 'RENTAL_CANCELLED'
   | 'RENTAL_COMPLETED'
   | 'VERIFICATION_APPROVED'
-  | 'VERIFICATION_REJECTED';
+  | 'VERIFICATION_REJECTED'
+  | 'LISTING_APPROVED'
+  | 'LISTING_REJECTED';
 export type NotificationReadFilter = 'ALL' | 'READ' | 'UNREAD';
 export type DocumentType =
   'PERSONAL_ID' | 'COMPANY_LEGAL_DOCUMENT' | 'TAX_DOCUMENT' | 'BUSINESS_LICENSE' | 'OTHER';
@@ -68,10 +75,34 @@ export interface VerificationRequest {
   documentType: DocumentType;
   documentNumber?: string | null;
   documentUrl: string;
+  documentOriginalName?: string | null;
+  documentMimeType?: string | null;
+  documentSizeBytes?: number | null;
   companyName?: string | null;
   submittedNote?: string | null;
   reviewNote?: string | null;
+  reviewerId?: string | null;
   reviewedAt?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+  user?: Pick<User, 'id' | 'name' | 'email' | 'verificationStatus' | 'status'> | null;
+  reviewer?: Pick<User, 'id' | 'name' | 'email'> | null;
+}
+
+export interface AssetMedia {
+  id: string;
+  assetId: string;
+  url: string;
+  thumbnailUrl?: string | null;
+  originalName: string;
+  sourceMimeType?: string | null;
+  sourceSizeBytes?: number | null;
+  mimeType: string;
+  sizeBytes: number;
+  width?: number | null;
+  height?: number | null;
+  thumbnailSizeBytes?: number | null;
+  sortOrder: number;
   createdAt: string;
 }
 
@@ -89,12 +120,15 @@ export interface Asset {
   capacityUnit?: string | null;
   metadata?: Record<string, unknown> | null;
   submittedAt?: string | null;
+  reviewerId?: string | null;
   reviewedAt?: string | null;
   reviewNote?: string | null;
   createdAt: string;
   updatedAt?: string;
   owner?: Pick<User, 'id' | 'name' | 'email' | 'verificationStatus' | 'status'> | null;
+  reviewer?: Pick<User, 'id' | 'name' | 'email' | 'verificationStatus' | 'status'> | null;
   category?: Category | null;
+  media?: AssetMedia[];
   attributeValues?: ListingAttributeValue[];
 }
 
@@ -104,10 +138,22 @@ export interface Category {
   slug: string;
   description?: string | null;
   durationUnit?: string | null;
-  status: string;
+  status: CategoryStatus;
   createdAt?: string;
   updatedAt?: string;
   attributes?: CategoryAttribute[];
+}
+
+export interface AttributeType {
+  id: string;
+  code: string;
+  name: string;
+  valueType: AttributeValueType;
+  description?: string | null;
+  configSchema?: Record<string, unknown> | null;
+  isActive?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface CategoryAttribute {
@@ -117,16 +163,31 @@ export interface CategoryAttribute {
   label: string;
   isRequired: boolean;
   isFilterable: boolean;
+  isActive?: boolean;
   sortOrder: number;
   options?: Record<string, unknown> | null;
   validation?: Record<string, unknown> | null;
-  attributeType?: {
-    id: string;
-    code: string;
-    name: string;
-    valueType: string;
-    description?: string | null;
-  } | null;
+  createdAt?: string;
+  updatedAt?: string;
+  attributeType?: AttributeType | null;
+  usage?: {
+    listingValues: number;
+    jobRequestValues: number;
+    total: number;
+  };
+}
+
+export interface MarketplaceConfig {
+  id: string;
+  listingApprovalRequired: boolean;
+  sellerKybRequired: boolean;
+  buyerKycRequired: boolean;
+  buyerKycThresholdAmount: number | null;
+  marketplaceMode: MarketplaceMode;
+  defaultCurrency: string;
+  paymentSimulationMode: PaymentSimulationMode;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface ListingAttributeValue {
@@ -166,6 +227,7 @@ export interface AvailabilityAsset {
   capacityValue?: number | null;
   capacityUnit?: string | null;
   metadata?: Record<string, unknown> | null;
+  media?: AssetMedia[];
   owner?: Pick<User, 'id' | 'name' | 'email' | 'verificationStatus'> | null;
 }
 
@@ -285,6 +347,84 @@ export interface ServiceRequestSummary {
   currency: string;
 }
 
+export interface SpecificationSnapshotCategory {
+  id: string;
+  name: string;
+  slug: string;
+  durationUnit?: string | null;
+  status: CategoryStatus;
+}
+
+export interface SpecificationSnapshotAttribute {
+  categoryAttributeId: string;
+  label: string;
+  isRequired: boolean;
+  isFilterable: boolean;
+  isActive: boolean;
+  sortOrder: number;
+  options?: unknown;
+  validation?: unknown;
+  attributeType?: {
+    id: string;
+    code: string;
+    name: string;
+    valueType: AttributeValueType;
+  } | null;
+  value: unknown;
+}
+
+export interface SpecificationSnapshotListing {
+  id: string;
+  categoryId?: string | null;
+  name: string;
+  description?: string | null;
+  assetType: AssetType;
+  status: AssetStatus;
+  baseLocation: string;
+  serviceArea?: string | null;
+  capacityValue?: number | null;
+  capacityUnit?: string | null;
+  metadata?: Record<string, unknown> | null;
+  category?: SpecificationSnapshotCategory | null;
+  attributes: SpecificationSnapshotAttribute[];
+}
+
+export interface SpecificationSnapshotRequest {
+  id: string;
+  categoryId?: string | null;
+  requestType: AssetType;
+  title: string;
+  description?: string | null;
+  originLocation?: string | null;
+  destinationLocation?: string | null;
+  startAt: string;
+  endAt: string;
+  maxBudget?: number | null;
+  currency: string;
+  status: ServiceRequestStatus;
+  metadata?: Record<string, unknown> | null;
+  category?: SpecificationSnapshotCategory | null;
+  attributes: SpecificationSnapshotAttribute[];
+}
+
+export interface SpecificationSnapshotAvailability {
+  id: string;
+  assetId: string;
+  startAt: string;
+  endAt: string;
+  priceAmount?: number | null;
+  currency: string;
+  notes?: string | null;
+}
+
+export interface OrderSpecificationSnapshot {
+  version: number;
+  capturedAt: string;
+  listing?: SpecificationSnapshotListing | null;
+  request?: SpecificationSnapshotRequest | null;
+  availability?: SpecificationSnapshotAvailability | null;
+}
+
 export interface Order {
   id: string;
   orderType: OrderType;
@@ -299,6 +439,7 @@ export interface Order {
   currency: string;
   status: OrderStatus;
   notes?: string | null;
+  specificationSnapshot?: OrderSpecificationSnapshot | null;
   paymentExpiresAt?: string | null;
   confirmedAt?: string | null;
   cancelledAt?: string | null;
@@ -356,6 +497,7 @@ export interface RentalOrder {
   currency: string;
   status: RentalOrderStatus;
   notes?: string | null;
+  specificationSnapshot?: OrderSpecificationSnapshot | null;
   paymentExpiresAt?: string | null;
   confirmedAt?: string | null;
   cancelledAt?: string | null;
@@ -366,6 +508,7 @@ export interface RentalOrder {
   vendor?: Pick<User, 'id' | 'name' | 'email' | 'verificationStatus'> | null;
   asset?: AvailabilityAsset | null;
   availability?: Availability | null;
+  timeline?: OrderTimelineEvent[];
 }
 
 export interface Wallet {
@@ -398,17 +541,62 @@ export interface WalletTransaction {
 export interface Payment {
   id: string;
   payerId: string;
-  walletId: string;
+  walletId?: string | null;
+  markedPaidById?: string | null;
   targetType: PaymentTargetType;
+  simulationMode?: PaymentSimulationMode;
   orderId?: string | null;
   rentalOrderId?: string | null;
   amount: number;
   currency: string;
   status: PaymentStatus;
   paidAt?: string | null;
+  markedPaidNote?: string | null;
   failedReason?: string | null;
+  receiptNumber?: string | null;
+  receiptSnapshot?: PaymentReceipt | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PaymentReceiptParty {
+  id: string;
+  name: string;
+  email: string;
+}
+
+export interface PaymentReceipt {
+  version: number;
+  receiptNumber: string;
+  issuedAt: string;
+  issuer: {
+    name: string;
+    documentType: 'SIMULATED_PAYMENT_RECEIPT';
+  };
+  payment: {
+    id: string;
+    status: 'SUCCEEDED';
+    simulationMode: PaymentSimulationMode;
+    amount: number;
+    currency: string;
+    paidAt: string;
+    markedPaidNote?: string | null;
+  };
+  transaction: {
+    targetType: PaymentTargetType;
+    targetId: string;
+    orderType: OrderType | 'DIRECT_RENTAL';
+    title: string;
+    status: OrderStatus | RentalOrderStatus;
+    createdAt: string;
+    notes?: string | null;
+    specificationSnapshot?: OrderSpecificationSnapshot | null;
+  };
+  parties: {
+    buyer: PaymentReceiptParty;
+    seller: PaymentReceiptParty;
+  };
+  disclaimer: string;
 }
 
 export interface Notification {
@@ -432,4 +620,134 @@ export interface PageResult<T> {
     total: number;
     totalPages: number;
   };
+}
+
+export type StorageCleanupNamespace = 'LISTINGS' | 'VERIFICATIONS';
+export type StorageCleanupMode = 'DELETE' | 'DRY_RUN';
+export type StorageCleanupTrigger = 'ADMIN' | 'SCHEDULED';
+export type StorageCleanupRunStatus = 'RUNNING' | 'SUCCEEDED' | 'PARTIAL' | 'FAILED';
+export type StorageOperationalStatus = 'HEALTHY' | 'WARNING' | 'CRITICAL';
+export type StorageAlertSeverity = 'WARNING' | 'CRITICAL';
+
+export interface StorageCleanupRequest {
+  namespace: StorageCleanupNamespace;
+  minimumAgeHours: number;
+  batchSize: number;
+}
+
+export interface StorageCleanupResult {
+  scanned: number;
+  eligible: number;
+  orphaned: number;
+  planned: number;
+  attempted: number;
+  deleted: number;
+  alreadyMissing: number;
+  failed: number;
+  deferred: number;
+  cutoff: string;
+}
+
+export interface StorageCleanupRun {
+  id: string;
+  namespace: StorageCleanupNamespace;
+  mode: StorageCleanupMode;
+  trigger: StorageCleanupTrigger;
+  status: StorageCleanupRunStatus;
+  actorId?: string | null;
+  minimumAgeHours: number;
+  batchSize: number;
+  startedAt: string;
+  completedAt?: string | null;
+  failureCode?: string | null;
+  lease?: {
+    heartbeatAt: string;
+    expiresAt: string;
+  } | null;
+  result?: StorageCleanupResult | null;
+  actor?: Pick<User, 'id' | 'name' | 'email'> | null;
+}
+
+export interface StorageCleanupRunSnapshot {
+  id?: string | null;
+  mode?: StorageCleanupMode | null;
+  trigger?: StorageCleanupTrigger | null;
+  status: StorageCleanupRunStatus;
+  startedAt: string;
+  completedAt?: string | null;
+  failureCode?: string | null;
+  result?: StorageCleanupResult | null;
+}
+
+export interface StorageCleanupHistoryOptions {
+  namespace?: StorageCleanupNamespace;
+  mode?: StorageCleanupMode;
+  trigger?: StorageCleanupTrigger;
+  status?: StorageCleanupRunStatus;
+  page?: number;
+  limit?: number;
+}
+
+export interface StorageNamespaceDiagnostics {
+  namespace: 'listings' | 'verifications';
+  minimumOrphanAgeHours: number;
+  inventory: {
+    available: boolean;
+    objects: number | null;
+    bytes: number | null;
+  };
+  references: {
+    databaseFields: number;
+    managedFields: number;
+    managedObjects: number;
+    duplicateManagedFields: number;
+    externalFields: number;
+    invalidFields: number;
+    missingObjects: number | null;
+  };
+  orphaned: {
+    objects: number | null;
+    bytes: number | null;
+    eligibleObjects: number | null;
+    eligibleBytes: number | null;
+  };
+  cleanup: {
+    status: StorageCleanupRunStatus | 'NEVER_RUN' | 'UNKNOWN';
+    currentRunStartedAt?: string | null;
+    currentRunLeaseExpiresAt?: string | null;
+    lastRun?: StorageCleanupRunSnapshot | null;
+  };
+}
+
+export interface StorageOperationalAlert {
+  code: string;
+  severity: StorageAlertSeverity;
+  message: string;
+  namespace?: 'listings' | 'verifications';
+  count: number;
+}
+
+export interface StorageDiagnostics {
+  generatedAt: string;
+  provider: {
+    name: string;
+    status: 'ok' | 'error';
+    reason?: string | null;
+  };
+  status: StorageOperationalStatus;
+  totals: {
+    storedObjects: number | null;
+    storedBytes: number | null;
+    managedReferences: number;
+    externalReferences: number;
+    invalidReferences: number;
+    missingReferences: number | null;
+    orphanObjects: number | null;
+    eligibleOrphanObjects: number | null;
+  };
+  namespaces: {
+    listings: StorageNamespaceDiagnostics;
+    verifications: StorageNamespaceDiagnostics;
+  };
+  alerts: StorageOperationalAlert[];
 }

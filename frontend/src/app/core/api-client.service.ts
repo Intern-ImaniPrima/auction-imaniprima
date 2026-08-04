@@ -1,6 +1,16 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable, catchError, finalize, map, of, shareReplay, switchMap, throwError, tap } from 'rxjs';
+import {
+  Observable,
+  catchError,
+  finalize,
+  map,
+  of,
+  shareReplay,
+  switchMap,
+  throwError,
+  tap,
+} from 'rxjs';
 
 import { environment } from '../../environments/environment';
 import { ApiResponse, AuthData } from './models';
@@ -10,14 +20,14 @@ const REFRESH_TOKEN_KEY = 'auction_refresh_token';
 const SESSION_USER_KEY = 'auction_session_user';
 const SESSION_MODE_KEY = 'auction_session_mode';
 
-type ApiMethod = 'GET' | 'POST' | 'PATCH';
+type ApiMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
 interface ApiRequestOptions {
   idempotencyKey?: string;
 }
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class ApiClientService {
   private readonly http = inject(HttpClient);
@@ -48,6 +58,27 @@ export class ApiClientService {
     return this.request<T>('GET', path);
   }
 
+  getBlob(path: string): Observable<Blob> {
+    return this.requestBlobOnce(path).pipe(
+      catchError((error) => {
+        if (!this.canRefresh(error, path)) {
+          return throwError(() => error);
+        }
+
+        return this.refreshAccessToken().pipe(
+          switchMap(() => this.requestBlobOnce(path)),
+          catchError((retryError) => {
+            if (retryError instanceof HttpErrorResponse && retryError.status === 401) {
+              this.expireAuthSession();
+            }
+
+            return throwError(() => retryError);
+          }),
+        );
+      }),
+    );
+  }
+
   post<T>(path: string, body: unknown, options: ApiRequestOptions = {}): Observable<T> {
     return this.request<T>('POST', path, body, options);
   }
@@ -56,12 +87,16 @@ export class ApiClientService {
     return this.request<T>('PATCH', path, body);
   }
 
+  delete<T>(path: string): Observable<T> {
+    return this.request<T>('DELETE', path);
+  }
+
   checkHealth(): void {
     this.http
       .get<ApiResponse<{ status: string }>>(this.url('/health'))
       .pipe(
         map(() => 'online' as const),
-        catchError(() => of('offline' as const))
+        catchError(() => of('offline' as const)),
       )
       .subscribe((status) => this.apiStatus.set(status));
   }
@@ -70,7 +105,7 @@ export class ApiClientService {
     method: ApiMethod,
     path: string,
     body?: unknown,
-    options: ApiRequestOptions = {}
+    options: ApiRequestOptions = {},
   ): Observable<T> {
     return this.requestOnce<T>(method, path, body, options).pipe(
       catchError((error) => {
@@ -86,9 +121,9 @@ export class ApiClientService {
             }
 
             return throwError(() => retryError);
-          })
+          }),
         );
-      })
+      }),
     );
   }
 
@@ -96,7 +131,7 @@ export class ApiClientService {
     method: ApiMethod,
     path: string,
     body?: unknown,
-    options: ApiRequestOptions = {}
+    options: ApiRequestOptions = {},
   ): Observable<T> {
     const requestUrl = this.url(path);
     const requestOptions = { headers: this.headers(options) };
@@ -106,11 +141,20 @@ export class ApiClientService {
       response$ = this.http.get<ApiResponse<T>>(requestUrl, requestOptions);
     } else if (method === 'POST') {
       response$ = this.http.post<ApiResponse<T>>(requestUrl, body, requestOptions);
+    } else if (method === 'DELETE') {
+      response$ = this.http.delete<ApiResponse<T>>(requestUrl, requestOptions);
     } else {
       response$ = this.http.patch<ApiResponse<T>>(requestUrl, body, requestOptions);
     }
 
     return response$.pipe(map((response) => response.data));
+  }
+
+  private requestBlobOnce(path: string): Observable<Blob> {
+    return this.http.get(this.url(path), {
+      headers: this.headers(),
+      responseType: 'blob',
+    });
   }
 
   private refreshAccessToken(): Observable<AuthData> {
@@ -134,7 +178,7 @@ export class ApiClientService {
           finalize(() => {
             this.refreshRequest$ = null;
           }),
-          shareReplay({ bufferSize: 1, refCount: false })
+          shareReplay({ bufferSize: 1, refCount: false }),
         );
     }
 
