@@ -162,7 +162,9 @@ describe('Rental routes', () => {
       }
     });
 
-    const response = await request(app).get(`/api/v1/rentals/me?status=${RENTAL_ORDER_STATUSES.PENDING_PAYMENT}&page=2&limit=5`);
+    const response = await request(app).get(
+      `/api/v1/rentals/me?status=${RENTAL_ORDER_STATUSES.PENDING_PAYMENT}&page=2&limit=5`
+    );
 
     expect(response.status).toBe(200);
     expect(response.body.message).toBe('My rentals retrieved successfully');
@@ -231,7 +233,7 @@ describe('Rental routes', () => {
     expect(rentalService.listAvailableSlots).not.toHaveBeenCalled();
   });
 
-  it('lists all rentals for admin users', async () => {
+  it('lists all rentals for admin users with parsed filters', async () => {
     mockAuthState.roles = ['ADMIN'];
     rentalService.list.mockResolvedValue({
       items: [createRental()],
@@ -243,14 +245,28 @@ describe('Rental routes', () => {
       }
     });
 
-    const response = await request(app).get('/api/v1/rentals');
+    const response = await request(app).get(
+      `/api/v1/rentals?status=${RENTAL_ORDER_STATUSES.PENDING_PAYMENT}&search=Ruang%20Rapat&page=2&limit=5`
+    );
 
     expect(response.status).toBe(200);
     expect(response.body.message).toBe('Rentals retrieved successfully');
     expect(rentalService.list).toHaveBeenCalledWith({
-      page: 1,
-      limit: 20
+      status: RENTAL_ORDER_STATUSES.PENDING_PAYMENT,
+      search: 'Ruang Rapat',
+      page: 2,
+      limit: 5
     });
+  });
+
+  it('rejects an admin rental search shorter than two characters', async () => {
+    mockAuthState.roles = ['ADMIN'];
+
+    const response = await request(app).get('/api/v1/rentals?search=x');
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('Validation failed');
+    expect(rentalService.list).not.toHaveBeenCalled();
   });
 
   it('retrieves rental detail', async () => {
@@ -292,10 +308,49 @@ describe('Rental routes', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.message).toBe('Rental cancelled successfully');
-    expect(rentalService.cancel).toHaveBeenCalledWith(rentalId, {
-      userId: mockAuthState.userId,
-      roles: mockAuthState.roles
+    expect(rentalService.cancel).toHaveBeenCalledWith(
+      rentalId,
+      {
+        userId: mockAuthState.userId,
+        roles: mockAuthState.roles
+      },
+      {}
+    );
+  });
+
+  it('passes a validated cancellation reason to the rental service', async () => {
+    mockAuthState.roles = ['ADMIN'];
+    rentalService.cancel.mockResolvedValue(
+      createRental({
+        status: RENTAL_ORDER_STATUSES.CANCELLED,
+        cancelledAt: '2026-07-01T01:00:00.000Z'
+      })
+    );
+
+    const response = await request(app).patch(`/api/v1/rentals/${rentalId}/cancel`).send({
+      reason: 'Jadwal penyedia perlu diverifikasi ulang.'
     });
+
+    expect(response.status).toBe(200);
+    expect(rentalService.cancel).toHaveBeenCalledWith(
+      rentalId,
+      {
+        userId: mockAuthState.userId,
+        roles: mockAuthState.roles
+      },
+      {
+        reason: 'Jadwal penyedia perlu diverifikasi ulang.'
+      }
+    );
+  });
+
+  it('rejects a cancellation reason shorter than ten characters', async () => {
+    const response = await request(app).patch(`/api/v1/rentals/${rentalId}/cancel`).send({
+      reason: 'singkat'
+    });
+
+    expect(response.status).toBe(400);
+    expect(rentalService.cancel).not.toHaveBeenCalled();
   });
 
   it('does not expose a manual rental confirmation endpoint', async () => {
@@ -316,13 +371,32 @@ describe('Rental routes', () => {
       })
     );
 
-    const response = await request(app).patch(`/api/v1/rentals/${rentalId}/complete`);
+    const response = await request(app).patch(`/api/v1/rentals/${rentalId}/complete`).send({
+      completionNote: 'Ruangan telah digunakan dan dikembalikan dengan baik.'
+    });
 
     expect(response.status).toBe(200);
     expect(response.body.message).toBe('Rental completed successfully');
-    expect(rentalService.complete).toHaveBeenCalledWith(rentalId, {
-      userId: mockAuthState.userId,
-      roles: mockAuthState.roles
+    expect(rentalService.complete).toHaveBeenCalledWith(
+      rentalId,
+      {
+        userId: mockAuthState.userId,
+        roles: mockAuthState.roles
+      },
+      {
+        completionNote: 'Ruangan telah digunakan dan dikembalikan dengan baik.'
+      }
+    );
+  });
+
+  it('rejects an invalid rental completion note', async () => {
+    mockAuthState.roles = ['VENDOR'];
+
+    const response = await request(app).patch(`/api/v1/rentals/${rentalId}/complete`).send({
+      completionNote: 'selesai'
     });
+
+    expect(response.status).toBe(400);
+    expect(rentalService.complete).not.toHaveBeenCalled();
   });
 });

@@ -13,11 +13,15 @@ const {
   buildOrderSpecificationSnapshot,
   specificationListingInclude
 } = require('../orders/order-specification.service');
-const { serializeOrderTimelineEvent, timelineInclude } = require('../order-timeline/order-timeline.serializer');
+const {
+  serializeOrderTimelineEvent,
+  timelineInclude
+} = require('../order-timeline/order-timeline.serializer');
 const orderTimelineService = require('../order-timeline/order-timeline.service');
 const { rentalInclude, serializeAvailableSlot, serializeRentalOrder } = require('./rental.serializer');
 
 const MINUTE_IN_MS = 60 * 1000;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function createPaymentDeadline(now = new Date()) {
   if (!Number.isFinite(env.rentalPaymentExpiryMinutes) || env.rentalPaymentExpiryMinutes <= 0) {
@@ -313,6 +317,43 @@ async function list(query) {
     where.status = query.status;
   }
 
+  if (query.search) {
+    const containsSearch = {
+      contains: query.search,
+      mode: 'insensitive'
+    };
+    const searchFilters = [
+      { notes: containsSearch },
+      {
+        buyer: {
+          is: {
+            OR: [{ name: containsSearch }, { email: containsSearch }]
+          }
+        }
+      },
+      {
+        vendor: {
+          is: {
+            OR: [{ name: containsSearch }, { email: containsSearch }]
+          }
+        }
+      },
+      { asset: { is: { name: containsSearch } } }
+    ];
+
+    if (UUID_PATTERN.test(query.search)) {
+      searchFilters.push(
+        { id: query.search },
+        { buyerId: query.search },
+        { vendorId: query.search },
+        { assetId: query.search },
+        { availabilityId: query.search }
+      );
+    }
+
+    where.OR = searchFilters;
+  }
+
   const [total, rentals] = await prisma.$transaction([
     prisma.rentalOrder.count({
       where
@@ -375,7 +416,7 @@ async function listTimeline(id, auth) {
   return rental.timeline.map(serializeOrderTimelineEvent);
 }
 
-async function cancel(id, auth) {
+async function cancel(id, auth, input = {}) {
   const existingRental = await prisma.rentalOrder.findUnique({
     where: {
       id
@@ -392,6 +433,16 @@ async function cancel(id, auth) {
   if (existingRental.status !== RENTAL_ORDER_STATUSES.PENDING_PAYMENT) {
     throw new HttpError(409, 'Only pending payment rentals can be cancelled');
   }
+
+  const cancellationReason = typeof input.reason === 'string' ? input.reason.trim() : '';
+
+  if (isAdmin(auth) && cancellationReason.length < 10) {
+    throw new HttpError(400, 'Cancellation reason is required for admin actions');
+  }
+
+  const cancellationMessage = `Direct rental ${existingRental.id} dibatalkan sebelum pembayaran.${
+    cancellationReason ? ` Alasan pembatalan: ${cancellationReason}` : ''
+  }`;
 
   const cancelledAt = new Date();
   const rental = await prisma.$transaction(async (tx) => {
@@ -440,9 +491,10 @@ async function cancel(id, auth) {
       toStatus: RENTAL_ORDER_STATUSES.CANCELLED,
       occurredAt: cancelledAt,
       title: 'Direct rental dibatalkan',
-      message: `Direct rental ${cancelledRental.id} dibatalkan sebelum pembayaran.`,
+      message: cancellationMessage,
       metadata: {
-        reason: 'MANUAL_CANCEL',
+        reason: isAdmin(auth) ? 'ADMIN_CANCEL' : 'MANUAL_CANCEL',
+        cancellationReason: cancellationReason || null,
         availabilityReleased: availabilityRelease.count === 1
       }
     });
@@ -452,7 +504,7 @@ async function cancel(id, auth) {
         userId: cancelledRental.buyerId,
         type: NOTIFICATION_TYPES.RENTAL_CANCELLED,
         title: 'Direct rental dibatalkan',
-        message: `Direct rental ${cancelledRental.id} dibatalkan sebelum pembayaran.`,
+        message: cancellationMessage,
         referenceType: 'RENTAL_ORDER',
         referenceId: cancelledRental.id
       },
@@ -460,7 +512,7 @@ async function cancel(id, auth) {
         userId: cancelledRental.vendorId,
         type: NOTIFICATION_TYPES.RENTAL_CANCELLED,
         title: 'Direct rental dibatalkan',
-        message: `Direct rental ${cancelledRental.id} dibatalkan sebelum pembayaran.`,
+        message: cancellationMessage,
         referenceType: 'RENTAL_ORDER',
         referenceId: cancelledRental.id
       }
@@ -472,7 +524,7 @@ async function cancel(id, auth) {
   return serializeRentalOrder(rental);
 }
 
-async function complete(id, auth) {
+async function complete(id, auth, input = {}) {
   const existingRental = await prisma.rentalOrder.findUnique({
     where: {
       id
@@ -489,6 +541,14 @@ async function complete(id, auth) {
   if (existingRental.status !== RENTAL_ORDER_STATUSES.CONFIRMED) {
     throw new HttpError(409, 'Only confirmed rentals can be completed');
   }
+
+  const completionNote = typeof input.completionNote === 'string' ? input.completionNote.trim() : '';
+
+  if (completionNote.length < 10 || completionNote.length > 1000) {
+    throw new HttpError(400, 'Completion note must be between 10 and 1000 characters');
+  }
+
+  const completionMessage = `Direct rental ${existingRental.id} sudah ditandai selesai. Catatan pemenuhan: ${completionNote}`;
 
   const completedAt = new Date();
   const rental = await prisma.$transaction(async (tx) => {
@@ -527,7 +587,11 @@ async function complete(id, auth) {
       toStatus: RENTAL_ORDER_STATUSES.COMPLETED,
       occurredAt: completedAt,
       title: 'Direct rental selesai',
-      message: `Direct rental ${completedRental.id} sudah ditandai selesai.`
+      message: completionMessage,
+      metadata: {
+        reason: isAdmin(auth) ? 'ADMIN_COMPLETION' : 'SELLER_COMPLETION',
+        completionNote
+      }
     });
 
     await notificationService.createManyForUsers(tx, [
@@ -535,7 +599,7 @@ async function complete(id, auth) {
         userId: completedRental.buyerId,
         type: NOTIFICATION_TYPES.RENTAL_COMPLETED,
         title: 'Direct rental selesai',
-        message: `Direct rental ${completedRental.id} sudah ditandai selesai.`,
+        message: completionMessage,
         referenceType: 'RENTAL_ORDER',
         referenceId: completedRental.id
       },
@@ -543,7 +607,7 @@ async function complete(id, auth) {
         userId: completedRental.vendorId,
         type: NOTIFICATION_TYPES.RENTAL_COMPLETED,
         title: 'Direct rental selesai',
-        message: `Direct rental ${completedRental.id} sudah ditandai selesai.`,
+        message: completionMessage,
         referenceType: 'RENTAL_ORDER',
         referenceId: completedRental.id
       }

@@ -143,6 +143,7 @@ describe('Order service', () => {
     const result = await orderService.list({
       status: ORDER_STATUSES.PENDING_PAYMENT,
       orderType: ORDER_TYPES.FORWARD_AUCTION,
+      search: 'Buyer User',
       page: 1,
       limit: 20
     });
@@ -151,7 +152,20 @@ describe('Order service', () => {
       expect.objectContaining({
         where: {
           status: ORDER_STATUSES.PENDING_PAYMENT,
-          orderType: ORDER_TYPES.FORWARD_AUCTION
+          orderType: ORDER_TYPES.FORWARD_AUCTION,
+          OR: expect.arrayContaining([
+            {
+              buyer: {
+                is: {
+                  OR: [
+                    { name: { contains: 'Buyer User', mode: 'insensitive' } },
+                    { email: { contains: 'Buyer User', mode: 'insensitive' } }
+                  ]
+                }
+              }
+            },
+            { auction: { is: { title: { contains: 'Buyer User', mode: 'insensitive' } } } }
+          ])
         }
       })
     );
@@ -258,14 +272,12 @@ describe('Order service', () => {
   });
 
   it('cancels pending payment order', async () => {
-    prisma.order.findUnique
-      .mockResolvedValueOnce(createOrder())
-      .mockResolvedValueOnce(
-        createOrder({
-          status: ORDER_STATUSES.CANCELLED,
-          cancelledAt: new Date('2026-07-01T02:00:00.000Z')
-        })
-      );
+    prisma.order.findUnique.mockResolvedValueOnce(createOrder()).mockResolvedValueOnce(
+      createOrder({
+        status: ORDER_STATUSES.CANCELLED,
+        cancelledAt: new Date('2026-07-01T02:00:00.000Z')
+      })
+    );
     prisma.order.updateMany.mockResolvedValue({ count: 1 });
     prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
     prisma.notification.create.mockResolvedValue({});
@@ -302,6 +314,7 @@ describe('Order service', () => {
         toStatus: ORDER_STATUSES.CANCELLED,
         metadata: {
           reason: 'MANUAL_CANCEL',
+          cancellationReason: null,
           availabilityReleased: true
         }
       })
@@ -311,6 +324,52 @@ describe('Order service', () => {
         userId: buyerId,
         type: 'ORDER_CANCELLED',
         referenceId: orderId
+      })
+    });
+  });
+
+  it('requires a cancellation reason for admin actions', async () => {
+    prisma.order.findUnique.mockResolvedValue(createOrder());
+
+    await expect(orderService.cancel(orderId, adminAuth)).rejects.toMatchObject({
+      statusCode: 400,
+      message: 'Cancellation reason is required for admin actions'
+    });
+
+    expect(prisma.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('records the admin cancellation reason in timeline and notifications', async () => {
+    const cancellationReason = 'Data transaksi perlu dikoreksi oleh admin.';
+    prisma.order.findUnique.mockResolvedValueOnce(createOrder()).mockResolvedValueOnce(
+      createOrder({
+        status: ORDER_STATUSES.CANCELLED,
+        cancelledAt: new Date('2026-07-01T02:00:00.000Z')
+      })
+    );
+    prisma.order.updateMany.mockResolvedValue({ count: 1 });
+    prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
+    prisma.notification.create.mockResolvedValue({});
+    prisma.orderTimelineEvent.create.mockResolvedValue({});
+
+    await orderService.cancel(orderId, adminAuth, {
+      reason: `  ${cancellationReason}  `
+    });
+
+    expect(prisma.orderTimelineEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        actorId: adminAuth.userId,
+        message: expect.stringContaining(cancellationReason),
+        metadata: {
+          reason: 'ADMIN_CANCEL',
+          cancellationReason,
+          availabilityReleased: true
+        }
+      })
+    });
+    expect(prisma.notification.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        message: expect.stringContaining(cancellationReason)
       })
     });
   });
@@ -345,6 +404,7 @@ describe('Order service', () => {
   });
 
   it('completes confirmed order', async () => {
+    const completionNote = 'Layanan pengiriman selesai sesuai jadwal.';
     prisma.order.findUnique
       .mockResolvedValueOnce(
         createOrder({
@@ -361,7 +421,7 @@ describe('Order service', () => {
     prisma.notification.create.mockResolvedValue({});
     prisma.orderTimelineEvent.create.mockResolvedValue({});
 
-    const result = await orderService.complete(orderId, vendorAuth);
+    const result = await orderService.complete(orderId, vendorAuth, { completionNote });
 
     expect(prisma.order.updateMany).toHaveBeenCalledWith({
       where: {
@@ -380,16 +440,56 @@ describe('Order service', () => {
         orderId,
         eventType: 'COMPLETED',
         fromStatus: ORDER_STATUSES.CONFIRMED,
-        toStatus: ORDER_STATUSES.COMPLETED
+        toStatus: ORDER_STATUSES.COMPLETED,
+        message: expect.stringContaining(completionNote),
+        metadata: {
+          reason: 'SELLER_COMPLETION',
+          completionNote
+        }
       })
     });
     expect(prisma.notification.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         userId: vendorId,
         type: 'ORDER_COMPLETED',
-        referenceId: orderId
+        referenceId: orderId,
+        message: expect.stringContaining(completionNote)
       })
     });
+  });
+
+  it('rejects a confirmed order completion without a valid note', async () => {
+    prisma.order.findUnique.mockResolvedValue(
+      createOrder({
+        status: ORDER_STATUSES.CONFIRMED
+      })
+    );
+
+    await expect(orderService.complete(orderId, vendorAuth)).rejects.toMatchObject({
+      statusCode: 400,
+      message: 'Completion note must be between 10 and 1000 characters'
+    });
+
+    expect(prisma.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects buyer completion even when the order is confirmed', async () => {
+    prisma.order.findUnique.mockResolvedValue(
+      createOrder({
+        status: ORDER_STATUSES.CONFIRMED
+      })
+    );
+
+    await expect(
+      orderService.complete(orderId, buyerAuth, {
+        completionNote: 'Layanan sudah diterima dengan baik.'
+      })
+    ).rejects.toMatchObject({
+      statusCode: 403,
+      message: 'Only the seller or admin can complete an order'
+    });
+
+    expect(prisma.order.updateMany).not.toHaveBeenCalled();
   });
 
   it('does not create completion side effects when the confirmed status was already consumed', async () => {
@@ -400,7 +500,11 @@ describe('Order service', () => {
     );
     prisma.order.updateMany.mockResolvedValue({ count: 0 });
 
-    await expect(orderService.complete(orderId, vendorAuth)).rejects.toMatchObject({
+    await expect(
+      orderService.complete(orderId, vendorAuth, {
+        completionNote: 'Layanan pengiriman selesai sesuai jadwal.'
+      })
+    ).rejects.toMatchObject({
       statusCode: 409,
       message: 'Only confirmed orders can be completed'
     });

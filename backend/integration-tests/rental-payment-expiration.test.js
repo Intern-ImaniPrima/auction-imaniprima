@@ -381,28 +381,29 @@ describe('PostgreSQL rental payment expiration', () => {
       )
     ]);
 
-    const [persistedRental, payment, availability, wallet, terminalTimeline, notifications] = await Promise.all([
-      prisma.rentalOrder.findUnique({ where: { id: rental.id } }),
-      prisma.payment.findUnique({ where: { rentalOrderId: rental.id } }),
-      prisma.assetAvailability.findUnique({ where: { id: fixture.availabilityId } }),
-      prisma.wallet.findUnique({ where: { userId: fixture.buyerIds[0] } }),
-      prisma.orderTimelineEvent.findMany({
-        where: {
-          rentalOrderId: rental.id,
-          eventType: {
-            in: ['CANCELLED', 'PAYMENT_SUCCEEDED']
+    const [persistedRental, payment, availability, wallet, terminalTimeline, notifications] =
+      await Promise.all([
+        prisma.rentalOrder.findUnique({ where: { id: rental.id } }),
+        prisma.payment.findUnique({ where: { rentalOrderId: rental.id } }),
+        prisma.assetAvailability.findUnique({ where: { id: fixture.availabilityId } }),
+        prisma.wallet.findUnique({ where: { userId: fixture.buyerIds[0] } }),
+        prisma.orderTimelineEvent.findMany({
+          where: {
+            rentalOrderId: rental.id,
+            eventType: {
+              in: ['CANCELLED', 'PAYMENT_SUCCEEDED']
+            }
           }
-        }
-      }),
-      prisma.notification.findMany({
-        where: {
-          referenceId: rental.id,
-          type: {
-            in: ['RENTAL_CANCELLED', 'PAYMENT_SUCCEEDED']
+        }),
+        prisma.notification.findMany({
+          where: {
+            referenceId: rental.id,
+            type: {
+              in: ['RENTAL_CANCELLED', 'PAYMENT_SUCCEEDED']
+            }
           }
-        }
-      })
-    ]);
+        })
+      ]);
 
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
     expect(terminalTimeline).toHaveLength(1);
@@ -558,8 +559,12 @@ describe('PostgreSQL rental payment expiration', () => {
     );
 
     const results = await Promise.allSettled([
-      rentalService.complete(rental.id, sellerAuth),
-      rentalService.complete(rental.id, sellerAuth)
+      rentalService.complete(rental.id, sellerAuth, {
+        completionNote: 'Ruangan telah digunakan dan dikembalikan dengan baik.'
+      }),
+      rentalService.complete(rental.id, sellerAuth, {
+        completionNote: 'Ruangan telah digunakan dan dikembalikan dengan baik.'
+      })
     ]);
 
     const [persistedRental, availability, wallet, timelineCount, notificationCount] = await Promise.all([

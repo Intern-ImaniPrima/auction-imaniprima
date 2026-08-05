@@ -365,6 +365,42 @@ describe('Rental service', () => {
     expect(result.items).toHaveLength(1);
   });
 
+  it('filters the admin rental list by status and related marketplace data', async () => {
+    prisma.rentalOrder.count.mockResolvedValue(1);
+    prisma.rentalOrder.findMany.mockResolvedValue([createRental()]);
+
+    const result = await rentalService.list({
+      status: RENTAL_ORDER_STATUSES.PENDING_PAYMENT,
+      search: 'Ruang Rapat',
+      page: 2,
+      limit: 10
+    });
+
+    expect(prisma.rentalOrder.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          status: RENTAL_ORDER_STATUSES.PENDING_PAYMENT,
+          OR: expect.arrayContaining([
+            {
+              buyer: {
+                is: {
+                  OR: [
+                    { name: { contains: 'Ruang Rapat', mode: 'insensitive' } },
+                    { email: { contains: 'Ruang Rapat', mode: 'insensitive' } }
+                  ]
+                }
+              }
+            },
+            { asset: { is: { name: { contains: 'Ruang Rapat', mode: 'insensitive' } } } }
+          ])
+        },
+        skip: 10,
+        take: 10
+      })
+    );
+    expect(result.meta).toEqual({ page: 2, limit: 10, total: 1, totalPages: 1 });
+  });
+
   it('lists available slots excluding assets owned by the current user', async () => {
     prisma.assetAvailability.count.mockResolvedValue(1);
     prisma.assetAvailability.findMany.mockResolvedValue([createAvailability()]);
@@ -458,14 +494,12 @@ describe('Rental service', () => {
   });
 
   it('cancels pending rental and releases availability', async () => {
-    prisma.rentalOrder.findUnique
-      .mockResolvedValueOnce(createRental())
-      .mockResolvedValueOnce(
-        createRental({
-          status: RENTAL_ORDER_STATUSES.CANCELLED,
-          cancelledAt: new Date('2026-07-01T01:00:00.000Z')
-        })
-      );
+    prisma.rentalOrder.findUnique.mockResolvedValueOnce(createRental()).mockResolvedValueOnce(
+      createRental({
+        status: RENTAL_ORDER_STATUSES.CANCELLED,
+        cancelledAt: new Date('2026-07-01T01:00:00.000Z')
+      })
+    );
     prisma.rentalOrder.updateMany.mockResolvedValue({ count: 1 });
     prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
     prisma.notification.create.mockResolvedValue({});
@@ -502,6 +536,7 @@ describe('Rental service', () => {
         toStatus: RENTAL_ORDER_STATUSES.CANCELLED,
         metadata: {
           reason: 'MANUAL_CANCEL',
+          cancellationReason: null,
           availabilityReleased: true
         }
       })
@@ -511,6 +546,52 @@ describe('Rental service', () => {
         userId: buyerId,
         type: 'RENTAL_CANCELLED',
         referenceId: rentalId
+      })
+    });
+  });
+
+  it('requires a cancellation reason for admin rental actions', async () => {
+    prisma.rentalOrder.findUnique.mockResolvedValue(createRental());
+
+    await expect(rentalService.cancel(rentalId, adminAuth)).rejects.toMatchObject({
+      statusCode: 400,
+      message: 'Cancellation reason is required for admin actions'
+    });
+
+    expect(prisma.rentalOrder.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('records the admin rental cancellation reason in timeline and notifications', async () => {
+    const cancellationReason = 'Jadwal penyedia perlu diverifikasi ulang.';
+    prisma.rentalOrder.findUnique.mockResolvedValueOnce(createRental()).mockResolvedValueOnce(
+      createRental({
+        status: RENTAL_ORDER_STATUSES.CANCELLED,
+        cancelledAt: new Date('2026-07-01T01:00:00.000Z')
+      })
+    );
+    prisma.rentalOrder.updateMany.mockResolvedValue({ count: 1 });
+    prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
+    prisma.notification.create.mockResolvedValue({});
+    prisma.orderTimelineEvent.create.mockResolvedValue({});
+
+    await rentalService.cancel(rentalId, adminAuth, {
+      reason: `  ${cancellationReason}  `
+    });
+
+    expect(prisma.orderTimelineEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        actorId: adminAuth.userId,
+        message: expect.stringContaining(cancellationReason),
+        metadata: {
+          reason: 'ADMIN_CANCEL',
+          cancellationReason,
+          availabilityReleased: true
+        }
+      })
+    });
+    expect(prisma.notification.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        message: expect.stringContaining(cancellationReason)
       })
     });
   });
@@ -530,6 +611,7 @@ describe('Rental service', () => {
   });
 
   it('completes confirmed rental for the vendor side', async () => {
+    const completionNote = 'Ruangan telah digunakan dan dikembalikan dengan baik.';
     prisma.rentalOrder.findUnique
       .mockResolvedValueOnce(
         createRental({
@@ -546,7 +628,7 @@ describe('Rental service', () => {
     prisma.notification.create.mockResolvedValue({});
     prisma.orderTimelineEvent.create.mockResolvedValue({});
 
-    const result = await rentalService.complete(rentalId, vendorAuth);
+    const result = await rentalService.complete(rentalId, vendorAuth, { completionNote });
 
     expect(prisma.rentalOrder.updateMany).toHaveBeenCalledWith({
       where: {
@@ -565,16 +647,56 @@ describe('Rental service', () => {
         rentalOrderId: rentalId,
         eventType: 'COMPLETED',
         fromStatus: RENTAL_ORDER_STATUSES.CONFIRMED,
-        toStatus: RENTAL_ORDER_STATUSES.COMPLETED
+        toStatus: RENTAL_ORDER_STATUSES.COMPLETED,
+        message: expect.stringContaining(completionNote),
+        metadata: {
+          reason: 'SELLER_COMPLETION',
+          completionNote
+        }
       })
     });
     expect(prisma.notification.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         userId: vendorId,
         type: 'RENTAL_COMPLETED',
-        referenceId: rentalId
+        referenceId: rentalId,
+        message: expect.stringContaining(completionNote)
       })
     });
+  });
+
+  it('rejects a confirmed rental completion without a valid note', async () => {
+    prisma.rentalOrder.findUnique.mockResolvedValue(
+      createRental({
+        status: RENTAL_ORDER_STATUSES.CONFIRMED
+      })
+    );
+
+    await expect(rentalService.complete(rentalId, vendorAuth)).rejects.toMatchObject({
+      statusCode: 400,
+      message: 'Completion note must be between 10 and 1000 characters'
+    });
+
+    expect(prisma.rentalOrder.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects buyer completion even when the rental is confirmed', async () => {
+    prisma.rentalOrder.findUnique.mockResolvedValue(
+      createRental({
+        status: RENTAL_ORDER_STATUSES.CONFIRMED
+      })
+    );
+
+    await expect(
+      rentalService.complete(rentalId, buyerAuth, {
+        completionNote: 'Ruangan telah selesai digunakan.'
+      })
+    ).rejects.toMatchObject({
+      statusCode: 403,
+      message: 'Rental management is not allowed'
+    });
+
+    expect(prisma.rentalOrder.updateMany).not.toHaveBeenCalled();
   });
 
   it('does not create completion side effects when the confirmed status was already consumed', async () => {
@@ -585,7 +707,11 @@ describe('Rental service', () => {
     );
     prisma.rentalOrder.updateMany.mockResolvedValue({ count: 0 });
 
-    await expect(rentalService.complete(rentalId, vendorAuth)).rejects.toMatchObject({
+    await expect(
+      rentalService.complete(rentalId, vendorAuth, {
+        completionNote: 'Ruangan telah digunakan dan dikembalikan dengan baik.'
+      })
+    ).rejects.toMatchObject({
       statusCode: 409,
       message: 'Only confirmed rentals can be completed'
     });

@@ -427,28 +427,29 @@ describe('PostgreSQL auction-order payment expiration', () => {
       )
     ]);
 
-    const [persistedOrder, payment, availability, wallet, terminalTimeline, notifications] = await Promise.all([
-      prisma.order.findUnique({ where: { id: order.id } }),
-      prisma.payment.findUnique({ where: { orderId: order.id } }),
-      prisma.assetAvailability.findUnique({ where: { id: fixture.availabilityId } }),
-      prisma.wallet.findUnique({ where: { userId: fixture.buyerId } }),
-      prisma.orderTimelineEvent.findMany({
-        where: {
-          orderId: order.id,
-          eventType: {
-            in: ['CANCELLED', 'PAYMENT_SUCCEEDED']
+    const [persistedOrder, payment, availability, wallet, terminalTimeline, notifications] =
+      await Promise.all([
+        prisma.order.findUnique({ where: { id: order.id } }),
+        prisma.payment.findUnique({ where: { orderId: order.id } }),
+        prisma.assetAvailability.findUnique({ where: { id: fixture.availabilityId } }),
+        prisma.wallet.findUnique({ where: { userId: fixture.buyerId } }),
+        prisma.orderTimelineEvent.findMany({
+          where: {
+            orderId: order.id,
+            eventType: {
+              in: ['CANCELLED', 'PAYMENT_SUCCEEDED']
+            }
           }
-        }
-      }),
-      prisma.notification.findMany({
-        where: {
-          referenceId: order.id,
-          type: {
-            in: ['ORDER_CANCELLED', 'PAYMENT_SUCCEEDED']
+        }),
+        prisma.notification.findMany({
+          where: {
+            referenceId: order.id,
+            type: {
+              in: ['ORDER_CANCELLED', 'PAYMENT_SUCCEEDED']
+            }
           }
-        }
-      })
-    ]);
+        })
+      ]);
 
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
     expect(terminalTimeline).toHaveLength(1);
@@ -519,8 +520,12 @@ describe('PostgreSQL auction-order payment expiration', () => {
     );
 
     const results = await Promise.allSettled([
-      orderService.complete(order.id, sellerAuth),
-      orderService.complete(order.id, sellerAuth)
+      orderService.complete(order.id, sellerAuth, {
+        completionNote: 'Layanan pengiriman selesai sesuai jadwal.'
+      }),
+      orderService.complete(order.id, sellerAuth, {
+        completionNote: 'Layanan pengiriman selesai sesuai jadwal.'
+      })
     ]);
 
     const [persistedOrder, availability, wallet, timelineCount, notificationCount] = await Promise.all([

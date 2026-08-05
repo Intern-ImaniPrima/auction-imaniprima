@@ -7,9 +7,14 @@ const { PAYMENT_TARGET_TYPES } = require('../../constants/payments');
 const HttpError = require('../../utils/http-error');
 const { isAdmin } = require('../assets/asset.service');
 const notificationService = require('../notifications/notification.service');
-const { serializeOrderTimelineEvent, timelineInclude } = require('../order-timeline/order-timeline.serializer');
+const {
+  serializeOrderTimelineEvent,
+  timelineInclude
+} = require('../order-timeline/order-timeline.serializer');
 const orderTimelineService = require('../order-timeline/order-timeline.service');
 const { orderInclude, serializeOrder } = require('./order.serializer');
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function assertCanViewOrder(auth, order) {
   if (isAdmin(auth) || order.buyerId === auth.userId || order.vendorId === auth.userId) {
@@ -17,6 +22,14 @@ function assertCanViewOrder(auth, order) {
   }
 
   throw new HttpError(403, 'Order access is not allowed');
+}
+
+function assertCanCompleteOrder(auth, order) {
+  if (isAdmin(auth) || order.vendorId === auth.userId) {
+    return;
+  }
+
+  throw new HttpError(403, 'Only the seller or admin can complete an order');
 }
 
 function buildOrderFilters(query) {
@@ -28,6 +41,47 @@ function buildOrderFilters(query) {
 
   if (query.orderType) {
     where.orderType = query.orderType;
+  }
+
+  if (query.search) {
+    const containsSearch = {
+      contains: query.search,
+      mode: 'insensitive'
+    };
+    const searchFilters = [
+      { notes: containsSearch },
+      {
+        buyer: {
+          is: {
+            OR: [{ name: containsSearch }, { email: containsSearch }]
+          }
+        }
+      },
+      {
+        vendor: {
+          is: {
+            OR: [{ name: containsSearch }, { email: containsSearch }]
+          }
+        }
+      },
+      { auction: { is: { title: containsSearch } } },
+      { asset: { is: { name: containsSearch } } },
+      { serviceRequest: { is: { title: containsSearch } } }
+    ];
+
+    if (UUID_PATTERN.test(query.search)) {
+      searchFilters.push(
+        { id: query.search },
+        { auctionId: query.search },
+        { winningBidId: query.search },
+        { buyerId: query.search },
+        { vendorId: query.search },
+        { assetId: query.search },
+        { serviceRequestId: query.search }
+      );
+    }
+
+    where.OR = searchFilters;
   }
 
   return where;
@@ -141,7 +195,7 @@ async function listTimeline(id, auth) {
   return order.timeline.map(serializeOrderTimelineEvent);
 }
 
-async function cancel(id, auth) {
+async function cancel(id, auth, input = {}) {
   const existingOrder = await prisma.order.findUnique({
     where: {
       id
@@ -158,6 +212,16 @@ async function cancel(id, auth) {
   if (existingOrder.status !== ORDER_STATUSES.PENDING_PAYMENT) {
     throw new HttpError(409, 'Only pending payment orders can be cancelled');
   }
+
+  const cancellationReason = typeof input.reason === 'string' ? input.reason.trim() : '';
+
+  if (isAdmin(auth) && cancellationReason.length < 10) {
+    throw new HttpError(400, 'Cancellation reason is required for admin actions');
+  }
+
+  const cancellationMessage = `Auction order ${existingOrder.id} dibatalkan sebelum pembayaran.${
+    cancellationReason ? ` Alasan pembatalan: ${cancellationReason}` : ''
+  }`;
 
   const cancelledAt = new Date();
   const order = await prisma.$transaction(async (tx) => {
@@ -211,9 +275,10 @@ async function cancel(id, auth) {
       toStatus: ORDER_STATUSES.CANCELLED,
       occurredAt: cancelledAt,
       title: 'Auction order dibatalkan',
-      message: `Auction order ${cancelledOrder.id} dibatalkan sebelum pembayaran.`,
+      message: cancellationMessage,
       metadata: {
-        reason: 'MANUAL_CANCEL',
+        reason: isAdmin(auth) ? 'ADMIN_CANCEL' : 'MANUAL_CANCEL',
+        cancellationReason: cancellationReason || null,
         availabilityReleased
       }
     });
@@ -223,7 +288,7 @@ async function cancel(id, auth) {
         userId: cancelledOrder.buyerId,
         type: NOTIFICATION_TYPES.ORDER_CANCELLED,
         title: 'Auction order dibatalkan',
-        message: `Auction order ${cancelledOrder.id} dibatalkan sebelum pembayaran.`,
+        message: cancellationMessage,
         referenceType: cancelledOrder.orderType,
         referenceId: cancelledOrder.id
       },
@@ -231,7 +296,7 @@ async function cancel(id, auth) {
         userId: cancelledOrder.vendorId,
         type: NOTIFICATION_TYPES.ORDER_CANCELLED,
         title: 'Auction order dibatalkan',
-        message: `Auction order ${cancelledOrder.id} dibatalkan sebelum pembayaran.`,
+        message: cancellationMessage,
         referenceType: cancelledOrder.orderType,
         referenceId: cancelledOrder.id
       }
@@ -243,7 +308,7 @@ async function cancel(id, auth) {
   return serializeOrder(order);
 }
 
-async function complete(id, auth) {
+async function complete(id, auth, input = {}) {
   const existingOrder = await prisma.order.findUnique({
     where: {
       id
@@ -255,11 +320,19 @@ async function complete(id, auth) {
     throw new HttpError(404, 'Order not found');
   }
 
-  assertCanViewOrder(auth, existingOrder);
+  assertCanCompleteOrder(auth, existingOrder);
 
   if (existingOrder.status !== ORDER_STATUSES.CONFIRMED) {
     throw new HttpError(409, 'Only confirmed orders can be completed');
   }
+
+  const completionNote = typeof input.completionNote === 'string' ? input.completionNote.trim() : '';
+
+  if (completionNote.length < 10 || completionNote.length > 1000) {
+    throw new HttpError(400, 'Completion note must be between 10 and 1000 characters');
+  }
+
+  const completionMessage = `Auction order ${existingOrder.id} sudah ditandai selesai. Catatan pemenuhan: ${completionNote}`;
 
   const completedAt = new Date();
   const order = await prisma.$transaction(async (tx) => {
@@ -298,7 +371,11 @@ async function complete(id, auth) {
       toStatus: ORDER_STATUSES.COMPLETED,
       occurredAt: completedAt,
       title: 'Auction order selesai',
-      message: `Auction order ${completedOrder.id} sudah ditandai selesai.`
+      message: completionMessage,
+      metadata: {
+        reason: isAdmin(auth) ? 'ADMIN_COMPLETION' : 'SELLER_COMPLETION',
+        completionNote
+      }
     });
 
     await notificationService.createManyForUsers(tx, [
@@ -306,7 +383,7 @@ async function complete(id, auth) {
         userId: completedOrder.buyerId,
         type: NOTIFICATION_TYPES.ORDER_COMPLETED,
         title: 'Auction order selesai',
-        message: `Auction order ${completedOrder.id} sudah ditandai selesai.`,
+        message: completionMessage,
         referenceType: completedOrder.orderType,
         referenceId: completedOrder.id
       },
@@ -314,7 +391,7 @@ async function complete(id, auth) {
         userId: completedOrder.vendorId,
         type: NOTIFICATION_TYPES.ORDER_COMPLETED,
         title: 'Auction order selesai',
-        message: `Auction order ${completedOrder.id} sudah ditandai selesai.`,
+        message: completionMessage,
         referenceType: completedOrder.orderType,
         referenceId: completedOrder.id
       }

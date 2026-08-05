@@ -17,6 +17,10 @@ const listRentalQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20)
 });
 
+const adminListRentalQuerySchema = listRentalQuerySchema.extend({
+  search: z.string().trim().min(2).max(120).optional()
+});
+
 const listAvailableSlotQuerySchema = z
   .object({
     assetType: z.enum(assetTypeValues).optional(),
@@ -32,16 +36,33 @@ const listAvailableSlotQuerySchema = z
     path: ['startTo'],
     message: 'startTo must be after startFrom'
   })
-  .refine((value) => value.minPrice === undefined || value.maxPrice === undefined || value.maxPrice >= value.minPrice, {
-    path: ['maxPrice'],
-    message: 'maxPrice must be greater than or equal to minPrice'
-  });
+  .refine(
+    (value) =>
+      value.minPrice === undefined || value.maxPrice === undefined || value.maxPrice >= value.minPrice,
+    {
+      path: ['maxPrice'],
+      message: 'maxPrice must be greater than or equal to minPrice'
+    }
+  );
 
 const rentalIdParamsSchema = z.object({
   id: z.string().uuid()
 });
 
+const cancelRentalSchema = z
+  .object({
+    reason: z.string().trim().min(10).max(500).optional()
+  })
+  .default({});
+
+const completeRentalSchema = z.object({
+  completionNote: z.string().trim().min(10).max(1000)
+});
+
 module.exports = {
+  adminListRentalQuerySchema,
+  cancelRentalSchema,
+  completeRentalSchema,
   createRentalSchema,
   listAvailableSlotQuerySchema,
   listRentalQuerySchema,

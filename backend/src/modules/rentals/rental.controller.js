@@ -82,7 +82,7 @@ async function listTimeline(req, res, next) {
 
 async function cancel(req, res, next) {
   try {
-    const data = await rentalService.cancel(req.params.id, req.auth);
+    const data = await rentalService.cancel(req.params.id, req.auth, req.body);
 
     return successResponse(res, {
       message: 'Rental cancelled successfully',
@@ -95,7 +95,7 @@ async function cancel(req, res, next) {
 
 async function complete(req, res, next) {
   try {
-    const data = await rentalService.complete(req.params.id, req.auth);
+    const data = await rentalService.complete(req.params.id, req.auth, req.body);
 
     return successResponse(res, {
       message: 'Rental completed successfully',

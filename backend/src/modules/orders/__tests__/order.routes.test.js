@@ -156,7 +156,7 @@ describe('Order routes', () => {
     });
 
     const response = await request(app).get(
-      `/api/v1/orders?status=${ORDER_STATUSES.PENDING_PAYMENT}&orderType=${ORDER_TYPES.FORWARD_AUCTION}&page=2&limit=5`
+      `/api/v1/orders?status=${ORDER_STATUSES.PENDING_PAYMENT}&orderType=${ORDER_TYPES.FORWARD_AUCTION}&search=Buyer%20User&page=2&limit=5`
     );
 
     expect(response.status).toBe(200);
@@ -164,9 +164,20 @@ describe('Order routes', () => {
     expect(orderService.list).toHaveBeenCalledWith({
       status: ORDER_STATUSES.PENDING_PAYMENT,
       orderType: ORDER_TYPES.FORWARD_AUCTION,
+      search: 'Buyer User',
       page: 2,
       limit: 5
     });
+  });
+
+  it('rejects an admin order search shorter than two characters', async () => {
+    mockAuthState.roles = ['ADMIN'];
+
+    const response = await request(app).get('/api/v1/orders?search=x');
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('Validation failed');
+    expect(orderService.list).not.toHaveBeenCalled();
   });
 
   it('retrieves order detail', async () => {
@@ -208,13 +219,53 @@ describe('Order routes', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.message).toBe('Order cancelled successfully');
-    expect(orderService.cancel).toHaveBeenCalledWith(orderId, {
-      userId: mockAuthState.userId,
-      roles: mockAuthState.roles
+    expect(orderService.cancel).toHaveBeenCalledWith(
+      orderId,
+      {
+        userId: mockAuthState.userId,
+        roles: mockAuthState.roles
+      },
+      {}
+    );
+  });
+
+  it('passes a validated cancellation reason to the order service', async () => {
+    mockAuthState.roles = ['ADMIN'];
+    orderService.cancel.mockResolvedValue(
+      createOrder({
+        status: ORDER_STATUSES.CANCELLED,
+        cancelledAt: '2026-07-01T02:00:00.000Z'
+      })
+    );
+
+    const response = await request(app).patch(`/api/v1/orders/${orderId}/cancel`).send({
+      reason: 'Data transaksi perlu dikoreksi oleh admin.'
     });
+
+    expect(response.status).toBe(200);
+    expect(orderService.cancel).toHaveBeenCalledWith(
+      orderId,
+      {
+        userId: mockAuthState.userId,
+        roles: mockAuthState.roles
+      },
+      {
+        reason: 'Data transaksi perlu dikoreksi oleh admin.'
+      }
+    );
+  });
+
+  it('rejects a cancellation reason shorter than ten characters', async () => {
+    const response = await request(app).patch(`/api/v1/orders/${orderId}/cancel`).send({
+      reason: 'singkat'
+    });
+
+    expect(response.status).toBe(400);
+    expect(orderService.cancel).not.toHaveBeenCalled();
   });
 
   it('completes order', async () => {
+    mockAuthState.roles = ['VENDOR'];
     orderService.complete.mockResolvedValue(
       createOrder({
         status: ORDER_STATUSES.COMPLETED,
@@ -222,13 +273,41 @@ describe('Order routes', () => {
       })
     );
 
-    const response = await request(app).patch(`/api/v1/orders/${orderId}/complete`);
+    const response = await request(app).patch(`/api/v1/orders/${orderId}/complete`).send({
+      completionNote: 'Layanan pengiriman selesai sesuai jadwal.'
+    });
 
     expect(response.status).toBe(200);
     expect(response.body.message).toBe('Order completed successfully');
-    expect(orderService.complete).toHaveBeenCalledWith(orderId, {
-      userId: mockAuthState.userId,
-      roles: mockAuthState.roles
+    expect(orderService.complete).toHaveBeenCalledWith(
+      orderId,
+      {
+        userId: mockAuthState.userId,
+        roles: mockAuthState.roles
+      },
+      {
+        completionNote: 'Layanan pengiriman selesai sesuai jadwal.'
+      }
+    );
+  });
+
+  it('rejects buyer attempts to complete an auction order', async () => {
+    const response = await request(app).patch(`/api/v1/orders/${orderId}/complete`).send({
+      completionNote: 'Layanan pengiriman selesai sesuai jadwal.'
     });
+
+    expect(response.status).toBe(403);
+    expect(orderService.complete).not.toHaveBeenCalled();
+  });
+
+  it('rejects an invalid auction order completion note', async () => {
+    mockAuthState.roles = ['VENDOR'];
+
+    const response = await request(app).patch(`/api/v1/orders/${orderId}/complete`).send({
+      completionNote: 'selesai'
+    });
+
+    expect(response.status).toBe(400);
+    expect(orderService.complete).not.toHaveBeenCalled();
   });
 });

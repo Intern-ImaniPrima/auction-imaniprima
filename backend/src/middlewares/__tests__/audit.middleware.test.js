@@ -76,4 +76,80 @@ describe('Audit middleware', () => {
       })
     );
   });
+
+  it('records an admin order cancellation reason in sanitized request metadata', () => {
+    const req = createRequest();
+    req.method = 'PATCH';
+    req.originalUrl = '/api/v1/orders/22222222-2222-4222-8222-222222222222/cancel';
+    req.body = {
+      reason: 'Data transaksi perlu dikoreksi oleh admin.'
+    };
+    req.auth.roles = ['ADMIN'];
+    req.params = {
+      id: '22222222-2222-4222-8222-222222222222'
+    };
+    const res = createResponse();
+    res.statusCode = 200;
+
+    auditMiddleware(req, res, jest.fn());
+    res.json({
+      message: 'Order cancelled successfully',
+      data: {
+        id: req.params.id
+      }
+    });
+    res.emit('finish');
+
+    expect(auditLogService.createSafely).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorRole: 'ADMIN',
+        action: 'ORDER_CANCEL',
+        entityType: 'ORDER',
+        entityId: req.params.id,
+        metadata: expect.objectContaining({
+          requestBody: {
+            reason: 'Data transaksi perlu dikoreksi oleh admin.'
+          }
+        })
+      })
+    );
+  });
+
+  it('records a seller fulfillment note in completion audit metadata', () => {
+    const req = createRequest();
+    req.method = 'PATCH';
+    req.originalUrl = '/api/v1/orders/22222222-2222-4222-8222-222222222222/complete';
+    req.body = {
+      completionNote: 'Layanan pengiriman selesai sesuai jadwal.'
+    };
+    req.auth.roles = ['VENDOR'];
+    req.params = {
+      id: '22222222-2222-4222-8222-222222222222'
+    };
+    const res = createResponse();
+    res.statusCode = 200;
+
+    auditMiddleware(req, res, jest.fn());
+    res.json({
+      message: 'Order completed successfully',
+      data: {
+        id: req.params.id
+      }
+    });
+    res.emit('finish');
+
+    expect(auditLogService.createSafely).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorRole: 'VENDOR',
+        action: 'ORDER_COMPLETE',
+        entityType: 'ORDER',
+        entityId: req.params.id,
+        metadata: expect.objectContaining({
+          requestBody: {
+            completionNote: 'Layanan pengiriman selesai sesuai jadwal.'
+          }
+        })
+      })
+    );
+  });
 });
