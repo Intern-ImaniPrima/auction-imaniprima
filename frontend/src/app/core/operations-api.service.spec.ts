@@ -24,6 +24,22 @@ describe('OperationsApiService', () => {
   it('keeps cancellation on the order action endpoint', () => {
     service.cancelOrder('order-1');
 
-    expect(api.patch).toHaveBeenCalledOnceWith('/orders/order-1/cancel');
+    expect(api.patch).toHaveBeenCalledOnceWith('/orders/order-1/cancel', {});
+  });
+
+  it('sends fulfillment notes when auction and rental orders are completed', () => {
+    service.completeOrder('order-1', 'Layanan pengiriman selesai sesuai jadwal.');
+    service.completeRental('rental-1', 'Ruangan telah dikembalikan dengan baik.');
+
+    expect(api.patch.calls.allArgs()).toEqual([
+      [
+        '/orders/order-1/complete',
+        { completionNote: 'Layanan pengiriman selesai sesuai jadwal.' },
+      ],
+      [
+        '/rentals/rental-1/complete',
+        { completionNote: 'Ruangan telah dikembalikan dengan baik.' },
+      ],
+    ]);
   });
 });

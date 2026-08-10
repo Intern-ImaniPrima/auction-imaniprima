@@ -179,19 +179,19 @@ export class AdminApiService {
     return this.api.patch<Auction>(`/auctions/${id}/close`);
   }
 
-  cancelOrder(id: string): Observable<Order> {
-    return this.api.patch<Order>(`/orders/${id}/cancel`);
+  cancelOrder(id: string, reason: string): Observable<Order> {
+    return this.api.patch<Order>(`/orders/${id}/cancel`, { reason });
   }
 
-  completeOrder(id: string): Observable<Order> {
-    return this.api.patch<Order>(`/orders/${id}/complete`);
+  completeOrder(id: string, completionNote: string): Observable<Order> {
+    return this.api.patch<Order>(`/orders/${id}/complete`, { completionNote });
   }
 
-  cancelRental(id: string): Observable<RentalOrder> {
-    return this.api.patch<RentalOrder>(`/rentals/${id}/cancel`);
+  cancelRental(id: string, reason: string): Observable<RentalOrder> {
+    return this.api.patch<RentalOrder>(`/rentals/${id}/cancel`, { reason });
   }
 
-  completeRental(id: string): Observable<RentalOrder> {
-    return this.api.patch<RentalOrder>(`/rentals/${id}/complete`);
+  completeRental(id: string, completionNote: string): Observable<RentalOrder> {
+    return this.api.patch<RentalOrder>(`/rentals/${id}/complete`, { completionNote });
   }
 }

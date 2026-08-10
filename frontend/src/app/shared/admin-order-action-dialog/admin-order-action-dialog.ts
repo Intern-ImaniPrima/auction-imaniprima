@@ -1,0 +1,66 @@
+import { Component, computed, input, output, signal } from '@angular/core';
+import { LucideBan, LucideCheckCircle2, LucideTriangleAlert, LucideX } from '@lucide/angular';
+
+export type AdminOrderAction = 'CANCEL' | 'COMPLETE';
+
+export interface AdminOrderActionConfirmation {
+  action: AdminOrderAction;
+  reason?: string;
+  completionNote?: string;
+}
+
+@Component({
+  selector: 'app-admin-order-action-dialog',
+  imports: [LucideBan, LucideCheckCircle2, LucideTriangleAlert, LucideX],
+  templateUrl: './admin-order-action-dialog.html',
+  styleUrl: './admin-order-action-dialog.scss',
+})
+export class AdminOrderActionDialog {
+  readonly action = input.required<AdminOrderAction>();
+  readonly subject = input.required<string>();
+  readonly busy = input(false);
+  readonly reasonRequired = input(true);
+  readonly confirmed = output<AdminOrderActionConfirmation>();
+  readonly dismissed = output<void>();
+
+  readonly note = signal('');
+  readonly noteTouched = signal(false);
+  readonly trimmedNote = computed(() => this.note().trim());
+  readonly noteRequired = computed(() => this.action() === 'COMPLETE' || this.reasonRequired());
+  readonly noteMaxLength = computed(() => (this.action() === 'CANCEL' ? 500 : 1000));
+  readonly noteError = computed(() => {
+    const length = this.trimmedNote().length;
+
+    if (this.noteRequired() && length === 0) {
+      return this.action() === 'CANCEL'
+        ? 'Alasan pembatalan wajib diisi.'
+        : 'Catatan pemenuhan wajib diisi.';
+    }
+
+    if (length > 0 && length < 10) return 'Catatan minimal 10 karakter.';
+    if (length > this.noteMaxLength()) return `Catatan maksimal ${this.noteMaxLength()} karakter.`;
+    return null;
+  });
+
+  updateNote(event: Event): void {
+    this.note.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  dismiss(): void {
+    if (!this.busy()) this.dismissed.emit();
+  }
+
+  confirm(): void {
+    if (this.busy()) return;
+
+    this.noteTouched.set(true);
+    if (this.noteError()) return;
+
+    const note = this.trimmedNote();
+    this.confirmed.emit({
+      action: this.action(),
+      ...(this.action() === 'CANCEL' && note ? { reason: note } : {}),
+      ...(this.action() === 'COMPLETE' ? { completionNote: note } : {}),
+    });
+  }
+}

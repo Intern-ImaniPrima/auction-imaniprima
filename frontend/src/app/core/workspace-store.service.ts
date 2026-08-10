@@ -627,7 +627,7 @@ export class WorkspaceStoreService {
     return rental;
   }
 
-  cancelRental(idValue: string): boolean {
+  cancelRental(idValue: string, reason?: string): boolean {
     const rental = this.rentals().find((item) => item.id === idValue);
     if (!rental || rental.status !== 'PENDING_PAYMENT') {
       return false;
@@ -646,7 +646,9 @@ export class WorkspaceStoreService {
     this.notifyOrderParties(rental.buyerId, rental.vendorId, {
       type: 'RENTAL_CANCELLED',
       title: 'Direct rental dibatalkan',
-      message: `Direct rental ${rental.id} dibatalkan sebelum pembayaran.`,
+      message: `Direct rental ${rental.id} dibatalkan sebelum pembayaran.${
+        reason?.trim() ? ` Alasan pembatalan: ${reason.trim()}` : ''
+      }`,
       referenceType: 'RENTAL_ORDER',
       referenceId: rental.id,
     });
@@ -860,7 +862,7 @@ export class WorkspaceStoreService {
     return payment;
   }
 
-  cancelAuctionOrder(user: User, orderId: string): boolean {
+  cancelAuctionOrder(user: User, orderId: string, reason?: string): boolean {
     const order = this.orders().find((item) => item.id === orderId);
     const canManage =
       user.roles.includes('ADMIN') || order?.buyerId === user.id || order?.vendorId === user.id;
@@ -877,7 +879,9 @@ export class WorkspaceStoreService {
     this.notifyOrderParties(order.buyerId, order.vendorId, {
       type: 'ORDER_CANCELLED',
       title: 'Auction order dibatalkan',
-      message: `Auction order ${order.id} dibatalkan sebelum pembayaran.`,
+      message: `Auction order ${order.id} dibatalkan sebelum pembayaran.${
+        reason?.trim() ? ` Alasan pembatalan: ${reason.trim()}` : ''
+      }`,
       referenceType: order.orderType,
       referenceId: order.id,
     });
@@ -885,12 +889,18 @@ export class WorkspaceStoreService {
     return true;
   }
 
-  completeAuctionOrder(user: User, orderId: string): boolean {
+  completeAuctionOrder(user: User, orderId: string, completionNote: string): boolean {
     const order = this.orders().find((item) => item.id === orderId);
-    const canManage =
-      user.roles.includes('ADMIN') || order?.buyerId === user.id || order?.vendorId === user.id;
+    const canManage = user.roles.includes('ADMIN') || order?.vendorId === user.id;
+    const normalizedNote = completionNote.trim();
 
-    if (!order || order.status !== 'CONFIRMED' || !canManage) {
+    if (
+      !order ||
+      order.status !== 'CONFIRMED' ||
+      !canManage ||
+      normalizedNote.length < 10 ||
+      normalizedNote.length > 1000
+    ) {
       return false;
     }
 
@@ -902,7 +912,7 @@ export class WorkspaceStoreService {
     this.notifyOrderParties(order.buyerId, order.vendorId, {
       type: 'ORDER_COMPLETED',
       title: 'Auction order selesai',
-      message: `Auction order ${order.id} sudah ditandai selesai.`,
+      message: `Auction order ${order.id} sudah ditandai selesai. Catatan pemenuhan: ${normalizedNote}`,
       referenceType: order.orderType,
       referenceId: order.id,
     });
@@ -910,12 +920,15 @@ export class WorkspaceStoreService {
     return true;
   }
 
-  completeRentalOrder(user: User, rentalId: string): boolean {
+  completeRentalOrder(user: User, rentalId: string, completionNote: string): boolean {
     const rental = this.rentals().find((item) => item.id === rentalId);
+    const normalizedNote = completionNote.trim();
     if (
       !rental ||
       rental.status !== 'CONFIRMED' ||
-      (rental.vendorId !== user.id && !user.roles.includes('ADMIN'))
+      (rental.vendorId !== user.id && !user.roles.includes('ADMIN')) ||
+      normalizedNote.length < 10 ||
+      normalizedNote.length > 1000
     ) {
       return false;
     }
@@ -928,7 +941,7 @@ export class WorkspaceStoreService {
     this.notifyOrderParties(rental.buyerId, rental.vendorId, {
       type: 'RENTAL_COMPLETED',
       title: 'Direct rental selesai',
-      message: `Direct rental ${rental.id} sudah ditandai selesai.`,
+      message: `Direct rental ${rental.id} sudah ditandai selesai. Catatan pemenuhan: ${normalizedNote}`,
       referenceType: 'RENTAL_ORDER',
       referenceId: rental.id,
     });
