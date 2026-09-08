@@ -22,19 +22,19 @@ export class OperationsApiService {
     return this.api.get<Order>(`/orders/${id}`);
   }
 
-  cancelOrder(id: string): Observable<Order> {
-    return this.api.patch<Order>(`/orders/${id}/cancel`);
+  cancelOrder(id: string, reason?: string): Observable<Order> {
+    return this.api.patch<Order>(`/orders/${id}/cancel`, reason ? { reason } : {});
   }
 
-  completeOrder(id: string): Observable<Order> {
-    return this.api.patch<Order>(`/orders/${id}/complete`);
+  completeOrder(id: string, completionNote: string): Observable<Order> {
+    return this.api.patch<Order>(`/orders/${id}/complete`, { completionNote });
   }
 
-  cancelRental(id: string): Observable<RentalOrder> {
-    return this.api.patch<RentalOrder>(`/rentals/${id}/cancel`);
+  cancelRental(id: string, reason?: string): Observable<RentalOrder> {
+    return this.api.patch<RentalOrder>(`/rentals/${id}/cancel`, reason ? { reason } : {});
   }
 
-  completeRental(id: string): Observable<RentalOrder> {
-    return this.api.patch<RentalOrder>(`/rentals/${id}/complete`);
+  completeRental(id: string, completionNote: string): Observable<RentalOrder> {
+    return this.api.patch<RentalOrder>(`/rentals/${id}/complete`, { completionNote });
   }
 }

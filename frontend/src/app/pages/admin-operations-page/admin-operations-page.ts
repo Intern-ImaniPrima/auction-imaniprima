@@ -47,12 +47,20 @@ import {
 } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
+import {
+  AdminOrderAction,
+  AdminOrderActionConfirmation,
+  AdminOrderActionDialog,
+} from '../../shared/admin-order-action-dialog/admin-order-action-dialog';
 
 type AdminSection = 'overview' | 'orders' | 'finance' | 'activity' | 'storage';
 type StorageAction = 'preview' | 'cleanup';
 type StorageModeFilter = StorageCleanupMode | '';
 type StorageTriggerFilter = StorageCleanupTrigger | '';
 type StorageStatusFilter = StorageCleanupRunStatus | '';
+type MarketOrderActionTarget =
+  | { action: AdminOrderAction; kind: 'AUCTION'; order: Order; subject: string }
+  | { action: AdminOrderAction; kind: 'RENTAL'; order: RentalOrder; subject: string };
 
 const STORAGE_HISTORY_LIMIT = 10;
 
@@ -79,6 +87,7 @@ const STORAGE_HISTORY_LIMIT = 10;
     LucideTriangleAlert,
     LucideWalletCards,
     LucideX,
+    AdminOrderActionDialog,
   ],
   templateUrl: './admin-operations-page.html',
   styleUrl: './admin-operations-page.scss',
@@ -128,6 +137,7 @@ export class AdminOperationsPage implements OnInit {
   readonly storagePreview = signal<StorageCleanupRun | null>(null);
   readonly storagePreviewSignature = signal<string | null>(null);
   readonly cleanupConfirmationOpen = signal(false);
+  readonly marketOrderAction = signal<MarketOrderActionTarget | null>(null);
 
   readonly isAdmin = computed(() => this.session.user().roles.includes('ADMIN'));
   readonly canUseStorageOperations = computed(
@@ -590,43 +600,90 @@ export class AdminOperationsPage implements OnInit {
     });
   }
 
-  cancelOrder(order: Order): void {
+  requestOrderAction(action: AdminOrderAction, order: Order): void {
+    if (this.actionBusy()) return;
+
+    this.marketOrderAction.set({
+      action,
+      kind: 'AUCTION',
+      order,
+      subject: order.auction?.title || order.id,
+    });
+  }
+
+  requestRentalAction(action: AdminOrderAction, rental: RentalOrder): void {
+    if (this.actionBusy()) return;
+
+    this.marketOrderAction.set({
+      action,
+      kind: 'RENTAL',
+      order: rental,
+      subject: rental.asset?.name || rental.id,
+    });
+  }
+
+  dismissMarketOrderAction(): void {
+    if (!this.actionBusy()) this.marketOrderAction.set(null);
+  }
+
+  confirmMarketOrderAction(confirmation: AdminOrderActionConfirmation): void {
+    const target = this.marketOrderAction();
+    if (!target || target.action !== confirmation.action) return;
+
+    if (confirmation.action === 'CANCEL' && confirmation.reason) {
+      target.kind === 'AUCTION'
+        ? this.cancelOrder(target.order, confirmation.reason)
+        : this.cancelRental(target.order, confirmation.reason);
+    } else if (confirmation.action === 'COMPLETE' && confirmation.completionNote) {
+      target.kind === 'AUCTION'
+        ? this.completeOrder(target.order, confirmation.completionNote)
+        : this.completeRental(target.order, confirmation.completionNote);
+    } else {
+      return;
+    }
+
+    this.marketOrderAction.set(null);
+  }
+
+  private cancelOrder(order: Order, reason: string): void {
     this.runAction({
       actionKey: `order-cancel-${order.id}`,
       successMessage: `Order auction ${order.id} berhasil dibatalkan.`,
       failureMessage: 'Order auction tidak dapat dibatalkan.',
-      demoAction: () => this.store.cancelAuctionOrder(this.session.user(), order.id),
-      apiAction: () => this.adminApi.cancelOrder(order.id),
+      demoAction: () => this.store.cancelAuctionOrder(this.session.user(), order.id, reason),
+      apiAction: () => this.adminApi.cancelOrder(order.id, reason),
     });
   }
 
-  completeOrder(order: Order): void {
+  private completeOrder(order: Order, completionNote: string): void {
     this.runAction({
       actionKey: `order-complete-${order.id}`,
       successMessage: `Order auction ${order.id} berhasil diselesaikan.`,
       failureMessage: 'Order auction tidak dapat diselesaikan.',
-      demoAction: () => this.store.completeAuctionOrder(this.session.user(), order.id),
-      apiAction: () => this.adminApi.completeOrder(order.id),
+      demoAction: () =>
+        this.store.completeAuctionOrder(this.session.user(), order.id, completionNote),
+      apiAction: () => this.adminApi.completeOrder(order.id, completionNote),
     });
   }
 
-  cancelRental(rental: RentalOrder): void {
+  private cancelRental(rental: RentalOrder, reason: string): void {
     this.runAction({
       actionKey: `rental-cancel-${rental.id}`,
       successMessage: `Sewa langsung ${rental.id} berhasil dibatalkan.`,
       failureMessage: 'Sewa langsung tidak dapat dibatalkan.',
-      demoAction: () => this.store.cancelRental(rental.id),
-      apiAction: () => this.adminApi.cancelRental(rental.id),
+      demoAction: () => this.store.cancelRental(rental.id, reason),
+      apiAction: () => this.adminApi.cancelRental(rental.id, reason),
     });
   }
 
-  completeRental(rental: RentalOrder): void {
+  private completeRental(rental: RentalOrder, completionNote: string): void {
     this.runAction({
       actionKey: `rental-complete-${rental.id}`,
       successMessage: `Sewa langsung ${rental.id} berhasil diselesaikan.`,
       failureMessage: 'Sewa langsung tidak dapat diselesaikan.',
-      demoAction: () => this.store.completeRentalOrder(this.session.user(), rental.id),
-      apiAction: () => this.adminApi.completeRental(rental.id),
+      demoAction: () =>
+        this.store.completeRentalOrder(this.session.user(), rental.id, completionNote),
+      apiAction: () => this.adminApi.completeRental(rental.id, completionNote),
     });
   }
 

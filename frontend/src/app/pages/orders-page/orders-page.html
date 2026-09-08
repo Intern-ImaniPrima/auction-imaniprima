@@ -112,7 +112,7 @@
                     type="button"
                     class="btn secondary"
                     [disabled]="!canCompleteOrder(order) || actionBusy()"
-                    (click)="completeOrder(order)"
+                    (click)="openOrderCompletion(order)"
                   >
                     <svg lucideCheckCircle2 size="16"></svg>
                     Complete
@@ -188,7 +188,7 @@
                     type="button"
                     class="btn secondary"
                     [disabled]="!canCompleteRental(rental) || actionBusy()"
-                    (click)="completeRental(rental)"
+                    (click)="openRentalCompletion(rental)"
                   >
                     <svg lucideCheckCircle2 size="16"></svg>
                     Complete
@@ -216,3 +216,14 @@
     </div>
   </section>
 </div>
+
+@if (completionTarget(); as target) {
+  <app-admin-order-action-dialog
+    action="COMPLETE"
+    [subject]="target.subject"
+    [busy]="actionBusy()"
+    [reasonRequired]="false"
+    (confirmed)="confirmCompletion($event)"
+    (dismissed)="dismissCompletion()"
+  />
+}

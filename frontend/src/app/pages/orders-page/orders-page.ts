@@ -14,8 +14,15 @@ import { OperationsApiService } from '../../core/operations-api.service';
 import { Order, RentalOrder } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
+import {
+  AdminOrderActionConfirmation,
+  AdminOrderActionDialog,
+} from '../../shared/admin-order-action-dialog/admin-order-action-dialog';
 
 type WorkStatus = 'PENDING_PAYMENT' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED';
+type CompletionTarget =
+  | { kind: 'AUCTION'; order: Order; subject: string }
+  | { kind: 'RENTAL'; rental: RentalOrder; subject: string };
 
 @Component({
   selector: 'app-orders-page',
@@ -28,6 +35,7 @@ type WorkStatus = 'PENDING_PAYMENT' | 'CONFIRMED' | 'CANCELLED' | 'COMPLETED';
     LucideClipboardList,
     LucideCreditCard,
     LucideRefreshCw,
+    AdminOrderActionDialog,
   ],
   templateUrl: './orders-page.html',
   styleUrl: './orders-page.scss',
@@ -43,6 +51,7 @@ export class OrdersPage implements OnInit {
   readonly actionBusy = signal(false);
   readonly notice = signal<string | null>(null);
   readonly error = signal<string | null>(null);
+  readonly completionTarget = signal<CompletionTarget | null>(null);
 
   readonly orders = computed(() =>
     this.session.mode() === 'demo'
@@ -101,12 +110,50 @@ export class OrdersPage implements OnInit {
     );
   }
 
-  completeOrder(order: Order): void {
+  openOrderCompletion(order: Order): void {
+    if (!this.canCompleteOrder(order) || this.actionBusy()) return;
+
+    this.completionTarget.set({
+      kind: 'AUCTION',
+      order,
+      subject: this.orderSource(order),
+    });
+  }
+
+  openRentalCompletion(rental: RentalOrder): void {
+    if (!this.canCompleteRental(rental) || this.actionBusy()) return;
+
+    this.completionTarget.set({
+      kind: 'RENTAL',
+      rental,
+      subject: this.rentalSource(rental),
+    });
+  }
+
+  dismissCompletion(): void {
+    if (!this.actionBusy()) this.completionTarget.set(null);
+  }
+
+  confirmCompletion(confirmation: AdminOrderActionConfirmation): void {
+    const target = this.completionTarget();
+    const completionNote = confirmation.completionNote;
+    if (!target || confirmation.action !== 'COMPLETE' || !completionNote) return;
+
+    this.completionTarget.set(null);
+    if (target.kind === 'AUCTION') {
+      this.completeOrder(target.order, completionNote);
+      return;
+    }
+
+    this.completeRental(target.rental, completionNote);
+  }
+
+  private completeOrder(order: Order, completionNote: string): void {
     this.runOrderAction(
-      () => this.store.completeAuctionOrder(this.session.user(), order.id),
+      () => this.store.completeAuctionOrder(this.session.user(), order.id, completionNote),
       () =>
         this.operationsApi
-          .completeOrder(order.id)
+          .completeOrder(order.id, completionNote)
           .subscribe(this.apiOrderHandler('Auction order completed.')),
       'Demo auction order completed.',
       'Auction order completion failed.',
@@ -125,12 +172,12 @@ export class OrdersPage implements OnInit {
     );
   }
 
-  completeRental(rental: RentalOrder): void {
+  private completeRental(rental: RentalOrder, completionNote: string): void {
     this.runOrderAction(
-      () => this.store.completeRentalOrder(this.session.user(), rental.id),
+      () => this.store.completeRentalOrder(this.session.user(), rental.id, completionNote),
       () =>
         this.operationsApi
-          .completeRental(rental.id)
+          .completeRental(rental.id, completionNote)
           .subscribe(this.apiRentalHandler('Rental completed.')),
       'Demo rental completed.',
       'Rental completion failed.',
@@ -144,7 +191,7 @@ export class OrdersPage implements OnInit {
   canCompleteOrder(order: Order): boolean {
     return (
       order.status === 'CONFIRMED' &&
-      (order.buyerId === this.session.user().id || order.vendorId === this.session.user().id)
+      (order.vendorId === this.session.user().id || this.session.hasRole('ADMIN'))
     );
   }
 

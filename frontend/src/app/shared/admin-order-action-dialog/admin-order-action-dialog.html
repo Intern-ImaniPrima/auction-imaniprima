@@ -1,0 +1,100 @@
+<div class="action-dialog-backdrop" (click)="dismiss()">
+  <section
+    class="action-dialog"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="order-action-dialog-title"
+    aria-describedby="order-action-dialog-description"
+    (click)="$event.stopPropagation()"
+  >
+    <header>
+      <span class="dialog-icon" [class.complete]="action() === 'COMPLETE'">
+        @if (action() === 'CANCEL') {
+          <svg lucideTriangleAlert size="24"></svg>
+        } @else {
+          <svg lucideCheckCircle2 size="24"></svg>
+        }
+      </span>
+      <button
+        type="button"
+        class="icon-button"
+        aria-label="Tutup konfirmasi"
+        [disabled]="busy()"
+        (click)="dismiss()"
+      >
+        <svg lucideX size="20"></svg>
+      </button>
+    </header>
+
+    <div class="dialog-body">
+      <p class="dialog-kicker">
+        {{ action() === 'CANCEL' ? 'Konfirmasi pembatalan' : 'Konfirmasi penyelesaian' }}
+      </p>
+      <h2 id="order-action-dialog-title">
+        {{ action() === 'CANCEL' ? 'Batalkan pesanan ini?' : 'Tandai pesanan selesai?' }}
+      </h2>
+      <p id="order-action-dialog-description" class="dialog-description">
+        @if (action() === 'CANCEL') {
+          Jadwal akan dilepas dan transaksi tidak dapat dilanjutkan.
+        } @else {
+          Status transaksi akan ditutup dan catatan pemenuhan dicatat pada audit trail.
+        }
+      </p>
+
+      <div class="subject-row">
+        <span>Transaksi</span>
+        <strong>{{ subject() }}</strong>
+      </div>
+
+      <div class="note-field">
+        <label for="order-action-note">
+          {{ action() === 'CANCEL' ? 'Alasan pembatalan' : 'Catatan pemenuhan' }}
+          <span>{{ noteRequired() ? 'Wajib' : 'Opsional' }}</span>
+        </label>
+        <textarea
+          id="order-action-note"
+          rows="4"
+          [attr.maxlength]="noteMaxLength()"
+          [value]="note()"
+          [attr.aria-invalid]="noteTouched() && noteError() ? true : null"
+          [placeholder]="
+            action() === 'CANCEL'
+              ? 'Jelaskan alasan transaksi perlu dibatalkan'
+              : 'Ringkas layanan yang telah dipenuhi'
+          "
+          (input)="updateNote($event)"
+          (blur)="noteTouched.set(true)"
+        ></textarea>
+        <div class="field-meta">
+          @if (noteTouched() && noteError(); as validationMessage) {
+            <span class="field-error">{{ validationMessage }}</span>
+          } @else {
+            <span>Minimal 10 karakter {{ noteRequired() ? '' : 'bila diisi' }}</span>
+          }
+          <span>{{ note().length }}/{{ noteMaxLength() }}</span>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <button type="button" class="secondary-action" [disabled]="busy()" (click)="dismiss()">
+        Kembali
+      </button>
+      <button
+        type="button"
+        class="primary-action"
+        [class.danger]="action() === 'CANCEL'"
+        [disabled]="busy()"
+        (click)="confirm()"
+      >
+        @if (action() === 'CANCEL') {
+          <svg lucideBan size="18"></svg>
+          {{ busy() ? 'Membatalkan...' : 'Ya, batalkan' }}
+        } @else {
+          <svg lucideCheckCircle2 size="18"></svg>
+          {{ busy() ? 'Menyimpan...' : 'Ya, selesai' }}
+        }
+      </button>
+    </footer>
+  </section>
+</div>

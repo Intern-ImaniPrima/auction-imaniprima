@@ -330,7 +330,7 @@
                         [disabled]="
                           !canCompleteOrder(order) || isBusy('order-complete-' + order.id)
                         "
-                        (click)="completeOrder(order)"
+                        (click)="requestOrderAction('COMPLETE', order)"
                       >
                         <svg lucideCheckCircle2 size="16"></svg>
                         Complete
@@ -339,7 +339,7 @@
                         type="button"
                         class="btn danger"
                         [disabled]="!canCancelOrder(order) || isBusy('order-cancel-' + order.id)"
-                        (click)="cancelOrder(order)"
+                        (click)="requestOrderAction('CANCEL', order)"
                       >
                         <svg lucideBan size="16"></svg>
                         Cancel
@@ -399,7 +399,7 @@
                         [disabled]="
                           !canCompleteRental(rental) || isBusy('rental-complete-' + rental.id)
                         "
-                        (click)="completeRental(rental)"
+                        (click)="requestRentalAction('COMPLETE', rental)"
                       >
                         <svg lucideCheckCircle2 size="16"></svg>
                         Complete
@@ -410,7 +410,7 @@
                         [disabled]="
                           !canCancelRental(rental) || isBusy('rental-cancel-' + rental.id)
                         "
-                        (click)="cancelRental(rental)"
+                        (click)="requestRentalAction('CANCEL', rental)"
                       >
                         <svg lucideBan size="16"></svg>
                         Cancel
@@ -1104,4 +1104,15 @@
       </footer>
     </section>
   </div>
+}
+
+@if (marketOrderAction(); as orderAction) {
+  <app-admin-order-action-dialog
+    [action]="orderAction.action"
+    [subject]="orderAction.subject"
+    [busy]="actionBusy() !== null"
+    [reasonRequired]="true"
+    (confirmed)="confirmMarketOrderAction($event)"
+    (dismissed)="dismissMarketOrderAction()"
+  />
 }

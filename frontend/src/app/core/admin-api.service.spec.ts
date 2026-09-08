@@ -64,6 +64,22 @@ describe('AdminApiService', () => {
     });
   });
 
+  it('sends audited reasons and fulfillment notes for admin order actions', () => {
+    service.cancelOrder('order-1', 'Transaksi duplikat hasil verifikasi admin.');
+    service.completeRental('rental-1', 'Pemenuhan telah diperiksa oleh admin.');
+
+    expect(api.patch.calls.allArgs()).toEqual([
+      [
+        '/orders/order-1/cancel',
+        { reason: 'Transaksi duplikat hasil verifikasi admin.' },
+      ],
+      [
+        '/rentals/rental-1/complete',
+        { completionNote: 'Pemenuhan telah diperiksa oleh admin.' },
+      ],
+    ]);
+  });
+
   it('builds a filtered storage cleanup history query', () => {
     service.listStorageCleanupRuns({
       namespace: 'LISTINGS',
