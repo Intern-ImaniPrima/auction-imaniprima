@@ -51,7 +51,7 @@ async function createPendingOrder({ paymentExpiresAt = new Date(Date.now() + 30 
   fixture.bidIds.push(bidId);
   fixture.orderIds.push(orderId);
 
-  await prisma.assetAvailability.update({
+  const availability = await prisma.assetAvailability.update({
     where: {
       id: fixture.availabilityId
     },
@@ -101,6 +101,11 @@ async function createPendingOrder({ paymentExpiresAt = new Date(Date.now() + 30 
       vendorId: fixture.sellerId,
       assetId: fixture.assetId,
       availabilityId: fixture.availabilityId,
+      bookingStartAt: availability.startAt,
+      bookingEndAt: availability.endAt,
+      unitPriceAmount: 125000,
+      durationUnit: 'auction',
+      billableUnits: 1,
       amount: 125000,
       currency: 'IDR',
       status: 'PENDING_PAYMENT',
@@ -518,15 +523,24 @@ describe('PostgreSQL auction-order payment expiration', () => {
       },
       crypto.randomUUID()
     );
+    jest.useFakeTimers({
+      now: order.bookingEndAt.getTime() + 1000,
+      doNotFake: ['nextTick', 'setImmediate']
+    });
 
-    const results = await Promise.allSettled([
-      orderService.complete(order.id, sellerAuth, {
-        completionNote: 'Layanan pengiriman selesai sesuai jadwal.'
-      }),
-      orderService.complete(order.id, sellerAuth, {
-        completionNote: 'Layanan pengiriman selesai sesuai jadwal.'
-      })
-    ]);
+    let results;
+    try {
+      results = await Promise.allSettled([
+        orderService.complete(order.id, sellerAuth, {
+          completionNote: 'Layanan pengiriman selesai sesuai jadwal.'
+        }),
+        orderService.complete(order.id, sellerAuth, {
+          completionNote: 'Layanan pengiriman selesai sesuai jadwal.'
+        })
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
 
     const [persistedOrder, availability, wallet, timelineCount, notificationCount] = await Promise.all([
       prisma.order.findUnique({ where: { id: order.id } }),

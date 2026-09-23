@@ -4,6 +4,14 @@ const PASSWORD = 'ImaniPrima@2026';
 const PENDING_RENTAL_ID = '70000000-0000-4000-8000-000000000002';
 const CANCELLED_RENTAL_ID = '70000000-0000-4000-8000-000000000099';
 const JOURNEY_RENTAL_ID = '70000000-0000-4000-8000-000000000098';
+const JOURNEY_ASSET_ID = '20000000-0000-4000-8000-000000000003';
+
+function toDatetimeLocalValue(value: Date): string {
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}T${pad(
+    value.getHours(),
+  )}:${pad(value.getMinutes())}`;
+}
 
 function apiResponse(data: unknown) {
   return {
@@ -18,8 +26,13 @@ function journeyRentalFixture() {
     id: JOURNEY_RENTAL_ID,
     buyerId: '10000000-0000-4000-8000-000000000002',
     vendorId: '10000000-0000-4000-8000-000000000004',
-    assetId: '20000000-0000-4000-8000-000000000003',
+    assetId: JOURNEY_ASSET_ID,
     availabilityId: '30000000-0000-4000-8000-000000000003',
+    bookingStartAt: '2099-07-22T01:00:00.000Z',
+    bookingEndAt: '2099-07-22T03:00:00.000Z',
+    unitPriceAmount: 600000,
+    durationUnit: 'day',
+    billableUnits: 1,
     priceAmount: 600000,
     currency: 'IDR',
     status: 'PENDING_PAYMENT',
@@ -37,7 +50,7 @@ function journeyRentalFixture() {
       verificationStatus: 'VERIFIED',
     },
     asset: {
-      id: '20000000-0000-4000-8000-000000000003',
+      id: JOURNEY_ASSET_ID,
       ownerId: '10000000-0000-4000-8000-000000000004',
       name: 'Vendor 2 Priority Courier',
       assetType: 'COURIER_SERVICE',
@@ -49,7 +62,7 @@ function journeyRentalFixture() {
     },
     availability: {
       id: '30000000-0000-4000-8000-000000000003',
-      assetId: '20000000-0000-4000-8000-000000000003',
+      assetId: JOURNEY_ASSET_ID,
       status: 'RESERVED',
       startAt: '2099-07-22T01:00:00.000Z',
       endAt: '2099-07-22T03:00:00.000Z',
@@ -74,10 +87,11 @@ async function mockCheckoutData(
   page: Page,
   rentalId: string,
   status: 'PENDING_PAYMENT' | 'CANCELLED',
+  buyerId: string,
 ): Promise<void> {
   const rental = {
     id: rentalId,
-    buyerId: '10000000-0000-4000-8000-000000000001',
+    buyerId,
     vendorId: '10000000-0000-4000-8000-000000000003',
     assetId: '20000000-0000-4000-8000-000000000001',
     availabilityId: '30000000-0000-4000-8000-000000000002',
@@ -133,7 +147,7 @@ async function mockCheckoutData(
   await page.route('**/api/v1/wallet/me', (route) => route.fulfill({ json: apiResponse(wallet) }));
 }
 
-async function login(page: Page, email: string): Promise<void> {
+async function login(page: Page, email: string): Promise<string> {
   await page.goto('/auth');
   const form = page.locator('form.auth-form');
 
@@ -141,6 +155,13 @@ async function login(page: Page, email: string): Promise<void> {
   await form.getByLabel('Password').fill(PASSWORD);
   await form.getByRole('button', { name: 'Masuk', exact: true }).click();
   await expect(page).toHaveURL(/\/rentals$/);
+
+  const userId = await page.evaluate(() => {
+    const storedUser = localStorage.getItem('auction_session_user');
+    return storedUser ? JSON.parse(storedUser).id : null;
+  });
+  if (!userId) throw new Error('Authenticated buyer session was not found.');
+  return userId;
 }
 
 async function expectNoHorizontalOverflow(page: Page): Promise<void> {
@@ -162,6 +183,16 @@ test('guest sees authentication before marketplace content', async ({ page }, te
 
   await expect(page).toHaveURL(/\/auth$/);
   await expect(page.getByRole('heading', { name: 'Masuk ke akun' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'PT Imani Prima' })).toBeVisible();
+  await expect(
+    page.getByRole('img', { name: 'Operasional layanan logistik di Imani Marketplace' }),
+  ).toBeVisible();
+  await expect(page.locator('.brand-mark')).toHaveCount(0);
+  await expect(page.getByText('Sistem siap digunakan')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Masuk', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
   await expect(page.locator('.sidebar')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
   await expect(page.locator('body')).toHaveCSS('font-family', /Plus Jakarta Sans Variable/);
@@ -170,6 +201,15 @@ test('guest sees authentication before marketplace content', async ({ page }, te
   );
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('authentication.png'));
+
+  await page.getByRole('button', { name: 'Tampilkan kata sandi' }).click();
+  await expect(page.locator('#login-password')).toHaveAttribute('type', 'text');
+  await page.getByRole('tab', { name: 'Daftar akun' }).click();
+  await expect(page.getByRole('heading', { name: 'Buat akun baru' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: /Buyer/ })).toBeChecked();
+  await expect(page.getByRole('radio', { name: /Seller/ })).not.toBeChecked();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, testInfo.outputPath('registration.png'));
 });
 
 test.describe('buyer rental journey', () => {
@@ -177,9 +217,36 @@ test.describe('buyer rental journey', () => {
     page,
   }, testInfo) => {
     await login(page, 'buyer2@imaniprima.local');
+    await page.route(`**/api/v1/assets/${JOURNEY_ASSET_ID}`, async (route) => {
+      const response = await route.fetch();
+      const payload = (await response.json()) as { data: Record<string, unknown> };
+      payload.data['media'] = [
+        {
+          id: '41000000-0000-4000-8000-000000000091',
+          assetId: JOURNEY_ASSET_ID,
+          url: '/images/marketplace/courier-service.jpg',
+          originalName: 'courier-service.jpg',
+          mimeType: 'image/jpeg',
+          sizeBytes: 128,
+          sortOrder: 0,
+          createdAt: '2026-07-21T03:05:00.000Z',
+        },
+        {
+          id: '41000000-0000-4000-8000-000000000092',
+          assetId: JOURNEY_ASSET_ID,
+          url: '/images/marketplace/secure-document-courier.jpg',
+          originalName: 'secure-document-courier.jpg',
+          mimeType: 'image/jpeg',
+          sizeBytes: 142,
+          sortOrder: 1,
+          createdAt: '2026-07-21T03:06:00.000Z',
+        },
+      ];
+      await route.fulfill({ response, json: payload });
+    });
 
     await expect(
-      page.getByRole('heading', { name: 'Temukan layanan yang tersedia' }),
+      page.getByRole('heading', { name: 'Temukan ruang dan peralatan yang siap disewa.' }),
     ).toBeVisible();
     await expect(page.locator('article.listing-card')).toHaveCount(3);
     const listing = page
@@ -192,11 +259,27 @@ test.describe('buyer rental journey', () => {
 
     await listing.getByRole('link', { name: 'Lihat detail' }).click();
     await expect(page.getByRole('heading', { name: 'Vendor 2 Priority Courier' })).toBeVisible();
+    await expect(page.getByText('Tarif mulai', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 jadwal tersedia', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Spesifikasi layanan' })).toBeVisible();
     await expect(page.getByText('Kapasitas Dokumen Harian')).toBeVisible();
     await expect(page.getByText('Prioritas', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Jadwal tersedia' })).toBeVisible();
+    await expect(page.getByLabel('Mulai sewa')).toBeVisible();
+    await expect(page.getByLabel('Selesai sewa')).toBeVisible();
+    await expect(page.getByLabel('Rincian harga booking')).toContainText('Durasi tertagih');
     await expect(page.getByRole('button', { name: 'Lanjutkan pemesanan' })).toBeEnabled();
+    const mainImage = page.getByRole('img', {
+      name: 'Vendor 2 Priority Courier',
+      exact: true,
+    });
+    await expect(mainImage).toHaveAttribute('src', /courier-service\.jpg$/);
+    await expect(page.getByText('1 / 2', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Tampilkan foto 2' }).click();
+    await expect(mainImage).toHaveAttribute('src', /secure-document-courier\.jpg$/);
+    await expect(page.getByText('2 / 2', { exact: true })).toBeVisible();
+    await page.getByTitle('Foto sebelumnya').click();
+    await expect(page.getByText('1 / 2', { exact: true })).toBeVisible();
     await page.getByLabel('Catatan untuk seller').fill('x');
     await page.getByLabel('Catatan untuk seller').press('Tab');
     await expect(page.getByText('Catatan minimal 2 karakter jika diisi.')).toBeVisible();
@@ -215,25 +298,50 @@ test.describe('buyer rental journey', () => {
   });
 
   test('buyer can complete the direct booking journey', async ({ page }, testInfo) => {
-    const rental = journeyRentalFixture();
     const wallet = journeyWalletFixture();
+    let rentalStatus = 'PENDING_PAYMENT';
+    let confirmedAt: string | null = null;
 
-    await login(page, 'buyer2@imaniprima.local');
+    const buyerId = await login(page, 'buyer2@imaniprima.local');
+    const rental = { ...journeyRentalFixture(), buyerId };
     await page.route('**/api/v1/rentals', async (route) => {
       if (route.request().method() !== 'POST') {
         await route.continue();
         return;
       }
 
-      expect(route.request().postDataJSON()).toEqual(
-        expect.objectContaining({
-          notes: 'Dokumen perlu ditangani dengan hati-hati.',
-        }),
+      const payload = route.request().postDataJSON() as {
+        availabilityId: string;
+        startAt: string;
+        endAt: string;
+        notes: string;
+      };
+      expect(payload).toEqual({
+        availabilityId: rental.availabilityId,
+        startAt: expect.any(String),
+        endAt: expect.any(String),
+        notes: 'Dokumen perlu ditangani dengan hati-hati.',
+      });
+      expect(new Date(payload.endAt).getTime() - new Date(payload.startAt).getTime()).toBe(
+        20 * 60 * 60 * 1000,
       );
+      rental.bookingStartAt = payload.startAt;
+      rental.bookingEndAt = payload.endAt;
+      rental.availability = {
+        ...rental.availability,
+        startAt: payload.startAt,
+        endAt: payload.endAt,
+      };
       await route.fulfill({ status: 201, json: apiResponse(rental) });
     });
     await page.route(`**/api/v1/rentals/${JOURNEY_RENTAL_ID}`, (route) =>
-      route.fulfill({ json: apiResponse(rental) }),
+      route.fulfill({
+        json: apiResponse({
+          ...rental,
+          status: rentalStatus,
+          confirmedAt,
+        }),
+      }),
     );
     await page.route('**/api/v1/wallet/me', (route) =>
       route.fulfill({ json: apiResponse(wallet) }),
@@ -243,6 +351,8 @@ test.describe('buyer rental journey', () => {
         targetType: 'RENTAL_ORDER',
         targetId: JOURNEY_RENTAL_ID,
       });
+      rentalStatus = 'CONFIRMED';
+      confirmedAt = '2026-07-21T04:10:00.000Z';
       await route.fulfill({
         status: 201,
         json: apiResponse({
@@ -265,26 +375,44 @@ test.describe('buyer rental journey', () => {
       .locator('article.listing-card')
       .filter({ hasText: 'Vendor 2 Priority Courier' });
     await listing.getByRole('link', { name: 'Lihat detail' }).click();
+    const selectedStart = new Date(await page.getByLabel('Mulai sewa').inputValue());
+    const selectedEnd = new Date(selectedStart.getTime() + 20 * 60 * 60 * 1000);
+    await page.getByLabel('Selesai sewa').fill(toDatetimeLocalValue(selectedEnd));
+    await expect(page.locator('.selected-summary')).toContainText('1 hari x IDR 600.000');
     await page.getByLabel('Catatan untuk seller').fill('Dokumen perlu ditangani dengan hati-hati.');
     await page.getByRole('button', { name: 'Lanjutkan pemesanan' }).click();
 
     await expect(page).toHaveURL(new RegExp(`/checkout/rentals/${JOURNEY_RENTAL_ID}$`));
-    await expect(page.getByRole('heading', { name: 'Selesaikan pembayaran' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Pesanan sewa langsung' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Pilih pembayaran simulasi' })).toBeVisible();
     await page.getByRole('button', { name: 'Bayar sekarang' }).click();
+    await page.getByRole('button', { name: 'Konfirmasi dan bayar' }).click();
 
     await expect(
-      page.getByRole('heading', { name: 'Pesanan sewa sudah dikonfirmasi' }),
+      page.getByRole('heading', { name: 'Pesanan sewa berhasil, jadwal sudah dikunci.' }),
     ).toBeVisible();
-    await expect(page.locator('.flow-step.active')).toContainText('Dikonfirmasi');
+    await page.getByRole('button', { name: 'Buka pesanan' }).click();
+
+    await expect(page).toHaveURL(
+      new RegExp(`/orders/rentals/${JOURNEY_RENTAL_ID}\\?payment=success$`),
+    );
+    await expect(page.getByRole('heading', { name: 'Status pesanan' })).toBeVisible();
+    await expect(
+      page.getByText('Pembayaran simulasi berhasil. Booking Anda sudah dikonfirmasi.'),
+    ).toBeVisible();
+    await expect(page.locator('.order-status')).toHaveText('Dikonfirmasi');
+    await expect(page.locator('.order-flow li.active')).toContainText('Pemenuhan');
+    await expect(page.locator('.listing-snapshot')).toContainText('Vendor Demo 2');
+    await expect(page.locator('.listing-snapshot')).toContainText('Seller terverifikasi');
     await expectNoHorizontalOverflow(page);
-    await capture(page, testInfo.outputPath('rental-confirmed.png'));
+    await capture(page, testInfo.outputPath('rental-tracking-confirmed.png'));
   });
 
   test('buyer can review a pending rental and wallet before payment', async ({
     page,
   }, testInfo) => {
-    await login(page, 'buyer1@imaniprima.local');
-    await mockCheckoutData(page, PENDING_RENTAL_ID, 'PENDING_PAYMENT');
+    const buyerId = await login(page, 'buyer1@imaniprima.local');
+    await mockCheckoutData(page, PENDING_RENTAL_ID, 'PENDING_PAYMENT', buyerId);
     await page.goto(`/checkout/rentals/${PENDING_RENTAL_ID}`);
 
     await expect(page.getByRole('heading', { name: 'Selesaikan pembayaran' })).toBeVisible();
@@ -297,16 +425,15 @@ test.describe('buyer rental journey', () => {
   });
 
   test('buyer cannot pay a cancelled rental', async ({ page }) => {
-    await login(page, 'buyer1@imaniprima.local');
-    await mockCheckoutData(page, CANCELLED_RENTAL_ID, 'CANCELLED');
+    const buyerId = await login(page, 'buyer1@imaniprima.local');
+    await mockCheckoutData(page, CANCELLED_RENTAL_ID, 'CANCELLED', buyerId);
     await page.goto(`/checkout/rentals/${CANCELLED_RENTAL_ID}`);
 
-    await expect(page.getByRole('heading', { name: 'Pesanan tidak dapat dibayar' })).toBeVisible();
-    await expect(
-      page.getByText('Pesanan sudah dibatalkan atau melewati batas waktu pembayaran.'),
-    ).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/orders/rentals/${CANCELLED_RENTAL_ID}$`));
+    await expect(page.getByRole('heading', { name: 'Status pesanan' })).toBeVisible();
+    await expect(page.locator('.order-status')).toHaveText('Dibatalkan');
+    await expect(page.getByText('Pesanan telah dibatalkan')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Bayar sekarang' })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Cari jadwal lain' })).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
 });

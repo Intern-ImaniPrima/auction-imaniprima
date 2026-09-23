@@ -46,7 +46,7 @@ function parseAttributeFilters(value) {
 
   try {
     return JSON.parse(value);
-  } catch (error) {
+  } catch {
     return value;
   }
 }
@@ -148,7 +148,10 @@ const listAuctionQuerySchema = z.object({
   status: z.enum(auctionStatusValues).optional(),
   auctionType: z.enum(auctionTypeValues).optional(),
   serviceRequestCategoryId: z.string().uuid().optional(),
-  requestedAttributeFilters: z.preprocess(parseAttributeFilters, z.array(requestedAttributeFilterSchema).max(20).optional()),
+  requestedAttributeFilters: z.preprocess(
+    parseAttributeFilters,
+    z.array(requestedAttributeFilterSchema).max(20).optional()
+  ),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20)
 });

@@ -1,9 +1,30 @@
+const { toPublicUploadPath } = require('../../utils/file-storage');
+
 function decimalToNumber(value) {
   if (value === null || value === undefined) {
     return null;
   }
 
   return Number(value);
+}
+
+function serializeAssetMedia(media) {
+  return {
+    id: media.id,
+    assetId: media.assetId,
+    url: toPublicUploadPath(media.storageUrl),
+    thumbnailUrl: media.thumbnailStorageUrl ? toPublicUploadPath(media.thumbnailStorageUrl) : null,
+    originalName: media.originalName,
+    sourceMimeType: media.sourceMimeType || null,
+    sourceSizeBytes: media.sourceSizeBytes ?? null,
+    mimeType: media.mimeType,
+    sizeBytes: media.sizeBytes,
+    width: media.width ?? null,
+    height: media.height ?? null,
+    thumbnailSizeBytes: media.thumbnailSizeBytes ?? null,
+    sortOrder: media.sortOrder,
+    createdAt: media.createdAt
+  };
 }
 
 function serializeOwner(owner) {
@@ -106,7 +127,10 @@ function serializeAsset(asset) {
     owner: serializeOwner(asset.owner),
     reviewer: serializeOwner(asset.reviewer),
     category: serializeCategory(asset.category),
-    attributeValues: asset.attributeValues ? asset.attributeValues.map(serializeListingAttributeValue) : undefined
+    media: asset.media ? asset.media.map(serializeAssetMedia) : undefined,
+    attributeValues: asset.attributeValues
+      ? asset.attributeValues.map(serializeListingAttributeValue)
+      : undefined
   };
 }
 
@@ -130,6 +154,9 @@ const assetInclude = {
     }
   },
   category: true,
+  media: {
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }]
+  },
   attributeValues: {
     orderBy: {
       createdAt: 'asc'
@@ -147,5 +174,6 @@ const assetInclude = {
 module.exports = {
   assetInclude,
   serializeAsset,
+  serializeAssetMedia,
   serializeListingAttributeValue
 };

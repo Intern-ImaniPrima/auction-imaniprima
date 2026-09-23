@@ -12,55 +12,56 @@ function emptyStatusCounts() {
 }
 
 async function getMetrics(now = new Date()) {
-  const [groupedCounts, duePending, oldestPending, oldestProcessing, oldestFailed] = await prisma.$transaction([
-    prisma.notificationOutboxEvent.groupBy({
-      by: ['status'],
-      _count: {
-        _all: true
-      }
-    }),
-    prisma.notificationOutboxEvent.count({
-      where: {
-        status: NOTIFICATION_OUTBOX_STATUSES.PENDING,
-        availableAt: {
-          lte: now
+  const [groupedCounts, duePending, oldestPending, oldestProcessing, oldestFailed] =
+    await prisma.$transaction([
+      prisma.notificationOutboxEvent.groupBy({
+        by: ['status'],
+        _count: {
+          _all: true
         }
-      }
-    }),
-    prisma.notificationOutboxEvent.findFirst({
-      where: {
-        status: NOTIFICATION_OUTBOX_STATUSES.PENDING
-      },
-      orderBy: {
-        createdAt: 'asc'
-      },
-      select: {
-        createdAt: true
-      }
-    }),
-    prisma.notificationOutboxEvent.findFirst({
-      where: {
-        status: NOTIFICATION_OUTBOX_STATUSES.PROCESSING
-      },
-      orderBy: {
-        lockedAt: 'asc'
-      },
-      select: {
-        lockedAt: true
-      }
-    }),
-    prisma.notificationOutboxEvent.findFirst({
-      where: {
-        status: NOTIFICATION_OUTBOX_STATUSES.FAILED
-      },
-      orderBy: {
-        createdAt: 'asc'
-      },
-      select: {
-        createdAt: true
-      }
-    })
-  ]);
+      }),
+      prisma.notificationOutboxEvent.count({
+        where: {
+          status: NOTIFICATION_OUTBOX_STATUSES.PENDING,
+          availableAt: {
+            lte: now
+          }
+        }
+      }),
+      prisma.notificationOutboxEvent.findFirst({
+        where: {
+          status: NOTIFICATION_OUTBOX_STATUSES.PENDING
+        },
+        orderBy: {
+          createdAt: 'asc'
+        },
+        select: {
+          createdAt: true
+        }
+      }),
+      prisma.notificationOutboxEvent.findFirst({
+        where: {
+          status: NOTIFICATION_OUTBOX_STATUSES.PROCESSING
+        },
+        orderBy: {
+          lockedAt: 'asc'
+        },
+        select: {
+          lockedAt: true
+        }
+      }),
+      prisma.notificationOutboxEvent.findFirst({
+        where: {
+          status: NOTIFICATION_OUTBOX_STATUSES.FAILED
+        },
+        orderBy: {
+          createdAt: 'asc'
+        },
+        select: {
+          createdAt: true
+        }
+      })
+    ]);
 
   const byStatus = emptyStatusCounts();
   groupedCounts.forEach((row) => {

@@ -1,14 +1,19 @@
-process.env.AUTH_EMAIL_OUTBOX_ENCRYPTION_SECRET =
-  'health-test-auth-email-outbox-secret';
+process.env.AUTH_EMAIL_OUTBOX_ENCRYPTION_SECRET = 'health-test-auth-email-outbox-secret';
 
 jest.mock('../../../config/prisma', () => ({
   $queryRaw: jest.fn()
+}));
+
+jest.mock('../../../utils/storage/object-storage', () => ({
+  providerName: 'local',
+  checkHealth: jest.fn().mockResolvedValue({ status: 'ok' })
 }));
 
 const request = require('supertest');
 
 const app = require('../../../app');
 const prisma = require('../../../config/prisma');
+const objectStorage = require('../../../utils/storage/object-storage');
 const healthService = require('../health.service');
 
 describe('Health endpoint', () => {
@@ -45,6 +50,10 @@ describe('Health endpoint', () => {
     expect(response.body.message).toBe('Service is ready');
     expect(response.body.data.status).toBe('ready');
     expect(response.body.data.checks.database.status).toBe('ok');
+    expect(response.body.data.checks.storage).toMatchObject({
+      status: 'ok',
+      provider: 'local'
+    });
     expect(response.body.data.checks.authEmail).toMatchObject({
       status: 'ok',
       provider: 'preview'
@@ -81,5 +90,50 @@ describe('Health endpoint', () => {
       status: 'error',
       reason: 'timeout'
     });
+  });
+
+  it('returns 503 readiness when storage is unavailable', async () => {
+    prisma.$queryRaw.mockResolvedValue([{ '?column?': 1 }]);
+    objectStorage.checkHealth.mockRejectedValueOnce(new Error('Volume is read-only'));
+
+    const response = await request(app).get('/api/v1/health/ready');
+
+    expect(response.status).toBe(503);
+    expect(response.body.data.checks.database.status).toBe('ok');
+    expect(response.body.data.checks.storage).toMatchObject({
+      status: 'error',
+      provider: 'local',
+      reason: 'unavailable'
+    });
+  });
+
+  it('reports a storage timeout without exposing its internal error', async () => {
+    const result = await healthService.checkStorage({
+      timeoutMs: 5,
+      storage: {
+        providerName: 'local',
+        checkHealth: jest.fn().mockReturnValue(new Promise(() => {}))
+      }
+    });
+
+    expect(result).toMatchObject({
+      status: 'error',
+      provider: 'local',
+      reason: 'timeout'
+    });
+  });
+
+  it('keeps the database-specific health endpoint independent from storage readiness', async () => {
+    prisma.$queryRaw.mockResolvedValue([{ '?column?': 1 }]);
+    objectStorage.checkHealth.mockRejectedValueOnce(new Error('Volume is unavailable'));
+
+    const response = await request(app).get('/api/v1/health/db');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toMatchObject({
+      database: 'postgresql',
+      status: 'ok'
+    });
+    expect(objectStorage.checkHealth).not.toHaveBeenCalled();
   });
 });

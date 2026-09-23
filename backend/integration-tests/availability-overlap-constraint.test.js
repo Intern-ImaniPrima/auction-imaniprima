@@ -76,19 +76,17 @@ async function runAfterAllOverlapChecks(operations) {
   const allChecksCompleted = new Promise((resolve) => {
     releaseChecks = resolve;
   });
-  const findFirstSpy = jest
-    .spyOn(prisma.assetAvailability, 'findFirst')
-    .mockImplementation(async (query) => {
-      const result = await originalFindFirst(query);
-      completedChecks += 1;
+  const findFirstSpy = jest.spyOn(prisma.assetAvailability, 'findFirst').mockImplementation(async (query) => {
+    const result = await originalFindFirst(query);
+    completedChecks += 1;
 
-      if (completedChecks === operations.length) {
-        releaseChecks();
-      }
+    if (completedChecks === operations.length) {
+      releaseChecks();
+    }
 
-      await allChecksCompleted;
-      return result;
-    });
+    await allChecksCompleted;
+    return result;
+  });
 
   try {
     return await Promise.allSettled(operations.map((operation) => operation()));
@@ -184,10 +182,11 @@ describe('PostgreSQL availability overlap constraint', () => {
     });
 
     const results = await runAfterAllOverlapChecks(
-      availabilityIds.map((availabilityId) => () =>
-        availabilityService.update(fixture.assetId, availabilityId, sellerAuth, sellerUser, {
-          status: AVAILABILITY_STATUSES.AVAILABLE
-        })
+      availabilityIds.map(
+        (availabilityId) => () =>
+          availabilityService.update(fixture.assetId, availabilityId, sellerAuth, sellerUser, {
+            status: AVAILABILITY_STATUSES.AVAILABLE
+          })
       )
     );
     const fulfilled = results.filter((result) => result.status === 'fulfilled');
@@ -209,11 +208,11 @@ describe('PostgreSQL availability overlap constraint', () => {
       'Availability overlaps with an existing schedule',
       'Availability is being processed by another request. Please retry'
     ]).toContain(rejected[0].reason.message);
-    expect(availabilities.filter((availability) => availability.status === AVAILABILITY_STATUSES.AVAILABLE)).toHaveLength(
-      1
-    );
-    expect(availabilities.filter((availability) => availability.status === AVAILABILITY_STATUSES.CANCELLED)).toHaveLength(
-      1
-    );
+    expect(
+      availabilities.filter((availability) => availability.status === AVAILABILITY_STATUSES.AVAILABLE)
+    ).toHaveLength(1);
+    expect(
+      availabilities.filter((availability) => availability.status === AVAILABILITY_STATUSES.CANCELLED)
+    ).toHaveLength(1);
   });
 });

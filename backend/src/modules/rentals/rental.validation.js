@@ -6,10 +6,31 @@ const { RENTAL_ORDER_STATUSES } = require('../../constants/rentals');
 const assetTypeValues = Object.values(ASSET_TYPES);
 const rentalStatusValues = Object.values(RENTAL_ORDER_STATUSES);
 
-const createRentalSchema = z.object({
-  availabilityId: z.string().uuid(),
-  notes: z.string().trim().min(2).max(1000).optional()
-});
+const createRentalSchema = z
+  .object({
+    availabilityId: z.string().uuid(),
+    startAt: z.coerce.date().optional(),
+    endAt: z.coerce.date().optional(),
+    notes: z.string().trim().min(2).max(1000).optional()
+  })
+  .superRefine((value, context) => {
+    if ((value.startAt && !value.endAt) || (!value.startAt && value.endAt)) {
+      context.addIssue({
+        code: 'custom',
+        path: value.startAt ? ['endAt'] : ['startAt'],
+        message: 'startAt and endAt must be provided together'
+      });
+      return;
+    }
+
+    if (value.startAt && value.endAt && value.endAt <= value.startAt) {
+      context.addIssue({
+        code: 'custom',
+        path: ['endAt'],
+        message: 'endAt must be after startAt'
+      });
+    }
+  });
 
 const listRentalQuerySchema = z.object({
   status: z.enum(rentalStatusValues).optional(),

@@ -1,0 +1,4 @@
+@use '../../shared/styles/seller-clean' as seller-clean;
+
+@include seller-clean.requests;
+@include seller-clean.responsive;

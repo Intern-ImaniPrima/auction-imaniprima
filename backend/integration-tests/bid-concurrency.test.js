@@ -483,59 +483,55 @@ describe('PostgreSQL bid concurrency', () => {
     expect(bids.some((bid) => bid.status === BID_STATUSES.ACTIVE)).toBe(false);
   });
 
-  it(
-    'returns a retryable conflict when the auction row remains locked past the configured timeout',
-    async () => {
-      let markLockAcquired;
-      let releaseLock;
-      const lockAcquired = new Promise((resolve) => {
-        markLockAcquired = resolve;
-      });
-      const lockRelease = new Promise((resolve) => {
-        releaseLock = resolve;
-      });
-      const blockingTransaction = prisma.$transaction(
-        async (tx) => {
-          await tx.$queryRaw`
+  it('returns a retryable conflict when the auction row remains locked past the configured timeout', async () => {
+    let markLockAcquired;
+    let releaseLock;
+    const lockAcquired = new Promise((resolve) => {
+      markLockAcquired = resolve;
+    });
+    const lockRelease = new Promise((resolve) => {
+      releaseLock = resolve;
+    });
+    const blockingTransaction = prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`
             SELECT "id"
             FROM "auctions"
             WHERE "id" = CAST(${fixture.auctionId} AS uuid)
             FOR UPDATE
           `;
-          markLockAcquired();
-          await lockRelease;
-        },
-        {
-          timeout: 15000
-        }
-      );
-
-      await lockAcquired;
-
-      try {
-        await expect(
-          bidService.create(sellerAuth(fixture.sellerIds[0]), sellerUser(fixture.sellerIds[0]), {
-            auctionId: fixture.auctionId,
-            amount: 480000,
-            currency: 'IDR'
-          })
-        ).rejects.toMatchObject({
-          statusCode: 409,
-          message: AUCTION_CONTENTION_MESSAGE
-        });
-      } finally {
-        releaseLock();
-        await blockingTransaction;
+        markLockAcquired();
+        await lockRelease;
+      },
+      {
+        timeout: 15000
       }
+    );
 
-      expect(
-        await prisma.bid.count({
-          where: {
-            auctionId: fixture.auctionId
-          }
+    await lockAcquired;
+
+    try {
+      await expect(
+        bidService.create(sellerAuth(fixture.sellerIds[0]), sellerUser(fixture.sellerIds[0]), {
+          auctionId: fixture.auctionId,
+          amount: 480000,
+          currency: 'IDR'
         })
-      ).toBe(0);
-    },
-    10000
-  );
+      ).rejects.toMatchObject({
+        statusCode: 409,
+        message: AUCTION_CONTENTION_MESSAGE
+      });
+    } finally {
+      releaseLock();
+      await blockingTransaction;
+    }
+
+    expect(
+      await prisma.bid.count({
+        where: {
+          auctionId: fixture.auctionId
+        }
+      })
+    ).toBe(0);
+  }, 10000);
 });

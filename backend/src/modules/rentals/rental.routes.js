@@ -1,8 +1,16 @@
 const express = require('express');
 
 const ROLES = require('../../constants/roles');
+const { PAYMENT_TARGET_TYPES } = require('../../constants/payments');
 const { authenticate, authorizeRoles } = require('../../middlewares/auth.middleware');
+const { uploadFulfillmentEvidence } = require('../../middlewares/upload.middleware');
 const { validateBody, validateParams, validateQuery } = require('../../middlewares/validate.middleware');
+const fulfillmentEvidenceController = require('../fulfillment-evidence/fulfillment-evidence.controller');
+const {
+  fulfillmentEvidenceParamsSchema,
+  fulfillmentTargetParamsSchema,
+  uploadFulfillmentEvidenceSchema
+} = require('../fulfillment-evidence/fulfillment-evidence.validation');
 const rentalController = require('./rental.controller');
 const {
   adminListRentalQuerySchema,
@@ -30,6 +38,30 @@ router.get(
   authorizeRoles(ROLES.ADMIN),
   validateQuery(adminListRentalQuerySchema),
   rentalController.list
+);
+router.get(
+  '/:id/evidence',
+  validateParams(fulfillmentTargetParamsSchema),
+  fulfillmentEvidenceController.list(PAYMENT_TARGET_TYPES.RENTAL_ORDER)
+);
+router.post(
+  '/:id/evidence',
+  authorizeRoles(ROLES.VENDOR, ROLES.ADMIN),
+  validateParams(fulfillmentTargetParamsSchema),
+  uploadFulfillmentEvidence,
+  validateBody(uploadFulfillmentEvidenceSchema),
+  fulfillmentEvidenceController.upload(PAYMENT_TARGET_TYPES.RENTAL_ORDER)
+);
+router.get(
+  '/:id/evidence/:evidenceId/download',
+  validateParams(fulfillmentEvidenceParamsSchema),
+  fulfillmentEvidenceController.download(PAYMENT_TARGET_TYPES.RENTAL_ORDER)
+);
+router.delete(
+  '/:id/evidence/:evidenceId',
+  authorizeRoles(ROLES.VENDOR, ROLES.ADMIN),
+  validateParams(fulfillmentEvidenceParamsSchema),
+  fulfillmentEvidenceController.remove(PAYMENT_TARGET_TYPES.RENTAL_ORDER)
 );
 router.get('/:id/timeline', validateParams(rentalIdParamsSchema), rentalController.listTimeline);
 router.get('/:id', validateParams(rentalIdParamsSchema), rentalController.getById);

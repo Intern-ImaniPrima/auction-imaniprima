@@ -1,4 +1,11 @@
-const { serializeOrderTimelineEvent, timelineInclude } = require('../order-timeline/order-timeline.serializer');
+const {
+  serializeOrderTimelineEvent,
+  timelineInclude
+} = require('../order-timeline/order-timeline.serializer');
+const {
+  fulfillmentEvidenceInclude,
+  serializeFulfillmentEvidence
+} = require('../fulfillment-evidence/fulfillment-evidence.serializer');
 
 function decimalToNumber(value) {
   if (value === null || value === undefined) {
@@ -112,6 +119,11 @@ function serializeOrder(order) {
     assetId: order.assetId,
     availabilityId: order.availabilityId,
     serviceRequestId: order.serviceRequestId,
+    bookingStartAt: order.bookingStartAt,
+    bookingEndAt: order.bookingEndAt,
+    unitPriceAmount: decimalToNumber(order.unitPriceAmount),
+    durationUnit: order.durationUnit,
+    billableUnits: order.billableUnits,
     amount: decimalToNumber(order.amount),
     currency: order.currency,
     status: order.status,
@@ -130,6 +142,9 @@ function serializeOrder(order) {
     asset: serializeAssetSummary(order.asset),
     availability: serializeAvailabilitySummary(order.availability),
     serviceRequest: serializeServiceRequestSummary(order.serviceRequest),
+    fulfillmentEvidence: order.fulfillmentEvidence
+      ? order.fulfillmentEvidence.map(serializeFulfillmentEvidence)
+      : undefined,
     timeline: order.timeline ? order.timeline.map(serializeOrderTimelineEvent) : undefined
   };
 }
@@ -156,6 +171,7 @@ const orderInclude = {
   asset: true,
   availability: true,
   serviceRequest: true,
+  fulfillmentEvidence: fulfillmentEvidenceInclude,
   timeline: timelineInclude
 };
 

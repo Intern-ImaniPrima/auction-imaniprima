@@ -4,6 +4,7 @@ const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const { ORDER_TIMELINE_EVENT_TYPES } = require('../../constants/order-timeline');
 const { ORDER_STATUSES } = require('../../constants/orders');
 const { PAYMENT_TARGET_TYPES } = require('../../constants/payments');
+const { assertCompletionWindow } = require('../../utils/completion-window');
 const HttpError = require('../../utils/http-error');
 const { isAdmin } = require('../assets/asset.service');
 const notificationService = require('../notifications/notification.service');
@@ -15,6 +16,7 @@ const orderTimelineService = require('../order-timeline/order-timeline.service')
 const { orderInclude, serializeOrder } = require('./order.serializer');
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const CANCELLABLE_ORDER_STATUSES = [ORDER_STATUSES.PENDING_PAYMENT, ORDER_STATUSES.CONFIRMED];
 
 function assertCanViewOrder(auth, order) {
   if (isAdmin(auth) || order.buyerId === auth.userId || order.vendorId === auth.userId) {
@@ -209,8 +211,8 @@ async function cancel(id, auth, input = {}) {
 
   assertCanViewOrder(auth, existingOrder);
 
-  if (existingOrder.status !== ORDER_STATUSES.PENDING_PAYMENT) {
-    throw new HttpError(409, 'Only pending payment orders can be cancelled');
+  if (!CANCELLABLE_ORDER_STATUSES.includes(existingOrder.status)) {
+    throw new HttpError(409, 'Only pending payment or confirmed orders can be cancelled');
   }
 
   const cancellationReason = typeof input.reason === 'string' ? input.reason.trim() : '';
@@ -219,7 +221,9 @@ async function cancel(id, auth, input = {}) {
     throw new HttpError(400, 'Cancellation reason is required for admin actions');
   }
 
-  const cancellationMessage = `Auction order ${existingOrder.id} dibatalkan sebelum pembayaran.${
+  const cancellationStage =
+    existingOrder.status === ORDER_STATUSES.CONFIRMED ? 'setelah konfirmasi' : 'sebelum pembayaran';
+  const cancellationMessage = `Auction order ${existingOrder.id} dibatalkan ${cancellationStage}.${
     cancellationReason ? ` Alasan pembatalan: ${cancellationReason}` : ''
   }`;
 
@@ -228,7 +232,7 @@ async function cancel(id, auth, input = {}) {
     const statusUpdate = await tx.order.updateMany({
       where: {
         id,
-        status: ORDER_STATUSES.PENDING_PAYMENT
+        status: existingOrder.status
       },
       data: {
         status: ORDER_STATUSES.CANCELLED,
@@ -237,7 +241,7 @@ async function cancel(id, auth, input = {}) {
     });
 
     if (statusUpdate.count !== 1) {
-      throw new HttpError(409, 'Only pending payment orders can be cancelled');
+      throw new HttpError(409, 'Only pending payment or confirmed orders can be cancelled');
     }
 
     let availabilityReleased = false;
@@ -253,6 +257,10 @@ async function cancel(id, auth, input = {}) {
         }
       });
       availabilityReleased = release.count === 1;
+
+      if (!availabilityReleased) {
+        throw new HttpError(409, 'Order availability could not be released');
+      }
     }
 
     const cancelledOrder = await tx.order.findUnique({
@@ -271,7 +279,7 @@ async function cancel(id, auth, input = {}) {
       targetId: cancelledOrder.id,
       actorId: auth.userId,
       eventType: ORDER_TIMELINE_EVENT_TYPES.CANCELLED,
-      fromStatus: ORDER_STATUSES.PENDING_PAYMENT,
+      fromStatus: existingOrder.status,
       toStatus: ORDER_STATUSES.CANCELLED,
       occurredAt: cancelledAt,
       title: 'Auction order dibatalkan',
@@ -332,9 +340,16 @@ async function complete(id, auth, input = {}) {
     throw new HttpError(400, 'Completion note must be between 10 and 1000 characters');
   }
 
+  const completedAt = new Date();
+  assertCompletionWindow({
+    allowEarlyCompletion: isAdmin(auth),
+    scheduledEndAt: existingOrder.bookingEndAt,
+    now: completedAt,
+    subject: 'Auction order'
+  });
+
   const completionMessage = `Auction order ${existingOrder.id} sudah ditandai selesai. Catatan pemenuhan: ${completionNote}`;
 
-  const completedAt = new Date();
   const order = await prisma.$transaction(async (tx) => {
     const statusUpdate = await tx.order.updateMany({
       where: {

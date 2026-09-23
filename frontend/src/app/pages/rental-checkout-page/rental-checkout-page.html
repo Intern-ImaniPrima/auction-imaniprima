@@ -1,189 +1,707 @@
 <div class="checkout-page">
-  @if (rental(); as order) {
-    <a [routerLink]="['/rentals', order.assetId]" class="back-link">
-      <svg lucideChevronLeft size="17"></svg>
-      Kembali ke detail listing
-    </a>
-  } @else {
-    <a routerLink="/rentals" class="back-link"
-      ><svg lucideChevronLeft size="17"></svg>Kembali ke katalog</a
-    >
-  }
-
-  <app-rental-flow-steps [current]="paid() ? 4 : 3" />
-
   @if (loading()) {
-    <div class="checkout-loading">Menyiapkan checkout...</div>
+    <section class="checkout-loading" aria-label="Memuat checkout">
+      <span></span>
+      <span></span>
+      <span></span>
+    </section>
   } @else if (rental(); as order) {
     @if (paid()) {
       <section class="payment-success">
-        <span class="success-icon"><svg lucideCheckCircle2 size="34"></svg></span>
-        <p class="eyebrow">Pembayaran berhasil</p>
-        <h1>Pesanan sewa sudah dikonfirmasi</h1>
-        <p>{{ order.asset?.name || 'Layanan sewa' }} telah masuk ke daftar pesanan aktif Anda.</p>
-        <div class="success-reference">
-          <span>Nomor pesanan</span>
-          <strong>{{ order.id }}</strong>
+        <app-rental-flow-steps [current]="3" [completed]="true" />
+
+        <div class="confirmation-hero">
+          <div class="confirmation-copy">
+            <span class="success-icon"><svg lucideCheckCircle2 size="36"></svg></span>
+            <p class="eyebrow">Pesanan dikonfirmasi / simulasi</p>
+            <h1>Pesanan sewa berhasil, jadwal sudah dikunci.</h1>
+            <p>
+              {{ order.vendor?.name || 'Seller' }} menerima notifikasi. Pantau konfirmasi seller dan
+              persiapan layanan melalui halaman pesanan.
+            </p>
+            <div class="success-actions">
+              <button type="button" class="primary-link" (click)="openOrder(order.id)">
+                Buka pesanan
+                <svg lucideArrowRight size="17"></svg>
+              </button>
+              <a routerLink="/rentals" class="secondary-link">Kembali ke katalog</a>
+            </div>
+          </div>
+
+          <aside class="confirmation-signal" aria-label="Jadwal pesanan terkunci">
+            <header>
+              <span><svg lucideFileText size="28"></svg></span>
+              <div>
+                <small>ID pesanan</small>
+                <strong>#{{ shortReference(order.id) }}</strong>
+              </div>
+            </header>
+            <div class="signal-path" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+            <p>
+              <i></i>
+              Slot {{ order.bookingStartAt | date: 'dd MMM, HH.mm' }} -
+              {{ order.bookingEndAt | date: 'HH.mm' }} terkunci
+            </p>
+          </aside>
         </div>
-        <div class="success-actions">
-          <a routerLink="/orders" class="primary-link"
-            >Lihat pesanan<svg lucideArrowRight size="17"></svg
-          ></a>
-          <a routerLink="/rentals" class="secondary-link">Kembali ke katalog</a>
+
+        <div class="confirmation-details">
+          <section class="receipt-card">
+            <header>
+              <div>
+                <h2>Ringkasan pesanan</h2>
+                <p>
+                  Dibayar
+                  {{ payment()?.paidAt || payment()?.createdAt | date: 'dd MMM y, HH.mm' }} WIB
+                </p>
+              </div>
+              <span class="paid-pill"><i></i>Lunas / simulasi</span>
+            </header>
+
+            <div class="receipt-listing">
+              <div class="receipt-image" [class.has-image]="listingImageUrl()">
+                @if (listingImageUrl(); as imageUrl) {
+                  <img
+                    [src]="imageUrl"
+                    [alt]="order.asset?.name || 'Listing sewa'"
+                    (error)="markListingImageBroken(imageUrl)"
+                  />
+                } @else {
+                  <svg lucideFileText size="30"></svg>
+                }
+              </div>
+              <div>
+                <strong>{{ order.asset?.name || order.assetId }}</strong>
+                <span>{{ order.vendor?.name || order.vendorId }}</span>
+                <small>
+                  {{ order.bookingStartAt | date: 'dd MMM y, HH.mm' }} -
+                  {{ order.bookingEndAt | date: 'HH.mm' }}
+                  @if (order.billableUnits && order.durationUnit) {
+                    · {{ order.billableUnits }} {{ durationUnitLabel(order.durationUnit) }}
+                  }
+                </small>
+              </div>
+            </div>
+
+            <dl class="receipt-rows">
+              <div>
+                <dt>Pemesan</dt>
+                <dd>{{ order.buyer?.name || 'Buyer marketplace' }}</dd>
+              </div>
+              <div>
+                <dt>Lokasi</dt>
+                <dd>{{ order.asset?.baseLocation || '-' }}</dd>
+              </div>
+              <div>
+                <dt>Harga sewa</dt>
+                <dd>
+                  {{ currencyPrefix(order.currency) }}{{ order.priceAmount | number: '1.0-0' }}
+                </dd>
+              </div>
+            </dl>
+
+            <div class="receipt-total">
+              <span>Total dibayar</span>
+              <strong
+                >{{ currencyPrefix(order.currency)
+                }}{{ order.priceAmount | number: '1.0-0' }}</strong
+              >
+            </div>
+
+            <div class="wallet-result">
+              <div>
+                <span>Saldo wallet setelah pembayaran</span>
+                <strong
+                  >{{ currencyPrefix(wallet()?.currency || order.currency)
+                  }}{{ wallet()?.balance || 0 | number: '1.0-0' }}</strong
+                >
+              </div>
+              <span
+                >- {{ currencyPrefix(order.currency)
+                }}{{ order.priceAmount | number: '1.0-0' }}</span
+              >
+            </div>
+            <p class="receipt-note">Bukti pembayaran simulasi tersedia pada detail pesanan.</p>
+          </section>
+
+          <section class="next-steps-card">
+            <p class="eyebrow">Langkah berikutnya</p>
+            <h2>Persiapan sewa berjalan melalui checkpoint.</h2>
+            <p>Setiap perubahan penting dicatat dan dikirim sebagai notifikasi.</p>
+            <ol class="confirmation-timeline">
+              <li class="done">
+                <span>✓</span>
+                <div>
+                  <strong>Pembayaran simulasi tercatat</strong
+                  ><small>Selesai · saldo wallet telah diperbarui</small>
+                </div>
+              </li>
+              <li class="current">
+                <span>2</span>
+                <div>
+                  <strong>Menunggu konfirmasi seller</strong
+                  ><small>Seller menerima detail jadwal dan penggunaan</small>
+                </div>
+              </li>
+              <li>
+                <span></span>
+                <div>
+                  <strong>Persiapan layanan oleh seller</strong
+                  ><small>Kesiapan diperiksa sebelum jadwal</small>
+                </div>
+              </li>
+              <li>
+                <span></span>
+                <div>
+                  <strong>Penggunaan layanan</strong
+                  ><small>{{ order.bookingStartAt | date: 'dd MMM y, HH.mm' }} WIB</small>
+                </div>
+              </li>
+            </ol>
+            <div class="notification-note">
+              <i></i>Notifikasi in-app aktif untuk perubahan status pesanan.
+            </div>
+          </section>
         </div>
       </section>
-    } @else if (order.status === 'CANCELLED') {
-      <section class="checkout-error">
-        <h1>Pesanan tidak dapat dibayar</h1>
-        <p>Pesanan sudah dibatalkan atau melewati batas waktu pembayaran.</p>
-        <a routerLink="/rentals">Cari jadwal lain</a>
+    } @else if (order.status === 'CANCELLED' || paymentExpired()) {
+      <section class="checkout-unavailable">
+        <span class="unavailable-icon"><svg lucideTriangleAlert size="30"></svg></span>
+        <p class="eyebrow">Checkout tidak tersedia</p>
+        <h1>
+          {{
+            order.status === 'CANCELLED'
+              ? 'Pesanan sudah dibatalkan'
+              : 'Batas pembayaran telah berakhir'
+          }}
+        </h1>
+        <p>Jadwal tidak lagi dapat dibayar melalui pesanan ini. Pilih jadwal baru dari katalog.</p>
+        <div class="success-actions">
+          <a routerLink="/rentals" class="primary-link">
+            Cari jadwal lain
+            <svg lucideArrowRight size="17"></svg>
+          </a>
+          <a routerLink="/orders" class="secondary-link">Lihat pesanan</a>
+        </div>
       </section>
     } @else {
       <header class="checkout-header">
-        <p class="eyebrow">Checkout simulasi</p>
-        <h1>Selesaikan pembayaran</h1>
-        <p>Periksa pesanan dan gunakan saldo wallet simulasi.</p>
+        <div>
+          <p class="eyebrow">
+            Review pesanan / {{ shortfall() > 0 ? 'Saldo kurang' : 'Sewa langsung' }}
+          </p>
+          <h1 aria-label="Selesaikan pembayaran">
+            Periksa sebelum jadwal dikunci.
+            <span class="visually-hidden">Selesaikan pembayaran</span>
+          </h1>
+          <p>
+            @if (shortfall() > 0) {
+              Pembayaran belum dapat dilanjutkan karena saldo wallet simulasi tidak cukup.
+            } @else {
+              Pastikan jadwal, detail penggunaan, dan pembayaran simulasi sudah benar.
+            }
+          </p>
+        </div>
+        <app-rental-flow-steps [current]="2" />
       </header>
 
       @if (notice()) {
-        <div class="notice ok">{{ notice() }}</div>
+        <div class="notice ok" role="status">{{ notice() }}</div>
       }
-      @if (error()) {
+      @if (error() && !paymentModalOpen() && !topUpModalOpen()) {
         <div class="notice error" role="alert">{{ error() }}</div>
       }
 
-      <div class="checkout-layout">
-        <main class="order-summary">
-          <div class="section-heading">
-            <svg lucideReceiptText size="18"></svg>
-            <h2>Ringkasan pesanan</h2>
-          </div>
+      <section class="reservation-banner">
+        <span class="reservation-icon"><svg lucideClock3 size="20"></svg></span>
+        <div>
+          <strong>Batas pembayaran</strong>
+          <p>
+            @if (order.paymentExpiresAt) {
+              Jadwal ditahan sampai
+              <b>{{ order.paymentExpiresAt | date: 'dd MMM y, HH.mm' }} WIB</b>.
+            } @else {
+              Selesaikan pembayaran agar booking dapat dikonfirmasi.
+            }
+          </p>
+        </div>
+        <code>#{{ shortReference(order.id) }}</code>
+      </section>
 
-          <div class="listing-summary">
-            <div class="listing-mark" [class.has-image]="listingImageUrl(order.asset)">
-              @if (listingImageUrl(order.asset); as imageUrl) {
-                <img [src]="imageUrl" [alt]="order.asset?.name || 'Listing sewa'" />
+      <div class="checkout-layout">
+        <main class="checkout-form">
+          <section class="order-snapshot">
+            <div class="listing-mark" [class.has-image]="listingImageUrl()">
+              @if (listingImageUrl(); as imageUrl) {
+                <img
+                  [src]="imageUrl"
+                  [alt]="order.asset?.name || 'Listing sewa'"
+                  (error)="markListingImageBroken(imageUrl)"
+                />
               } @else {
-                <svg lucideCalendarDays size="24"></svg>
+                <svg lucideFileText size="30"></svg>
               }
             </div>
-            <div>
-              <strong>{{ order.asset?.name || order.assetId }}</strong>
-              <span>{{ order.asset?.baseLocation || 'Lokasi layanan' }}</span>
-            </div>
-          </div>
-
-          <dl class="order-details">
-            <div>
-              <dt>Seller</dt>
-              <dd>
-                <svg lucideUserRound size="15"></svg>{{ order.vendor?.name || order.vendorId }}
-              </dd>
-            </div>
-            <div>
-              <dt>Jadwal</dt>
-              <dd>
-                <svg lucideCalendarDays size="15"></svg>
-                {{ order.availability?.startAt | date: 'dd MMM y, HH:mm' }} -
-                {{ order.availability?.endAt | date: 'HH:mm' }} WIB
-              </dd>
-            </div>
-            @if (order.notes) {
-              <div>
-                <dt>Catatan</dt>
-                <dd>{{ order.notes }}</dd>
+            <div class="snapshot-copy">
+              <div class="snapshot-badges">
+                <span><i></i>Sewa langsung</span>
+                <span class="selected"><i></i>Slot dipilih</span>
               </div>
-            }
-            <div>
-              <dt>Status</dt>
-              <dd><span class="pending-status">Menunggu pembayaran</span></dd>
+              <h2>Pesanan sewa langsung</h2>
+              <h3>{{ order.asset?.name || order.assetId }}</h3>
+              <p>
+                {{ order.vendor?.name || order.vendorId }}
+                @if (order.vendor?.verificationStatus === 'VERIFIED') {
+                  <strong><svg lucideBadgeCheck size="14"></svg>Terverifikasi</strong>
+                }
+              </p>
+              <div class="snapshot-facts">
+                <span>{{ order.bookingStartAt | date: 'dd MMM y' }}</span>
+                <span>
+                  {{ order.bookingStartAt | date: 'HH.mm' }} -
+                  {{ order.bookingEndAt | date: 'HH.mm' }}
+                </span>
+                @if (order.billableUnits && order.durationUnit) {
+                  <span>{{ order.billableUnits }} {{ durationUnitLabel(order.durationUnit) }}</span>
+                }
+              </div>
             </div>
-            @if (order.paymentExpiresAt) {
+          </section>
+
+          <section class="usage-details">
+            <header>
+              <h2>Detail penggunaan</h2>
+              <span><i></i>Siap</span>
+            </header>
+            <dl>
               <div>
-                <dt>Batas pembayaran</dt>
+                <dt>Nama pemesan</dt>
+                <dd>{{ order.buyer?.name || 'Buyer marketplace' }}</dd>
+              </div>
+              <div>
+                <dt>Jadwal sewa</dt>
                 <dd>
-                  <svg lucideClock3 size="15"></svg>
-                  {{ order.paymentExpiresAt | date: 'dd MMM y, HH:mm' }} WIB
+                  {{ order.bookingStartAt | date: 'dd MMM y, HH.mm' }} -
+                  {{ order.bookingEndAt | date: 'HH.mm' }} WIB
                 </dd>
               </div>
-            }
-          </dl>
+              <div>
+                <dt>Keperluan</dt>
+                <dd>{{ order.notes || 'Tidak ada catatan tambahan' }}</dd>
+              </div>
+            </dl>
+            <p>
+              Lokasi: {{ order.asset?.baseLocation || 'Belum dicantumkan' }} · Seller:
+              {{ order.vendor?.name || order.vendorId }}
+            </p>
+          </section>
 
-          <div class="total-row">
-            <span>Total pembayaran</span>
-            <strong>{{ order.currency }} {{ order.priceAmount | number: '1.0-0' }}</strong>
-          </div>
-        </main>
+          <section class="wallet-payment">
+            <header>
+              <div>
+                <h2>
+                  {{ shortfall() > 0 ? 'Pembayaran perlu top up' : 'Pilih pembayaran simulasi' }}
+                </h2>
+                <p>Saldo berasal dari proses top up simulasi.</p>
+              </div>
+              <span class="simulation-pill"><i></i>Simulation only</span>
+            </header>
 
-        <aside class="payment-panel">
-          <div class="section-heading">
-            <svg lucideWalletCards size="18"></svg>
-            <h2>Wallet simulasi</h2>
-          </div>
-
-          <div class="wallet-balance">
-            <span>Saldo tersedia</span>
-            <strong
-              >{{ wallet()?.currency || order.currency }}
-              {{ wallet()?.balance || 0 | number: '1.0-0' }}</strong
-            >
-          </div>
-
-          @if (shortfall() > 0) {
-            <div class="insufficient-balance">
-              <span>Saldo kurang</span>
-              <strong>{{ order.currency }} {{ shortfall() | number: '1.0-0' }}</strong>
+            <div class="wallet-balance">
+              <span class="wallet-icon"><svg lucideWalletCards size="28"></svg></span>
+              <div>
+                <span>Saldo wallet simulasi</span>
+                <strong>
+                  {{ currencyPrefix(wallet()?.currency || order.currency) }}
+                  {{ wallet()?.balance || 0 | number: '1.0-0' }}
+                </strong>
+                @if (shortfall() > 0) {
+                  <small
+                    >Saldo kurang {{ currencyPrefix(order.currency)
+                    }}{{ shortfall() | number: '1.0-0' }}</small
+                  >
+                } @else {
+                  <small
+                    >Saldo mencukupi · Sisa {{ currencyPrefix(order.currency)
+                    }}{{ remainingBalance() | number: '1.0-0' }}</small
+                  >
+                }
+              </div>
+              <button type="button" (click)="openTopUpModal()">Top up saldo</button>
             </div>
 
-            <form class="top-up-form" [formGroup]="topUpForm" (ngSubmit)="topUp()">
-              <label for="top-up-amount">Jumlah top-up</label>
-              <div class="amount-input">
-                <span>Rp</span>
-                <input id="top-up-amount" type="number" min="1" formControlName="amount" />
+            @if (shortfall() > 0) {
+              <button type="button" class="payment-option insufficient" (click)="openTopUpModal()">
+                <span class="radio"></span>
+                <span>
+                  <strong>Wallet simulasi · saldo kurang</strong>
+                  <small
+                    >Top up minimum Rp{{ suggestedTopUp() | number: '1.0-0' }} untuk
+                    melanjutkan.</small
+                  >
+                </span>
+              </button>
+            } @else {
+              <div class="payment-options">
+                <div class="payment-option selected">
+                  <span class="radio"></span>
+                  <span>
+                    <strong>Wallet simulasi</strong>
+                    <small>Saldo dipotong setelah konfirmasi.</small>
+                  </span>
+                </div>
+                <div class="payment-option disabled">
+                  <span class="radio"></span>
+                  <span>
+                    <strong>Transfer bank</strong>
+                    <small>Belum tersedia pada prototype ini.</small>
+                  </span>
+                </div>
               </div>
-              <button type="button" class="suggestion" (click)="useSuggestedTopUp()">
-                Isi kekurangan: Rp {{ suggestedTopUp() | number: '1.0-0' }}
-              </button>
-              <button
-                type="submit"
-                class="top-up-button"
-                [disabled]="topUpForm.invalid || action() !== null"
+            }
+          </section>
+
+          <section class="agreement">
+            <span><svg lucideCheckCircle2 size="19"></svg></span>
+            <div>
+              <strong>Saya sudah memeriksa jadwal dan detail penggunaan.</strong>
+              <p>
+                Konfirmasi akan mengurangi saldo wallet simulasi dan mengunci jadwal pesanan ini.
+              </p>
+            </div>
+          </section>
+        </main>
+
+        <aside class="summary-column">
+          <section class="payment-summary">
+            <h2>Ringkasan pembayaran</h2>
+            <p>{{ order.asset?.name || order.assetId }}</p>
+            <h3>Rincian pembayaran</h3>
+            <dl>
+              <div>
+                <dt>Jadwal</dt>
+                <dd>
+                  {{ order.bookingStartAt | date: 'dd MMM, HH.mm' }} -
+                  {{ order.bookingEndAt | date: 'HH.mm' }}
+                </dd>
+              </div>
+              @if (order.billableUnits && order.durationUnit) {
+                <div>
+                  <dt>Durasi</dt>
+                  <dd>{{ order.billableUnits }} {{ durationUnitLabel(order.durationUnit) }}</dd>
+                </div>
+              }
+              <div>
+                <dt>
+                  @if (order.unitPriceAmount && order.billableUnits && order.durationUnit) {
+                    {{ order.billableUnits }} {{ durationUnitLabel(order.durationUnit) }} x
+                    {{ currencyPrefix(order.currency) }}
+                    {{ order.unitPriceAmount | number: '1.0-0' }}
+                  } @else {
+                    Harga sewa
+                  }
+                </dt>
+                <dd>
+                  {{ currencyPrefix(order.currency) }} {{ order.priceAmount | number: '1.0-0' }}
+                </dd>
+              </div>
+              @if (shortfall() === 0) {
+                <div>
+                  <dt>Sisa saldo setelah bayar</dt>
+                  <dd>
+                    {{ currencyPrefix(order.currency) }} {{ remainingBalance() | number: '1.0-0' }}
+                  </dd>
+                </div>
+              }
+            </dl>
+            <div class="summary-total">
+              <span>Total pembayaran</span>
+              <strong
+                >{{ currencyPrefix(order.currency)
+                }}{{ order.priceAmount | number: '1.0-0' }}</strong
               >
-                <svg lucidePlus size="17"></svg>
-                {{ action() === 'TOP_UP' ? 'Memproses...' : 'Top up saldo' }}
+            </div>
+            <div class="simulation-note">
+              <i></i>
+              <span>Transaksi ini hanya simulasi sistem.</span>
+            </div>
+
+            @if (shortfall() > 0) {
+              <div class="insufficient-balance" role="status">
+                <svg lucideTriangleAlert size="18"></svg>
+                <div>
+                  <span>Saldo belum mencukupi</span>
+                  <strong>Top up minimum Rp{{ suggestedTopUp() | number: '1.0-0' }}.</strong>
+                </div>
+              </div>
+              <button type="button" class="pay-button top-up-cta" (click)="openTopUpModal()">
+                Top up untuk melanjutkan
               </button>
-            </form>
-          } @else {
-            <div class="balance-ready"><svg lucideCheckCircle2 size="17"></svg>Saldo mencukupi</div>
-          }
+            } @else {
+              <button
+                type="button"
+                class="pay-button"
+                aria-label="Bayar sekarang"
+                [disabled]="
+                  order.status !== 'PENDING_PAYMENT' || paymentExpired() || action() !== null
+                "
+                (click)="openPaymentConfirmation()"
+              >
+                Bayar dengan wallet simulasi
+              </button>
+            }
+          </section>
 
-          <div class="payment-total">
-            <span>Dibayar dari wallet</span>
-            <strong>{{ order.currency }} {{ order.priceAmount | number: '1.0-0' }}</strong>
-          </div>
+          <section class="payment-safety">
+            <p>Apa yang terjadi?</p>
+            <strong>
+              @if (shortfall() > 0) {
+                Isi saldo agar jadwal dapat dikunci.
+              } @else {
+                Slot dikunci, saldo tersisa {{ currencyPrefix(order.currency)
+                }}{{ remainingBalance() | number: '1.0-0' }}.
+              }
+            </strong>
+            <span>Tidak ada uang atau transaksi bank nyata yang diproses pada prototype ini.</span>
+          </section>
 
-          <button
-            type="button"
-            class="pay-button"
-            [disabled]="order.status !== 'PENDING_PAYMENT' || shortfall() > 0 || action() !== null"
-            (click)="pay()"
-          >
-            <svg lucideCreditCard size="18"></svg>
-            <span>{{ action() === 'PAY' ? 'Memproses pembayaran...' : 'Bayar sekarang' }}</span>
-          </button>
-
-          <div class="simulation-note">
-            <svg lucideShieldCheck size="16"></svg>
-            <span>Transaksi ini hanya simulasi dan tidak memindahkan uang nyata.</span>
-          </div>
+          <section class="checkout-help">
+            <strong>Ada detail yang salah?</strong>
+            <span>Kembali ke detail listing sebelum membayar.</span>
+            <a [routerLink]="['/rentals', order.assetId]">Ubah jadwal atau detail penggunaan</a>
+          </section>
         </aside>
       </div>
+
+      <p class="checkout-assurance">
+        Data prototype lokal · Audit trail aktif · Tidak terhubung payment gateway
+      </p>
+
+      @if (topUpModalOpen()) {
+        <div class="modal-overlay" role="presentation">
+          <section
+            class="wallet-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="top-up-title"
+          >
+            @if (topUpCompleted()) {
+              <div class="modal-success">
+                <span class="modal-success-icon"><svg lucideCheckCircle2 size="34"></svg></span>
+                <p>Wallet simulasi</p>
+                <h2 id="top-up-title">Top up berhasil</h2>
+                <span>Saldo simulasi telah ditambahkan dan pesanan sekarang siap dibayar.</span>
+                <dl>
+                  <div>
+                    <dt>Top up</dt>
+                    <dd>+Rp{{ lastTopUpAmount() | number: '1.0-0' }}</dd>
+                  </div>
+                  <div>
+                    <dt>Saldo terbaru</dt>
+                    <dd>
+                      {{ currencyPrefix(wallet()?.currency)
+                      }}{{ wallet()?.balance || 0 | number: '1.0-0' }}
+                    </dd>
+                  </div>
+                </dl>
+                <button type="button" (click)="continueAfterTopUp()">
+                  Lanjutkan ke pembayaran
+                </button>
+              </div>
+            } @else {
+              <header class="modal-header">
+                <div>
+                  <p>Wallet simulasi</p>
+                  <h2 id="top-up-title">Top up saldo</h2>
+                  <span>Tambahkan saldo simulasi untuk melanjutkan pembayaran pesanan.</span>
+                </div>
+                <button type="button" title="Tutup modal" (click)="closeTopUpModal()">
+                  <svg lucideX size="20"></svg>
+                </button>
+              </header>
+
+              <div class="balance-context">
+                <span class="wallet-icon"><svg lucideWalletCards size="27"></svg></span>
+                <div>
+                  <span>Saldo saat ini</span
+                  ><strong
+                    >{{ currencyPrefix(wallet()?.currency)
+                    }}{{ wallet()?.balance || 0 | number: '1.0-0' }}</strong
+                  >
+                </div>
+                <div>
+                  <span>Minimum top up</span
+                  ><strong>Rp{{ suggestedTopUp() | number: '1.0-0' }}</strong>
+                </div>
+                <p>
+                  <span>{{ order.asset?.name || 'Pesanan sewa' }}</span
+                  ><strong
+                    >Total {{ currencyPrefix(order.currency)
+                    }}{{ order.priceAmount | number: '1.0-0' }}</strong
+                  >
+                </p>
+              </div>
+
+              <form class="top-up-form" [formGroup]="topUpForm" (ngSubmit)="topUp()">
+                <div class="amount-heading">
+                  <h3>Pilih nominal top up</h3>
+                  <span>Minimum Rp{{ suggestedTopUp() | number: '1.0-0' }}</span>
+                </div>
+                <div class="quick-amounts">
+                  <button
+                    type="button"
+                    [class.active]="selectedTopUpAmount() === suggestedTopUp()"
+                    (click)="setTopUpAmount(suggestedTopUp())"
+                  >
+                    Rp{{ suggestedTopUp() | number: '1.0-0' }} <small>Minimum</small>
+                  </button>
+                  <button
+                    type="button"
+                    [class.active]="selectedTopUpAmount() === 500000"
+                    (click)="setTopUpAmount(500000)"
+                  >
+                    Rp500.000
+                  </button>
+                  <button
+                    type="button"
+                    [class.active]="selectedTopUpAmount() === 1000000"
+                    (click)="setTopUpAmount(1000000)"
+                  >
+                    Rp1.000.000
+                  </button>
+                </div>
+                <label class="modal-amount">
+                  <span>Nominal top up</span>
+                  <span class="amount-input"
+                    ><b>Rp</b
+                    ><input
+                      id="top-up-amount"
+                      type="number"
+                      min="1"
+                      inputmode="numeric"
+                      formControlName="amount"
+                    /><small>IDR</small></span
+                  >
+                </label>
+
+                <section class="balance-preview">
+                  <header><strong>Ringkasan saldo</strong><span>Preview</span></header>
+                  <dl>
+                    <div>
+                      <dt>Saldo saat ini</dt>
+                      <dd>
+                        {{ currencyPrefix(wallet()?.currency)
+                        }}{{ wallet()?.balance || 0 | number: '1.0-0' }}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Top up</dt>
+                      <dd class="positive">+Rp{{ selectedTopUpAmount() | number: '1.0-0' }}</dd>
+                    </div>
+                    <div>
+                      <dt>Saldo setelah top up</dt>
+                      <dd>Rp{{ balanceAfterTopUp() | number: '1.0-0' }}</dd>
+                    </div>
+                    <div>
+                      <dt>Total pesanan</dt>
+                      <dd>-Rp{{ order.priceAmount | number: '1.0-0' }}</dd>
+                    </div>
+                    <div>
+                      <dt>Sisa setelah pembayaran</dt>
+                      <dd class="positive">
+                        Rp{{ balanceAfterTopUpAndPayment() | number: '1.0-0' }}
+                      </dd>
+                    </div>
+                  </dl>
+                </section>
+
+                @if (error()) {
+                  <div class="modal-error" role="alert">{{ error() }}</div>
+                }
+                <p class="modal-simulation">
+                  <i></i>Top up hanya mengubah saldo simulasi pada data lokal.
+                </p>
+                <div class="modal-actions">
+                  <button type="button" (click)="closeTopUpModal()">Batal</button>
+                  <button type="submit" [disabled]="topUpForm.invalid || action() !== null">
+                    {{
+                      action() === 'TOP_UP'
+                        ? 'Memproses top up...'
+                        : 'Konfirmasi top up Rp' + (selectedTopUpAmount() | number: '1.0-0')
+                    }}
+                  </button>
+                </div>
+              </form>
+            }
+          </section>
+        </div>
+      }
+
+      @if (paymentModalOpen()) {
+        <div class="modal-overlay" role="presentation">
+          <section
+            class="payment-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="payment-modal-title"
+          >
+            @if (action() === 'PAY') {
+              <span class="processing-mark"><svg lucideCreditCard size="30"></svg></span>
+              <p>Pembayaran simulasi</p>
+              <h2 id="payment-modal-title">Pembayaran sedang diproses</h2>
+              <span>Sistem sedang memeriksa saldo dan mengunci jadwal pesanan.</span>
+            } @else if (error()) {
+              <span class="payment-error-mark"><svg lucideTriangleAlert size="30"></svg></span>
+              <p>Pembayaran simulasi</p>
+              <h2 id="payment-modal-title">Pembayaran belum berhasil</h2>
+              <span>{{ error() }}</span>
+              <div class="modal-actions">
+                <button type="button" (click)="closePaymentConfirmation()">Tutup</button>
+                <button type="button" (click)="pay()">Coba lagi</button>
+              </div>
+            } @else {
+              <header class="modal-header">
+                <div>
+                  <p>Pembayaran simulasi</p>
+                  <h2 id="payment-modal-title">Konfirmasi pembayaran</h2>
+                  <span>Pastikan total dan saldo akhir sudah sesuai.</span>
+                </div>
+                <button type="button" title="Tutup modal" (click)="closePaymentConfirmation()">
+                  <svg lucideX size="20"></svg>
+                </button>
+              </header>
+              <div class="payment-confirmation-summary">
+                <div>
+                  <span>Total pesanan</span
+                  ><strong
+                    >{{ currencyPrefix(order.currency)
+                    }}{{ order.priceAmount | number: '1.0-0' }}</strong
+                  >
+                </div>
+                <div>
+                  <span>Saldo setelah pembayaran</span
+                  ><strong
+                    >{{ currencyPrefix(order.currency)
+                    }}{{ remainingBalance() | number: '1.0-0' }}</strong
+                  >
+                </div>
+              </div>
+              <p class="modal-simulation"><i></i>Tidak ada transaksi bank nyata yang diproses.</p>
+              <div class="modal-actions">
+                <button type="button" (click)="closePaymentConfirmation()">Batal</button>
+                <button type="button" (click)="pay()">Konfirmasi dan bayar</button>
+              </div>
+            }
+          </section>
+        </div>
+      }
     }
   } @else {
-    <section class="checkout-error">
+    <section class="checkout-unavailable">
+      <span class="unavailable-icon"><svg lucideReceiptText size="30"></svg></span>
       <h1>Checkout tidak ditemukan</h1>
-      <p>{{ error() || 'Pesanan mungkin sudah tidak tersedia.' }}</p>
-      <a routerLink="/orders">Lihat pesanan</a>
+      <p>{{ error() || 'Pesanan mungkin sudah tidak tersedia atau bukan milik akun ini.' }}</p>
+      <a routerLink="/orders" class="primary-link">Lihat pesanan</a>
     </section>
   }
 </div>

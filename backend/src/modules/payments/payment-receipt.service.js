@@ -76,9 +76,7 @@ function createPaymentReceipt({
         targetType: target.targetType,
         targetId: target.orderId || target.rentalOrderId,
         orderType:
-          target.targetType === PAYMENT_TARGET_TYPES.RENTAL_ORDER
-            ? 'DIRECT_RENTAL'
-            : target.entity.orderType,
+          target.targetType === PAYMENT_TARGET_TYPES.RENTAL_ORDER ? 'DIRECT_RENTAL' : target.entity.orderType,
         title: resolveTransactionTitle(target),
         status: target.confirmedStatus,
         createdAt: dateToIso(target.entity.createdAt),

@@ -6,6 +6,7 @@ const openRequestId = '40000000-0000-4000-8000-000000000087';
 const categoryId = 'c0000000-0000-4000-8000-000000000088';
 const categoryAttributeId = 'd0000000-0000-4000-8000-000000000088';
 const handlingAttributeId = 'd0000000-0000-4000-8000-000000000087';
+const historicalAttributeId = 'd0000000-0000-4000-8000-000000000086';
 const winningBidId = '60000000-0000-4000-8000-000000000088';
 const orderId = '70000000-0000-4000-8000-000000000088';
 
@@ -49,6 +50,7 @@ async function mockBuyerWorkspace(page: Page): Promise<void> {
     label: 'Kapasitas Dokumen Harian',
     isRequired: true,
     isFilterable: true,
+    isActive: true,
     sortOrder: 0,
     attributeType: {
       id: 'b0000000-0000-4000-8000-000000000088',
@@ -64,6 +66,7 @@ async function mockBuyerWorkspace(page: Page): Promise<void> {
     label: 'Tingkat Penanganan',
     isRequired: true,
     isFilterable: true,
+    isActive: true,
     options: { values: ['STANDARD', 'SECURE', 'PRIORITY'] },
     sortOrder: 1,
     attributeType: {
@@ -73,6 +76,22 @@ async function mockBuyerWorkspace(page: Page): Promise<void> {
       valueType: 'SINGLE_SELECT',
     },
   };
+  const historicalAttribute = {
+    id: historicalAttributeId,
+    categoryId,
+    attributeTypeId: 'b0000000-0000-4000-8000-000000000086',
+    label: 'Metode Verifikasi Lama',
+    isRequired: false,
+    isFilterable: false,
+    isActive: false,
+    sortOrder: 2,
+    attributeType: {
+      id: 'b0000000-0000-4000-8000-000000000086',
+      code: 'TEXT_SPEC',
+      name: 'Text Spec',
+      valueType: 'TEXT',
+    },
+  };
   const category = {
     id: categoryId,
     name: 'Layanan Kurir',
@@ -80,7 +99,7 @@ async function mockBuyerWorkspace(page: Page): Promise<void> {
     description: 'Layanan kurir dokumen',
     durationUnit: 'day',
     status: 'ACTIVE',
-    attributes: [capacityAttribute, handlingAttribute],
+    attributes: [capacityAttribute, handlingAttribute, historicalAttribute],
   };
   const request = {
     id: requestId,
@@ -114,6 +133,14 @@ async function mockBuyerWorkspace(page: Page): Promise<void> {
         value: 'PRIORITY',
         normalizedText: 'PRIORITY',
         categoryAttribute: handlingAttribute,
+      },
+      {
+        id: '90000000-0000-4000-8000-000000000086',
+        serviceRequestId: requestId,
+        categoryAttributeId: historicalAttributeId,
+        value: 'MANUAL',
+        normalizedText: 'MANUAL',
+        categoryAttribute: historicalAttribute,
       },
     ],
   };
@@ -393,6 +420,7 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 }
 
 async function capture(page: Page, path: string, fullPage = true): Promise<void> {
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(200);
   await page.screenshot({ path, fullPage });
@@ -404,7 +432,8 @@ test('seeded buyer sees the real reverse-auction opportunity from PostgreSQL', a
   await loginAsBuyer(page, 'buyer2@imaniprima.local');
   await page.goto('/buyer/requests');
 
-  await expect(page.getByRole('heading', { name: 'Kebutuhan layanan saya' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Semua kebutuhan saya' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Filter status kebutuhan' })).toBeVisible();
   const seededRequest = page
     .locator('app-buyer-request-card')
     .filter({ hasText: 'Pickup Dokumen Harian - Reverse Auction' });
@@ -434,7 +463,7 @@ test('buyer selects a reverse-auction winner and completes simulated payment', a
   await mockBuyerWorkspace(page);
   await page.goto('/buyer/requests');
 
-  await expect(page.getByRole('heading', { name: 'Kebutuhan layanan saya' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Semua kebutuhan saya' })).toBeVisible();
   const requestCard = page
     .locator('app-buyer-request-card')
     .filter({ hasText: 'Distribusi dokumen kontrak regional' });
@@ -451,21 +480,31 @@ test('buyer selects a reverse-auction winner and completes simulated payment', a
   ).toBeVisible();
   await expect(page.getByText('Kapasitas Dokumen Harian')).toBeVisible();
   await expect(page.getByText('Prioritas', { exact: true })).toBeVisible();
+  const historicalSpecification = page
+    .locator('.specification-list')
+    .filter({ hasText: 'Metode Verifikasi Lama' });
+  await expect(historicalSpecification.getByText('Metode Verifikasi Lama')).toBeVisible();
+  await expect(historicalSpecification.getByText('Historis', { exact: true })).toBeVisible();
+  await expect(historicalSpecification.getByText('MANUAL', { exact: true })).toBeVisible();
 
   const bestOffer = page.locator('article.bid-row').filter({ hasText: 'PT Kurir Prioritas' });
   await expect(bestOffer.getByText('IDR 420.000')).toBeVisible();
   await expect(bestOffer.getByText('Hemat IDR 80.000')).toBeVisible();
-  await expect(page.getByText('Menunggu pemenang')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pilih penawaran terbaik' })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('buyer-bid-comparison.png'));
 
   await bestOffer.getByRole('button', { name: 'Pilih seller' }).click();
-  await expect(bestOffer.getByText('Jadikan seller ini pemenang?')).toBeVisible();
-  await bestOffer.getByRole('button', { name: 'Ya, pilih' }).click();
+  const winnerDialog = page.getByRole('dialog', { name: 'Pilih PT Kurir Prioritas?' });
+  await expect(winnerDialog).toBeVisible();
+  await winnerDialog.getByRole('button', { name: 'Ya, pilih seller' }).click();
 
-  await expect(page.getByText('Pesanan sudah dibuat')).toBeVisible();
+  await expect(page.getByText('Seller berhasil dipilih')).toBeVisible();
   await expect(page.getByText('Seller terpilih. Pesanan baru sudah dibuat')).toBeVisible();
-  await expect(page.locator('.auction-commercials').getByText('IDR 420.000')).toBeVisible();
+  const winnerPanel = page
+    .getByRole('complementary')
+    .filter({ hasText: 'Seller berhasil dipilih' });
+  await expect(winnerPanel.getByText('IDR 420.000')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('buyer-winner-selected.png'));
 
@@ -496,20 +535,48 @@ test('buyer can prepare a category-driven request and a new auction period', asy
   await mockBuyerWorkspace(page);
   await page.goto('/buyer/requests');
 
-  await page.getByRole('button', { name: 'Buat kebutuhan' }).first().click();
-  const requestDialog = page.getByRole('dialog', { name: 'Buat draft kebutuhan' });
-  await requestDialog.getByLabel('Kategori').selectOption(categoryId);
-  await expect(requestDialog.getByLabel('Kapasitas Dokumen Harian')).toBeVisible();
-  await expect(requestDialog.getByLabel('Tingkat Penanganan')).toBeVisible();
+  await page.getByRole('button', { name: 'Buat kebutuhan baru' }).first().click();
+  await expect(page).toHaveURL(/\/buyer\/requests\/new$/);
+  await expect(page.getByRole('heading', { name: 'Buat kebutuhan layanan' })).toBeVisible();
+  const requestEditor = page.locator('form.request-editor');
+  await requestEditor.getByLabel('Kategori marketplace').selectOption(categoryId);
+  await expect(requestEditor.getByLabel('Kapasitas Dokumen Harian')).toBeVisible();
+  await expect(requestEditor.getByLabel('Tingkat Penanganan')).toBeVisible();
+  await expect(requestEditor.getByLabel('Metode Verifikasi Lama')).toHaveCount(0);
+  await requestEditor.getByLabel('Kapasitas Dokumen Harian').fill('180');
+  await requestEditor.getByLabel('Tingkat Penanganan').selectOption('PRIORITY');
+  await requestEditor.getByLabel('Judul kebutuhan').fill('Distribusi arsip cabang baru');
+  await requestEditor
+    .getByLabel('Ruang lingkup')
+    .fill('Pengambilan dan distribusi arsip ke kantor cabang dalam satu hari kerja.');
+  await requestEditor.getByLabel('Lokasi awal').fill('Jakarta Selatan');
+  await requestEditor.getByLabel('Lokasi tujuan').fill('Jakarta Pusat');
+  await expect(page.getByText('Ringkasan draft')).toBeVisible();
   await expectNoHorizontalOverflow(page);
-  await capture(page, testInfo.outputPath('buyer-request-form.png'), false);
-  await requestDialog.getByTitle('Tutup').click();
+  await capture(page, testInfo.outputPath('buyer-request-form.png'));
+
+  await page.getByRole('button', { name: 'Lanjut ke jadwal' }).click();
+  await expect(page.getByRole('heading', { name: 'Jadwal dan anggaran' })).toBeVisible();
+  const serviceStart = new Date(Date.now() + 120 * 3_600_000);
+  const serviceEnd = new Date(Date.now() + 128 * 3_600_000);
+  await requestEditor.getByLabel('Mulai layanan').fill(serviceStart.toISOString().slice(0, 16));
+  await requestEditor.getByLabel('Selesai layanan').fill(serviceEnd.toISOString().slice(0, 16));
+  await requestEditor.getByLabel('Anggaran maksimum').fill('750000');
+  await page.getByRole('button', { name: 'Review draft' }).click();
+  await expect(page.getByRole('heading', { name: 'Review kebutuhan' })).toBeVisible();
+  await expect(page.getByText('Distribusi arsip cabang baru')).toBeVisible();
+  await expect(page.getByText('IDR 750.000')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, testInfo.outputPath('buyer-request-review.png'));
+  await page.getByRole('link', { name: 'Kembali ke Lelang Balik' }).click();
 
   await page.getByRole('link', { name: 'Lihat detail Pengiriman arsip cabang berikutnya' }).click();
-  await page.getByRole('button', { name: 'Buat lelang balik' }).click();
+  await page.locator('.detail-heading').getByRole('button', { name: 'Atur lelang balik' }).click();
   const auctionDialog = page.getByRole('dialog', { name: 'Atur lelang balik' });
   await expect(auctionDialog.getByLabel('Harga awal')).toHaveValue('500000');
-  await expect(auctionDialog.getByText('Harus sebelum jadwal layanan dimulai.')).toBeVisible();
+  await expect(
+    auctionDialog.getByText('Penawaran harus ditutup sebelum jadwal layanan dimulai.'),
+  ).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('buyer-auction-form.png'), false);
 });

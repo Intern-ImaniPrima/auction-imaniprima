@@ -84,7 +84,9 @@ describe('Wallet service', () => {
       data: await handler(prisma),
       replayed: false
     }));
-    prisma.$transaction.mockImplementation(async (input) => (typeof input === 'function' ? input(prisma) : Promise.all(input)));
+    prisma.$transaction.mockImplementation(async (input) =>
+      typeof input === 'function' ? input(prisma) : Promise.all(input)
+    );
   });
 
   it('creates empty wallet when user has no wallet yet', async () => {

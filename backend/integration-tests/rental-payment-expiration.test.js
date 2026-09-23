@@ -201,7 +201,9 @@ describe('PostgreSQL rental payment expiration', () => {
     await prisma.rentalOrder.updateMany({
       where: {
         availabilityId: fixture.availabilityId,
-        status: 'PENDING_PAYMENT'
+        status: {
+          in: ['PENDING_PAYMENT', 'CONFIRMED']
+        }
       },
       data: {
         status: 'CANCELLED',
@@ -546,7 +548,7 @@ describe('PostgreSQL rental payment expiration', () => {
     ).rejects.toThrow('payment receipt is immutable once created');
   });
 
-  it('completes a confirmed rental only once when requests race', async () => {
+  it('cancels a confirmed rental, releases availability, and preserves successful payment history', async () => {
     const rental = await createRental(0);
     await paymentService.create(
       buyerAuth(0),
@@ -558,14 +560,84 @@ describe('PostgreSQL rental payment expiration', () => {
       crypto.randomUUID()
     );
 
-    const results = await Promise.allSettled([
-      rentalService.complete(rental.id, sellerAuth, {
-        completionNote: 'Ruangan telah digunakan dan dikembalikan dengan baik.'
-      }),
-      rentalService.complete(rental.id, sellerAuth, {
-        completionNote: 'Ruangan telah digunakan dan dikembalikan dengan baik.'
+    await rentalService.cancel(rental.id, buyerAuth(0), {
+      reason: 'Kebutuhan penggunaan aset dibatalkan setelah pembayaran.'
+    });
+
+    const [persistedRental, payment, availability, wallet, cancellationTimeline, notifications] =
+      await Promise.all([
+        prisma.rentalOrder.findUnique({ where: { id: rental.id } }),
+        prisma.payment.findUnique({ where: { rentalOrderId: rental.id } }),
+        prisma.assetAvailability.findUnique({ where: { id: fixture.availabilityId } }),
+        prisma.wallet.findUnique({ where: { userId: fixture.buyerIds[0] } }),
+        prisma.orderTimelineEvent.findFirst({
+          where: {
+            rentalOrderId: rental.id,
+            eventType: 'CANCELLED'
+          }
+        }),
+        prisma.notification.findMany({
+          where: {
+            referenceType: PAYMENT_TARGET_TYPES.RENTAL_ORDER,
+            referenceId: rental.id,
+            type: 'RENTAL_CANCELLED'
+          }
+        })
+      ]);
+
+    expect(persistedRental).toMatchObject({
+      status: 'CANCELLED',
+      confirmedAt: expect.any(Date),
+      cancelledAt: expect.any(Date)
+    });
+    expect(payment).toMatchObject({
+      status: 'SUCCEEDED',
+      receiptNumber: expect.stringMatching(/^SIM-/)
+    });
+    expect(availability.status).toBe('AVAILABLE');
+    expect(Number(wallet.balance)).toBe(375000);
+    expect(cancellationTimeline).toMatchObject({
+      fromStatus: 'CONFIRMED',
+      toStatus: 'CANCELLED',
+      metadata: expect.objectContaining({
+        availabilityReleased: true
       })
-    ]);
+    });
+    expect(notifications).toHaveLength(2);
+    await expect(
+      paymentService.getReceipt(PAYMENT_TARGET_TYPES.RENTAL_ORDER, rental.id, sellerAuth)
+    ).resolves.toEqual(payment.receiptSnapshot);
+  });
+
+  it('completes a confirmed rental only once when requests race', async () => {
+    const rental = await createRental(0);
+    await paymentService.create(
+      buyerAuth(0),
+      buyer(0),
+      {
+        targetType: PAYMENT_TARGET_TYPES.RENTAL_ORDER,
+        targetId: rental.id
+      },
+      crypto.randomUUID()
+    );
+    jest.useFakeTimers({
+      now: new Date(rental.bookingEndAt).getTime() + 1000,
+      doNotFake: ['nextTick', 'setImmediate']
+    });
+
+    let results;
+    try {
+      results = await Promise.allSettled([
+        rentalService.complete(rental.id, sellerAuth, {
+          completionNote: 'Ruangan telah digunakan dan dikembalikan dengan baik.'
+        }),
+        rentalService.complete(rental.id, sellerAuth, {
+          completionNote: 'Ruangan telah digunakan dan dikembalikan dengan baik.'
+        })
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
 
     const [persistedRental, availability, wallet, timelineCount, notificationCount] = await Promise.all([
       prisma.rentalOrder.findUnique({ where: { id: rental.id } }),

@@ -55,6 +55,11 @@ function createOrder(overrides = {}) {
     assetId: '77777777-7777-4777-8777-777777777777',
     availabilityId: '88888888-8888-4888-8888-888888888888',
     serviceRequestId: null,
+    bookingStartAt: new Date('2026-07-01T01:00:00.000Z'),
+    bookingEndAt: new Date('2026-07-01T03:00:00.000Z'),
+    unitPriceAmount: 150000,
+    durationUnit: 'booking',
+    billableUnits: 1,
     amount: 150000,
     currency: 'IDR',
     status: ORDER_STATUSES.PENDING_PAYMENT,
@@ -328,6 +333,53 @@ describe('Order service', () => {
     });
   });
 
+  it('cancels a confirmed auction order and releases its reserved availability', async () => {
+    prisma.order.findUnique
+      .mockResolvedValueOnce(
+        createOrder({
+          status: ORDER_STATUSES.CONFIRMED,
+          confirmedAt: new Date('2026-07-01T01:30:00.000Z')
+        })
+      )
+      .mockResolvedValueOnce(
+        createOrder({
+          status: ORDER_STATUSES.CANCELLED,
+          confirmedAt: new Date('2026-07-01T01:30:00.000Z'),
+          cancelledAt: new Date('2026-07-01T02:00:00.000Z')
+        })
+      );
+    prisma.order.updateMany.mockResolvedValue({ count: 1 });
+    prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
+    prisma.notification.create.mockResolvedValue({});
+    prisma.orderTimelineEvent.create.mockResolvedValue({});
+
+    const result = await orderService.cancel(orderId, buyerAuth, {
+      reason: 'Kebutuhan layanan pengiriman dibatalkan.'
+    });
+
+    expect(prisma.order.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: orderId,
+        status: ORDER_STATUSES.CONFIRMED
+      },
+      data: {
+        status: ORDER_STATUSES.CANCELLED,
+        cancelledAt: expect.any(Date)
+      }
+    });
+    expect(prisma.orderTimelineEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        fromStatus: ORDER_STATUSES.CONFIRMED,
+        toStatus: ORDER_STATUSES.CANCELLED,
+        message: expect.stringContaining('setelah konfirmasi')
+      })
+    });
+    expect(result).toMatchObject({
+      status: ORDER_STATUSES.CANCELLED,
+      confirmedAt: new Date('2026-07-01T01:30:00.000Z')
+    });
+  });
+
   it('requires a cancellation reason for admin actions', async () => {
     prisma.order.findUnique.mockResolvedValue(createOrder());
 
@@ -380,7 +432,7 @@ describe('Order service', () => {
 
     await expect(orderService.cancel(orderId, buyerAuth)).rejects.toMatchObject({
       statusCode: 409,
-      message: 'Only pending payment orders can be cancelled'
+      message: 'Only pending payment or confirmed orders can be cancelled'
     });
 
     expect(prisma.assetAvailability.updateMany).not.toHaveBeenCalled();
@@ -388,16 +440,20 @@ describe('Order service', () => {
     expect(prisma.notification.create).not.toHaveBeenCalled();
   });
 
-  it('rejects cancellation when order is not pending payment', async () => {
+  it('rejects cancellation when order is already completed', async () => {
     prisma.order.findUnique.mockResolvedValue(
       createOrder({
-        status: ORDER_STATUSES.CONFIRMED
+        status: ORDER_STATUSES.COMPLETED
       })
     );
 
-    await expect(orderService.cancel(orderId, adminAuth)).rejects.toMatchObject({
+    await expect(
+      orderService.cancel(orderId, adminAuth, {
+        reason: 'Transaksi telah selesai dan tidak dapat dibatalkan.'
+      })
+    ).rejects.toMatchObject({
       statusCode: 409,
-      message: 'Only pending payment orders can be cancelled'
+      message: 'Only pending payment or confirmed orders can be cancelled'
     });
 
     expect(prisma.order.updateMany).not.toHaveBeenCalled();
@@ -454,6 +510,65 @@ describe('Order service', () => {
         type: 'ORDER_COMPLETED',
         referenceId: orderId,
         message: expect.stringContaining(completionNote)
+      })
+    });
+  });
+
+  it('rejects seller completion before the scheduled end time', async () => {
+    prisma.order.findUnique.mockResolvedValue(
+      createOrder({
+        status: ORDER_STATUSES.CONFIRMED,
+        bookingEndAt: new Date('2099-07-01T03:00:00.000Z')
+      })
+    );
+
+    await expect(
+      orderService.complete(orderId, vendorAuth, {
+        completionNote: 'Layanan pengiriman selesai sesuai jadwal.'
+      })
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Auction order cannot be completed before the scheduled end time',
+      errors: {
+        field: 'bookingEndAt',
+        completionAllowedAt: '2099-07-01T03:00:00.000Z'
+      }
+    });
+
+    expect(prisma.order.updateMany).not.toHaveBeenCalled();
+    expect(prisma.orderTimelineEvent.create).not.toHaveBeenCalled();
+    expect(prisma.notification.create).not.toHaveBeenCalled();
+  });
+
+  it('allows admin to complete an order before the scheduled end time', async () => {
+    const completionNote = 'Penyelesaian administratif telah diverifikasi oleh admin.';
+    prisma.order.findUnique
+      .mockResolvedValueOnce(
+        createOrder({
+          status: ORDER_STATUSES.CONFIRMED,
+          bookingEndAt: new Date('2099-07-01T03:00:00.000Z')
+        })
+      )
+      .mockResolvedValueOnce(
+        createOrder({
+          status: ORDER_STATUSES.COMPLETED,
+          bookingEndAt: new Date('2099-07-01T03:00:00.000Z'),
+          completedAt: new Date('2026-07-01T02:00:00.000Z')
+        })
+      );
+    prisma.order.updateMany.mockResolvedValue({ count: 1 });
+    prisma.notification.create.mockResolvedValue({});
+    prisma.orderTimelineEvent.create.mockResolvedValue({});
+
+    const result = await orderService.complete(orderId, adminAuth, { completionNote });
+
+    expect(result.status).toBe(ORDER_STATUSES.COMPLETED);
+    expect(prisma.orderTimelineEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        metadata: {
+          reason: 'ADMIN_COMPLETION',
+          completionNote
+        }
       })
     });
   });

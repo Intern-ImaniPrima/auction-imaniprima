@@ -1,0 +1,250 @@
+import { signal } from '@angular/core';
+import type { WritableSignal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+
+import { FinanceApiService } from '../../core/finance-api.service';
+import { Notification, Order, User } from '../../core/models';
+import { NotificationRealtimeService } from '../../core/notification-realtime.service';
+import { OperationsApiService } from '../../core/operations-api.service';
+import { SessionService } from '../../core/session.service';
+import { WorkspaceStoreService } from '../../core/workspace-store.service';
+import { AuctionOrderDetailPage } from './auction-order-detail-page';
+
+const ADMIN: User = {
+  id: 'admin-order-1',
+  name: 'Admin Operasional',
+  email: 'admin@example.test',
+  verificationStatus: 'VERIFIED',
+  status: 'ACTIVE',
+  roles: ['ADMIN'],
+};
+
+const SELLER: User = {
+  id: 'seller-1',
+  name: 'Seller Operasional',
+  email: 'seller@example.test',
+  verificationStatus: 'VERIFIED',
+  status: 'ACTIVE',
+  roles: ['VENDOR'],
+};
+
+const ORDER: Order = {
+  id: 'order-auction-1',
+  orderType: 'REVERSE_AUCTION',
+  auctionId: 'auction-1',
+  winningBidId: 'bid-1',
+  serviceRequestId: 'request-1',
+  buyerId: 'buyer-1',
+  vendorId: 'seller-1',
+  bookingStartAt: '2026-08-10T01:00:00.000Z',
+  bookingEndAt: '2026-08-10T10:00:00.000Z',
+  amount: 850000,
+  currency: 'IDR',
+  status: 'PENDING_PAYMENT',
+  paymentExpiresAt: '2026-08-05T10:00:00.000Z',
+  createdAt: '2026-08-04T10:00:00.000Z',
+  buyer: {
+    id: 'buyer-1',
+    name: 'Buyer Operasional',
+    email: 'buyer@example.test',
+    verificationStatus: 'VERIFIED',
+  },
+  vendor: {
+    id: 'seller-1',
+    name: 'Seller Operasional',
+    email: 'seller@example.test',
+    verificationStatus: 'VERIFIED',
+  },
+  auction: {
+    id: 'auction-1',
+    title: 'Pengadaan kendaraan operasional',
+    auctionType: 'REVERSE',
+    status: 'CLOSED',
+    startAt: '2026-08-02T10:00:00.000Z',
+    endAt: '2026-08-03T10:00:00.000Z',
+  },
+  serviceRequest: {
+    id: 'request-1',
+    buyerId: 'buyer-1',
+    requestType: 'VEHICLE',
+    title: 'Pengadaan kendaraan operasional',
+    status: 'CLOSED',
+    startAt: '2026-08-10T01:00:00.000Z',
+    endAt: '2026-08-12T10:00:00.000Z',
+    maxBudget: 1000000,
+    currency: 'IDR',
+  },
+};
+
+describe('AuctionOrderDetailPage order operations', () => {
+  let fixture: ComponentFixture<AuctionOrderDetailPage>;
+  let operationsApi: jasmine.SpyObj<OperationsApiService>;
+  let sessionUser: WritableSignal<User>;
+
+  beforeEach(async () => {
+    sessionUser = signal(ADMIN);
+    operationsApi = jasmine.createSpyObj<OperationsApiService>('OperationsApiService', [
+      'getOrder',
+      'cancelOrder',
+      'completeOrder',
+    ]);
+    operationsApi.getOrder.and.returnValue(of(ORDER));
+    operationsApi.cancelOrder.and.returnValue(
+      of({ ...ORDER, status: 'CANCELLED', cancelledAt: '2026-08-04T10:15:00.000Z' }),
+    );
+    operationsApi.completeOrder.and.returnValue(
+      of({ ...ORDER, status: 'COMPLETED', completedAt: '2026-08-04T11:15:00.000Z' }),
+    );
+
+    await TestBed.configureTestingModule({
+      imports: [AuctionOrderDetailPage],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: { get: () => ORDER.id } } },
+        },
+        {
+          provide: FinanceApiService,
+          useValue: jasmine.createSpyObj<FinanceApiService>('FinanceApiService', [
+            'getWallet',
+            'topUp',
+            'pay',
+          ]),
+        },
+        {
+          provide: NotificationRealtimeService,
+          useValue: {
+            connected: signal(true),
+            latestNotification: signal<Notification | null>(null),
+          },
+        },
+        { provide: OperationsApiService, useValue: operationsApi },
+        {
+          provide: SessionService,
+          useValue: { user: sessionUser, mode: signal<'api'>('api') },
+        },
+        { provide: WorkspaceStoreService, useValue: {} },
+      ],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(AuctionOrderDetailPage);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('shows both parties and lets an admin cancel a pending-payment order', () => {
+    const component = fixture.componentInstance;
+
+    expect(component.isAdmin()).toBeTrue();
+    expect(component.canCancel()).toBeTrue();
+    expect(fixture.nativeElement.textContent).toContain('Pengawasan Admin');
+    expect(fixture.nativeElement.textContent).toContain('Buyer Operasional');
+    expect(fixture.nativeElement.textContent).toContain('Seller Operasional');
+    expect(fixture.nativeElement.querySelector('.back-link').getAttribute('href')).toBe(
+      '/admin?section=orders',
+    );
+
+    component.requestOrderAction('CANCEL');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Batalkan pesanan ini?');
+
+    component.confirmOrderAction({
+      action: 'CANCEL',
+      reason: 'Jadwal layanan tidak lagi tersedia.',
+    });
+    fixture.detectChanges();
+
+    expect(operationsApi.cancelOrder).toHaveBeenCalledOnceWith(
+      ORDER.id,
+      'Jadwal layanan tidak lagi tersedia.',
+    );
+    expect(component.order()?.status).toBe('CANCELLED');
+    expect(component.notice()).toBe('Pesanan reverse auction berhasil dibatalkan.');
+  });
+
+  it('forwards the admin fulfillment note when completing an order', () => {
+    const component = fixture.componentInstance;
+    component.order.set({ ...ORDER, status: 'CONFIRMED' });
+    fixture.detectChanges();
+
+    component.requestOrderAction('COMPLETE');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Catatan pemenuhan');
+    component.confirmOrderAction({
+      action: 'COMPLETE',
+      completionNote: 'Layanan telah diperiksa dan dipenuhi sesuai kontrak.',
+    });
+
+    expect(operationsApi.completeOrder).toHaveBeenCalledOnceWith(
+      ORDER.id,
+      'Layanan telah diperiksa dan dipenuhi sesuai kontrak.',
+    );
+  });
+
+  it('shows the buyer and lets the selected seller complete fulfillment', () => {
+    const component = fixture.componentInstance;
+    sessionUser.set(SELLER);
+    component.order.set({
+      ...ORDER,
+      status: 'CONFIRMED',
+      confirmedAt: '2026-08-04T10:30:00.000Z',
+    });
+    fixture.detectChanges();
+
+    expect(component.isSeller()).toBeTrue();
+    expect(component.canComplete()).toBeTrue();
+    expect(component.stepState('PAYMENT')).toBe('complete');
+    expect(component.stepState('FULFILLMENT')).toBe('active');
+    expect(fixture.nativeElement.querySelector('.back-link').getAttribute('href')).toBe('/orders');
+    expect(fixture.nativeElement.textContent).toContain('Pesanan siap diselesaikan');
+    expect(fixture.nativeElement.textContent).toContain('Buyer Operasional');
+    expect(fixture.nativeElement.textContent).toContain('buyer@example.test');
+    expect(fixture.nativeElement.textContent).toContain('Tandai layanan selesai');
+
+    component.requestOrderAction('COMPLETE');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Catatan pemenuhan');
+
+    component.confirmOrderAction({
+      action: 'COMPLETE',
+      completionNote: 'Pengiriman telah diterima buyer sesuai jadwal dan spesifikasi.',
+    });
+    fixture.detectChanges();
+
+    expect(operationsApi.completeOrder).toHaveBeenCalledOnceWith(
+      ORDER.id,
+      'Pengiriman telah diterima buyer sesuai jadwal dan spesifikasi.',
+    );
+    expect(component.order()?.status).toBe('COMPLETED');
+    expect(component.notice()).toBe('Pesanan reverse auction berhasil diselesaikan.');
+  });
+
+  it('keeps seller completion visible but locked until the booking ends', () => {
+    const component = fixture.componentInstance;
+    sessionUser.set(SELLER);
+    component.order.set({
+      ...ORDER,
+      status: 'CONFIRMED',
+      bookingEndAt: '2099-08-12T10:00:00.000Z',
+      confirmedAt: '2026-08-04T10:30:00.000Z',
+    });
+    fixture.detectChanges();
+
+    const completeButton = fixture.nativeElement.querySelector('.admin-complete');
+    expect(component.canComplete()).toBeFalse();
+    expect(component.completionReadiness().blockReason).toBe('SCHEDULE');
+    expect(completeButton).not.toBeNull();
+    expect(completeButton.disabled).toBeTrue();
+    expect(fixture.nativeElement.textContent).toContain('Layanan masih terjadwal');
+    expect(fixture.nativeElement.textContent).toContain('Dapat diselesaikan setelah');
+
+    component.requestOrderAction('COMPLETE');
+    expect(component.orderConfirmation()).toBeNull();
+    expect(operationsApi.completeOrder).not.toHaveBeenCalled();
+  });
+});

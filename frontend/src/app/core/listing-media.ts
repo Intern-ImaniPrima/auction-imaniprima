@@ -1,19 +1,68 @@
-import { AvailabilityAsset } from './models';
+import { environment } from '../../environments/environment';
+import { AssetMedia, AvailabilityAsset } from './models';
 
-type ListingMediaSource = Pick<AvailabilityAsset, 'metadata'> | null | undefined;
+type ListingMediaSource = Pick<AvailabilityAsset, 'media' | 'metadata'> | null | undefined;
 
-export function listingImageUrl(asset: ListingMediaSource): string | null {
-  const imageUrl = asset?.metadata?.['imageUrl'];
-
-  if (typeof imageUrl !== 'string') {
+function normalizedImageUrl(value: unknown, uploadedMedia = false): string | null {
+  if (typeof value !== 'string') {
     return null;
   }
 
-  const normalizedUrl = imageUrl.trim();
+  const normalizedUrl = value.trim();
 
-  if (/^\/(?!\/)[^\s]+$/.test(normalizedUrl) || /^https:\/\/[^\s]+$/i.test(normalizedUrl)) {
+  if (/^https:\/\/[^\s]+$/i.test(normalizedUrl)) {
     return normalizedUrl;
   }
 
-  return null;
+  if (!/^\/(?!\/)[^\s]+$/.test(normalizedUrl)) {
+    return null;
+  }
+
+  if (!uploadedMedia || !normalizedUrl.startsWith('/uploads/listings/')) {
+    return normalizedUrl;
+  }
+
+  try {
+    const browserOrigin = globalThis.location?.origin || 'http://localhost';
+    const apiOrigin = new URL(environment.apiBaseUrl, browserOrigin).origin;
+    return new URL(normalizedUrl, apiOrigin).toString();
+  } catch {
+    return null;
+  }
+}
+
+export function listingMediaUrl(media: AssetMedia | null | undefined): string | null {
+  return normalizedImageUrl(media?.url, true);
+}
+
+export function listingMediaThumbnailUrl(media: AssetMedia | null | undefined): string | null {
+  return normalizedImageUrl(media?.thumbnailUrl, true) || listingMediaUrl(media);
+}
+
+export function listingImageUrl(asset: ListingMediaSource): string | null {
+  const primaryMedia = [...(asset?.media || [])].sort(
+    (left, right) => left.sortOrder - right.sortOrder,
+  )[0];
+  const uploadedImageUrl = listingMediaUrl(primaryMedia);
+
+  if (uploadedImageUrl) {
+    return uploadedImageUrl;
+  }
+
+  const imageUrl = asset?.metadata?.['imageUrl'];
+  return normalizedImageUrl(imageUrl);
+}
+
+export function listingThumbnailUrl(asset: ListingMediaSource): string | null {
+  const primaryMedia = [...(asset?.media || [])].sort(
+    (left, right) => left.sortOrder - right.sortOrder,
+  )[0];
+  const uploadedThumbnailUrl = listingMediaThumbnailUrl(primaryMedia);
+
+  if (uploadedThumbnailUrl) {
+    return uploadedThumbnailUrl;
+  }
+
+  const imageUrl = asset?.metadata?.['imageUrl'];
+  return normalizedImageUrl(imageUrl);
 }

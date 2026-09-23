@@ -44,9 +44,13 @@ const updateUserStatusSchema = z.object({
 });
 
 const updateUserRolesSchema = z.object({
-  roles: z.array(z.enum(roleValues)).min(1).max(roleValues.length).refine((roles) => new Set(roles).size === roles.length, {
-    message: 'Roles must be unique'
-  })
+  roles: z
+    .array(z.enum(roleValues))
+    .min(1)
+    .max(roleValues.length)
+    .refine((roles) => new Set(roles).size === roles.length, {
+      message: 'Roles must be unique'
+    })
 });
 
 const userIdParamsSchema = z.object({

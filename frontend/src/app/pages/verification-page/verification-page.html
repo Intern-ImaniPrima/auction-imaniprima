@@ -1,96 +1,342 @@
-<div class="page">
-  <header class="page-header">
+<div class="verification-page">
+  <header class="verification-header">
     <div>
-      <p class="page-kicker">Compliance</p>
-      <h1 class="page-title">Verification</h1>
-      <p class="page-subtitle">Status akun: {{ session.user().verificationStatus }}</p>
+      <p class="eyebrow">
+        <svg lucideShieldCheck size="16"></svg>
+        Keamanan akun
+      </p>
+      <h1>Verifikasi {{ verificationKind() }}</h1>
+      <p>{{ accountTypeLabel() }} · {{ session.user().email }}</p>
     </div>
+
+    <button
+      type="button"
+      class="icon-button"
+      title="Muat ulang status verifikasi"
+      [disabled]="loading()"
+      (click)="refresh()"
+    >
+      <svg lucideRefreshCw size="19"></svg>
+    </button>
   </header>
 
-  <section class="grid two">
-    <article class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Submit Request</h2>
-      </div>
-      <form class="panel-body form-grid" [formGroup]="form" (ngSubmit)="submit()">
-        <div class="inline-fields">
-          <div class="field">
-            <label for="document-type">Document Type</label>
-            <select id="document-type" formControlName="documentType">
-              <option value="PERSONAL_ID">PERSONAL_ID</option>
-              <option value="COMPANY_LEGAL_DOCUMENT">COMPANY_LEGAL_DOCUMENT</option>
-              <option value="TAX_DOCUMENT">TAX_DOCUMENT</option>
-              <option value="BUSINESS_LICENSE">BUSINESS_LICENSE</option>
-              <option value="OTHER">OTHER</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="document-number">Document Number</label>
-            <input id="document-number" type="text" formControlName="documentNumber" />
-          </div>
-        </div>
-        <div class="field">
-          <label for="document-url">Document URL</label>
-          <input id="document-url" type="url" formControlName="documentUrl" />
-        </div>
-        <div class="field">
-          <label for="company-name">Company Name</label>
-          <input id="company-name" type="text" formControlName="companyName" />
-        </div>
-        <div class="field">
-          <label for="submitted-note">Note</label>
-          <textarea id="submitted-note" formControlName="submittedNote"></textarea>
-        </div>
-        <button type="submit" class="btn primary">
-          <svg lucideSend size="17"></svg>
-          Submit
-        </button>
-      </form>
-    </article>
+  @if (notice()) {
+    <div class="feedback success" role="status">
+      <svg lucideCheckCircle2 size="19"></svg>
+      <span>{{ notice() }}</span>
+      <button type="button" title="Tutup pesan" (click)="notice.set(null)">
+        <svg lucideX size="17"></svg>
+      </button>
+    </div>
+  }
 
-    <article class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Review Queue</h2>
+  @if (error()) {
+    <div class="feedback error" role="alert">
+      <svg lucideAlertCircle size="19"></svg>
+      <span>{{ error() }}</span>
+      <button type="button" title="Tutup pesan" (click)="error.set(null)">
+        <svg lucideX size="17"></svg>
+      </button>
+    </div>
+  }
+
+  <section class="status-overview" [attr.data-status]="effectiveStatus()">
+    <div class="status-summary">
+      <span class="status-icon">
+        @switch (effectiveStatus()) {
+          @case ('VERIFIED') {
+            <svg lucideCheckCircle2 size="27"></svg>
+          }
+          @case ('PENDING') {
+            <svg lucideClock3 size="27"></svg>
+          }
+          @case ('REJECTED') {
+            <svg lucideXCircle size="27"></svg>
+          }
+          @default {
+            <svg lucideIdCard size="27"></svg>
+          }
+        }
+      </span>
+      <div>
+        <span class="status-label">Status verifikasi</span>
+        <h2>{{ statusLabel() }}</h2>
+        <p>{{ statusDescription() }}</p>
       </div>
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Company</th>
-              <th>Document</th>
-              <th>Status</th>
-              <th>Created</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (request of store.verifications(); track request.id) {
-              <tr>
-                <td>{{ request.companyName || '-' }}</td>
-                <td>{{ request.documentType }}</td>
-                <td>
-                  <span class="status" [class.ok]="request.status === 'APPROVED'" [class.stop]="request.status === 'REJECTED'" [class.wait]="request.status === 'PENDING'">
-                    {{ request.status }}
-                  </span>
-                </td>
-                <td>{{ request.createdAt | date: 'dd MMM HH:mm' }}</td>
-                <td>
-                  <div class="button-row">
-                    <button type="button" class="btn secondary" [disabled]="!canReview() || request.status !== 'PENDING'" (click)="store.approveVerification(request.id)">
-                      <svg lucideCircleCheck size="16"></svg>
-                      Approve
-                    </button>
-                    <button type="button" class="btn danger" [disabled]="!canReview() || request.status !== 'PENDING'" (click)="store.rejectVerification(request.id)">
-                      <svg lucideX size="16"></svg>
-                      Reject
-                    </button>
-                  </div>
-                </td>
-              </tr>
+      <span class="status-badge">{{ statusLabel() }}</span>
+    </div>
+
+    <ol class="verification-progress" aria-label="Tahapan verifikasi">
+      <li [class.active]="progressStep() >= 1" [class.current]="progressStep() === 1">
+        <span>
+          @if (progressStep() > 1) {
+            <svg lucideCheck size="16"></svg>
+          } @else {
+            1
+          }
+        </span>
+        <div><strong>Dokumen</strong><small>Data diajukan</small></div>
+      </li>
+      <li [class.active]="progressStep() >= 2" [class.current]="progressStep() === 2">
+        <span>
+          @if (progressStep() > 2) {
+            <svg lucideCheck size="16"></svg>
+          } @else {
+            2
+          }
+        </span>
+        <div><strong>Peninjauan</strong><small>Pemeriksaan Admin</small></div>
+      </li>
+      <li [class.active]="progressStep() >= 3" [class.current]="progressStep() === 3">
+        <span>3</span>
+        <div><strong>Selesai</strong><small>Status akun aktif</small></div>
+      </li>
+    </ol>
+  </section>
+
+  @if (canSubmit()) {
+    <section class="submission-section">
+      <div class="section-heading">
+        <div>
+          <p class="section-kicker">
+            {{ effectiveStatus() === 'REJECTED' ? 'Pengajuan ulang' : 'Pengajuan baru' }}
+          </p>
+          <h2>Dokumen {{ verificationKind() }}</h2>
+          <p>PDF, JPG, atau PNG dengan ukuran maksimal 5 MB.</p>
+        </div>
+      </div>
+
+      <div class="submission-layout">
+        <form [formGroup]="form" (ngSubmit)="submit()">
+          <div class="field-grid">
+            <label class="field">
+              <span>Jenis dokumen</span>
+              <select formControlName="documentType">
+                @for (option of documentOptions(); track option.value) {
+                  <option [value]="option.value">{{ option.label }}</option>
+                }
+              </select>
+            </label>
+
+            <label class="field">
+              <span>{{ isSeller() ? 'Nomor dokumen' : 'Nomor identitas' }}</span>
+              <input
+                type="text"
+                formControlName="documentNumber"
+                [placeholder]="isSeller() ? 'Contoh: NIB 1234567890' : 'Nomor sesuai dokumen'"
+              />
+              @if (form.controls.documentNumber.touched && form.controls.documentNumber.invalid) {
+                <small class="field-error">Nomor dokumen wajib diisi.</small>
+              }
+            </label>
+          </div>
+
+          @if (isSeller()) {
+            <label class="field">
+              <span>Nama badan usaha</span>
+              <input
+                type="text"
+                formControlName="companyName"
+                placeholder="Nama legal perusahaan"
+              />
+              @if (form.controls.companyName.touched && form.controls.companyName.invalid) {
+                <small class="field-error">Nama badan usaha wajib diisi.</small>
+              }
+            </label>
+          }
+
+          <label class="field">
+            <span>Catatan pengajuan <em>Opsional</em></span>
+            <textarea
+              rows="4"
+              formControlName="submittedNote"
+              placeholder="Informasi tambahan untuk reviewer"
+            ></textarea>
+          </label>
+
+          <div
+            class="document-dropzone"
+            [class.dragging]="draggingFile()"
+            [class.has-file]="selectedFile()"
+            (dragover)="onDragOver($event)"
+            (dragleave)="onDragLeave($event)"
+            (drop)="onDrop($event)"
+          >
+            <input
+              #documentInput
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+              (change)="onFileInput($event)"
+            />
+
+            @if (selectedFile(); as file) {
+              <span class="file-icon"><svg lucideFileCheck2 size="24"></svg></span>
+              <div class="file-copy">
+                <strong>{{ file.name }}</strong>
+                <small>{{ formatBytes(file.size) }} · Siap diunggah</small>
+              </div>
+              <button
+                type="button"
+                class="remove-file"
+                title="Hapus dokumen terpilih"
+                (click)="clearSelectedFile()"
+              >
+                <svg lucideX size="18"></svg>
+              </button>
+            } @else {
+              <span class="upload-icon"><svg lucideUploadCloud size="28"></svg></span>
+              <div class="file-copy">
+                <strong>Tarik dokumen ke area ini</strong>
+                <small>atau pilih dari perangkat</small>
+              </div>
+              <button type="button" class="select-file" (click)="documentInput.click()">
+                Pilih file
+              </button>
             }
-          </tbody>
-        </table>
+          </div>
+
+          <div class="form-actions">
+            <span>
+              <svg lucideShieldCheck size="17"></svg>
+              Dokumen hanya dapat diakses pemilik akun dan Admin.
+            </span>
+            <button type="submit" class="primary-action" [disabled]="submitting()">
+              <svg lucideSend size="17"></svg>
+              {{ submitting() ? 'Mengirim...' : 'Kirim pengajuan' }}
+            </button>
+          </div>
+        </form>
+
+        <aside class="document-checklist">
+          <p class="section-kicker">Pemeriksaan dokumen</p>
+          <h3>Pastikan data terbaca jelas</h3>
+          <ul>
+            <li><svg lucideCheck size="16"></svg><span>Nama dan nomor sesuai data akun</span></li>
+            <li><svg lucideCheck size="16"></svg><span>Dokumen masih berlaku</span></li>
+            <li><svg lucideCheck size="16"></svg><span>Tidak terpotong atau buram</span></li>
+            @if (isSeller()) {
+              <li><svg lucideCheck size="16"></svg><span>Nama badan usaha konsisten</span></li>
+            }
+          </ul>
+        </aside>
       </div>
-    </article>
+    </section>
+  } @else if (effectiveStatus() === 'PENDING') {
+    <section class="state-message pending">
+      <span><svg lucideClock3 size="25"></svg></span>
+      <div>
+        <p class="section-kicker">Pengajuan terkirim</p>
+        <h2>Dokumen sedang diperiksa</h2>
+        <p>Keputusan dan catatan reviewer akan muncul pada riwayat verifikasi.</p>
+      </div>
+    </section>
+  } @else {
+    <section class="state-message verified">
+      <span><svg lucideCheckCircle2 size="25"></svg></span>
+      <div>
+        <p class="section-kicker">Verifikasi selesai</p>
+        <h2>{{ accountTypeLabel() }} telah terverifikasi</h2>
+        <p>Status ini digunakan pada listing, penawaran, dan transaksi marketplace.</p>
+      </div>
+    </section>
+  }
+
+  <section class="history-section">
+    <div class="section-heading">
+      <div>
+        <p class="section-kicker">Riwayat</p>
+        <h2>Pengajuan verifikasi</h2>
+      </div>
+      <span class="history-count">{{ requests().length }} pengajuan</span>
+    </div>
+
+    @if (loading()) {
+      <div class="loading-state">
+        <span></span>
+        <p>Memuat riwayat verifikasi...</p>
+      </div>
+    } @else if (requests().length === 0) {
+      <div class="empty-state">
+        <svg lucideFileText size="27"></svg>
+        <div>
+          <h3>Belum ada pengajuan</h3>
+          <p>Riwayat dokumen dan keputusan reviewer akan tersimpan di sini.</p>
+        </div>
+      </div>
+    } @else {
+      <div class="request-list">
+        @for (request of requests(); track request.id) {
+          <article class="request-item" [attr.data-status]="request.status">
+            <header>
+              <div class="request-title">
+                <span><svg lucideFileText size="20"></svg></span>
+                <div>
+                  <strong>{{ documentTypeLabel(request.documentType) }}</strong>
+                  <small>{{ request.createdAt | date: 'dd MMMM yyyy, HH:mm' }}</small>
+                </div>
+              </div>
+              <span class="request-status">{{ requestStatusLabel(request.status) }}</span>
+            </header>
+
+            <dl class="request-details">
+              <div>
+                <dt>Nomor dokumen</dt>
+                <dd>{{ request.documentNumber || 'Tidak dicantumkan' }}</dd>
+              </div>
+              @if (request.companyName) {
+                <div>
+                  <dt>Badan usaha</dt>
+                  <dd>{{ request.companyName }}</dd>
+                </div>
+              }
+              <div>
+                <dt>Nama file</dt>
+                <dd>{{ documentName(request) }}</dd>
+              </div>
+              <div>
+                <dt>Ukuran</dt>
+                <dd>{{ formatBytes(request.documentSizeBytes) }}</dd>
+              </div>
+            </dl>
+
+            @if (request.submittedNote || request.reviewNote) {
+              <div class="request-notes">
+                @if (request.submittedNote) {
+                  <div>
+                    <span>Catatan pengajuan</span>
+                    <p>{{ request.submittedNote }}</p>
+                  </div>
+                }
+                @if (request.reviewNote) {
+                  <div class="review-note" [class.rejected]="request.status === 'REJECTED'">
+                    <span>Catatan reviewer</span>
+                    <p>{{ request.reviewNote }}</p>
+                  </div>
+                }
+              </div>
+            }
+
+            <footer>
+              <span>
+                @if (request.reviewedAt) {
+                  Ditinjau {{ request.reviewedAt | date: 'dd MMM yyyy, HH:mm' }}
+                } @else {
+                  Menunggu peninjauan Admin
+                }
+              </span>
+              <button
+                type="button"
+                class="download-action"
+                [disabled]="downloadBusyId() === request.id"
+                (click)="downloadDocument(request)"
+              >
+                <svg lucideDownload size="16"></svg>
+                {{ downloadBusyId() === request.id ? 'Menyiapkan...' : 'Unduh dokumen' }}
+              </button>
+            </footer>
+          </article>
+        }
+      </div>
+    }
   </section>
 </div>

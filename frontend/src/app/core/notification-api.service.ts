@@ -5,12 +5,14 @@ import { Notification, NotificationReadFilter, NotificationType, PageResult } fr
 import { ApiClientService } from './api-client.service';
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class NotificationApiService {
   private readonly api = inject(ApiClientService);
 
-  listMyNotifications(options: { read?: NotificationReadFilter; type?: NotificationType; limit?: number } = {}): Observable<PageResult<Notification>> {
+  listMyNotifications(
+    options: { read?: NotificationReadFilter; type?: NotificationType; limit?: number } = {},
+  ): Observable<PageResult<Notification>> {
     const params = new URLSearchParams();
 
     params.set('read', options.read || 'ALL');

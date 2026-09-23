@@ -148,11 +148,13 @@ describe('Availability routes', () => {
       })
     );
 
-    const response = await request(app).patch(`/api/v1/assets/${assetId}/availabilities/${availabilityId}/cancel`);
+    const response = await request(app).patch(
+      `/api/v1/assets/${assetId}/availabilities/${availabilityId}/cancel`
+    );
 
     expect(response.status).toBe(200);
     expect(response.body.message).toBe('Availability cancelled successfully');
-    expect(availabilityService.cancel).toHaveBeenCalledWith( assetId, availabilityId, {
+    expect(availabilityService.cancel).toHaveBeenCalledWith(assetId, availabilityId, {
       userId: mockAuthState.userId,
       roles: mockAuthState.roles
     });

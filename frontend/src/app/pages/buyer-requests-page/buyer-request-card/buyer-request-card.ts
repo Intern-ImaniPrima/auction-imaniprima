@@ -1,13 +1,13 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LucideArrowRight, LucideMapPin } from '@lucide/angular';
+import { LucideArrowRight, LucideCheck, LucideClock3 } from '@lucide/angular';
 
 import { Auction, Bid, ServiceRequest, ServiceRequestStatus } from '../../../core/models';
 
 @Component({
   selector: 'app-buyer-request-card',
-  imports: [DatePipe, DecimalPipe, RouterLink, LucideArrowRight, LucideMapPin],
+  imports: [DatePipe, DecimalPipe, RouterLink, LucideArrowRight, LucideCheck, LucideClock3],
   templateUrl: './buyer-request-card.html',
   styleUrl: './buyer-request-card.scss',
 })
@@ -22,6 +22,43 @@ export class BuyerRequestCard {
         .filter((bid) => ['ACTIVE', 'WINNING'].includes(bid.status))
         .sort((left, right) => left.amount - right.amount)[0] || null,
   );
+
+  readonly activeBidCount = computed(
+    () => this.bids().filter((bid) => bid.status === 'ACTIVE').length,
+  );
+
+  readonly selectedBid = computed(
+    () => this.bids().find((bid) => bid.status === 'WINNING') || null,
+  );
+
+  readonly hasOrder = computed(() => Boolean(this.auction()?.order));
+
+  readonly stateLabel = computed(() => {
+    if (this.hasOrder()) return 'Seller dipilih';
+    if (this.request().status === 'ON_AUCTION') return 'Menerima bid';
+    return this.requestStatusLabel(this.request().status);
+  });
+
+  readonly actionLabel = computed(() => {
+    if (this.hasOrder()) return 'Buka pesanan';
+    if (this.request().status === 'DRAFT') return 'Lanjutkan draft';
+    if (this.request().status === 'ON_AUCTION' && this.bids().length) return 'Bandingkan penawaran';
+    return 'Lihat kebutuhan';
+  });
+
+  readonly actionRoute = computed(() => {
+    const orderId = this.auction()?.order?.id;
+    return orderId ? ['/orders', orderId] : ['/buyer/requests', this.request().id];
+  });
+
+  readonly actionAriaLabel = computed(() => `Lihat detail ${this.request().title}`);
+
+  readonly stage = computed(() => {
+    if (this.hasOrder() || this.request().status === 'CLOSED') return 4;
+    if (this.request().status === 'ON_AUCTION') return 3;
+    if (this.request().status === 'OPEN') return 2;
+    return 1;
+  });
 
   readonly progressLabel = computed(() => {
     const request = this.request();

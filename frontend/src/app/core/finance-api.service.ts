@@ -1,11 +1,20 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { Order, PageResult, Payment, PaymentTargetType, RentalOrder, Wallet, WalletTransaction } from './models';
+import {
+  Order,
+  PageResult,
+  Payment,
+  PaymentReceipt,
+  PaymentTargetType,
+  RentalOrder,
+  Wallet,
+  WalletTransaction,
+} from './models';
 import { ApiClientService } from './api-client.service';
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class FinanceApiService {
   private readonly api = inject(ApiClientService);
@@ -18,16 +27,16 @@ export class FinanceApiService {
     amount: number,
     currency = 'IDR',
     description?: string,
-    idempotencyKey = crypto.randomUUID()
+    idempotencyKey = crypto.randomUUID(),
   ): Observable<Wallet> {
     return this.api.post<Wallet>(
       '/wallet/top-ups',
       {
         amount,
         currency,
-        description
+        description,
       },
-      { idempotencyKey }
+      { idempotencyKey },
     );
   }
 
@@ -50,15 +59,19 @@ export class FinanceApiService {
   pay(
     targetType: PaymentTargetType,
     targetId: string,
-    idempotencyKey = crypto.randomUUID()
+    idempotencyKey = crypto.randomUUID(),
   ): Observable<Payment> {
     return this.api.post<Payment>(
       '/payments',
       {
         targetType,
-        targetId
+        targetId,
       },
-      { idempotencyKey }
+      { idempotencyKey },
     );
+  }
+
+  getReceipt(targetType: PaymentTargetType, targetId: string): Observable<PaymentReceipt> {
+    return this.api.get<PaymentReceipt>(`/payments/receipts/${targetType}/${targetId}`);
   }
 }

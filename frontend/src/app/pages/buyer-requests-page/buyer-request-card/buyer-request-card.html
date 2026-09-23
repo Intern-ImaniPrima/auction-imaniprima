@@ -1,55 +1,78 @@
-<article class="request-card" [attr.data-status]="request().status">
-  <header>
-    <span class="request-category">{{ request().category?.name || request().requestType }}</span>
-    <span class="request-status" [attr.data-status]="request().status">
-      {{ requestStatusLabel(request().status) }}
-    </span>
-  </header>
+<article class="requirement-card" [attr.data-status]="request().status" [class.has-order]="hasOrder()">
+  <span class="status-rail" aria-hidden="true"></span>
 
-  <div class="request-card-copy">
-    <h3>{{ request().title }}</h3>
-    <p>{{ request().description || 'Tidak ada catatan tambahan.' }}</p>
-  </div>
+  <div class="requirement-main">
+    <div class="requirement-copy">
+      <div class="requirement-meta">
+        <span class="state-badge" [attr.data-status]="request().status">{{ stateLabel() }}</span>
+        <span class="category-badge">{{ request().category?.name || request().requestType }}</span>
+        <span class="updated-copy">
+          <svg lucideClock3 size="13"></svg>
+          Diperbarui {{ request().updatedAt || request().createdAt | date: 'dd MMM, HH.mm' }}
+        </span>
+      </div>
 
-  <div class="request-card-route">
-    <span><svg lucideMapPin size="16"></svg>{{ request().originLocation || 'Fleksibel' }}</span>
-    <svg lucideArrowRight size="16"></svg>
-    <span>{{ request().destinationLocation || 'Lokasi layanan' }}</span>
-  </div>
+      <h3>{{ request().title }}</h3>
+      <p>{{ request().description || 'Tidak ada catatan tambahan.' }}</p>
 
-  <dl class="request-card-facts">
-    <div>
-      <dt>Jadwal layanan</dt>
-      <dd>{{ request().startAt | date: 'dd MMM yyyy, HH:mm' }}</dd>
+      <div class="requirement-facts">
+        <span>{{ request().startAt | date: 'dd MMM yyyy' }} · {{ request().startAt | date: 'HH.mm' }}–{{ request().endAt | date: 'HH.mm' }}</span>
+        <span>{{ request().originLocation || 'Lokasi fleksibel' }}</span>
+        <span>Anggaran {{ request().currency }} {{ request().maxBudget || 0 | number: '1.0-0' }}</span>
+      </div>
     </div>
-    <div>
-      <dt>Anggaran maksimum</dt>
-      <dd>{{ request().currency }} {{ request().maxBudget || 0 | number: '1.0-0' }}</dd>
-    </div>
-    <div>
-      <dt>Penawaran terbaik</dt>
-      <dd>
+
+    @if (hasOrder()) {
+      <div class="seller-summary">
+        <small>SELLER TERPILIH</small>
+        <strong><svg lucideCheck size="16"></svg>{{ selectedBid()?.bidder?.name || 'Seller terpilih' }}</strong>
+        <span>{{ selectedBid()?.asset?.name || 'Listing layanan terpilih' }}</span>
+        <b>{{ selectedBid()?.currency || auction()?.order?.currency }} {{ selectedBid()?.amount || auction()?.order?.amount || 0 | number: '1.0-0' }}</b>
+      </div>
+    } @else if (request().status === 'DRAFT') {
+      <div class="draft-completeness">
+        <div><small>KELENGKAPAN DRAFT</small><strong>100%</strong></div>
+        <span><i></i></span>
+        <p>Spesifikasi tersimpan dan siap diperiksa sebelum dibuka.</p>
+      </div>
+    } @else {
+      <div class="offer-summary">
+        <small>{{ bestBid() ? 'PENAWARAN TERBAIK' : 'STATUS PENAWARAN' }}</small>
         @if (bestBid(); as bid) {
-          {{ bid.currency }} {{ bid.amount | number: '1.0-0' }}
+          <strong>{{ bid.currency }} {{ bid.amount | number: '1.0-0' }}</strong>
+          <span>{{ activeBidCount() }} seller masih mengajukan bid</span>
         } @else {
-          Belum ada
+          <strong>Belum ada bid</strong>
+          <span>Seller dapat mengirim penawaran saat lelang aktif.</span>
         }
-      </dd>
-    </div>
-  </dl>
+      </div>
+    }
 
-  <footer>
-    <div class="request-progress">
-      <span>{{ progressLabel() }}</span>
-      <small>{{ bids().length }} penawaran diterima</small>
+    <div class="requirement-actions">
+      @if (hasOrder()) {
+        <span class="payment-state">MENUNGGU PEMBAYARAN SIMULASI</span>
+      }
+      <a
+        [routerLink]="actionRoute()"
+        class="request-detail-link"
+        [attr.aria-label]="actionAriaLabel()"
+      >
+        {{ actionLabel() }}
+        <svg lucideArrowRight size="16"></svg>
+      </a>
+      <small>{{ progressLabel() }}</small>
     </div>
-    <a
-      [routerLink]="['/buyer/requests', request().id]"
-      class="request-detail-link"
-      [attr.aria-label]="'Lihat detail ' + request().title"
-    >
-      Lihat detail
-      <svg lucideArrowRight size="17"></svg>
-    </a>
-  </footer>
+  </div>
+
+  <div class="requirement-progress" aria-label="Progress kebutuhan">
+    <span>PROGRES KEBUTUHAN</span>
+    <ol>
+      <li [class.complete]="stage() > 1" [class.active]="stage() === 1">Draft</li>
+      <li [class.complete]="stage() > 2" [class.active]="stage() === 2">Dibuka ke seller</li>
+      <li [class.complete]="stage() > 3" [class.active]="stage() === 3">
+        {{ bids().length ? bids().length + ' penawaran' : 'Penawaran' }}
+      </li>
+      <li [class.active]="stage() === 4">Seller dipilih</li>
+    </ol>
+  </div>
 </article>

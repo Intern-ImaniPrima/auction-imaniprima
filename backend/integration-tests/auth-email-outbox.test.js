@@ -1,5 +1,4 @@
-process.env.AUTH_EMAIL_OUTBOX_ENCRYPTION_SECRET =
-  'integration-test-auth-email-outbox-encryption-secret';
+process.env.AUTH_EMAIL_OUTBOX_ENCRYPTION_SECRET = 'integration-test-auth-email-outbox-encryption-secret';
 
 jest.mock('../src/modules/auth/auth-email.service', () => ({
   sendEmailVerification: jest.fn(),
@@ -9,12 +8,8 @@ jest.mock('../src/modules/auth/auth-email.service', () => ({
 const crypto = require('crypto');
 
 const prisma = require('../src/config/prisma');
-const {
-  AUTH_EMAIL_OUTBOX_STATUSES
-} = require('../src/constants/auth-email');
-const {
-  decryptToken
-} = require('../src/modules/auth/auth-email-outbox-crypto');
+const { AUTH_EMAIL_OUTBOX_STATUSES } = require('../src/constants/auth-email');
+const { decryptToken } = require('../src/modules/auth/auth-email-outbox-crypto');
 const authEmailService = require('../src/modules/auth/auth-email.service');
 const {
   enqueueEmailVerification,

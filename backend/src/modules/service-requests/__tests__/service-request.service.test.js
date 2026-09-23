@@ -1,5 +1,13 @@
 jest.mock('../../../config/prisma', () => ({
+  $queryRaw: jest.fn(),
   $transaction: jest.fn(),
+  auction: {
+    findFirst: jest.fn(),
+    updateMany: jest.fn()
+  },
+  bid: {
+    updateMany: jest.fn()
+  },
   category: {
     findUnique: jest.fn()
   },
@@ -25,6 +33,8 @@ jest.mock('../../marketplace-config/marketplace-config.service', () => ({
 
 const prisma = require('../../../config/prisma');
 const { ASSET_TYPES } = require('../../../constants/assets');
+const { AUCTION_STATUSES, AUCTION_TYPES } = require('../../../constants/auctions');
+const { BID_STATUSES } = require('../../../constants/bids');
 const ROLES = require('../../../constants/roles');
 const {
   PUBLIC_SERVICE_REQUEST_STATUSES,
@@ -41,6 +51,7 @@ const serviceRequestId = '55555555-5555-4555-8555-555555555555';
 const categoryId = '66666666-6666-4666-8666-666666666666';
 const loadAttributeId = '77777777-7777-4777-8777-777777777777';
 const locationAttributeId = '88888888-8888-4888-8888-888888888888';
+const auctionId = '99999999-9999-4999-8999-999999999999';
 
 const buyerAuth = {
   userId: buyerId,
@@ -519,13 +530,11 @@ describe('Service request service', () => {
   });
 
   it('updates editable service request by owner', async () => {
-    prisma.serviceRequest.findUnique
-      .mockResolvedValueOnce(createServiceRequest())
-      .mockResolvedValueOnce(
-        createServiceRequest({
-          title: 'Updated request'
-        })
-      );
+    prisma.serviceRequest.findUnique.mockResolvedValueOnce(createServiceRequest()).mockResolvedValueOnce(
+      createServiceRequest({
+        title: 'Updated request'
+      })
+    );
     prisma.serviceRequest.updateMany.mockResolvedValue({ count: 1 });
 
     const result = await serviceRequestService.update(serviceRequestId, buyerAuth, createUser(), {
@@ -599,14 +608,12 @@ describe('Service request service', () => {
   });
 
   it('opens draft service request', async () => {
-    prisma.serviceRequest.findUnique
-      .mockResolvedValueOnce(createServiceRequest())
-      .mockResolvedValueOnce(
-        createServiceRequest({
-          status: SERVICE_REQUEST_STATUSES.OPEN,
-          openedAt: new Date('2026-07-01T01:00:00.000Z')
-        })
-      );
+    prisma.serviceRequest.findUnique.mockResolvedValueOnce(createServiceRequest()).mockResolvedValueOnce(
+      createServiceRequest({
+        status: SERVICE_REQUEST_STATUSES.OPEN,
+        openedAt: new Date('2026-07-01T01:00:00.000Z')
+      })
+    );
     prisma.serviceRequest.updateMany.mockResolvedValue({ count: 1 });
 
     const result = await serviceRequestService.open(serviceRequestId, buyerAuth, createUser());
@@ -633,10 +640,12 @@ describe('Service request service', () => {
       })
     );
 
-    await expect(serviceRequestService.open(serviceRequestId, buyerAuth, createUser())).rejects.toMatchObject({
-      statusCode: 409,
-      message: 'Service request schedule must start in the future before opening'
-    });
+    await expect(serviceRequestService.open(serviceRequestId, buyerAuth, createUser())).rejects.toMatchObject(
+      {
+        statusCode: 409,
+        message: 'Service request schedule must start in the future before opening'
+      }
+    );
 
     expect(prisma.serviceRequest.updateMany).not.toHaveBeenCalled();
   });
@@ -696,6 +705,86 @@ describe('Service request service', () => {
     expect(result.status).toBe(SERVICE_REQUEST_STATUSES.CANCELLED);
   });
 
+  it('cancels an active reverse auction together with its service request and rejects open bids', async () => {
+    prisma.serviceRequest.findUnique
+      .mockResolvedValueOnce(
+        createServiceRequest({
+          status: SERVICE_REQUEST_STATUSES.ON_AUCTION
+        })
+      )
+      .mockResolvedValueOnce(
+        createServiceRequest({
+          status: SERVICE_REQUEST_STATUSES.ON_AUCTION
+        })
+      )
+      .mockResolvedValueOnce(
+        createServiceRequest({
+          status: SERVICE_REQUEST_STATUSES.CANCELLED,
+          cancelledAt: new Date('2026-07-01T01:00:00.000Z')
+        })
+      );
+    prisma.auction.findFirst.mockResolvedValue({ id: auctionId });
+    prisma.serviceRequest.updateMany.mockResolvedValue({ count: 1 });
+    prisma.auction.updateMany.mockResolvedValue({ count: 1 });
+    prisma.bid.updateMany.mockResolvedValue({ count: 2 });
+
+    const result = await serviceRequestService.cancel(serviceRequestId, buyerAuth);
+
+    expect(prisma.serviceRequest.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: serviceRequestId,
+        status: SERVICE_REQUEST_STATUSES.ON_AUCTION,
+        updatedAt: new Date('2026-07-01T00:00:00.000Z')
+      },
+      data: {
+        status: SERVICE_REQUEST_STATUSES.CANCELLED,
+        cancelledAt: expect.any(Date)
+      }
+    });
+    expect(prisma.auction.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: auctionId,
+        serviceRequestId,
+        auctionType: AUCTION_TYPES.REVERSE,
+        status: {
+          in: [AUCTION_STATUSES.SCHEDULED, AUCTION_STATUSES.OPEN]
+        }
+      },
+      data: {
+        status: AUCTION_STATUSES.CANCELLED,
+        cancelledAt: expect.any(Date)
+      }
+    });
+    expect(prisma.bid.updateMany).toHaveBeenCalledWith({
+      where: {
+        auctionId,
+        status: BID_STATUSES.ACTIVE
+      },
+      data: {
+        status: BID_STATUSES.REJECTED
+      }
+    });
+    expect(result.status).toBe(SERVICE_REQUEST_STATUSES.CANCELLED);
+  });
+
+  it('rejects cancellation when an on-auction request has no cancellable reverse auction', async () => {
+    prisma.serviceRequest.findUnique.mockResolvedValue(
+      createServiceRequest({
+        status: SERVICE_REQUEST_STATUSES.ON_AUCTION
+      })
+    );
+    prisma.auction.findFirst.mockResolvedValue(null);
+
+    await expect(serviceRequestService.cancel(serviceRequestId, buyerAuth)).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Active reverse auction is no longer available for cancellation'
+    });
+
+    expect(prisma.serviceRequest.updateMany).not.toHaveBeenCalled();
+    expect(prisma.auction.updateMany).not.toHaveBeenCalled();
+    expect(prisma.bid.updateMany).not.toHaveBeenCalled();
+  });
+
   it('rejects an update when the service request changes after it is read', async () => {
     prisma.serviceRequest.findUnique.mockResolvedValue(createServiceRequest());
     prisma.serviceRequest.updateMany.mockResolvedValue({ count: 0 });
@@ -714,10 +803,12 @@ describe('Service request service', () => {
     prisma.serviceRequest.findUnique.mockResolvedValue(createServiceRequest());
     prisma.serviceRequest.updateMany.mockResolvedValue({ count: 0 });
 
-    await expect(serviceRequestService.open(serviceRequestId, buyerAuth, createUser())).rejects.toMatchObject({
-      statusCode: 409,
-      message: 'Service request changed while being opened. Please retry'
-    });
+    await expect(serviceRequestService.open(serviceRequestId, buyerAuth, createUser())).rejects.toMatchObject(
+      {
+        statusCode: 409,
+        message: 'Service request changed while being opened. Please retry'
+      }
+    );
   });
 
   it('rejects cancellation when the service request changes after it is read', async () => {
@@ -735,14 +826,12 @@ describe('Service request service', () => {
   });
 
   it('allows admin to cancel buyer service request', async () => {
-    prisma.serviceRequest.findUnique
-      .mockResolvedValueOnce(createServiceRequest())
-      .mockResolvedValueOnce(
-        createServiceRequest({
-          status: SERVICE_REQUEST_STATUSES.CANCELLED,
-          cancelledAt: new Date('2026-07-01T01:00:00.000Z')
-        })
-      );
+    prisma.serviceRequest.findUnique.mockResolvedValueOnce(createServiceRequest()).mockResolvedValueOnce(
+      createServiceRequest({
+        status: SERVICE_REQUEST_STATUSES.CANCELLED,
+        cancelledAt: new Date('2026-07-01T01:00:00.000Z')
+      })
+    );
     prisma.serviceRequest.updateMany.mockResolvedValue({ count: 1 });
 
     const result = await serviceRequestService.cancel(serviceRequestId, adminAuth);

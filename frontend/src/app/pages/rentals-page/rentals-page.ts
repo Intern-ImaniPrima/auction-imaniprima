@@ -3,12 +3,9 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
-  LucideArrowRight,
   LucideBoxes,
-  LucideCalendarDays,
-  LucideCheckCircle2,
   LucideFileText,
-  LucideMapPin,
+  LucideListFilter,
   LucideRefreshCw,
   LucideSearch,
   LucideTruck,
@@ -16,25 +13,45 @@ import {
   LucideWarehouse,
   LucideX,
 } from '@lucide/angular';
+import { finalize, forkJoin } from 'rxjs';
 
-import { Asset, AssetType, Availability, AvailabilityAsset } from '../../core/models';
-import { listingImageUrl } from '../../core/listing-media';
-import { AvailableSlotFilters, RentalApiService } from '../../core/rental-api.service';
+import { activeCategoryAttributes } from '../../core/category-attributes';
+import { listingThumbnailUrl } from '../../core/listing-media';
+import { MarketApiService } from '../../core/market-api.service';
+import { Asset, AssetType, Availability, Category, CategoryAttribute } from '../../core/models';
+import { rentalDurationUnitLabel } from '../../core/rental-booking';
+import {
+  AvailableSlotFilters,
+  CatalogAssetFilters,
+  CatalogAttributeFilter,
+  RentalApiService,
+} from '../../core/rental-api.service';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
-import { RentalFlowSteps } from '../../shared/rental-flow-steps/rental-flow-steps';
 
 type SortMode = 'SOONEST' | 'PRICE_ASC' | 'PRICE_DESC';
 
 interface CatalogFilters {
   query: string;
-  assetType: AssetType | '';
+  categoryId: string;
   startFrom: string;
   maxPrice?: number;
+  attributeFilters: CatalogAttributeFilter[];
+}
+
+interface AttributeFilterDraft {
+  value?: string;
+  min?: string;
+  max?: string;
+}
+
+interface ListingHighlight {
+  label: string;
+  value: string;
 }
 
 interface RentalListing {
-  asset: AvailabilityAsset;
+  asset: Asset;
   slots: Availability[];
   nextSlot: Availability;
   minimumPriceSlot: Availability;
@@ -48,49 +65,70 @@ interface RentalListing {
     DecimalPipe,
     ReactiveFormsModule,
     RouterLink,
-    LucideArrowRight,
     LucideBoxes,
-    LucideCalendarDays,
-    LucideCheckCircle2,
     LucideFileText,
-    LucideMapPin,
+    LucideListFilter,
     LucideRefreshCw,
     LucideSearch,
     LucideTruck,
     LucideUsers,
     LucideWarehouse,
     LucideX,
-    RentalFlowSteps,
   ],
   templateUrl: './rentals-page.html',
   styleUrl: './rentals-page.scss',
 })
 export class RentalsPage implements OnInit {
   private readonly fb = inject(FormBuilder);
+  private readonly marketApi = inject(MarketApiService);
   private readonly rentalApi = inject(RentalApiService);
   private readonly session = inject(SessionService);
   private readonly store = inject(WorkspaceStoreService);
 
   readonly slots = signal<Availability[]>([]);
-  readonly filters = signal<CatalogFilters>({ query: '', assetType: '', startFrom: '' });
+  readonly categories = signal<Category[]>([]);
+  readonly catalogAssets = signal<Asset[]>([]);
+  readonly selectedCategoryId = signal('');
+  readonly attributeFilterDrafts = signal<Record<string, AttributeFilterDraft>>({});
+  readonly filters = signal<CatalogFilters>({
+    query: '',
+    categoryId: '',
+    startFrom: '',
+    attributeFilters: [],
+  });
   readonly sortMode = signal<SortMode>('SOONEST');
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
-  readonly listingImageUrl = listingImageUrl;
+  readonly listingImageUrl = listingThumbnailUrl;
 
   readonly filterForm = this.fb.nonNullable.group({
     query: [''],
-    assetType: [''],
+    categoryId: [''],
     startFrom: [''],
     maxPrice: [''],
   });
+
+  readonly selectedCategory = computed(
+    () => this.categories().find((category) => category.id === this.selectedCategoryId()) || null,
+  );
+
+  readonly filterableAttributes = computed(() =>
+    activeCategoryAttributes(this.selectedCategory())
+      .filter((attribute) => attribute.isFilterable)
+      .sort((left, right) => left.sortOrder - right.sortOrder),
+  );
+
+  readonly catalogAssetsById = computed(
+    () => new Map(this.catalogAssets().map((asset) => [asset.id, asset])),
+  );
 
   readonly listings = computed(() => {
     const groups = new Map<string, RentalListing>();
     const filters = this.filters();
 
     for (const slot of this.slots()) {
-      const asset = slot.asset || this.resolveDemoAsset(slot.assetId);
+      const asset =
+        this.catalogAssetsById().get(slot.assetId) || this.resolveDemoAsset(slot.assetId);
 
       if (!asset || !this.matchesLocalFilters(asset, slot, filters)) {
         continue;
@@ -130,8 +168,15 @@ export class RentalsPage implements OnInit {
 
   readonly activeFilterCount = computed(() => {
     const value = this.filters();
-    return [value.query, value.assetType, value.startFrom, value.maxPrice].filter(Boolean).length;
+    return (
+      [value.query, value.categoryId, value.startFrom, value.maxPrice].filter(Boolean).length +
+      value.attributeFilters.length
+    );
   });
+
+  durationUnitLabel(asset: Asset): string {
+    return rentalDurationUnitLabel(asset.category?.durationUnit);
+  }
 
   ngOnInit(): void {
     this.load();
@@ -141,21 +186,78 @@ export class RentalsPage implements OnInit {
     this.error.set(null);
 
     if (this.session.mode() === 'demo') {
+      this.categories.set(
+        this.store.categories().filter((category) => category.status === 'ACTIVE'),
+      );
+      this.catalogAssets.set(this.store.assets().filter((asset) => asset.status === 'ACTIVE'));
       this.slots.set(this.store.availabilities().filter((slot) => slot.status === 'AVAILABLE'));
       return;
     }
 
     this.loading.set(true);
-    this.rentalApi.listAvailableSlots(this.toApiFilters()).subscribe({
-      next: (result) => {
-        this.slots.set(result.items);
-        this.loading.set(false);
-      },
-      error: (error) => {
-        this.error.set(error?.error?.message || 'Katalog sewa belum dapat dimuat.');
-        this.loading.set(false);
-      },
+    forkJoin({
+      categories: this.marketApi.listCategories(),
+      assets: this.rentalApi.listCatalogAssets(this.toCatalogAssetFilters()),
+      slots: this.rentalApi.listAvailableSlots(this.toApiFilters()),
+    })
+      .pipe(finalize(() => this.loading.set(false)))
+      .subscribe({
+        next: ({ categories, assets, slots }) => {
+          this.categories.set(categories.items.filter((category) => category.status === 'ACTIVE'));
+          this.catalogAssets.set(assets.items);
+          this.slots.set(slots.items);
+        },
+        error: (error) => {
+          this.error.set(error?.error?.message || 'Katalog sewa belum dapat dimuat.');
+        },
+      });
+  }
+
+  chooseCategory(event: Event): void {
+    const categoryId = (event.target as HTMLSelectElement).value;
+    this.selectedCategoryId.set(categoryId);
+    this.attributeFilterDrafts.set({});
+  }
+
+  selectCategory(categoryId: string): void {
+    this.filterForm.controls.categoryId.setValue(categoryId);
+    this.selectedCategoryId.set(categoryId);
+    this.attributeFilterDrafts.set({});
+    this.applyFilters();
+  }
+
+  updateAttributeFilter(
+    attributeId: string,
+    field: keyof AttributeFilterDraft,
+    event: Event,
+  ): void {
+    const value = (event.target as HTMLInputElement | HTMLSelectElement).value;
+
+    this.attributeFilterDrafts.update((current) => {
+      const next = { ...current };
+      const draft = { ...(next[attributeId] || {}) };
+
+      if (value === '') delete draft[field];
+      else draft[field] = value;
+
+      if (Object.keys(draft).length === 0) delete next[attributeId];
+      else next[attributeId] = draft;
+
+      return next;
     });
+  }
+
+  attributeFilterValue(attributeId: string, field: keyof AttributeFilterDraft): string {
+    return this.attributeFilterDrafts()[attributeId]?.[field] || '';
+  }
+
+  attributeOptions(attribute: CategoryAttribute): string[] {
+    const values = attribute.options?.['values'];
+    return Array.isArray(values) ? values.map(String) : [];
+  }
+
+  attributeOptionLabel(option: string): string {
+    return this.formatAttributeValue(option);
   }
 
   applyFilters(): void {
@@ -164,16 +266,19 @@ export class RentalsPage implements OnInit {
 
     this.filters.set({
       query: value.query.trim(),
-      assetType: value.assetType as AssetType | '',
+      categoryId: value.categoryId,
       startFrom: value.startFrom,
       maxPrice: Number.isFinite(maxPrice) ? maxPrice : undefined,
+      attributeFilters: value.categoryId ? this.buildAttributeFilters() : [],
     });
     this.load();
   }
 
   clearFilters(): void {
-    this.filterForm.reset({ query: '', assetType: '', startFrom: '', maxPrice: '' });
-    this.filters.set({ query: '', assetType: '', startFrom: '' });
+    this.filterForm.reset({ query: '', categoryId: '', startFrom: '', maxPrice: '' });
+    this.selectedCategoryId.set('');
+    this.attributeFilterDrafts.set({});
+    this.filters.set({ query: '', categoryId: '', startFrom: '', attributeFilters: [] });
     this.load();
   }
 
@@ -194,6 +299,85 @@ export class RentalsPage implements OnInit {
     return labels[type];
   }
 
+  categoryLabel(asset: Asset): string {
+    return asset.category?.name || this.assetTypeLabel(asset.assetType);
+  }
+
+  listingCountForCategory(categoryId: string): number {
+    return this.listings().filter(
+      (listing) => (listing.asset.categoryId || listing.asset.category?.id) === categoryId,
+    ).length;
+  }
+
+  verifiedListingCount(): number {
+    return this.listings().filter(
+      (listing) => listing.asset.owner?.verificationStatus === 'VERIFIED',
+    ).length;
+  }
+
+  resultLocationCount(): number {
+    return new Set(
+      this.listings()
+        .map((listing) => listing.asset.baseLocation)
+        .filter(Boolean),
+    ).size;
+  }
+
+  availabilityDayLabel(value: string): string {
+    const target = new Date(value);
+    const today = new Date();
+    const dayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+    const targetStart = new Date(
+      target.getFullYear(),
+      target.getMonth(),
+      target.getDate(),
+    ).getTime();
+    const dayDifference = Math.round((targetStart - dayStart) / 86_400_000);
+
+    if (dayDifference === 0) return 'hari ini';
+    if (dayDifference === 1) return 'besok';
+
+    return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' }).format(target);
+  }
+
+  listingHighlights(asset: Asset): ListingHighlight[] {
+    const attributes = (asset.attributeValues || [])
+      .map((attributeValue) => {
+        const definition =
+          attributeValue.categoryAttribute ||
+          this.categories()
+            .flatMap((category) => category.attributes || [])
+            .find((attribute) => attribute.id === attributeValue.categoryAttributeId);
+
+        if (!definition) return null;
+
+        return {
+          label: definition.label,
+          value: this.formatAttributeValue(attributeValue.value),
+          sortOrder: definition.sortOrder,
+        };
+      })
+      .filter(
+        (value): value is ListingHighlight & { sortOrder: number } =>
+          value !== null && value.value !== '',
+      )
+      .sort((left, right) => left.sortOrder - right.sortOrder)
+      .slice(0, 2)
+      .map(({ label, value }) => ({ label, value }));
+
+    if (attributes.length > 0) return attributes;
+
+    const fallback: ListingHighlight[] = [];
+    if (asset.capacityValue !== null && asset.capacityValue !== undefined) {
+      fallback.push({
+        label: 'Kapasitas',
+        value: `${asset.capacityValue}${asset.capacityUnit ? ` ${asset.capacityUnit}` : ''}`,
+      });
+    }
+    if (asset.serviceArea) fallback.push({ label: 'Area layanan', value: asset.serviceArea });
+    return fallback.slice(0, 2);
+  }
+
   durationHours(slot: Availability): number {
     return Math.max(
       1,
@@ -201,16 +385,17 @@ export class RentalsPage implements OnInit {
     );
   }
 
-  private resolveDemoAsset(assetId: string): AvailabilityAsset | null {
-    return (this.store.assets().find((asset) => asset.id === assetId) as Asset | undefined) || null;
+  private resolveDemoAsset(assetId: string): Asset | null {
+    if (this.session.mode() !== 'demo') return null;
+    return this.store.assets().find((asset) => asset.id === assetId) || null;
   }
 
-  private matchesLocalFilters(
-    asset: AvailabilityAsset,
-    slot: Availability,
-    filters: CatalogFilters,
-  ): boolean {
-    if (filters.assetType && asset.assetType !== filters.assetType) return false;
+  private matchesLocalFilters(asset: Asset, slot: Availability, filters: CatalogFilters): boolean {
+    const categoryId = asset.categoryId || asset.category?.id;
+    if (filters.categoryId && categoryId !== filters.categoryId) return false;
+    if (!filters.attributeFilters.every((filter) => this.matchesAttributeFilter(asset, filter))) {
+      return false;
+    }
     if (
       filters.startFrom &&
       new Date(slot.startAt).getTime() < new Date(filters.startFrom).getTime()
@@ -240,10 +425,114 @@ export class RentalsPage implements OnInit {
     const value = this.filters();
     const filters: AvailableSlotFilters = { limit: 100 };
 
-    if (value.assetType) filters.assetType = value.assetType;
     if (value.startFrom) filters.startFrom = new Date(value.startFrom).toISOString();
     if (value.maxPrice !== undefined) filters.maxPrice = value.maxPrice;
 
     return filters;
+  }
+
+  private toCatalogAssetFilters(): CatalogAssetFilters {
+    const value = this.filters();
+    const filters: CatalogAssetFilters = { limit: 100 };
+
+    if (value.categoryId) filters.categoryId = value.categoryId;
+    if (value.attributeFilters.length) filters.attributeFilters = value.attributeFilters;
+
+    return filters;
+  }
+
+  private buildAttributeFilters(): CatalogAttributeFilter[] {
+    return this.filterableAttributes().flatMap<CatalogAttributeFilter>((attribute) => {
+      const draft = this.attributeFilterDrafts()[attribute.id];
+      if (!draft) return [];
+
+      if (attribute.attributeType?.valueType === 'NUMBER') {
+        const min = this.parseOptionalNumber(draft.min);
+        const max = this.parseOptionalNumber(draft.max);
+        if (min === undefined && max === undefined) return [];
+        return [{ categoryAttributeId: attribute.id, min, max }];
+      }
+
+      if (attribute.attributeType?.valueType === 'BOOLEAN') {
+        if (draft.value !== 'true' && draft.value !== 'false') return [];
+        return [{ categoryAttributeId: attribute.id, boolean: draft.value === 'true' }];
+      }
+
+      const value = draft.value?.trim();
+      if (!value) return [];
+
+      if (attribute.attributeType?.valueType === 'SINGLE_SELECT') {
+        return [{ categoryAttributeId: attribute.id, value }];
+      }
+
+      return [{ categoryAttributeId: attribute.id, text: value }];
+    });
+  }
+
+  private matchesAttributeFilter(asset: Asset, filter: CatalogAttributeFilter): boolean {
+    const storedValue = asset.attributeValues?.find(
+      (value) => value.categoryAttributeId === filter.categoryAttributeId,
+    );
+    const rawValue =
+      storedValue?.value ?? this.legacyAttributeValue(asset, filter.categoryAttributeId);
+
+    if (filter.min !== undefined || filter.max !== undefined || filter.number !== undefined) {
+      const numericValue = storedValue?.normalizedNumber ?? Number(rawValue);
+      if (!Number.isFinite(numericValue)) return false;
+      if (filter.number !== undefined && numericValue !== filter.number) return false;
+      if (filter.min !== undefined && numericValue < filter.min) return false;
+      if (filter.max !== undefined && numericValue > filter.max) return false;
+      return true;
+    }
+
+    if (filter.boolean !== undefined) {
+      const booleanValue =
+        storedValue?.normalizedBoolean ??
+        (typeof rawValue === 'boolean' ? rawValue : String(rawValue).toLowerCase() === 'true');
+      return booleanValue === filter.boolean;
+    }
+
+    const normalizedValue = (storedValue?.normalizedText || String(rawValue ?? ''))
+      .trim()
+      .toLowerCase();
+    if (filter.value !== undefined) {
+      return normalizedValue === String(filter.value).trim().toLowerCase();
+    }
+    if (filter.text !== undefined) {
+      return normalizedValue.includes(filter.text.trim().toLowerCase());
+    }
+
+    return true;
+  }
+
+  private legacyAttributeValue(asset: Asset, attributeId: string): unknown {
+    const attribute = this.categories()
+      .flatMap((category) => category.attributes || [])
+      .find((item) => item.id === attributeId);
+
+    if (attribute?.attributeType?.valueType === 'NUMBER') return asset.capacityValue;
+    if (attribute?.attributeType?.valueType === 'LOCATION') {
+      return asset.serviceArea || asset.baseLocation;
+    }
+    return undefined;
+  }
+
+  private parseOptionalNumber(value?: string): number | undefined {
+    if (value === undefined || value.trim() === '') return undefined;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+
+  private formatAttributeValue(value: unknown): string {
+    if (value === null || value === undefined || value === '') return '';
+    if (typeof value === 'boolean') return value ? 'Tersedia' : 'Tidak tersedia';
+    if (Array.isArray(value)) return value.map(String).join(', ');
+    if (typeof value === 'object') return JSON.stringify(value);
+
+    const text = String(value).replaceAll('_', ' ').trim();
+    if (text === text.toUpperCase()) {
+      return text.toLowerCase().replace(/\b\w/g, (character) => character.toUpperCase());
+    }
+    return text;
   }
 }

@@ -12,28 +12,72 @@
   </header>
 
   @if (notice()) {
-    <div class="feedback success" role="status"><svg lucideCheckCircle2 size="17"></svg>{{ notice() }}</div>
+    <div class="feedback success" role="status">
+      <svg lucideCheckCircle2 size="17"></svg>{{ notice() }}
+    </div>
   }
   @if (error()) {
     <div class="feedback error" role="alert">{{ error() }}</div>
   }
 
-  <section class="summary-strip" aria-label="Ringkasan listing">
-    <div><span>Semua listing</span><strong>{{ summary().total }}</strong></div>
-    <div><span>Aktif</span><strong>{{ summary().active }}</strong></div>
-    <div><span>Menunggu tinjauan</span><strong>{{ summary().review }}</strong></div>
-    <div><span>Perlu diselesaikan</span><strong>{{ summary().draft }}</strong></div>
-    <div><span>Jadwal tersedia</span><strong>{{ summary().availableSlots }}</strong></div>
+  <section class="listing-brief" aria-label="Alur publikasi listing">
+    <div class="brief-copy">
+      <p>Alur publikasi</p>
+      <h2>
+        {{
+          summary().total
+            ? summary().total + ' listing sedang dikelola'
+            : 'Siapkan listing pertama Anda'
+        }}
+      </h2>
+      <span>Lengkapi layanan, kirim untuk ditinjau, lalu buka jadwal pemesanan.</span>
+    </div>
+
+    <div class="brief-stages">
+      <div [class.attention]="summary().draft > 0">
+        <span>Perlu dilengkapi</span>
+        <strong>{{ summary().draft }}</strong>
+        <small>Draft atau revisi</small>
+      </div>
+      <div [class.attention]="summary().review > 0">
+        <span>Dalam tinjauan</span>
+        <strong>{{ summary().review }}</strong>
+        <small>Menunggu admin</small>
+      </div>
+      <div class="ready">
+        <span>Sudah tayang</span>
+        <strong>{{ summary().active }}</strong>
+        <small>Dapat ditemukan buyer</small>
+      </div>
+    </div>
+
+    <div class="slot-callout">
+      <span>Slot siap dipesan</span>
+      <strong>{{ summary().availableSlots }}</strong>
+      <small>Dari seluruh listing aktif</small>
+    </div>
   </section>
 
   <nav class="workspace-tabs" role="tablist" aria-label="Tampilan Seller Workspace">
-    <button type="button" role="tab" [class.active]="activeTab() === 'LISTINGS'" (click)="setTab('LISTINGS')">
+    <button
+      type="button"
+      role="tab"
+      [class.active]="activeTab() === 'LISTINGS'"
+      (click)="setTab('LISTINGS')"
+    >
       <svg lucideBoxes size="17"></svg>
       Listing
+      <span class="tab-count">{{ summary().total }}</span>
     </button>
-    <button type="button" role="tab" [class.active]="activeTab() === 'SCHEDULES'" (click)="setTab('SCHEDULES')">
+    <button
+      type="button"
+      role="tab"
+      [class.active]="activeTab() === 'SCHEDULES'"
+      (click)="setTab('SCHEDULES')"
+    >
       <svg lucideCalendarDays size="17"></svg>
       Jadwal
+      <span class="tab-count">{{ summary().availableSlots }}</span>
     </button>
   </nav>
 
@@ -42,7 +86,12 @@
       <div class="listing-toolbar">
         <label class="search-control">
           <svg lucideSearch size="17"></svg>
-          <input type="search" placeholder="Cari listing, kategori, atau lokasi" [value]="query()" (input)="updateQuery($event)" />
+          <input
+            type="search"
+            placeholder="Cari listing, kategori, atau lokasi"
+            [value]="query()"
+            (input)="updateQuery($event)"
+          />
         </label>
         <label class="filter-control">
           <span>Status</span>
@@ -56,13 +105,20 @@
             <option value="ARCHIVED">Diarsipkan</option>
           </select>
         </label>
-        <button type="button" class="icon-action" title="Muat ulang data" [disabled]="loading()" (click)="load()">
+        <button
+          type="button"
+          class="icon-action"
+          title="Muat ulang data"
+          [disabled]="loading()"
+          (click)="load()"
+        >
           <svg lucideRefreshCw size="17"></svg>
         </button>
       </div>
 
       <div class="list-heading" aria-hidden="true">
-        <span>Listing</span><span>Kategori & lokasi</span><span>Status</span><span>Jadwal</span><span>Diperbarui</span><span>Aksi</span>
+        <span>Listing</span><span>Kategori & lokasi</span><span>Status</span><span>Jadwal</span
+        ><span>Diperbarui</span><span>Aksi</span>
       </div>
 
       @if (loading()) {
@@ -74,19 +130,31 @@
       } @else if (filteredAssets().length > 0) {
         <div class="listing-list">
           @for (asset of filteredAssets(); track asset.id) {
-            <article class="listing-row">
+            <article class="listing-row" [attr.data-status]="asset.status">
               <div class="listing-identity">
                 <span class="listing-icon" [attr.data-type]="asset.assetType">
                   @switch (asset.assetType) {
-                    @case ('COURIER_SERVICE') { <svg lucideTruck size="22"></svg> }
-                    @case ('WAREHOUSE') { <svg lucideWarehouse size="22"></svg> }
-                    @case ('MANPOWER') { <svg lucideUsers size="22"></svg> }
-                    @case ('DOCUMENT_HANDLING') { <svg lucideFileText size="22"></svg> }
-                    @default { <svg lucideBoxes size="22"></svg> }
+                    @case ('COURIER_SERVICE') {
+                      <svg lucideTruck size="22"></svg>
+                    }
+                    @case ('WAREHOUSE') {
+                      <svg lucideWarehouse size="22"></svg>
+                    }
+                    @case ('MANPOWER') {
+                      <svg lucideUsers size="22"></svg>
+                    }
+                    @case ('DOCUMENT_HANDLING') {
+                      <svg lucideFileText size="22"></svg>
+                    }
+                    @default {
+                      <svg lucideBoxes size="22"></svg>
+                    }
                   }
                 </span>
                 <span class="listing-copy">
-                  <a [routerLink]="['/assets', asset.id]"><strong>{{ asset.name }}</strong></a>
+                  <a [routerLink]="['/assets', asset.id]"
+                    ><strong>{{ asset.name }}</strong></a
+                  >
                   <small>{{ asset.description || 'Belum ada deskripsi listing.' }}</small>
                   @if (asset.status === 'REJECTED' && asset.reviewNote) {
                     <em>{{ asset.reviewNote }}</em>
@@ -100,7 +168,9 @@
               </div>
 
               <div class="listing-status">
-                <span class="status-badge" [attr.data-status]="asset.status">{{ statusLabel(asset.status) }}</span>
+                <span class="status-badge" [attr.data-status]="asset.status">{{
+                  statusLabel(asset.status)
+                }}</span>
                 @if (asset.status === 'PENDING_APPROVAL' && asset.submittedAt) {
                   <small>Dikirim {{ asset.submittedAt | date: 'dd MMM y' }}</small>
                 }
@@ -119,10 +189,27 @@
               <div class="listing-actions">
                 @if (archiveConfirmationId() === asset.id) {
                   <span class="inline-confirm">Arsipkan?</span>
-                  <button type="button" class="text-action" (click)="archiveConfirmationId.set(null)">Batal</button>
-                  <button type="button" class="text-action danger" [disabled]="action() === 'ARCHIVE:' + asset.id" (click)="archiveListing(asset)">Ya</button>
+                  <button
+                    type="button"
+                    class="text-action"
+                    (click)="archiveConfirmationId.set(null)"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    class="text-action danger"
+                    [disabled]="action() === 'ARCHIVE:' + asset.id"
+                    (click)="archiveListing(asset)"
+                  >
+                    Ya
+                  </button>
                 } @else {
-                  <a class="icon-action" [routerLink]="['/assets', asset.id]" title="Buka detail listing">
+                  <a
+                    class="icon-action"
+                    [routerLink]="['/assets', asset.id]"
+                    title="Buka detail listing"
+                  >
                     <svg lucidePencilLine size="16"></svg>
                   </a>
                   <a
@@ -134,13 +221,23 @@
                     <svg lucideCalendarDays size="16"></svg>
                   </a>
                   @if (canSubmit(asset)) {
-                    <button type="button" class="submit-action" [disabled]="action() === 'SUBMIT:' + asset.id" (click)="submitListing(asset)">
+                    <button
+                      type="button"
+                      class="submit-action"
+                      [disabled]="action() === 'SUBMIT:' + asset.id"
+                      (click)="submitListing(asset)"
+                    >
                       <svg lucideSend size="15"></svg>
                       Kirim
                     </button>
                   }
                   @if (asset.status !== 'ARCHIVED') {
-                    <button type="button" class="icon-action archive" title="Arsipkan listing" (click)="confirmArchive(asset.id)">
+                    <button
+                      type="button"
+                      class="icon-action archive"
+                      title="Arsipkan listing"
+                      (click)="confirmArchive(asset.id)"
+                    >
                       <svg lucideArchive size="16"></svg>
                     </button>
                   }
@@ -153,9 +250,17 @@
         <div class="empty-state">
           <span><svg lucideBoxes size="27"></svg></span>
           <h2>{{ assets().length ? 'Listing tidak ditemukan' : 'Belum ada listing' }}</h2>
-          <p>{{ assets().length ? 'Ubah kata kunci atau filter status.' : 'Buat listing pertama untuk mulai menawarkan layanan.' }}</p>
+          <p>
+            {{
+              assets().length
+                ? 'Ubah kata kunci atau filter status.'
+                : 'Buat listing pertama untuk mulai menawarkan layanan.'
+            }}
+          </p>
           @if (!assets().length) {
-            <button type="button" (click)="openListingForm()"><svg lucidePlus size="16"></svg>Tambah listing</button>
+            <button type="button" (click)="openListingForm()">
+              <svg lucidePlus size="16"></svg>Tambah listing
+            </button>
           }
         </div>
       }
@@ -168,9 +273,13 @@
           <strong>{{ assets().length }}</strong>
         </div>
         @for (asset of assets(); track asset.id) {
-          <button type="button" [class.active]="selectedAssetId() === asset.id" (click)="selectAsset(asset.id)">
+          <button
+            type="button"
+            [class.active]="selectedAssetId() === asset.id"
+            (click)="selectAsset(asset.id)"
+          >
             <span>{{ asset.name }}</span>
-            <small>{{ statusLabel(asset.status) }} · {{ slotCount(asset.id) }} jadwal</small>
+            <small>{{ statusLabel(asset.status) }} | {{ slotCount(asset.id) }} jadwal</small>
           </button>
         } @empty {
           <p>Belum ada listing yang dapat dipilih.</p>
@@ -185,14 +294,36 @@
               <h2>{{ asset.name }}</h2>
               <span><svg lucideMapPin size="14"></svg>{{ asset.baseLocation }}</span>
             </div>
-            <button type="button" class="primary-action" [disabled]="asset.status === 'ARCHIVED'" (click)="openScheduleForm()">
+            <button
+              type="button"
+              class="primary-action"
+              [disabled]="asset.status === 'ARCHIVED'"
+              (click)="openScheduleForm()"
+            >
               <svg lucidePlus size="17"></svg>
               Tambah jadwal
             </button>
           </header>
 
+          <div class="schedule-context">
+            <span><svg lucideCalendarDays size="19"></svg></span>
+            <div>
+              @if (availableSlotCount(asset.id) > 0) {
+                <strong>{{ availableSlotCount(asset.id) }} slot siap dipesan buyer</strong>
+                <p>
+                  {{ slotCount(asset.id) }} jadwal tersimpan untuk listing ini. Periksa konflik
+                  sebelum menambahkan waktu baru.
+                </p>
+              } @else {
+                <strong>Belum ada slot yang dapat dipesan</strong>
+                <p>Tambahkan jadwal tersedia agar listing dapat dipesan dari marketplace.</p>
+              }
+            </div>
+          </div>
+
           <div class="schedule-heading" aria-hidden="true">
-            <span>Tanggal & waktu</span><span>Durasi</span><span>Status</span><span>Harga</span><span>Aksi</span>
+            <span>Tanggal & waktu</span><span>Durasi</span><span>Status</span
+            ><span>Tarif / unit</span><span>Aksi</span>
           </div>
 
           @if (selectedAvailabilities().length > 0) {
@@ -200,19 +331,55 @@
               @for (availability of selectedAvailabilities(); track availability.id) {
                 <article class="schedule-row">
                   <div class="schedule-date">
-                    <span class="calendar-mark"><strong>{{ availability.startAt | date: 'dd' }}</strong><small>{{ availability.startAt | date: 'MMM' }}</small></span>
-                    <span><strong>{{ availability.startAt | date: 'EEEE, dd MMMM y' }}</strong><small>{{ availability.startAt | date: 'HH:mm' }}–{{ availability.endAt | date: 'HH:mm' }} WIB</small></span>
+                    <span class="calendar-mark"
+                      ><strong>{{ availability.startAt | date: 'dd' }}</strong
+                      ><small>{{ availability.startAt | date: 'MMM' }}</small></span
+                    >
+                    <span
+                      ><strong>{{ availability.startAt | date: 'EEEE, dd MMMM y' }}</strong
+                      ><small
+                        >{{ availability.startAt | date: 'HH:mm' }}-{{
+                          availability.endAt | date: 'HH:mm'
+                        }}
+                        WIB</small
+                      ></span
+                    >
                   </div>
-                  <span class="schedule-duration"><svg lucideClock3 size="15"></svg>{{ durationHours(availability) }} jam</span>
-                  <span class="slot-status" [attr.data-status]="availability.status">{{ availabilityStatusLabel(availability.status) }}</span>
-                  <strong class="schedule-price">{{ availability.currency }} {{ availability.priceAmount || 0 | number: '1.0-0' }}</strong>
+                  <span class="schedule-duration"
+                    ><svg lucideClock3 size="15"></svg>{{ durationHours(availability) }} jam</span
+                  >
+                  <span class="slot-status" [attr.data-status]="availability.status">{{
+                    availabilityStatusLabel(availability.status)
+                  }}</span>
+                  <strong class="schedule-price"
+                    >{{ availability.currency }}
+                    {{ availability.priceAmount || 0 | number: '1.0-0' }} /
+                    {{ pricingUnitLabel() }}</strong
+                  >
                   <div class="schedule-actions">
                     @if (cancelSlotConfirmationId() === availability.id) {
                       <span>Batalkan?</span>
-                      <button type="button" (click)="cancelSlotConfirmationId.set(null)">Tidak</button>
-                      <button type="button" class="danger" [disabled]="action() === 'CANCEL_SLOT:' + availability.id" (click)="cancelSchedule(availability)">Ya</button>
-                    } @else if (availability.status === 'AVAILABLE' || availability.status === 'BLOCKED') {
-                      <button type="button" class="cancel-slot" (click)="confirmCancelSlot(availability.id)">Batalkan</button>
+                      <button type="button" (click)="cancelSlotConfirmationId.set(null)">
+                        Tidak
+                      </button>
+                      <button
+                        type="button"
+                        class="danger"
+                        [disabled]="action() === 'CANCEL_SLOT:' + availability.id"
+                        (click)="cancelSchedule(availability)"
+                      >
+                        Ya
+                      </button>
+                    } @else if (
+                      availability.status === 'AVAILABLE' || availability.status === 'BLOCKED'
+                    ) {
+                      <button
+                        type="button"
+                        class="cancel-slot"
+                        (click)="confirmCancelSlot(availability.id)"
+                      >
+                        Batalkan
+                      </button>
                     } @else {
                       <span class="locked-action">Tidak ada aksi</span>
                     }
@@ -226,12 +393,18 @@
               <h2>Belum ada jadwal</h2>
               <p>Tambahkan waktu dan harga agar listing dapat dipesan Buyer.</p>
               @if (asset.status !== 'ARCHIVED') {
-                <button type="button" (click)="openScheduleForm()"><svg lucidePlus size="16"></svg>Tambah jadwal</button>
+                <button type="button" (click)="openScheduleForm()">
+                  <svg lucidePlus size="16"></svg>Tambah jadwal
+                </button>
               }
             </div>
           }
         } @else {
-          <div class="empty-state"><span><svg lucideCalendarDays size="27"></svg></span><h2>Pilih sebuah listing</h2><p>Jadwal listing akan ditampilkan di area ini.</p></div>
+          <div class="empty-state">
+            <span><svg lucideCalendarDays size="27"></svg></span>
+            <h2>Pilih sebuah listing</h2>
+            <p>Jadwal listing akan ditampilkan di area ini.</p>
+          </div>
         }
       </div>
     </section>
@@ -240,40 +413,168 @@
 
 @if (showListingCreator()) {
   <div class="modal-backdrop" (click)="closeListingForm()">
-    <section class="modal-panel listing-modal" role="dialog" aria-modal="true" aria-labelledby="listing-dialog-title" (click)="$event.stopPropagation()">
+    <section
+      class="modal-panel listing-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="listing-dialog-title"
+      (click)="$event.stopPropagation()"
+    >
       <header class="modal-header">
-        <div><p>Listing baru</p><h2 id="listing-dialog-title">Tambahkan layanan</h2></div>
-        <button type="button" title="Tutup" [disabled]="action() === 'CREATE_LISTING'" (click)="closeListingForm()"><svg lucideX size="19"></svg></button>
+        <div>
+          <p>{{ createdListing() ? 'Draft tersimpan' : 'Listing baru' }}</p>
+          <h2 id="listing-dialog-title">
+            {{ createdListing() ? 'Lanjutkan persiapan listing' : 'Buat listing baru' }}
+          </h2>
+        </div>
+        <button
+          type="button"
+          title="Tutup"
+          [disabled]="action() === 'CREATE_LISTING'"
+          (click)="closeListingForm()"
+        >
+          <svg lucideX size="19"></svg>
+        </button>
       </header>
 
-      <form [formGroup]="listingForm" (ngSubmit)="createListing()">
+      @if (createdListing(); as created) {
+        <section class="listing-created-state">
+          <span class="created-state-icon"><svg lucideCheckCircle2 size="34"></svg></span>
+          <p>Draft berhasil dibuat</p>
+          <h3>{{ created.name }}</h3>
+          <span>
+            Informasi dasar sudah tersimpan. Tambahkan foto dan jadwal agar listing siap dikirim
+            untuk ditinjau.
+          </span>
+          <div class="created-next-steps" aria-label="Langkah berikutnya">
+            <div>
+              <svg lucideFileText size="19"></svg>
+              <span><strong>Informasi</strong><small>Draft tersimpan</small></span>
+              <svg lucideCheckCircle2 size="18"></svg>
+            </div>
+            <div>
+              <svg lucideBoxes size="19"></svg>
+              <span><strong>Foto layanan</strong><small>Tambahkan hingga 8 foto</small></span>
+              <svg lucideArrowRight size="18"></svg>
+            </div>
+            <div>
+              <svg lucideCalendarDays size="19"></svg>
+              <span><strong>Jadwal dan harga</strong><small>Buka slot yang dapat dipesan</small></span>
+              <svg lucideArrowRight size="18"></svg>
+            </div>
+          </div>
+          <footer>
+            <button type="button" class="secondary-action" (click)="closeListingForm()">
+              Kembali ke daftar
+            </button>
+            <button type="button" class="primary-action" (click)="continueCreatedListing()">
+              Lengkapi listing
+              <svg lucideArrowRight size="17"></svg>
+            </button>
+          </footer>
+        </section>
+      } @else {
+        <nav class="listing-creator-steps" aria-label="Tahapan pembuatan listing">
+          @for (step of listingCreatorSteps; track step.number) {
+            <button
+              type="button"
+              [class.active]="listingCreatorStep() === step.number"
+              [class.complete]="listingCreatorMaxStep() > step.number"
+              [disabled]="step.number > listingCreatorMaxStep()"
+              (click)="goToListingCreatorStep(step.number)"
+            >
+              <span>
+                @if (listingCreatorMaxStep() > step.number) {
+                  <svg lucideCheckCircle2 size="17"></svg>
+                } @else {
+                  {{ step.number }}
+                }
+              </span>
+              {{ step.label }}
+            </button>
+          }
+        </nav>
+
+        <form [formGroup]="listingForm" (ngSubmit)="createListing()">
         <div class="modal-body">
-          <section class="form-section">
-            <h3>Informasi utama</h3>
-            <div class="form-grid two">
+          @if (listingCreatorStep() === 1) {
+            <section class="form-section category-step">
+              <div class="wizard-section-heading">
+                <span>Langkah 1</span>
+                <h3>Pilih jenis layanan yang akan ditawarkan</h3>
+                <p>Kategori menentukan spesifikasi dan satuan harga listing.</p>
+              </div>
+              <div class="category-choice-grid" role="radiogroup" aria-label="Kategori">
+                @for (category of categories(); track category.id) {
+                  <button
+                    type="button"
+                    role="radio"
+                    [attr.aria-checked]="selectedCategoryId() === category.id"
+                    [class.selected]="selectedCategoryId() === category.id"
+                    (click)="selectCategory(category.id)"
+                  >
+                    <span class="category-choice-icon"><svg lucideBoxes size="22"></svg></span>
+                    <span>
+                      <strong>{{ category.name }}</strong>
+                      <small>{{ category.description || 'Kategori layanan marketplace' }}</small>
+                    </span>
+                    <em>Harga per {{ categoryDurationLabel(category) }}</em>
+                  </button>
+                } @empty {
+                  <p class="category-empty">Belum ada kategori aktif yang dapat digunakan.</p>
+                }
+              </div>
+              @if (listingForm.controls.categoryId.touched && listingForm.controls.categoryId.invalid) {
+                <p class="wizard-error" role="alert">Pilih satu kategori untuk melanjutkan.</p>
+              }
+            </section>
+          }
+
+          @if (listingCreatorStep() === 2) {
+            <section class="form-section">
+              <div class="wizard-section-heading">
+                <span>Langkah 2</span>
+                <h3>Jelaskan layanan kepada Buyer</h3>
+                <p>
+                  {{ selectedCategory()?.name }} · Harga per
+                  {{ categoryDurationLabel(selectedCategory()!) }}
+                </p>
+              </div>
+              <div class="form-grid">
               <label class="field-control">
                 <span>Nama listing</span>
-                <input type="text" formControlName="name" placeholder="Contoh: Ruang rapat Jakarta Pusat" />
-                @if (listingForm.controls.name.touched && listingForm.controls.name.invalid) { <small>Nama listing minimal 2 karakter.</small> }
-              </label>
-              <label class="field-control">
-                <span>Kategori</span>
-                <select formControlName="categoryId" (change)="chooseCategory($event)">
-                  <option value="">Pilih kategori</option>
-                  @for (category of categories(); track category.id) { <option [value]="category.id">{{ category.name }}</option> }
-                </select>
-                @if (listingForm.controls.categoryId.touched && listingForm.controls.categoryId.invalid) { <small>Pilih kategori listing.</small> }
+                <input
+                  type="text"
+                  formControlName="name"
+                  placeholder="Contoh: Ruang rapat Jakarta Pusat"
+                />
+                @if (listingForm.controls.name.touched && listingForm.controls.name.invalid) {
+                  <small>Nama listing minimal 2 karakter.</small>
+                }
               </label>
             </div>
             <label class="field-control">
               <span>Deskripsi</span>
-              <textarea formControlName="description" rows="3" placeholder="Jelaskan layanan, fasilitas, dan batas penggunaannya"></textarea>
+              <textarea
+                formControlName="description"
+                rows="3"
+                placeholder="Jelaskan layanan, fasilitas, dan batas penggunaannya"
+              ></textarea>
             </label>
             <div class="form-grid two">
               <label class="field-control">
                 <span>Lokasi utama</span>
-                <input type="text" formControlName="baseLocation" placeholder="Kota atau area operasional" />
-                @if (listingForm.controls.baseLocation.touched && listingForm.controls.baseLocation.invalid) { <small>Masukkan lokasi utama.</small> }
+                <input
+                  type="text"
+                  formControlName="baseLocation"
+                  placeholder="Kota atau area operasional"
+                />
+                @if (
+                  listingForm.controls.baseLocation.touched &&
+                  listingForm.controls.baseLocation.invalid
+                ) {
+                  <small>Masukkan lokasi utama.</small>
+                }
               </label>
               <label class="field-control">
                 <span>Area layanan</span>
@@ -281,69 +582,333 @@
               </label>
             </div>
           </section>
+          }
 
-          @if (selectedCategory(); as category) {
-            <section class="form-section attribute-section">
-              <div class="section-title"><div><h3>Spesifikasi {{ category.name }}</h3><p>Atribut ditentukan oleh konfigurasi kategori marketplace.</p></div><span>{{ category.attributes?.length || 0 }} atribut</span></div>
+          @if (listingCreatorStep() === 3) {
+            @if (selectedCategory(); as category) {
+              <section class="form-section attribute-section">
+                <div class="wizard-section-heading">
+                  <span>Langkah 3</span>
+                  <h3>Lengkapi spesifikasi {{ category.name }}</h3>
+                  <p>Buyer menggunakan informasi ini untuk membandingkan layanan.</p>
+                </div>
+              <div class="section-title">
+                <div>
+                  <h3>Spesifikasi {{ category.name }}</h3>
+                  <p>Atribut ditentukan oleh konfigurasi kategori marketplace.</p>
+                </div>
+                <span>{{ activeCategoryAttributes(category).length }} atribut</span>
+              </div>
               <div class="form-grid two">
-                @for (attribute of category.attributes || []; track attribute.id) {
+                @for (attribute of activeCategoryAttributes(category); track attribute.id) {
                   @if (attribute.attributeType?.valueType === 'BOOLEAN') {
                     <label class="boolean-control" [class.invalid]="attributeInvalid(attribute)">
-                      <input type="checkbox" [checked]="attributeValue(attribute.id) === true" (change)="updateAttribute(attribute, $event)" />
-                      <span><strong>{{ attribute.label }}</strong><small>{{ attribute.isRequired ? 'Wajib' : 'Opsional' }}</small></span>
+                      <input
+                        type="checkbox"
+                        [checked]="attributeValue(attribute.id) === true"
+                        (change)="updateAttribute(attribute, $event)"
+                      />
+                      <span
+                        ><strong>{{ attribute.label }}</strong
+                        ><small>{{ attribute.isRequired ? 'Wajib' : 'Opsional' }}</small></span
+                      >
                     </label>
                   } @else {
                     <label class="field-control" [class.invalid]="attributeInvalid(attribute)">
-                      <span>{{ attribute.label }} @if (attribute.isRequired) { <em>Wajib</em> }</span>
+                      <span
+                        >{{ attribute.label }}
+                        @if (attribute.isRequired) {
+                          <em>Wajib</em>
+                        }
+                      </span>
                       @if (attribute.attributeType?.valueType === 'SINGLE_SELECT') {
-                        <select [value]="$any(attributeValue(attribute.id) || '')" (change)="updateAttribute(attribute, $event)">
+                        <select
+                          [value]="$any(attributeValue(attribute.id) || '')"
+                          (change)="updateAttribute(attribute, $event)"
+                        >
                           <option value="">Pilih nilai</option>
-                          @for (option of attributeOptions(attribute); track option) { <option [value]="option">{{ option }}</option> }
+                          @for (option of attributeOptions(attribute); track option) {
+                            <option [value]="option">{{ option }}</option>
+                          }
                         </select>
                       } @else if (attribute.attributeType?.valueType === 'NUMBER') {
-                        <input type="number" [value]="$any(attributeValue(attribute.id) ?? '')" (input)="updateAttribute(attribute, $event)" />
-                      } @else if (attribute.attributeType?.valueType === 'TEXT' || attribute.attributeType?.valueType === 'JSON') {
-                        <textarea rows="2" [value]="$any(attributeValue(attribute.id) || '')" (input)="updateAttribute(attribute, $event)"></textarea>
+                        <input
+                          type="number"
+                          [attr.min]="attribute.validation?.['min'] ?? null"
+                          [attr.max]="attribute.validation?.['max'] ?? null"
+                          [value]="$any(attributeValue(attribute.id) ?? '')"
+                          (input)="updateAttribute(attribute, $event)"
+                        />
+                      } @else if (
+                        attribute.attributeType?.valueType === 'TEXT' ||
+                        attribute.attributeType?.valueType === 'JSON'
+                      ) {
+                        <textarea
+                          rows="2"
+                          [value]="$any(attributeValue(attribute.id) || '')"
+                          (input)="updateAttribute(attribute, $event)"
+                        ></textarea>
                       } @else {
-                        <input type="text" [value]="$any(attributeValue(attribute.id) || '')" (input)="updateAttribute(attribute, $event)" />
+                        <input
+                          type="text"
+                          [value]="$any(attributeValue(attribute.id) || '')"
+                          (input)="updateAttribute(attribute, $event)"
+                        />
                       }
-                      @if (attributeInvalid(attribute)) { <small>{{ attribute.label }} wajib diisi.</small> }
+                      @if (attributeInvalid(attribute)) {
+                        <small>{{ attribute.label }} wajib diisi.</small>
+                      }
                     </label>
                   }
                 }
               </div>
-            </section>
+              </section>
+            }
+          }
+
+          @if (listingCreatorStep() === 4) {
+            @if (selectedCategory(); as category) {
+              <section class="form-section review-step">
+                <div class="wizard-section-heading">
+                  <span>Langkah 4</span>
+                  <h3>Tinjau draft sebelum disimpan</h3>
+                  <p>Pastikan informasi dasar sudah sesuai. Foto dan jadwal ditambahkan berikutnya.</p>
+                </div>
+
+                <div class="listing-review-identity">
+                  <span><svg lucideBoxes size="25"></svg></span>
+                  <div>
+                    <small>{{ category.name }}</small>
+                    <strong>{{ listingForm.controls.name.value }}</strong>
+                    <p>{{ listingForm.controls.description.value || 'Belum ada deskripsi layanan.' }}</p>
+                  </div>
+                </div>
+
+                <dl class="listing-review-facts">
+                  <div>
+                    <dt>Lokasi utama</dt>
+                    <dd>{{ listingForm.controls.baseLocation.value }}</dd>
+                  </div>
+                  <div>
+                    <dt>Area layanan</dt>
+                    <dd>{{ listingForm.controls.serviceArea.value || 'Belum ditentukan' }}</dd>
+                  </div>
+                  <div>
+                    <dt>Satuan harga</dt>
+                    <dd>Per {{ categoryDurationLabel(category) }}</dd>
+                  </div>
+                  <div>
+                    <dt>Spesifikasi</dt>
+                    <dd>
+                      {{ completedAttributeCount() }}/{{ activeCategoryAttributes(category).length }}
+                      terisi
+                    </dd>
+                  </div>
+                </dl>
+
+                @if (activeCategoryAttributes(category).length) {
+                  <div class="listing-review-attributes">
+                    @for (attribute of activeCategoryAttributes(category); track attribute.id) {
+                      <div>
+                        <span>{{ attribute.label }}</span>
+                        <strong>{{ creatorAttributeValue(attribute) }}</strong>
+                      </div>
+                    }
+                  </div>
+                }
+
+                <div class="draft-next-note">
+                  <svg lucideCalendarDays size="21"></svg>
+                  <p>
+                    <strong>Draft belum langsung tayang.</strong>
+                    Setelah disimpan, tambahkan foto layanan serta jadwal dan harga sebelum dikirim
+                    kepada Admin.
+                  </p>
+                </div>
+              </section>
+            }
           }
         </div>
 
         <footer class="modal-footer">
-          <span>Listing dibuat sebagai draft sebelum dikirim untuk ditinjau.</span>
-          <div><button type="button" class="secondary-action" [disabled]="action() === 'CREATE_LISTING'" (click)="closeListingForm()">Batal</button><button type="submit" class="primary-action" [disabled]="action() === 'CREATE_LISTING'"><svg lucidePlus size="17"></svg>{{ action() === 'CREATE_LISTING' ? 'Menyimpan...' : 'Simpan draft' }}</button></div>
+          <span>Langkah {{ listingCreatorStep() }} dari {{ listingCreatorSteps.length }}</span>
+          <div>
+            @if (listingCreatorStep() === 1) {
+              <button type="button" class="secondary-action" (click)="closeListingForm()">
+                Batal
+              </button>
+            } @else {
+              <button
+                type="button"
+                class="secondary-action"
+                [disabled]="action() === 'CREATE_LISTING'"
+                (click)="previousListingCreatorStep()"
+              >
+                Kembali
+              </button>
+            }
+
+            @if (listingCreatorStep() < 4) {
+              <button type="button" class="primary-action" (click)="nextListingCreatorStep()">
+                Lanjut
+                <svg lucideArrowRight size="17"></svg>
+              </button>
+            } @else {
+              <button
+                type="submit"
+                class="primary-action"
+                [disabled]="action() === 'CREATE_LISTING'"
+              >
+                <svg lucidePlus size="17"></svg>
+                {{ action() === 'CREATE_LISTING' ? 'Menyimpan...' : 'Simpan draft' }}
+              </button>
+            }
+          </div>
         </footer>
       </form>
+      }
     </section>
   </div>
 }
 
 @if (showScheduleCreator() && selectedAsset(); as asset) {
   <div class="modal-backdrop" (click)="closeScheduleForm()">
-    <section class="modal-panel schedule-modal" role="dialog" aria-modal="true" aria-labelledby="schedule-dialog-title" (click)="$event.stopPropagation()">
+    <section
+      class="modal-panel schedule-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="schedule-dialog-title"
+      (click)="$event.stopPropagation()"
+    >
       <header class="modal-header">
-        <div><p>{{ asset.name }}</p><h2 id="schedule-dialog-title">Tambah jadwal</h2></div>
-        <button type="button" title="Tutup" [disabled]="action() === 'CREATE_SCHEDULE'" (click)="closeScheduleForm()"><svg lucideX size="19"></svg></button>
+        <div>
+          <p>{{ asset.name }}</p>
+          <h2 id="schedule-dialog-title">Tambah jadwal</h2>
+        </div>
+        <button
+          type="button"
+          title="Tutup"
+          [disabled]="action() === 'CREATE_SCHEDULE'"
+          (click)="closeScheduleForm()"
+        >
+          <svg lucideX size="19"></svg>
+        </button>
       </header>
       <form [formGroup]="scheduleForm" (ngSubmit)="createSchedule()">
         <div class="modal-body">
           <div class="form-grid two">
-            <label class="field-control"><span>Mulai</span><input type="datetime-local" formControlName="startAt" /></label>
-            <label class="field-control"><span>Selesai</span><input type="datetime-local" formControlName="endAt" /></label>
-            <label class="field-control"><span>Harga</span><input type="number" min="0" formControlName="priceAmount" /></label>
-            <label class="field-control"><span>Mata uang</span><input type="text" maxlength="3" formControlName="currency" /></label>
-            <label class="field-control"><span>Status awal</span><select formControlName="status"><option value="AVAILABLE">Tersedia untuk Buyer</option><option value="BLOCKED">Diblokir sementara</option></select></label>
-            <label class="field-control"><span>Catatan</span><input type="text" formControlName="notes" placeholder="Opsional" /></label>
+            <label class="field-control">
+              <span>Mulai</span>
+              <input
+                type="datetime-local"
+                step="1800"
+                formControlName="startAt"
+                [min]="minimumScheduleStart()"
+              />
+            </label>
+            <label class="field-control">
+              <span>Selesai</span>
+              <input
+                type="datetime-local"
+                step="1800"
+                formControlName="endAt"
+                [min]="scheduleForm.controls.startAt.value"
+              />
+            </label>
+            <label class="field-control">
+              <span>Tarif per {{ pricingUnitLabel() }}</span>
+              <input
+                type="number"
+                [min]="scheduleStatusValue() === 'AVAILABLE' ? 1 : 0"
+                formControlName="priceAmount"
+              />
+            </label>
+            <label class="field-control"
+              ><span>Mata uang</span><input type="text" maxlength="3" formControlName="currency"
+            /></label>
+            <div class="field-control schedule-status-control">
+              <span id="new-schedule-status-label">Status awal</span>
+              <div
+                class="schedule-status-options"
+                role="radiogroup"
+                aria-labelledby="new-schedule-status-label"
+              >
+                <label [class.active]="scheduleStatusValue() === 'AVAILABLE'">
+                  <input type="radio" value="AVAILABLE" formControlName="status" />
+                  <span>
+                    <strong>Tersedia</strong>
+                    <small>Dapat dipesan Buyer</small>
+                  </span>
+                </label>
+                <label [class.active]="scheduleStatusValue() === 'BLOCKED'">
+                  <input type="radio" value="BLOCKED" formControlName="status" />
+                  <span>
+                    <strong>Diblokir</strong>
+                    <small>Tidak ditawarkan</small>
+                  </span>
+                </label>
+              </div>
+            </div>
+            <label class="field-control"
+              ><span>Catatan</span
+              ><input type="text" formControlName="notes" placeholder="Opsional"
+            /></label>
           </div>
+
+          @if (schedulePlanResult().plan; as plan) {
+            <section class="availability-plan-preview" aria-label="Ringkasan jadwal">
+              <div>
+                <span>Durasi slot</span>
+                <strong>{{ plan.durationHours | number: '1.0-1' }} jam</strong>
+              </div>
+              @if (scheduleStatusValue() === 'AVAILABLE') {
+                <div>
+                  <span>Unit tagihan</span>
+                  <strong>{{ plan.billableUnits || '-' }} {{ pricingUnitLabel() }}</strong>
+                </div>
+                <div>
+                  <span>Estimasi nilai slot</span>
+                  <strong>
+                    {{ scheduleForm.controls.currency.value.toUpperCase() }}
+                    {{ plan.estimatedTotalAmount || 0 | number: '1.0-0' }}
+                  </strong>
+                </div>
+              } @else {
+                <div class="blocked-plan-state">
+                  <span>Visibilitas</span>
+                  <strong>Tidak ditampilkan kepada Buyer</strong>
+                </div>
+              }
+            </section>
+          }
+
+          @if (scheduleValidationMessage()) {
+            <div class="schedule-validation" role="alert">
+              <svg lucideXCircle size="18"></svg>
+              <span>{{ scheduleValidationMessage() }}</span>
+            </div>
+          }
         </div>
-        <footer class="modal-footer"><span>Jadwal yang bertabrakan akan ditolak oleh sistem.</span><div><button type="button" class="secondary-action" [disabled]="action() === 'CREATE_SCHEDULE'" (click)="closeScheduleForm()">Batal</button><button type="submit" class="primary-action" [disabled]="action() === 'CREATE_SCHEDULE'"><svg lucideCalendarDays size="17"></svg>{{ action() === 'CREATE_SCHEDULE' ? 'Menyimpan...' : 'Tambah jadwal' }}</button></div></footer>
+        <footer class="modal-footer">
+          <span>Zona waktu: WIB</span>
+          <div>
+            <button
+              type="button"
+              class="secondary-action"
+              [disabled]="action() === 'CREATE_SCHEDULE'"
+              (click)="closeScheduleForm()"
+            >
+              Batal</button
+            ><button
+              type="submit"
+              class="primary-action"
+              [disabled]="action() === 'CREATE_SCHEDULE' || !canCreateSchedule()"
+            >
+              <svg lucideCalendarDays size="17"></svg
+              >{{ action() === 'CREATE_SCHEDULE' ? 'Menyimpan...' : 'Tambah jadwal' }}
+            </button>
+          </div>
+        </footer>
       </form>
     </section>
   </div>

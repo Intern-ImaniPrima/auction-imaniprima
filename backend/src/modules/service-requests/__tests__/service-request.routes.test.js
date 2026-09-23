@@ -143,19 +143,21 @@ describe('Service request routes', () => {
       })
     );
 
-    const response = await request(app).post('/api/v1/service-requests').send({
-      categoryId,
-      requestType: ASSET_TYPES.COURIER_SERVICE,
-      title: 'Equipment rental request',
-      startAt: '2030-07-02T01:00:00.000Z',
-      endAt: '2030-07-02T03:00:00.000Z',
-      requestedAttributeValues: [
-        {
-          categoryAttributeId,
-          value: 25
-        }
-      ]
-    });
+    const response = await request(app)
+      .post('/api/v1/service-requests')
+      .send({
+        categoryId,
+        requestType: ASSET_TYPES.COURIER_SERVICE,
+        title: 'Equipment rental request',
+        startAt: '2030-07-02T01:00:00.000Z',
+        endAt: '2030-07-02T03:00:00.000Z',
+        requestedAttributeValues: [
+          {
+            categoryAttributeId,
+            value: 25
+          }
+        ]
+      });
 
     expect(response.status).toBe(201);
     expect(serviceRequestService.create).toHaveBeenCalledWith(

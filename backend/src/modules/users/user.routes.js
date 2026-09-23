@@ -20,7 +20,12 @@ router.use(authenticate);
 router.get('/me', userController.getMe);
 router.patch('/me', validateBody(updateMeSchema), userController.updateMe);
 router.get('/', authorizeRoles(ROLES.ADMIN), validateQuery(listUserQuerySchema), userController.list);
-router.get('/:id/activity', authorizeRoles(ROLES.ADMIN), validateParams(userIdParamsSchema), userController.getActivitySummary);
+router.get(
+  '/:id/activity',
+  authorizeRoles(ROLES.ADMIN),
+  validateParams(userIdParamsSchema),
+  userController.getActivitySummary
+);
 router.get(
   '/:id/audit-logs',
   authorizeRoles(ROLES.ADMIN),

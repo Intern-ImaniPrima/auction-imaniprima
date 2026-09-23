@@ -25,7 +25,12 @@ router.post(
   verificationController.submitWithUpload
 );
 router.get('/me', verificationController.getMine);
-router.get('/', authorizeRoles(ROLES.ADMIN), validateQuery(listVerificationQuerySchema), verificationController.list);
+router.get(
+  '/',
+  authorizeRoles(ROLES.ADMIN),
+  validateQuery(listVerificationQuerySchema),
+  verificationController.list
+);
 router.get('/:id/document', validateParams(verificationIdParamsSchema), verificationController.getDocument);
 router.patch(
   '/:id/review',

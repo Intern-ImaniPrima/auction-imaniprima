@@ -25,7 +25,9 @@ function assertValidRunOptions(now, batchSize, orderIds) {
 
   if (
     orderIds !== null &&
-    (!Array.isArray(orderIds) || orderIds.length === 0 || orderIds.some((id) => typeof id !== 'string' || !id))
+    (!Array.isArray(orderIds) ||
+      orderIds.length === 0 ||
+      orderIds.some((id) => typeof id !== 'string' || !id))
   ) {
     throw new TypeError('orderIds must be a non-empty array of IDs when provided');
   }

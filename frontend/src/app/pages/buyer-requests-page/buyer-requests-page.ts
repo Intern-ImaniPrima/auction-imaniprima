@@ -6,23 +6,14 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   LucideAlertCircle,
   LucideArrowRight,
-  LucideBadgeCheck,
-  LucideCalendarClock,
   LucideCheck,
   LucideCheckCircle2,
   LucideChevronLeft,
   LucideClock3,
   LucideFileText,
-  LucideGavel,
-  LucideMapPin,
   LucidePlus,
   LucideRefreshCw,
-  LucideRoute,
   LucideSearch,
-  LucideSend,
-  LucideShieldCheck,
-  LucideTrophy,
-  LucideUserRound,
   LucideX,
 } from '@lucide/angular';
 import { Observable, catchError, finalize, forkJoin, map, of, switchMap } from 'rxjs';
@@ -37,9 +28,18 @@ import {
   ServiceRequest,
   ServiceRequestStatus,
 } from '../../core/models';
+import { activeCategoryAttributes as selectActiveCategoryAttributes } from '../../core/category-attributes';
 import { BuyerRequestCard } from './buyer-request-card/buyer-request-card';
 
-type RequestFilter = 'ALL' | ServiceRequestStatus;
+type RequestFilter =
+  | 'ALL'
+  | 'ACTIVE'
+  | 'HISTORY'
+  | 'BIDDING'
+  | 'SELECTED'
+  | ServiceRequestStatus;
+
+type RequestSort = 'UPDATED_DESC' | 'SERVICE_ASC' | 'BUDGET_DESC';
 
 function toLocalDateTime(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0');
@@ -64,23 +64,14 @@ function localDateTime(daysFromNow: number, hour: number): string {
     BuyerRequestCard,
     LucideAlertCircle,
     LucideArrowRight,
-    LucideBadgeCheck,
-    LucideCalendarClock,
     LucideCheck,
     LucideCheckCircle2,
     LucideChevronLeft,
     LucideClock3,
     LucideFileText,
-    LucideGavel,
-    LucideMapPin,
     LucidePlus,
     LucideRefreshCw,
-    LucideRoute,
     LucideSearch,
-    LucideSend,
-    LucideShieldCheck,
-    LucideTrophy,
-    LucideUserRound,
     LucideX,
   ],
   templateUrl: './buyer-requests-page.html',
@@ -102,21 +93,28 @@ export class BuyerRequestsPage implements OnInit {
   readonly notice = signal<string | null>(null);
   readonly query = signal('');
   readonly statusFilter = signal<RequestFilter>('ALL');
+  readonly categoryFilter = signal('ALL');
+  readonly sortMode = signal<RequestSort>('UPDATED_DESC');
+  readonly createStep = signal<1 | 2 | 3>(1);
   readonly routeRequestId = toSignal(
     this.route.paramMap.pipe(map((params) => params.get('requestId'))),
     { initialValue: this.route.snapshot.paramMap.get('requestId') },
   );
-  readonly detailMode = computed(() => Boolean(this.routeRequestId()));
+  readonly createMode = computed(() => this.routeRequestId() === 'new');
+  readonly detailMode = computed(
+    () => Boolean(this.routeRequestId()) && this.routeRequestId() !== 'new',
+  );
+  readonly listMode = computed(() => !this.createMode() && !this.detailMode());
   readonly selectedRequestId = computed(() => this.routeRequestId());
   readonly selectedCategoryId = signal('');
   readonly attributeValues = signal<Record<string, unknown>>({});
-  readonly showRequestDialog = signal(false);
   readonly showAuctionDialog = signal(false);
   readonly requestFormSubmitted = signal(false);
   readonly auctionFormSubmitted = signal(false);
   readonly winnerConfirmationId = signal<string | null>(null);
   readonly cancelRequestConfirmationId = signal<string | null>(null);
   readonly cancelAuctionConfirmationId = signal<string | null>(null);
+  readonly activeCategoryAttributes = selectActiveCategoryAttributes;
 
   readonly requestForm = this.fb.nonNullable.group({
     categoryId: ['', Validators.required],
@@ -172,9 +170,21 @@ export class BuyerRequestsPage implements OnInit {
   readonly filteredRequests = computed(() => {
     const query = this.query().trim().toLowerCase();
     const filter = this.statusFilter();
+    const categoryId = this.categoryFilter();
+    const sortMode = this.sortMode();
 
     return [...this.requests()]
-      .filter((request) => filter === 'ALL' || request.status === filter)
+      .filter((request) => {
+        if (filter === 'ALL') return true;
+        if (filter === 'ACTIVE') return ['OPEN', 'ON_AUCTION'].includes(request.status);
+        if (filter === 'HISTORY') return ['CLOSED', 'CANCELLED'].includes(request.status);
+        if (filter === 'BIDDING') return request.status === 'ON_AUCTION';
+        if (filter === 'SELECTED') {
+          return request.status === 'CLOSED' && Boolean(this.auctionForRequest(request.id)?.order);
+        }
+        return request.status === filter;
+      })
+      .filter((request) => categoryId === 'ALL' || request.categoryId === categoryId)
       .filter((request) => {
         if (!query) return true;
         return [
@@ -188,6 +198,12 @@ export class BuyerRequestsPage implements OnInit {
           .some((value) => String(value).toLowerCase().includes(query));
       })
       .sort((left, right) => {
+        if (sortMode === 'SERVICE_ASC') {
+          return new Date(left.startAt).getTime() - new Date(right.startAt).getTime();
+        }
+        if (sortMode === 'BUDGET_DESC') {
+          return (right.maxBudget || 0) - (left.maxBudget || 0);
+        }
         const rank: Record<ServiceRequestStatus, number> = {
           ON_AUCTION: 0,
           OPEN: 1,
@@ -197,19 +213,24 @@ export class BuyerRequestsPage implements OnInit {
         };
         return (
           rank[left.status] - rank[right.status] ||
-          new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()
+          new Date(right.updatedAt || right.createdAt).getTime() -
+            new Date(left.updatedAt || left.createdAt).getTime()
         );
       });
   });
   readonly summary = computed(() => {
     const requests = this.requests();
-    const allBids = Object.values(this.bidsByAuction()).flat();
 
     return {
       active: requests.filter((request) => ['OPEN', 'ON_AUCTION'].includes(request.status)).length,
       drafts: requests.filter((request) => request.status === 'DRAFT').length,
-      offers: allBids.filter((bid) => bid.status === 'ACTIVE').length,
-      selected: allBids.filter((bid) => bid.status === 'WINNING').length,
+      bidding: requests.filter((request) => request.status === 'ON_AUCTION').length,
+      selected: requests.filter(
+        (request) =>
+          request.status === 'CLOSED' && Boolean(this.auctionForRequest(request.id)?.order),
+      ).length,
+      completed: requests.filter((request) => ['CLOSED', 'CANCELLED'].includes(request.status))
+        .length,
     };
   });
 
@@ -250,8 +271,16 @@ export class BuyerRequestsPage implements OnInit {
     this.query.set((event.target as HTMLInputElement).value);
   }
 
-  setStatusFilter(event: Event): void {
-    this.statusFilter.set((event.target as HTMLSelectElement).value as RequestFilter);
+  setStatusFilter(filter: RequestFilter): void {
+    this.statusFilter.set(filter);
+  }
+
+  updateCategoryFilter(event: Event): void {
+    this.categoryFilter.set((event.target as HTMLSelectElement).value);
+  }
+
+  updateSortMode(event: Event): void {
+    this.sortMode.set((event.target as HTMLSelectElement).value as RequestSort);
   }
 
   openRequestForm(): void {
@@ -268,13 +297,10 @@ export class BuyerRequestsPage implements OnInit {
     });
     this.selectedCategoryId.set('');
     this.attributeValues.set({});
+    this.createStep.set(1);
     this.requestFormSubmitted.set(false);
     this.clearFeedback();
-    this.showRequestDialog.set(true);
-  }
-
-  closeRequestForm(): void {
-    if (this.action() !== 'CREATE_REQUEST') this.showRequestDialog.set(false);
+    void this.router.navigate(['/buyer/requests', 'new']);
   }
 
   chooseCategory(event: Event): void {
@@ -315,6 +341,28 @@ export class BuyerRequestsPage implements OnInit {
     return value === undefined || value === null || value === '';
   }
 
+  goToCreateStep(step: 1 | 2 | 3): void {
+    if (step < this.createStep()) {
+      this.createStep.set(step);
+      return;
+    }
+
+    if (step === 2 && !this.serviceDetailsValid()) return;
+    if (step === 3 && (!this.serviceDetailsValid() || !this.scheduleBudgetValid())) return;
+
+    this.createStep.set(step);
+  }
+
+  nextCreateStep(): void {
+    if (this.createStep() === 1) this.goToCreateStep(2);
+    else if (this.createStep() === 2) this.goToCreateStep(3);
+  }
+
+  previousCreateStep(): void {
+    if (this.createStep() === 3) this.createStep.set(2);
+    else if (this.createStep() === 2) this.createStep.set(1);
+  }
+
   createRequest(): void {
     this.requestFormSubmitted.set(true);
     this.requestForm.markAllAsTouched();
@@ -338,7 +386,7 @@ export class BuyerRequestsPage implements OnInit {
 
     let requestedAttributeValues: CreateServiceRequestPayload['requestedAttributeValues'];
     try {
-      requestedAttributeValues = (category.attributes || [])
+      requestedAttributeValues = this.activeCategoryAttributes(category)
         .filter((attribute) => this.attributeValue(attribute.id) !== undefined)
         .map((attribute) => ({
           categoryAttributeId: attribute.id,
@@ -371,7 +419,6 @@ export class BuyerRequestsPage implements OnInit {
         next: (request) => {
           this.requests.update((requests) => [request, ...requests]);
           this.statusFilter.set('ALL');
-          this.showRequestDialog.set(false);
           this.notice.set(
             'Draft kebutuhan berhasil dibuat. Periksa detailnya sebelum dibuka ke seller.',
           );
@@ -712,6 +759,23 @@ export class BuyerRequestsPage implements OnInit {
     return request.maxBudget - bid.amount;
   }
 
+  selectedWinnerCandidate(): Bid | null {
+    const bidId = this.winnerConfirmationId();
+    return bidId ? this.selectedBids().find((bid) => bid.id === bidId) || null : null;
+  }
+
+  draftAttributeSummary(): Array<{ label: string; value: string }> {
+    const category = this.selectedCategory();
+    if (!category) return [];
+
+    return this.activeCategoryAttributes(category)
+      .filter((attribute) => this.attributeValue(attribute.id) !== undefined)
+      .map((attribute) => ({
+        label: attribute.label,
+        value: this.attributeDisplay({ value: this.attributeValue(attribute.id) } as RequestedAttributeValue),
+      }));
+  }
+
   private loadBidMap(auctions: Auction[]): Observable<Record<string, Bid[]>> {
     if (auctions.length === 0) return of({});
 
@@ -726,11 +790,60 @@ export class BuyerRequestsPage implements OnInit {
   }
 
   private dynamicAttributesValid(category: Category): boolean {
-    return (category.attributes || []).every((attribute) => {
+    return this.activeCategoryAttributes(category).every((attribute) => {
       if (!attribute.isRequired) return true;
       const value = this.attributeValue(attribute.id);
       return value !== undefined && value !== null && value !== '';
     });
+  }
+
+  private serviceDetailsValid(): boolean {
+    this.requestFormSubmitted.set(true);
+    const category = this.selectedCategory();
+    const controls = this.requestForm.controls;
+    controls.categoryId.markAsTouched();
+    controls.title.markAsTouched();
+    controls.description.markAsTouched();
+
+    return Boolean(
+      category &&
+        controls.categoryId.valid &&
+        controls.title.valid &&
+        controls.description.valid &&
+        this.dynamicAttributesValid(category),
+    );
+  }
+
+  private scheduleBudgetValid(): boolean {
+    this.requestFormSubmitted.set(true);
+    const controls = this.requestForm.controls;
+    controls.startAt.markAsTouched();
+    controls.endAt.markAsTouched();
+    controls.maxBudget.markAsTouched();
+    controls.currency.markAsTouched();
+
+    if (
+      controls.startAt.invalid ||
+      controls.endAt.invalid ||
+      controls.maxBudget.invalid ||
+      controls.currency.invalid
+    ) {
+      return false;
+    }
+
+    const startAt = new Date(controls.startAt.value);
+    const endAt = new Date(controls.endAt.value);
+    if (startAt.getTime() <= Date.now()) {
+      this.error.set('Jadwal layanan harus dimulai di masa mendatang.');
+      return false;
+    }
+    if (endAt <= startAt) {
+      this.error.set('Waktu layanan selesai harus setelah waktu mulai.');
+      return false;
+    }
+
+    this.error.set(null);
+    return true;
   }
 
   private normalizedAttributeValue(attribute: CategoryAttribute, value: unknown): unknown {

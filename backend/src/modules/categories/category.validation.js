@@ -1,5 +1,6 @@
 const { z } = require('zod');
 
+const { BILLABLE_DURATION_UNITS } = require('../../constants/duration-units');
 const { CATEGORY_STATUSES } = require('../../constants/marketplace');
 
 const categoryStatusValues = Object.values(CATEGORY_STATUSES);
@@ -36,7 +37,7 @@ const createCategorySchema = z.object({
     .transform(normalizeSlug)
     .optional(),
   description: z.string().trim().min(2).max(1000).nullable().optional(),
-  durationUnit: z.string().trim().min(1).max(40).default('day')
+  durationUnit: z.enum(BILLABLE_DURATION_UNITS).default('day')
 });
 
 const updateCategorySchema = createCategorySchema

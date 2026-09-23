@@ -1,8 +1,4 @@
-const {
-  API_ENDPOINTS,
-  AUTHENTICATION,
-  CONTRACT_VERSION
-} = require('./api-contract');
+const { API_ENDPOINTS, AUTHENTICATION, CONTRACT_VERSION } = require('./api-contract');
 const { PAYMENT_TARGET_TYPES } = require('../constants/payments');
 const { API_PREFIX } = require('./route-mounts.constants');
 
@@ -137,9 +133,7 @@ function createErrorResponse(description) {
 }
 
 function buildOpenApiDocument() {
-  const tags = [...new Set(API_ENDPOINTS.map((endpoint) => endpoint.tag))]
-    .sort()
-    .map((name) => ({ name }));
+  const tags = [...new Set(API_ENDPOINTS.map((endpoint) => endpoint.tag))].sort().map((name) => ({ name }));
 
   return {
     openapi: '3.1.0',

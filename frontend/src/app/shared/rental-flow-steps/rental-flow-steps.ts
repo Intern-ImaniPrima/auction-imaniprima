@@ -8,11 +8,11 @@ import { LucideCheck } from '@lucide/angular';
   styleUrl: './rental-flow-steps.scss',
 })
 export class RentalFlowSteps {
-  readonly current = input.required<1 | 2 | 3 | 4>();
+  readonly current = input.required<1 | 2 | 3>();
+  readonly completed = input(false);
   readonly steps = [
-    { number: 1, label: 'Pilih listing' },
-    { number: 2, label: 'Pilih jadwal' },
-    { number: 3, label: 'Pembayaran' },
-    { number: 4, label: 'Dikonfirmasi' },
+    { number: 1, label: 'Detail sewa' },
+    { number: 2, label: 'Pembayaran' },
+    { number: 3, label: 'Selesai' },
   ] as const;
 }

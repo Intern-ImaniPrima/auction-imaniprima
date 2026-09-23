@@ -5,6 +5,7 @@ const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const { ORDER_TIMELINE_EVENT_TYPES } = require('../../constants/order-timeline');
 const { PAYMENT_TARGET_TYPES } = require('../../constants/payments');
 const { RENTAL_ORDER_STATUSES } = require('../../constants/rentals');
+const { assertCompletionWindow } = require('../../utils/completion-window');
 const HttpError = require('../../utils/http-error');
 const { isAdmin } = require('../assets/asset.service');
 const { assertBuyerEligible, assertBuyerRole } = require('../marketplace-config/marketplace-policy.service');
@@ -18,10 +19,13 @@ const {
   timelineInclude
 } = require('../order-timeline/order-timeline.serializer');
 const orderTimelineService = require('../order-timeline/order-timeline.service');
+const { reserveAvailabilityRange } = require('../availabilities/availability-reservation.service');
+const { calculateRentalPricing } = require('./rental-pricing.service');
 const { rentalInclude, serializeAvailableSlot, serializeRentalOrder } = require('./rental.serializer');
 
 const MINUTE_IN_MS = 60 * 1000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const CANCELLABLE_RENTAL_STATUSES = [RENTAL_ORDER_STATUSES.PENDING_PAYMENT, RENTAL_ORDER_STATUSES.CONFIRMED];
 
 function createPaymentDeadline(now = new Date()) {
   if (!Number.isFinite(env.rentalPaymentExpiryMinutes) || env.rentalPaymentExpiryMinutes <= 0) {
@@ -66,7 +70,7 @@ async function getAvailabilityForRental(availabilityId) {
   return availability;
 }
 
-function assertAvailabilityCanBeRented(auth, availability, now = new Date()) {
+function assertAvailabilityCanBeRented(auth, availability, bookingStartAt, now = new Date()) {
   if (availability.asset.status !== ASSET_STATUSES.ACTIVE) {
     throw new HttpError(409, 'Asset must be active before rental');
   }
@@ -79,7 +83,7 @@ function assertAvailabilityCanBeRented(auth, availability, now = new Date()) {
     throw new HttpError(409, 'Availability price is required before rental');
   }
 
-  if (availability.startAt <= now || availability.endAt <= now) {
+  if (bookingStartAt <= now || availability.endAt <= now) {
     throw new HttpError(409, 'Availability must start in the future before rental');
   }
 
@@ -92,41 +96,23 @@ async function create(auth, user, payload) {
   assertBuyerRole(user);
 
   const availability = await getAvailabilityForRental(payload.availabilityId);
-  assertAvailabilityCanBeRented(auth, availability);
-  await assertBuyerEligible(user, availability.priceAmount, availability.currency);
   const now = new Date();
+  assertAvailabilityCanBeRented(auth, availability, payload.startAt || availability.startAt, now);
+  const pricing = calculateRentalPricing(availability, payload);
+  await assertBuyerEligible(user, pricing.totalPriceAmount, availability.currency);
   const paymentExpiresAt = createPaymentDeadline(now);
 
   const rental = await prisma.$transaction(async (tx) => {
-    const lockedAvailability = await tx.assetAvailability.updateMany({
-      where: {
-        id: availability.id,
-        status: AVAILABILITY_STATUSES.AVAILABLE,
-        updatedAt: availability.updatedAt
-      },
-      data: {
-        status: AVAILABILITY_STATUSES.RESERVED
-      }
-    });
-
-    if (lockedAvailability.count !== 1) {
-      throw new HttpError(409, 'Availability is no longer available');
-    }
-
-    const snapshotAvailability = await tx.assetAvailability.findUnique({
-      where: {
-        id: availability.id
-      },
-      include: {
-        asset: {
-          include: specificationListingInclude
-        }
-      }
-    });
-
-    if (!snapshotAvailability) {
-      throw new HttpError(409, 'Availability is no longer available');
-    }
+    const reservedAvailability = await reserveAvailabilityRange(
+      tx,
+      availability,
+      pricing.bookingStartAt,
+      pricing.bookingEndAt
+    );
+    const snapshotAvailability = {
+      ...reservedAvailability,
+      asset: availability.asset
+    };
 
     return tx.rentalOrder.create({
       data: {
@@ -134,7 +120,12 @@ async function create(auth, user, payload) {
         vendorId: availability.asset.ownerId,
         assetId: availability.assetId,
         availabilityId: availability.id,
-        priceAmount: availability.priceAmount,
+        bookingStartAt: pricing.bookingStartAt,
+        bookingEndAt: pricing.bookingEndAt,
+        unitPriceAmount: pricing.unitPriceAmount,
+        durationUnit: pricing.durationUnit,
+        billableUnits: pricing.billableUnits,
+        priceAmount: pricing.totalPriceAmount,
         currency: availability.currency,
         notes: payload.notes || null,
         specificationSnapshot: buildOrderSpecificationSnapshot({
@@ -155,6 +146,12 @@ async function create(auth, user, payload) {
             metadata: {
               availabilityId: availability.id,
               assetId: availability.assetId,
+              bookingStartAt: pricing.bookingStartAt.toISOString(),
+              bookingEndAt: pricing.bookingEndAt.toISOString(),
+              unitPriceAmount: pricing.unitPriceAmount.toString(),
+              durationUnit: pricing.durationUnit,
+              billableUnits: pricing.billableUnits,
+              totalPriceAmount: pricing.totalPriceAmount.toString(),
               paymentExpiresAt: paymentExpiresAt.toISOString()
             }
           }
@@ -283,6 +280,7 @@ async function listAvailableSlots(auth, query) {
       include: {
         asset: {
           include: {
+            category: true,
             owner: {
               select: {
                 id: true,
@@ -290,6 +288,9 @@ async function listAvailableSlots(auth, query) {
                 email: true,
                 verificationStatus: true
               }
+            },
+            media: {
+              orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }]
             }
           }
         }
@@ -430,8 +431,8 @@ async function cancel(id, auth, input = {}) {
 
   assertCanViewRental(auth, existingRental);
 
-  if (existingRental.status !== RENTAL_ORDER_STATUSES.PENDING_PAYMENT) {
-    throw new HttpError(409, 'Only pending payment rentals can be cancelled');
+  if (!CANCELLABLE_RENTAL_STATUSES.includes(existingRental.status)) {
+    throw new HttpError(409, 'Only pending payment or confirmed rentals can be cancelled');
   }
 
   const cancellationReason = typeof input.reason === 'string' ? input.reason.trim() : '';
@@ -440,7 +441,9 @@ async function cancel(id, auth, input = {}) {
     throw new HttpError(400, 'Cancellation reason is required for admin actions');
   }
 
-  const cancellationMessage = `Direct rental ${existingRental.id} dibatalkan sebelum pembayaran.${
+  const cancellationStage =
+    existingRental.status === RENTAL_ORDER_STATUSES.CONFIRMED ? 'setelah konfirmasi' : 'sebelum pembayaran';
+  const cancellationMessage = `Direct rental ${existingRental.id} dibatalkan ${cancellationStage}.${
     cancellationReason ? ` Alasan pembatalan: ${cancellationReason}` : ''
   }`;
 
@@ -449,7 +452,7 @@ async function cancel(id, auth, input = {}) {
     const statusUpdate = await tx.rentalOrder.updateMany({
       where: {
         id,
-        status: RENTAL_ORDER_STATUSES.PENDING_PAYMENT
+        status: existingRental.status
       },
       data: {
         status: RENTAL_ORDER_STATUSES.CANCELLED,
@@ -458,7 +461,7 @@ async function cancel(id, auth, input = {}) {
     });
 
     if (statusUpdate.count !== 1) {
-      throw new HttpError(409, 'Only pending payment rentals can be cancelled');
+      throw new HttpError(409, 'Only pending payment or confirmed rentals can be cancelled');
     }
 
     const availabilityRelease = await tx.assetAvailability.updateMany({
@@ -470,6 +473,10 @@ async function cancel(id, auth, input = {}) {
         status: AVAILABILITY_STATUSES.AVAILABLE
       }
     });
+
+    if (availabilityRelease.count !== 1) {
+      throw new HttpError(409, 'Rental availability could not be released');
+    }
 
     const cancelledRental = await tx.rentalOrder.findUnique({
       where: {
@@ -487,7 +494,7 @@ async function cancel(id, auth, input = {}) {
       targetId: cancelledRental.id,
       actorId: auth.userId,
       eventType: ORDER_TIMELINE_EVENT_TYPES.CANCELLED,
-      fromStatus: RENTAL_ORDER_STATUSES.PENDING_PAYMENT,
+      fromStatus: existingRental.status,
       toStatus: RENTAL_ORDER_STATUSES.CANCELLED,
       occurredAt: cancelledAt,
       title: 'Direct rental dibatalkan',
@@ -548,9 +555,16 @@ async function complete(id, auth, input = {}) {
     throw new HttpError(400, 'Completion note must be between 10 and 1000 characters');
   }
 
+  const completedAt = new Date();
+  assertCompletionWindow({
+    allowEarlyCompletion: isAdmin(auth),
+    scheduledEndAt: existingRental.bookingEndAt,
+    now: completedAt,
+    subject: 'Rental order'
+  });
+
   const completionMessage = `Direct rental ${existingRental.id} sudah ditandai selesai. Catatan pemenuhan: ${completionNote}`;
 
-  const completedAt = new Date();
   const rental = await prisma.$transaction(async (tx) => {
     const statusUpdate = await tx.rentalOrder.updateMany({
       where: {

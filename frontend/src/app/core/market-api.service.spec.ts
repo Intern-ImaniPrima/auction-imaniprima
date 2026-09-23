@@ -45,6 +45,12 @@ describe('MarketApiService', () => {
     expect(api.get).toHaveBeenCalledOnceWith('/auctions/me?limit=50&auctionType=REVERSE');
   });
 
+  it('loads one auction room by id', () => {
+    service.getAuction('auction-1');
+
+    expect(api.get).toHaveBeenCalledOnceWith('/auctions/auction-1');
+  });
+
   it('preserves category attributes when a buyer creates a service request', () => {
     const payload: CreateServiceRequestPayload = {
       categoryId: 'c0000000-0000-4000-8000-000000000001',

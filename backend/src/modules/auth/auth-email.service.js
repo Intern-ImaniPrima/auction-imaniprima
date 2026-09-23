@@ -262,24 +262,18 @@ function createAuthEmailService(config = env, mailer = nodemailer) {
 
   async function sendEmailVerification(payload) {
     assertConfiguration();
-    return deliver(
-      payload.to,
-      {
-        ...buildEmailVerificationMessage(config, payload),
-        outboxEventId: payload.outboxEventId
-      }
-    );
+    return deliver(payload.to, {
+      ...buildEmailVerificationMessage(config, payload),
+      outboxEventId: payload.outboxEventId
+    });
   }
 
   async function sendPasswordReset(payload) {
     assertConfiguration();
-    return deliver(
-      payload.to,
-      {
-        ...buildPasswordResetMessage(config, payload),
-        outboxEventId: payload.outboxEventId
-      }
-    );
+    return deliver(payload.to, {
+      ...buildPasswordResetMessage(config, payload),
+      outboxEventId: payload.outboxEventId
+    });
   }
 
   return {

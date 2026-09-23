@@ -1,4 +1,4 @@
-import { listingImageUrl } from './listing-media';
+import { listingImageUrl, listingMediaThumbnailUrl, listingThumbnailUrl } from './listing-media';
 
 describe('listingImageUrl', () => {
   it('accepts local marketplace assets and secure remote images', () => {
@@ -10,9 +10,63 @@ describe('listingImageUrl', () => {
     );
   });
 
+  it('prefers the first uploaded listing image and resolves it against the backend origin', () => {
+    expect(
+      listingImageUrl({
+        metadata: { imageUrl: '/images/legacy.jpg' },
+        media: [
+          {
+            id: 'media-2',
+            assetId: 'asset-1',
+            url: '/uploads/listings/second.webp',
+            originalName: 'second.webp',
+            mimeType: 'image/webp',
+            sizeBytes: 200,
+            sortOrder: 2,
+            createdAt: '2026-08-03T02:00:00.000Z',
+          },
+          {
+            id: 'media-1',
+            assetId: 'asset-1',
+            url: '/uploads/listings/primary.png',
+            originalName: 'primary.png',
+            mimeType: 'image/png',
+            sizeBytes: 100,
+            sortOrder: 0,
+            createdAt: '2026-08-03T01:00:00.000Z',
+          },
+        ],
+      }),
+    ).toBe('http://localhost:3000/uploads/listings/primary.png');
+  });
+
   it('normalizes surrounding whitespace', () => {
     expect(listingImageUrl({ metadata: { imageUrl: '  /images/listing.jpg  ' } })).toBe(
       '/images/listing.jpg',
+    );
+  });
+
+  it('uses an optimized thumbnail and falls back to the primary image', () => {
+    const media = {
+      id: 'media-1',
+      assetId: 'asset-1',
+      url: '/uploads/listings/primary.webp',
+      thumbnailUrl: '/uploads/listings/primary-thumb.webp',
+      originalName: 'primary.jpg',
+      mimeType: 'image/webp',
+      sizeBytes: 100,
+      sortOrder: 0,
+      createdAt: '2026-08-03T01:00:00.000Z',
+    };
+
+    expect(listingMediaThumbnailUrl(media)).toBe(
+      'http://localhost:3000/uploads/listings/primary-thumb.webp',
+    );
+    expect(listingMediaThumbnailUrl({ ...media, thumbnailUrl: null })).toBe(
+      'http://localhost:3000/uploads/listings/primary.webp',
+    );
+    expect(listingThumbnailUrl({ media: [media], metadata: null })).toBe(
+      'http://localhost:3000/uploads/listings/primary-thumb.webp',
     );
   });
 

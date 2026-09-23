@@ -20,11 +20,12 @@
   color: #17685d;
   font-size: 13px;
   font-weight: 850;
-  text-transform: uppercase;
+  text-transform: none;
 }
 .seller-header h1 {
   margin: 0;
-  font-size: 26px;
+  color: #122421;
+  font-size: 30px;
   line-height: 1.2;
   letter-spacing: 0;
 }
@@ -51,9 +52,9 @@
   cursor: pointer;
 }
 .primary-action {
-  border: 1px solid #17685d;
-  background: #17685d;
-  color: #fff;
+  border: 1px solid var(--ui-cta);
+  background: var(--ui-cta);
+  color: var(--ui-cta-text);
 }
 .secondary-action {
   border: 1px solid #ccd5dc;
@@ -86,32 +87,111 @@ button:disabled {
   color: #a12a22;
 }
 
-.summary-strip {
-  margin-top: 22px;
+.listing-brief {
+  min-height: 132px;
+  margin-top: 24px;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  border-block: 1px solid #dce2e6;
-  background: #fff;
+  grid-template-columns: minmax(270px, 1.15fr) minmax(390px, 1.65fr) minmax(190px, 0.7fr);
+  overflow: hidden;
+  border-radius: 6px;
+  background: #305e63;
+  color: #ffffff;
 }
-.summary-strip div {
-  min-height: 62px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 0 18px;
-  border-right: 1px solid #e6eaed;
+.brief-copy {
+  display: grid;
+  align-content: center;
+  padding: 22px 24px;
 }
-.summary-strip div:last-child {
+.brief-copy p,
+.brief-copy h2,
+.brief-copy > span {
+  margin: 0;
+}
+.brief-copy p {
+  color: #ffc247;
+  font-size: 12px;
+  font-weight: 800;
+}
+.brief-copy h2 {
+  margin-top: 6px;
+  font-size: 21px;
+  line-height: 1.3;
+}
+.brief-copy > span {
+  margin-top: 7px;
+  color: #d7e8e4;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.brief-stages {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-inline: 1px solid rgb(255 255 255 / 16%);
+  background: #244a4e;
+}
+.brief-stages > div {
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  padding: 20px 18px;
+  border-right: 1px solid rgb(255 255 255 / 12%);
+}
+.brief-stages > div:last-child {
   border-right: 0;
 }
-.summary-strip span {
-  color: #697586;
-  font-size: 13px;
-  font-weight: 650;
+.brief-stages span,
+.brief-stages strong,
+.brief-stages small,
+.slot-callout span,
+.slot-callout strong,
+.slot-callout small {
+  display: block;
 }
-.summary-strip strong {
-  font-size: 18px;
+.brief-stages span {
+  color: #c6dad5;
+  font-size: 12px;
+  font-weight: 700;
+}
+.brief-stages strong {
+  margin-top: 7px;
+  color: #ffffff;
+  font-size: 25px;
+  line-height: 1;
+}
+.brief-stages small {
+  margin-top: 7px;
+  color: #a9c2bc;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.brief-stages > div.attention strong {
+  color: #ffc247;
+}
+.brief-stages > div.ready strong {
+  color: #8de0c3;
+}
+.slot-callout {
+  display: grid;
+  align-content: center;
+  border-left: 5px solid #ffa809;
+  padding: 22px;
+  background: #dfeeea;
+  color: #244a4e;
+}
+.slot-callout span {
+  font-size: 12px;
+  font-weight: 800;
+}
+.slot-callout strong {
+  margin-top: 7px;
+  font-size: 30px;
+  line-height: 1;
+}
+.slot-callout small {
+  margin-top: 7px;
+  color: #5c410b;
+  font-size: 11px;
+  line-height: 1.35;
 }
 
 .workspace-tabs {
@@ -138,6 +218,21 @@ button:disabled {
 .workspace-tabs button.active {
   border-color: #17685d;
   color: #17685d;
+}
+.workspace-tabs .tab-count {
+  min-width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 5px;
+  padding: 0 5px;
+  background: #e7eeec;
+  color: #526a65;
+  font-size: 11px;
+}
+.workspace-tabs button.active .tab-count {
+  background: #dfeeea;
+  color: #0c725b;
 }
 
 .listing-toolbar {
@@ -210,10 +305,9 @@ button:disabled {
 .list-heading,
 .listing-row {
   display: grid;
-  grid-template-columns: minmax(260px, 2.2fr) minmax(145px, 1.15fr) minmax(120px, 0.85fr) minmax(
-      85px,
-      0.7fr
-    ) minmax(90px, 0.7fr) minmax(145px, 1.1fr);
+  grid-template-columns:
+    minmax(260px, 2.2fr) minmax(145px, 1.15fr) minmax(120px, 0.85fr) minmax(85px, 0.7fr)
+    minmax(90px, 0.7fr) minmax(145px, 1.1fr);
   gap: 14px;
   align-items: center;
 }
@@ -223,18 +317,39 @@ button:disabled {
   color: #7a8695;
   font-size: 12px;
   font-weight: 800;
-  text-transform: uppercase;
+  text-transform: none;
 }
 .listing-list {
   display: grid;
   gap: 7px;
 }
 .listing-row {
-  min-height: 88px;
-  padding: 12px 14px;
+  min-height: 94px;
+  position: relative;
+  overflow: hidden;
+  padding: 14px 14px 14px 18px;
   border: 1px solid #dce2e6;
-  border-radius: 8px;
+  border-left: 4px solid #b9c8c4;
+  border-radius: 6px;
   background: #fff;
+}
+.listing-row[data-status='ACTIVE'] {
+  border-left-color: #0c8769;
+}
+.listing-row[data-status='PENDING_APPROVAL'] {
+  border-left-color: #ffa809;
+}
+.listing-row[data-status='REJECTED'] {
+  border-left-color: #b73a32;
+}
+.listing-row[data-status='DRAFT'] {
+  border-left-color: #7d8d89;
+}
+.listing-row:hover {
+  border-top-color: #afc6c0;
+  border-right-color: #afc6c0;
+  border-bottom-color: #afc6c0;
+  background: #fbfdfc;
 }
 .listing-identity {
   min-width: 0;
@@ -243,8 +358,8 @@ button:disabled {
   gap: 11px;
 }
 .listing-icon {
-  width: 42px;
-  height: 42px;
+  width: 48px;
+  height: 48px;
   flex: 0 0 auto;
   display: grid;
   place-items: center;
@@ -286,7 +401,7 @@ button:disabled {
 .listing-location strong,
 .listing-slots strong,
 .listing-updated strong {
-  color: #344054;
+  color: #233b37;
   font-size: 14px;
 }
 .listing-copy small,
@@ -328,7 +443,7 @@ button:disabled {
   color: #475467;
   font-size: 12px;
   font-weight: 850;
-  text-transform: uppercase;
+  text-transform: none;
 }
 .status-badge[data-status='ACTIVE'],
 .slot-status[data-status='AVAILABLE'] {
@@ -419,13 +534,15 @@ button:disabled {
   grid-template-columns: 250px minmax(0, 1fr);
   border: 1px solid #dce2e6;
   border-top: 0;
+  border-radius: 0 0 6px 6px;
+  overflow: hidden;
   background: #fff;
 }
 .asset-selector {
   min-width: 0;
   padding: 15px 10px;
-  border-right: 1px solid #e2e7ea;
-  background: #f7f9f9;
+  border-right: 1px solid #244a4e;
+  background: #305e63;
 }
 .selector-heading {
   min-height: 34px;
@@ -433,32 +550,32 @@ button:disabled {
   align-items: center;
   justify-content: space-between;
   padding: 0 8px;
-  color: #697586;
+  color: #c5d8d3;
   font-size: 12px;
   font-weight: 800;
-  text-transform: uppercase;
+  text-transform: none;
 }
 .selector-heading strong {
-  color: #182230;
+  color: #ffffff;
 }
 .asset-selector > button {
   width: 100%;
   min-width: 0;
   display: block;
   border: 0;
-  border-radius: 7px;
-  padding: 10px;
+  border-radius: 6px;
+  padding: 11px;
   background: transparent;
-  color: #344054;
+  color: #ffffff;
   text-align: left;
   cursor: pointer;
 }
 .asset-selector > button:hover {
-  background: #edf2f1;
+  background: rgb(255 255 255 / 9%);
 }
 .asset-selector > button.active {
-  background: #dceae6;
-  color: #125a51;
+  background: #dfeeea;
+  color: #244a4e;
 }
 .asset-selector button span,
 .asset-selector button small {
@@ -473,20 +590,23 @@ button:disabled {
 }
 .asset-selector button small {
   margin-top: 4px;
-  color: #697586;
+  color: #c5d8d3;
   font-size: 12px;
+}
+.asset-selector > button.active small {
+  color: #58716c;
 }
 .asset-selector > p {
   padding: 8px;
-  color: #697586;
+  color: #c5d8d3;
   font-size: 13px;
 }
 .schedule-panel {
   min-width: 0;
-  padding: 20px;
+  padding: 24px;
 }
 .schedule-header {
-  min-height: 60px;
+  min-height: 66px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -494,7 +614,8 @@ button:disabled {
 }
 .schedule-header h2 {
   margin: 0;
-  font-size: 17px;
+  color: #122421;
+  font-size: 21px;
 }
 .schedule-header > div > span {
   margin-top: 7px;
@@ -503,6 +624,42 @@ button:disabled {
   gap: 5px;
   color: #697586;
   font-size: 12px;
+}
+.schedule-context {
+  min-height: 72px;
+  margin: 13px 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 15px;
+  border-left: 4px solid #ffa809;
+  border-radius: 6px;
+  background: #dfeeea;
+}
+.schedule-context > span {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #0c8769;
+}
+.schedule-context strong,
+.schedule-context p {
+  display: block;
+  margin: 0;
+}
+.schedule-context strong {
+  color: #244a4e;
+  font-size: 14px;
+}
+.schedule-context p {
+  margin-top: 4px;
+  color: #58716c;
+  font-size: 12px;
+  line-height: 1.45;
 }
 .schedule-heading,
 .schedule-row {
@@ -517,7 +674,7 @@ button:disabled {
   color: #7a8695;
   font-size: 12px;
   font-weight: 850;
-  text-transform: uppercase;
+  text-transform: none;
 }
 .schedule-list {
   display: grid;
@@ -525,6 +682,9 @@ button:disabled {
 .schedule-row {
   min-height: 78px;
   border-bottom: 1px solid #edf0f2;
+}
+.schedule-row:hover {
+  background: #fbfdfc;
 }
 .schedule-date {
   min-width: 0;
@@ -555,7 +715,7 @@ button:disabled {
 .calendar-mark small {
   color: #697586;
   font-size: 12px;
-  text-transform: uppercase;
+  text-transform: none;
 }
 .schedule-date > span > strong {
   color: #344054;
@@ -703,7 +863,7 @@ button:disabled {
   color: #17685d;
   font-size: 12px;
   font-style: normal;
-  text-transform: uppercase;
+  text-transform: none;
 }
 .field-control input,
 .field-control select,
@@ -788,11 +948,22 @@ button:disabled {
 }
 
 @media (max-width: 1100px) {
-  .summary-strip {
-    grid-template-columns: repeat(3, 1fr);
+  .listing-brief {
+    grid-template-columns: minmax(250px, 1fr) minmax(390px, 1.5fr);
   }
-  .summary-strip div:nth-child(3) {
-    border-right: 0;
+  .slot-callout {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .slot-callout strong {
+    margin: 0 0 0 auto;
+  }
+  .slot-callout small {
+    max-width: 170px;
+    margin: 0;
   }
   .list-heading {
     display: none;
@@ -827,17 +998,15 @@ button:disabled {
   .seller-header .primary-action {
     align-self: flex-start;
   }
-  .summary-strip {
-    grid-template-columns: repeat(2, 1fr);
+  .listing-brief {
+    grid-template-columns: 1fr;
   }
-  .summary-strip div {
-    border-bottom: 1px solid #e6eaed;
+  .brief-stages {
+    border-block: 1px solid rgb(255 255 255 / 16%);
+    border-inline: 0;
   }
-  .summary-strip div:nth-child(3) {
-    border-right: 1px solid #e6eaed;
-  }
-  .summary-strip div:nth-child(even) {
-    border-right: 0;
+  .slot-callout {
+    grid-column: auto;
   }
   .listing-toolbar {
     grid-template-columns: 1fr 38px;
@@ -868,7 +1037,7 @@ button:disabled {
     gap: 6px;
     overflow-x: auto;
     border-right: 0;
-    border-bottom: 1px solid #e2e7ea;
+    border-bottom: 1px solid #244a4e;
   }
   .selector-heading {
     display: none;
@@ -893,11 +1062,20 @@ button:disabled {
   .seller-header h1 {
     font-size: 22px;
   }
-  .summary-strip div {
-    padding: 0 11px;
+  .brief-copy {
+    padding: 20px;
   }
-  .summary-strip span {
-    max-width: 100px;
+  .brief-stages > div {
+    padding: 17px 12px;
+  }
+  .brief-stages span {
+    font-size: 11px;
+  }
+  .brief-stages small {
+    display: none;
+  }
+  .slot-callout {
+    padding: 18px 20px;
   }
   .listing-row {
     grid-template-columns: 1fr;
@@ -940,5 +1118,340 @@ button:disabled {
   .modal-body,
   .modal-footer {
     padding-inline: 16px;
+  }
+}
+
+/* Seller inventory: calmer spacing and a lighter operational surface. */
+.seller-page {
+  width: min(100%, 1280px);
+}
+
+.seller-header h1 {
+  font-size: 36px;
+}
+
+.seller-header > div > p:last-child {
+  margin-top: 11px;
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.seller-header .primary-action {
+  min-height: 44px;
+  padding-inline: 17px;
+}
+
+.listing-brief {
+  min-height: 166px;
+  margin-top: 34px;
+  grid-template-columns: minmax(310px, 1.25fr) minmax(430px, 1.55fr) minmax(210px, 0.7fr);
+  border: 1px solid #c9d8d4;
+  background: #f2f7f5;
+  color: #183a36;
+}
+
+.brief-copy {
+  padding: 30px 32px;
+  border-left: 5px solid #305e63;
+}
+
+.brief-copy p {
+  color: #17685d;
+  font-size: 13px;
+}
+
+.brief-copy h2 {
+  margin-top: 9px;
+  color: #122421;
+  font-size: 25px;
+}
+
+.brief-copy > span {
+  max-width: 42ch;
+  margin-top: 10px;
+  color: #58716c;
+  font-size: 14px;
+}
+
+.brief-stages {
+  border-inline: 1px solid #d7e2df;
+  background: #ffffff;
+}
+
+.brief-stages > div {
+  padding: 25px 20px;
+  border-right-color: #e1e8e6;
+}
+
+.brief-stages span {
+  color: #62746f;
+  font-size: 13px;
+}
+
+.brief-stages strong {
+  margin-top: 10px;
+  color: #183a36;
+  font-size: 30px;
+}
+
+.brief-stages small {
+  margin-top: 9px;
+  color: #788984;
+  font-size: 12px;
+}
+
+.brief-stages > div.attention strong {
+  color: #9a6500;
+}
+
+.brief-stages > div.ready strong {
+  color: #0c8769;
+}
+
+.slot-callout {
+  border-left: 0;
+  padding: 28px;
+  background: #305e63;
+  color: #ffffff;
+}
+
+.slot-callout span {
+  font-size: 13px;
+}
+
+.slot-callout strong {
+  margin-top: 12px;
+  color: #ffffff;
+  font-size: 34px;
+}
+
+.slot-callout small {
+  margin-top: 10px;
+  color: #d4e4e0;
+  font-size: 12px;
+}
+
+.workspace-tabs {
+  margin-top: 30px;
+  gap: 12px;
+}
+
+.workspace-tabs button {
+  min-height: 48px;
+  padding-inline: 15px;
+  font-size: 15px;
+}
+
+.listing-toolbar {
+  min-height: 78px;
+  grid-template-columns: minmax(280px, 1fr) 210px 42px;
+  gap: 12px;
+}
+
+.search-control,
+.filter-control select {
+  height: 44px;
+}
+
+.search-control input,
+.filter-control select {
+  font-size: 14px;
+}
+
+.list-heading {
+  min-height: 42px;
+  padding-inline: 17px;
+  font-size: 13px;
+}
+
+.listing-list {
+  gap: 12px;
+}
+
+.listing-row {
+  min-height: 112px;
+  padding: 18px 17px 18px 21px;
+}
+
+.listing-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 5px;
+}
+
+.listing-copy strong,
+.listing-location strong,
+.listing-slots strong,
+.listing-updated strong {
+  font-size: 15px;
+}
+
+.listing-copy small,
+.listing-copy em,
+.listing-location span,
+.listing-status small,
+.listing-slots span,
+.listing-updated span {
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.schedule-workspace {
+  min-height: 610px;
+  border-color: #cfdad7;
+  background: #ffffff;
+}
+
+.asset-selector {
+  width: 280px;
+  padding: 22px 14px;
+  border-right-color: #cddbd7;
+  background: #edf4f1;
+}
+
+.selector-heading {
+  min-height: 38px;
+  color: #58716c;
+  font-size: 13px;
+}
+
+.selector-heading strong {
+  color: #183a36;
+}
+
+.asset-selector > button {
+  margin-top: 5px;
+  padding: 14px 12px;
+  color: #294943;
+}
+
+.asset-selector > button:hover {
+  background: #dfeae6;
+}
+
+.asset-selector > button.active {
+  border-left: 4px solid #0c8769;
+  border-radius: 4px;
+  padding-left: 13px;
+  background: #ffffff;
+  color: #183a36;
+}
+
+.asset-selector button span {
+  font-size: 14px;
+}
+
+.asset-selector button small,
+.asset-selector > button.active small {
+  margin-top: 6px;
+  color: #687d77;
+  font-size: 12px;
+}
+
+.schedule-panel {
+  padding: 34px 36px;
+}
+
+.schedule-header {
+  min-height: 78px;
+}
+
+.schedule-header h2 {
+  margin-top: 3px;
+  font-size: 25px;
+}
+
+.schedule-context {
+  min-height: 86px;
+  margin: 18px 0 16px;
+  padding: 17px 19px;
+  border-radius: 4px;
+}
+
+.schedule-context strong {
+  font-size: 15px;
+}
+
+.schedule-context p {
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+.schedule-heading {
+  min-height: 42px;
+  font-size: 13px;
+}
+
+.schedule-row {
+  min-height: 94px;
+}
+
+.schedule-date > span > strong,
+.schedule-price {
+  font-size: 14px;
+}
+
+.schedule-date > span > small,
+.schedule-duration,
+.schedule-actions {
+  font-size: 13px;
+}
+
+@media (max-width: 1100px) {
+  .listing-brief {
+    grid-template-columns: minmax(290px, 1fr) minmax(430px, 1.4fr);
+  }
+
+  .slot-callout {
+    background: #305e63;
+  }
+}
+
+@media (max-width: 780px) {
+  .seller-header h1 {
+    font-size: 30px;
+  }
+
+  .listing-brief {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .brief-stages {
+    border-block-color: #d7e2df;
+  }
+
+  .asset-selector {
+    width: auto;
+    border-bottom-color: #cddbd7;
+  }
+
+  .asset-selector > button {
+    color: #294943;
+  }
+}
+
+@media (max-width: 520px) {
+  .seller-header h1 {
+    font-size: 28px;
+  }
+
+  .brief-copy {
+    padding: 25px 22px;
+  }
+
+  .brief-copy h2 {
+    font-size: 22px;
+  }
+
+  .listing-toolbar {
+    grid-template-columns: minmax(0, 1fr) 42px;
+  }
+
+  .listing-row {
+    padding: 18px;
+  }
+
+  .schedule-panel {
+    padding: 24px 18px;
   }
 }

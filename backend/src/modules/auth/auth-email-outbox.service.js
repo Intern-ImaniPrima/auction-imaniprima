@@ -2,10 +2,7 @@ const crypto = require('crypto');
 
 const env = require('../../config/env');
 const prisma = require('../../config/prisma');
-const {
-  AUTH_EMAIL_OUTBOX_STATUSES,
-  AUTH_EMAIL_PURPOSES
-} = require('../../constants/auth-email');
+const { AUTH_EMAIL_OUTBOX_STATUSES, AUTH_EMAIL_PURPOSES } = require('../../constants/auth-email');
 const logger = require('../../utils/logger');
 const { decryptToken, encryptToken } = require('./auth-email-outbox-crypto');
 const authEmailService = require('./auth-email.service');
@@ -20,15 +17,7 @@ function assertPositiveInteger(value, name) {
   }
 }
 
-function assertRunOptions({
-  now,
-  batchSize,
-  leaseMs,
-  retryDelayMs,
-  maxRetryDelayMs,
-  maxAttempts,
-  eventIds
-}) {
+function assertRunOptions({ now, batchSize, leaseMs, retryDelayMs, maxRetryDelayMs, maxAttempts, eventIds }) {
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
     throw new TypeError('now must be a valid Date');
   }
@@ -184,10 +173,7 @@ async function recoverStaleClaims({ now, leaseMs, eventIds }) {
 }
 
 async function invalidateEventToken(tx, event, now) {
-  if (
-    event.purpose === AUTH_EMAIL_PURPOSES.EMAIL_VERIFICATION &&
-    event.emailVerificationTokenId
-  ) {
+  if (event.purpose === AUTH_EMAIL_PURPOSES.EMAIL_VERIFICATION && event.emailVerificationTokenId) {
     await tx.emailVerificationToken.updateMany({
       where: {
         id: event.emailVerificationTokenId,
@@ -340,10 +326,7 @@ function getUsableTokenRecord(event, now) {
   } else if (event.purpose === AUTH_EMAIL_PURPOSES.PASSWORD_RESET) {
     tokenRecord = event.passwordResetToken;
   } else {
-    throw permanentDeliveryError(
-      'Auth email purpose is unsupported',
-      'AUTH_EMAIL_OUTBOX_PURPOSE_INVALID'
-    );
+    throw permanentDeliveryError('Auth email purpose is unsupported', 'AUTH_EMAIL_OUTBOX_PURPOSE_INVALID');
   }
 
   if (!tokenRecord || tokenRecord.consumedAt || tokenRecord.expiresAt <= now) {
@@ -439,14 +422,7 @@ async function failClaimAndInvalidate(event, error, now) {
   });
 }
 
-async function releaseFailedClaim(
-  event,
-  error,
-  now,
-  retryDelayMs,
-  maxRetryDelayMs,
-  maxAttempts
-) {
+async function releaseFailedClaim(event, error, now, retryDelayMs, maxRetryDelayMs, maxAttempts) {
   const exhausted = event.attemptCount >= maxAttempts;
   const permanent = isPermanentDeliveryError(error);
 
@@ -465,12 +441,7 @@ async function releaseFailedClaim(
     },
     data: {
       status: AUTH_EMAIL_OUTBOX_STATUSES.PENDING,
-      availableAt: calculateRetryAt(
-        now,
-        retryDelayMs,
-        maxRetryDelayMs,
-        event.attemptCount
-      ),
+      availableAt: calculateRetryAt(now, retryDelayMs, maxRetryDelayMs, event.attemptCount),
       lockedAt: null,
       lockToken: null,
       lastError: normalizeError(error)
@@ -588,10 +559,7 @@ async function runOnce() {
   try {
     const result = await publishPendingAuthEmails();
 
-    if (
-      (result.sent > 0 || result.retried > 0 || result.failed > 0) &&
-      env.nodeEnv !== 'test'
-    ) {
+    if ((result.sent > 0 || result.retried > 0 || result.failed > 0) && env.nodeEnv !== 'test') {
       logger.info('auth_email_outbox_publish_completed', result);
     }
   } catch (error) {

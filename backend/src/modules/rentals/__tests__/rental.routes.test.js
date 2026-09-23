@@ -141,6 +141,38 @@ describe('Rental routes', () => {
     expect(rentalService.create).not.toHaveBeenCalled();
   });
 
+  it('parses an optional booking subrange for rental creation', async () => {
+    rentalService.create.mockResolvedValue(createRental());
+
+    const response = await request(app).post('/api/v1/rentals').send({
+      availabilityId,
+      startAt: '2030-01-01T10:00:00.000Z',
+      endAt: '2030-01-01T12:00:00.000Z'
+    });
+
+    expect(response.status).toBe(201);
+    expect(rentalService.create).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.any(Object),
+      expect.objectContaining({
+        availabilityId,
+        startAt: new Date('2030-01-01T10:00:00.000Z'),
+        endAt: new Date('2030-01-01T12:00:00.000Z')
+      })
+    );
+  });
+
+  it('requires booking start and end to be sent together', async () => {
+    const response = await request(app).post('/api/v1/rentals').send({
+      availabilityId,
+      startAt: '2030-01-01T10:00:00.000Z'
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('Validation failed');
+    expect(rentalService.create).not.toHaveBeenCalled();
+  });
+
   it('rejects invalid availability id', async () => {
     const response = await request(app).post('/api/v1/rentals').send({
       availabilityId: 'not-a-uuid'

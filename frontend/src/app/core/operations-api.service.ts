@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { Order, PageResult, RentalOrder } from './models';
+import { FulfillmentEvidence, Order, PageResult, RentalOrder } from './models';
 import { ApiClientService } from './api-client.service';
 
 @Injectable({
@@ -23,7 +23,9 @@ export class OperationsApiService {
   }
 
   cancelOrder(id: string, reason?: string): Observable<Order> {
-    return this.api.patch<Order>(`/orders/${id}/cancel`, reason ? { reason } : {});
+    return reason
+      ? this.api.patch<Order>(`/orders/${id}/cancel`, { reason })
+      : this.api.patch<Order>(`/orders/${id}/cancel`);
   }
 
   completeOrder(id: string, completionNote: string): Observable<Order> {
@@ -31,10 +33,61 @@ export class OperationsApiService {
   }
 
   cancelRental(id: string, reason?: string): Observable<RentalOrder> {
-    return this.api.patch<RentalOrder>(`/rentals/${id}/cancel`, reason ? { reason } : {});
+    return reason
+      ? this.api.patch<RentalOrder>(`/rentals/${id}/cancel`, { reason })
+      : this.api.patch<RentalOrder>(`/rentals/${id}/cancel`);
   }
 
   completeRental(id: string, completionNote: string): Observable<RentalOrder> {
     return this.api.patch<RentalOrder>(`/rentals/${id}/complete`, { completionNote });
+  }
+
+  listOrderEvidence(id: string): Observable<FulfillmentEvidence[]> {
+    return this.api.get<FulfillmentEvidence[]>(`/orders/${id}/evidence`);
+  }
+
+  uploadOrderEvidence(id: string, file: File, note?: string): Observable<FulfillmentEvidence> {
+    return this.api.post<FulfillmentEvidence>(
+      `/orders/${id}/evidence`,
+      this.evidenceFormData(file, note),
+    );
+  }
+
+  downloadOrderEvidence(id: string, evidenceId: string): Observable<Blob> {
+    return this.api.getBlob(`/orders/${id}/evidence/${evidenceId}/download`);
+  }
+
+  removeOrderEvidence(id: string, evidenceId: string): Observable<FulfillmentEvidence> {
+    return this.api.delete<FulfillmentEvidence>(`/orders/${id}/evidence/${evidenceId}`);
+  }
+
+  listRentalEvidence(id: string): Observable<FulfillmentEvidence[]> {
+    return this.api.get<FulfillmentEvidence[]>(`/rentals/${id}/evidence`);
+  }
+
+  uploadRentalEvidence(id: string, file: File, note?: string): Observable<FulfillmentEvidence> {
+    return this.api.post<FulfillmentEvidence>(
+      `/rentals/${id}/evidence`,
+      this.evidenceFormData(file, note),
+    );
+  }
+
+  downloadRentalEvidence(id: string, evidenceId: string): Observable<Blob> {
+    return this.api.getBlob(`/rentals/${id}/evidence/${evidenceId}/download`);
+  }
+
+  removeRentalEvidence(id: string, evidenceId: string): Observable<FulfillmentEvidence> {
+    return this.api.delete<FulfillmentEvidence>(`/rentals/${id}/evidence/${evidenceId}`);
+  }
+
+  private evidenceFormData(file: File, note?: string): FormData {
+    const formData = new FormData();
+    formData.append('evidence', file);
+
+    if (note?.trim()) {
+      formData.append('note', note.trim());
+    }
+
+    return formData;
   }
 }

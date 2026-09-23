@@ -1,0 +1,163 @@
+<section class="evidence-panel" aria-labelledby="fulfillment-evidence-heading">
+  <header class="evidence-header">
+    <span class="header-icon"><svg lucidePaperclip size="19"></svg></span>
+    <div>
+      <p>Dokumentasi pemenuhan</p>
+      <h2 id="fulfillment-evidence-heading">Bukti layanan</h2>
+      <small>Dokumen hanya dapat diakses oleh pihak transaksi dan admin.</small>
+    </div>
+    <span class="file-count">{{ items().length }}/5 file</span>
+  </header>
+
+  @if (notice()) {
+    <div class="feedback success" role="status">
+      <svg lucideCheck size="17"></svg>
+      {{ notice() }}
+    </div>
+  }
+  @if (error()) {
+    <div class="feedback error" role="alert">
+      <svg lucideX size="17"></svg>
+      {{ error() }}
+    </div>
+  }
+
+  @if (uploadAvailable()) {
+    <div class="upload-area">
+      <div class="file-control">
+        <input
+          #fileInput
+          [id]="fileInputId"
+          type="file"
+          accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+          (change)="selectFile($event)"
+        />
+        <label [for]="fileInputId" class="file-picker">
+          <svg lucideUpload size="17"></svg>
+          Pilih file
+        </label>
+        @if (selectedFile(); as file) {
+          <span class="selected-file" [title]="file.name">
+            {{ file.name }} ({{ fileSize(file.size) }})
+          </span>
+          <button
+            type="button"
+            class="icon-button"
+            title="Batalkan pilihan file"
+            aria-label="Batalkan pilihan file"
+            (click)="clearSelectedFile()"
+          >
+            <svg lucideX size="17"></svg>
+          </button>
+        } @else {
+          <span class="file-placeholder">PDF atau gambar, maksimal 10 MB</span>
+        }
+      </div>
+
+      <div class="note-control">
+        <label [for]="noteInputId">Catatan bukti <span>Opsional</span></label>
+        <textarea
+          [id]="noteInputId"
+          rows="2"
+          maxlength="500"
+          placeholder="Contoh: Dokumen serah terima ditandatangani di lokasi."
+          [formControl]="noteControl"
+        ></textarea>
+      </div>
+
+      <div class="upload-actions">
+        <small>Tersisa {{ remainingSlots() }} slot file</small>
+        <button
+          type="button"
+          class="upload-button"
+          [disabled]="!selectedFile() || noteControl.invalid || action() !== null"
+          (click)="upload()"
+        >
+          <svg lucideUpload size="17"></svg>
+          {{ action() === 'UPLOAD' ? 'Mengunggah...' : 'Unggah bukti' }}
+        </button>
+      </div>
+    </div>
+  } @else if (immutable()) {
+    <div class="locked-note">
+      Bukti telah dikunci karena transaksi tidak lagi berada pada tahap pemenuhan.
+    </div>
+  }
+
+  @if (items().length) {
+    <ul class="evidence-list" aria-label="Daftar bukti pemenuhan">
+      @for (item of items(); track item.id) {
+        <li>
+          <span class="document-icon">
+            @if (isImage(item)) {
+              <svg lucideImage size="20"></svg>
+            } @else {
+              <svg lucideFileText size="20"></svg>
+            }
+          </span>
+          <div class="document-copy">
+            <strong>{{ item.originalName }}</strong>
+            @if (item.note) {
+              <p>{{ item.note }}</p>
+            }
+            <small>
+              {{ fileSize(item.sizeBytes) }} · {{ item.createdAt | date: 'dd MMM y, HH:mm' }} WIB
+              @if (item.uploader?.name) {
+                · {{ item.uploader?.name }}
+              }
+            </small>
+          </div>
+
+          @if (pendingRemovalId() === item.id) {
+            <div class="remove-confirmation" role="alert">
+              <span>Hapus file ini?</span>
+              <button type="button" class="cancel-button" (click)="cancelRemoval()">Batal</button>
+              <button
+                type="button"
+                class="delete-confirm-button"
+                [disabled]="action() !== null"
+                (click)="remove(item)"
+              >
+                <svg lucideTrash2 size="16"></svg>
+                {{ action() === 'DELETE:' + item.id ? 'Menghapus...' : 'Hapus' }}
+              </button>
+            </div>
+          } @else {
+            <div class="document-actions">
+              <button
+                type="button"
+                class="icon-button"
+                title="Unduh bukti"
+                [attr.aria-label]="'Unduh ' + item.originalName"
+                [disabled]="action() !== null"
+                (click)="download(item)"
+              >
+                <svg lucideDownload size="18"></svg>
+              </button>
+              @if (canRemove(item)) {
+                <button
+                  type="button"
+                  class="icon-button danger"
+                  title="Hapus bukti"
+                  [attr.aria-label]="'Hapus ' + item.originalName"
+                  [disabled]="action() !== null"
+                  (click)="requestRemoval(item)"
+                >
+                  <svg lucideTrash2 size="18"></svg>
+                </button>
+              }
+            </div>
+          }
+        </li>
+      }
+    </ul>
+  } @else {
+    <div class="empty-evidence">
+      <svg lucideFileText size="24"></svg>
+      <div>
+        <strong>Belum ada bukti layanan</strong>
+        <p>Dokumentasi yang ditambahkan seller atau admin akan muncul di sini.</p>
+      </div>
+    </div>
+  }
+</section>

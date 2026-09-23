@@ -1,0 +1,576 @@
+<div class="rental-order-page" [class.seller-view]="isSeller()">
+  @if (isAdmin()) {
+    <a routerLink="/admin" [queryParams]="{ section: 'orders' }" class="back-link">
+      <svg lucideChevronLeft size="17"></svg>
+      Kembali ke operasional
+    </a>
+  } @else {
+    <a routerLink="/orders" class="back-link">
+      <svg lucideChevronLeft size="17"></svg>
+      Kembali ke pesanan
+    </a>
+  }
+
+  @if (loading()) {
+    <section class="page-state">Memuat detail pesanan sewa...</section>
+  } @else if (rental(); as currentRental) {
+    <header class="order-header">
+      <div>
+        <p class="eyebrow">Pesanan sewa</p>
+        <h1>
+          {{
+            isAdmin()
+              ? 'Pengawasan pesanan sewa'
+              : isSeller()
+                ? 'Detail pemenuhan sewa'
+                : 'Status pesanan'
+          }}
+        </h1>
+        <p class="order-reference">
+          <span>{{ currentRental.asset?.name || 'Layanan sewa' }}</span>
+          <span aria-hidden="true">/</span>
+          <code>#{{ shortReference(currentRental.id) }}</code>
+        </p>
+      </div>
+      <span class="order-status" [attr.data-status]="currentRental.status">
+        {{ statusLabel(currentRental.status) }}
+      </span>
+    </header>
+
+    <ol class="order-flow" aria-label="Tahap pesanan sewa">
+      <li
+        [class.complete]="stepState('BOOKED') === 'complete'"
+        [class.active]="stepState('BOOKED') === 'active'"
+      >
+        <span>
+          @if (stepState('BOOKED') === 'complete') {
+            <svg lucideCheck size="15"></svg>
+          } @else {
+            1
+          }
+        </span>
+        <div>
+          <strong>Booking</strong>
+          <small>Pesanan dibuat</small>
+        </div>
+      </li>
+      <li
+        [class.complete]="stepState('PAID') === 'complete'"
+        [class.active]="stepState('PAID') === 'active'"
+      >
+        <span>
+          @if (stepState('PAID') === 'complete') {
+            <svg lucideCheck size="15"></svg>
+          } @else {
+            2
+          }
+        </span>
+        <div>
+          <strong>Pembayaran</strong>
+          <small>Wallet simulasi</small>
+        </div>
+      </li>
+      <li
+        [class.complete]="stepState('FULFILLMENT') === 'complete'"
+        [class.active]="stepState('FULFILLMENT') === 'active'"
+      >
+        <span>
+          @if (stepState('FULFILLMENT') === 'complete') {
+            <svg lucideCheck size="15"></svg>
+          } @else {
+            3
+          }
+        </span>
+        <div>
+          <strong>Pemenuhan</strong>
+          <small>
+            {{
+              currentRental.status === 'COMPLETED'
+                ? 'Layanan dipenuhi'
+                : currentRental.status === 'CONFIRMED'
+                  ? 'Layanan terjadwal'
+                  : 'Menunggu konfirmasi'
+            }}
+          </small>
+        </div>
+      </li>
+      <li
+        [class.complete]="stepState('DONE') === 'complete'"
+        [class.active]="stepState('DONE') === 'active'"
+      >
+        <span>
+          @if (stepState('DONE') === 'complete') {
+            <svg lucideCheck size="15"></svg>
+          } @else {
+            4
+          }
+        </span>
+        <div>
+          <strong>Selesai</strong>
+          <small>Pesanan ditutup</small>
+        </div>
+      </li>
+    </ol>
+
+    <section class="status-banner" [attr.data-status]="currentRental.status">
+      <span class="status-banner-icon">
+        @if (currentRental.status === 'PENDING_PAYMENT') {
+          <svg lucideCreditCard size="22"></svg>
+        } @else if (currentRental.status === 'CANCELLED') {
+          <svg lucideBan size="22"></svg>
+        } @else {
+          <svg lucideCheckCircle2 size="22"></svg>
+        }
+      </span>
+
+      <div class="status-banner-copy">
+        @if (currentRental.status === 'PENDING_PAYMENT') {
+          <strong>Booking menunggu pembayaran</strong>
+          <p>Selesaikan pembayaran wallet simulasi agar jadwal seller dapat dikunci.</p>
+        } @else if (currentRental.status === 'CONFIRMED') {
+          <strong>Booking telah dikonfirmasi</strong>
+          <p>Pembayaran berhasil. Seller akan memenuhi layanan sesuai jadwal.</p>
+        } @else if (currentRental.status === 'COMPLETED') {
+          <strong>Pesanan sewa telah selesai</strong>
+          <p>Layanan telah ditandai selesai. Riwayat transaksi tetap tersimpan.</p>
+        } @else {
+          <strong>Pesanan telah dibatalkan</strong>
+          <p>Jadwal tidak lagi dicadangkan untuk transaksi ini.</p>
+        }
+      </div>
+
+      <div class="status-banner-time">
+        @if (currentRental.status === 'PENDING_PAYMENT') {
+          @if (currentRental.paymentExpiresAt) {
+            <span>Bayar sebelum</span>
+            <strong>{{ currentRental.paymentExpiresAt | date: 'dd MMM y, HH.mm' }} WIB</strong>
+          } @else {
+            <span>Total pembayaran</span>
+            <strong>
+              {{ currentRental.currency === 'IDR' ? 'Rp' : currentRental.currency }}
+              {{ currentRental.priceAmount | number: '1.0-0' }}
+            </strong>
+          }
+        } @else if (currentRental.status === 'COMPLETED') {
+          <span>Selesai pada</span>
+          <strong>
+            {{
+              currentRental.completedAt || currentRental.updatedAt || currentRental.createdAt
+                | date: 'dd MMM y, HH.mm'
+            }}
+            WIB
+          </strong>
+        } @else if (currentRental.status === 'CANCELLED') {
+          <span>Dibatalkan pada</span>
+          <strong>
+            {{
+              currentRental.cancelledAt || currentRental.updatedAt || currentRental.createdAt
+                | date: 'dd MMM y, HH.mm'
+            }}
+            WIB
+          </strong>
+        } @else {
+          <span>Jadwal layanan</span>
+          <strong>
+            @if (currentRental.bookingStartAt || currentRental.availability?.startAt) {
+              {{
+                currentRental.bookingStartAt || currentRental.availability?.startAt
+                  | date: 'dd MMM y, HH.mm'
+              }}
+              -
+              {{ currentRental.bookingEndAt || currentRental.availability?.endAt | date: 'HH.mm' }}
+              WIB
+            } @else {
+              Jadwal belum tersedia
+            }
+          </strong>
+        }
+      </div>
+    </section>
+
+    @if (notice()) {
+      <div class="notice ok" role="status">{{ notice() }}</div>
+    }
+    @if (error()) {
+      <div class="notice error" role="alert">{{ error() }}</div>
+    }
+
+    <div class="order-layout">
+      <main class="order-content">
+        <section class="order-summary">
+          <div class="section-heading">
+            <span><svg lucideReceiptText size="19"></svg></span>
+            <div>
+              <p>Ringkasan booking</p>
+              <h2>{{ currentRental.asset?.name || 'Layanan sewa langsung' }}</h2>
+            </div>
+          </div>
+
+          <div class="listing-snapshot">
+            <div class="listing-visual" [class.has-image]="listingImageUrl()">
+              @if (listingImageUrl(); as imageUrl) {
+                <img
+                  [src]="imageUrl"
+                  [alt]="currentRental.asset?.name || 'Listing sewa'"
+                  (error)="markListingImageBroken(imageUrl)"
+                />
+              } @else {
+                <svg lucideFileText size="30"></svg>
+              }
+            </div>
+            <div class="listing-copy">
+              <strong>{{ currentRental.asset?.name || 'Layanan sewa langsung' }}</strong>
+              <span>{{ currentRental.vendor?.name || currentRental.vendorId }}</span>
+              @if (currentRental.vendor?.verificationStatus === 'VERIFIED') {
+                <small class="verified">
+                  <svg lucideBadgeCheck size="15"></svg>
+                  Seller terverifikasi
+                </small>
+              }
+            </div>
+          </div>
+
+          <dl class="summary-grid">
+            <div>
+              <dt>Jadwal sewa</dt>
+              <dd>
+                @if (currentRental.bookingStartAt || currentRental.availability?.startAt) {
+                  {{
+                    currentRental.bookingStartAt || currentRental.availability?.startAt
+                      | date: 'dd MMM y, HH.mm'
+                  }}
+                  -
+                  {{
+                    currentRental.bookingEndAt || currentRental.availability?.endAt | date: 'HH.mm'
+                  }}
+                  WIB
+                } @else {
+                  Jadwal tidak tersedia
+                }
+              </dd>
+            </div>
+            <div>
+              <dt>Lokasi</dt>
+              <dd>{{ currentRental.asset?.baseLocation || 'Belum dicantumkan' }}</dd>
+            </div>
+            <div>
+              <dt>Nilai transaksi</dt>
+              <dd class="order-amount">
+                {{ currentRental.currency === 'IDR' ? 'Rp' : currentRental.currency }}
+                {{ currentRental.priceAmount | number: '1.0-0' }}
+              </dd>
+            </div>
+            @if (
+              currentRental.unitPriceAmount &&
+              currentRental.billableUnits &&
+              currentRental.durationUnit
+            ) {
+              <div>
+                <dt>Perhitungan harga</dt>
+                <dd>
+                  {{ currentRental.billableUnits }}
+                  {{ durationUnitLabel(currentRental.durationUnit) }} x
+                  {{ currentRental.currency === 'IDR' ? 'Rp' : currentRental.currency }}
+                  {{ currentRental.unitPriceAmount | number: '1.0-0' }}
+                </dd>
+              </div>
+            }
+            @if (currentRental.notes) {
+              <div class="summary-note">
+                <dt>Catatan buyer</dt>
+                <dd>{{ currentRental.notes }}</dd>
+              </div>
+            }
+          </dl>
+        </section>
+
+        <app-order-specification-snapshot [snapshot]="currentRental.specificationSnapshot" />
+
+        <app-fulfillment-evidence-panel
+          targetType="RENTAL_ORDER"
+          [targetId]="currentRental.id"
+          [evidence]="currentRental.fulfillmentEvidence || []"
+          [canManage]="currentRental.status === 'CONFIRMED' && (isSeller() || isAdmin())"
+          [immutable]="currentRental.status !== 'CONFIRMED'"
+          (evidenceChanged)="updateFulfillmentEvidence($event)"
+        />
+
+        <section class="timeline-section">
+          <div class="section-heading">
+            <span><svg lucideClock3 size="19"></svg></span>
+            <div>
+              <p>Status transaksi</p>
+              <h2>Riwayat pesanan</h2>
+            </div>
+          </div>
+
+          <ol class="timeline-list">
+            @for (event of timeline(); track event.id; let first = $first; let last = $last) {
+              <li [class.latest]="first" [class.last]="last">
+                <span class="timeline-dot"></span>
+                <div>
+                  <strong>{{ event.title }}</strong>
+                  @if (event.message) {
+                    <p>{{ event.message }}</p>
+                  }
+                  <small>
+                    {{ event.occurredAt | date: 'dd MMM y, HH.mm' }} WIB
+                    @if (event.actor?.name) {
+                      oleh {{ event.actor?.name }}
+                    }
+                  </small>
+                </div>
+              </li>
+            } @empty {
+              <li class="last">
+                <span class="timeline-dot"></span>
+                <div>
+                  <strong>Belum ada aktivitas</strong>
+                  <p>Perubahan status pesanan akan muncul di bagian ini.</p>
+                </div>
+              </li>
+            }
+          </ol>
+        </section>
+      </main>
+
+      <div class="order-sidebar">
+        <aside class="action-panel">
+          <div class="action-panel-icon">
+            @if (currentRental.status === 'COMPLETED') {
+              <svg lucideCheckCircle2 size="24"></svg>
+            } @else {
+              <svg lucideShieldCheck size="24"></svg>
+            }
+          </div>
+
+          @if (isAdmin()) {
+            <p class="panel-eyebrow">Pengawasan admin</p>
+            @if (currentRental.status === 'PENDING_PAYMENT') {
+              <h2>Menunggu pembayaran buyer</h2>
+              <p>Admin dapat membatalkan transaksi bila pesanan tidak dapat dilanjutkan.</p>
+            } @else if (currentRental.status === 'CONFIRMED') {
+              <h2>Pemenuhan sedang berjalan</h2>
+              <p>
+                Jadwal dan pembayaran sudah dikonfirmasi. Admin dapat menutup transaksi setelah
+                layanan selesai.
+              </p>
+            } @else if (currentRental.status === 'COMPLETED') {
+              <h2>Transaksi telah selesai</h2>
+              <p>Timeline dan bukti transaksi tetap tersedia untuk pemeriksaan.</p>
+            } @else {
+              <h2>Transaksi dibatalkan</h2>
+              <p>Jadwal sudah dilepas dan tidak ada tindakan lanjutan.</p>
+            }
+          } @else if (isSeller()) {
+            <p class="panel-eyebrow">Tindakan seller</p>
+            @if (currentRental.status === 'PENDING_PAYMENT') {
+              <h2>Menunggu pembayaran buyer</h2>
+              <p>Jadwal baru siap dipenuhi setelah pembayaran simulasi berhasil.</p>
+            } @else if (currentRental.status === 'CONFIRMED') {
+              @if (completionReadiness().blockReason === 'SCHEDULE') {
+                <h2>Layanan masih terjadwal</h2>
+                <p>Pastikan layanan dijalankan pada jadwal dan lokasi yang tercantum.</p>
+              } @else {
+                <h2>Pesanan siap diselesaikan</h2>
+                <p>Pastikan layanan sudah dipenuhi sebelum menyimpan catatan penyelesaian.</p>
+              }
+              <div class="fulfillment-facts">
+                <span><svg lucideCalendarDays size="16"></svg>Jadwal sudah dikunci</span>
+                <span><svg lucideBadgeCheck size="16"></svg>Pembayaran dikonfirmasi</span>
+              </div>
+            } @else if (currentRental.status === 'COMPLETED') {
+              <h2>Pemenuhan selesai</h2>
+              <p>Tidak ada tindakan lanjutan yang diperlukan dari seller.</p>
+            } @else {
+              <h2>Pesanan dibatalkan</h2>
+              <p>Pesanan ini tidak perlu dipenuhi.</p>
+            }
+          } @else {
+            <p class="panel-eyebrow">Status buyer</p>
+            @if (currentRental.status === 'PENDING_PAYMENT') {
+              <h2>Selesaikan pembayaran</h2>
+              <p>Booking belum aktif sebelum pembayaran wallet simulasi dikonfirmasi.</p>
+            } @else if (currentRental.status === 'CONFIRMED') {
+              <h2>Layanan terjadwal</h2>
+              <p>Seller akan memenuhi layanan sesuai jadwal yang telah dikonfirmasi.</p>
+            } @else if (currentRental.status === 'COMPLETED') {
+              <h2>Pesanan selesai</h2>
+              <p>
+                Layanan telah ditandai selesai oleh seller. Bukti pemenuhan tetap dapat diperiksa.
+              </p>
+            } @else {
+              <h2>Pesanan dibatalkan</h2>
+              <p>Booking ini tidak lagi aktif.</p>
+            }
+          }
+
+          <dl class="sidebar-facts">
+            <div>
+              <dt>Jadwal</dt>
+              <dd>
+                @if (currentRental.bookingStartAt || currentRental.availability?.startAt) {
+                  {{
+                    currentRental.bookingStartAt || currentRental.availability?.startAt
+                      | date: 'dd MMM y, HH.mm'
+                  }}
+                  -
+                  {{
+                    currentRental.bookingEndAt || currentRental.availability?.endAt | date: 'HH.mm'
+                  }}
+                  WIB
+                } @else {
+                  Belum tersedia
+                }
+              </dd>
+            </div>
+            @if (isAdmin()) {
+              <div>
+                <dt>Buyer</dt>
+                <dd>{{ currentRental.buyer?.name || currentRental.buyerId }}</dd>
+              </div>
+              <div>
+                <dt>Seller</dt>
+                <dd>{{ currentRental.vendor?.name || currentRental.vendorId }}</dd>
+              </div>
+            } @else {
+              <div>
+                <dt>{{ isBuyer() ? 'Seller' : 'Buyer' }}</dt>
+                <dd>
+                  {{
+                    isBuyer()
+                      ? currentRental.vendor?.name || currentRental.vendorId
+                      : currentRental.buyer?.name || currentRental.buyerId
+                  }}
+                  @if (
+                    (isBuyer()
+                      ? currentRental.vendor?.verificationStatus
+                      : currentRental.buyer?.verificationStatus) === 'VERIFIED'
+                  ) {
+                    <span class="inline-verification">Terverifikasi</span>
+                  }
+                </dd>
+              </div>
+            }
+            <div>
+              <dt>Pembayaran</dt>
+              <dd
+                [class.payment-success]="
+                  currentRental.status === 'CONFIRMED' || currentRental.status === 'COMPLETED'
+                "
+              >
+                {{
+                  currentRental.status === 'PENDING_PAYMENT'
+                    ? 'Belum dibayar'
+                    : currentRental.status === 'CANCELLED'
+                      ? 'Tidak dilanjutkan'
+                      : currentRental.status === 'COMPLETED'
+                        ? 'Lunas / transaksi selesai'
+                        : 'Lunas melalui wallet simulasi'
+                }}
+              </dd>
+            </div>
+          </dl>
+
+          @if (isBuyer() && currentRental.status === 'PENDING_PAYMENT') {
+            <a class="primary-action" [routerLink]="['/checkout/rentals', currentRental.id]">
+              <svg lucideCreditCard size="18"></svg>
+              Ke pembayaran
+            </a>
+          }
+
+          @if (currentRental.status === 'CONFIRMED' || currentRental.status === 'COMPLETED') {
+            <a
+              class="receipt-action"
+              [routerLink]="['/orders/rentals', currentRental.id, 'receipt']"
+            >
+              <svg lucideReceiptText size="18"></svg>
+              Lihat bukti transaksi
+            </a>
+          }
+
+          @if (currentRental.status === 'CONFIRMED' && (isAdmin() || isSeller())) {
+            <button
+              type="button"
+              class="complete-action full"
+              [disabled]="actionBusy() !== null || !canComplete()"
+              (click)="requestAction('COMPLETE')"
+            >
+              @if (completionReadiness().blockReason === 'SCHEDULE') {
+                <svg lucideClock3 size="18"></svg>
+              } @else {
+                <svg lucideCheckCircle2 size="18"></svg>
+              }
+              {{ actionBusy() === 'COMPLETE' ? 'Memproses...' : 'Tandai layanan selesai' }}
+            </button>
+
+            @if (
+              completionReadiness().blockReason === 'SCHEDULE' && completionReadiness().allowedAt
+            ) {
+              <div class="completion-window-note">
+                <svg lucideClock3 size="16"></svg>
+                <span>
+                  Dapat diselesaikan setelah
+                  <strong>
+                    {{ completionReadiness().allowedAt | date: 'dd MMM y, HH.mm' }} WIB
+                  </strong>
+                </span>
+              </div>
+            }
+          }
+          @if (canCancel()) {
+            <button
+              type="button"
+              class="cancel-action"
+              [disabled]="actionBusy() !== null"
+              (click)="requestAction('CANCEL')"
+            >
+              <svg lucideBan size="17"></svg>
+              Batalkan pesanan
+            </button>
+          }
+
+          <div class="simulation-note">
+            <svg lucideShieldCheck size="17"></svg>
+            <span
+              >Pembayaran pada prototype ini hanya simulasi dan tidak memindahkan uang nyata.</span
+            >
+          </div>
+        </aside>
+
+        <section class="help-panel">
+          <h2>{{ isAdmin() ? 'Referensi operasional' : 'Perlu bantuan?' }}</h2>
+          <p>
+            Nomor pesanan <strong>#{{ shortReference(currentRental.id) }}</strong>
+            {{
+              isAdmin()
+                ? 'dapat digunakan untuk penelusuran audit dan koordinasi transaksi.'
+                : 'dapat digunakan saat menghubungi admin operasional.'
+            }}
+          </p>
+        </section>
+      </div>
+    </div>
+  } @else {
+    <section class="page-state error-state">
+      <h1>Pesanan sewa tidak ditemukan</h1>
+      <p>{{ error() || 'Pesanan mungkin sudah tidak tersedia atau bukan milik akun ini.' }}</p>
+      @if (isAdmin()) {
+        <a routerLink="/admin" [queryParams]="{ section: 'orders' }">Kembali ke operasional</a>
+      } @else {
+        <a routerLink="/orders">Kembali ke daftar pesanan</a>
+      }
+    </section>
+  }
+</div>
+
+@if (confirmation(); as pendingAction) {
+  <app-admin-order-action-dialog
+    [action]="pendingAction"
+    [subject]="rental()?.asset?.name || rental()?.id || 'Pesanan sewa'"
+    [busy]="actionBusy() !== null"
+    [reasonRequired]="isAdmin()"
+    (confirmed)="confirmAction($event)"
+    (dismissed)="dismissConfirmation()"
+  />
+}

@@ -8,6 +8,7 @@ const {
   PUBLIC_AUCTION_STATUSES
 } = require('../../constants/auctions');
 const { BID_STATUSES } = require('../../constants/bids');
+const { DURATION_UNITS } = require('../../constants/duration-units');
 const { ATTRIBUTE_VALUE_TYPES } = require('../../constants/marketplace');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const { ORDER_STATUSES, ORDER_TYPES } = require('../../constants/orders');
@@ -17,6 +18,7 @@ const { SERVICE_REQUEST_STATUSES } = require('../../constants/service-requests')
 const HttpError = require('../../utils/http-error');
 const { withAuctionLock } = require('../../utils/transaction-lock');
 const { assertCanManageAsset, isAdmin } = require('../assets/asset.service');
+const { reserveAvailabilityRange } = require('../availabilities/availability-reservation.service');
 const {
   assertBuyerEligible,
   assertBuyerRole,
@@ -74,7 +76,9 @@ function assertCanManageAuction(auth, auction) {
 }
 
 function resolveOrderType(auction) {
-  return auction.auctionType === AUCTION_TYPES.FORWARD ? ORDER_TYPES.FORWARD_AUCTION : ORDER_TYPES.REVERSE_AUCTION;
+  return auction.auctionType === AUCTION_TYPES.FORWARD
+    ? ORDER_TYPES.FORWARD_AUCTION
+    : ORDER_TYPES.REVERSE_AUCTION;
 }
 
 function buildOrderData(
@@ -84,6 +88,11 @@ function buildOrderData(
   paymentExpiresAt = createAuctionOrderPaymentDeadline()
 ) {
   const isForwardAuction = auction.auctionType === AUCTION_TYPES.FORWARD;
+  const bookingSchedule = isForwardAuction ? auction.availability : auction.serviceRequest;
+
+  if (!bookingSchedule) {
+    throw new HttpError(409, 'Auction order schedule is unavailable');
+  }
 
   return {
     orderType: resolveOrderType(auction),
@@ -94,6 +103,11 @@ function buildOrderData(
     assetId: isForwardAuction ? auction.assetId || null : winningBid.assetId || null,
     availabilityId,
     serviceRequestId: auction.serviceRequestId || null,
+    bookingStartAt: bookingSchedule.startAt,
+    bookingEndAt: bookingSchedule.endAt,
+    unitPriceAmount: winningBid.amount,
+    durationUnit: DURATION_UNITS.AUCTION,
+    billableUnits: 1,
     amount: winningBid.amount,
     currency: winningBid.currency,
     paymentExpiresAt
@@ -201,7 +215,10 @@ function assertSingleSelectOption(categoryAttribute, value) {
   const options = categoryAttribute.options?.values;
 
   if (Array.isArray(options) && !options.includes(value)) {
-    throw new HttpError(400, `Filter value for "${categoryAttribute.label}" is not one of the allowed options`);
+    throw new HttpError(
+      400,
+      `Filter value for "${categoryAttribute.label}" is not one of the allowed options`
+    );
   }
 }
 
@@ -230,7 +247,8 @@ function buildRequestedAttributeValueCondition(categoryAttribute, filter) {
   }
 
   if (valueType === ATTRIBUTE_VALUE_TYPES.BOOLEAN) {
-    condition.normalizedBoolean = filter.boolean !== undefined ? filter.boolean : normalizeBoolean(filter.value);
+    condition.normalizedBoolean =
+      filter.boolean !== undefined ? filter.boolean : normalizeBoolean(filter.value);
     return condition;
   }
 
@@ -509,7 +527,10 @@ async function list(query, auth) {
       where.status = query.status;
     }
   } else {
-    where.status = query.status && PUBLIC_AUCTION_STATUSES.includes(query.status) ? query.status : { in: PUBLIC_AUCTION_STATUSES };
+    where.status =
+      query.status && PUBLIC_AUCTION_STATUSES.includes(query.status)
+        ? query.status
+        : { in: PUBLIC_AUCTION_STATUSES };
   }
 
   applyServiceRequestFilters(where, query, requestedAttributeFilterConditions);
@@ -707,7 +728,11 @@ async function publish(id, auth, user) {
   }
 
   if (!isAdmin(auth) && auctionPreview.auctionType === AUCTION_TYPES.REVERSE) {
-    marketplaceConfig = await assertBuyerEligible(user, auctionPreview.startingPrice, auctionPreview.currency);
+    marketplaceConfig = await assertBuyerEligible(
+      user,
+      auctionPreview.startingPrice,
+      auctionPreview.currency
+    );
   }
 
   if (auctionPreview.status !== AUCTION_STATUSES.DRAFT) {
@@ -1142,23 +1167,15 @@ async function selectWinner(id, auth, bidId) {
         throw new HttpError(409, 'Winning bid asset is no longer available for the requested schedule');
       }
 
-      const reservedAvailability = await tx.assetAvailability.updateMany({
-        where: {
-          id: matchingAvailability.id,
-          status: AVAILABILITY_STATUSES.AVAILABLE,
-          updatedAt: matchingAvailability.updatedAt
-        },
-        data: {
-          status: AVAILABILITY_STATUSES.RESERVED
-        }
-      });
-
-      if (reservedAvailability.count !== 1) {
-        throw new HttpError(409, 'Winning bid asset is no longer available for the requested schedule');
-      }
+      selectedAvailability = await reserveAvailabilityRange(
+        tx,
+        matchingAvailability,
+        existingAuction.serviceRequest.startAt,
+        existingAuction.serviceRequest.endAt,
+        'Winning bid asset is no longer available for the requested schedule'
+      );
 
       availabilityId = matchingAvailability.id;
-      selectedAvailability = matchingAvailability;
     }
 
     const closedAuction = await tx.auction.updateMany({

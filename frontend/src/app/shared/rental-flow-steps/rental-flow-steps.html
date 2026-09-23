@@ -2,12 +2,12 @@
   @for (step of steps; track step.number) {
     <div
       class="flow-step"
-      [class.active]="current() === step.number"
-      [class.complete]="current() > step.number"
-      [attr.aria-current]="current() === step.number ? 'step' : null"
+      [class.active]="!completed() && current() === step.number"
+      [class.complete]="completed() || current() > step.number"
+      [attr.aria-current]="!completed() && current() === step.number ? 'step' : null"
     >
       <span class="step-marker">
-        @if (current() > step.number) {
+        @if (completed() || current() > step.number) {
           <svg lucideCheck size="14"></svg>
         } @else {
           {{ step.number }}

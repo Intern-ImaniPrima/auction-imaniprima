@@ -1,0 +1,12 @@
+.git/
+**/node_modules/
+**/dist/
+**/coverage/
+**/__tests__/
+**/*.spec.ts
+backend/integration-tests/
+backend/prisma/migrations/
+backend/uploads/
+frontend/e2e/
+frontend/playwright-report/
+frontend/test-results/

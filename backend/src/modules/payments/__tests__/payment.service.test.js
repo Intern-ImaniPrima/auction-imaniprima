@@ -254,22 +254,20 @@ describe('Payment service', () => {
     prisma.order.updateMany.mockResolvedValue({ count: 1 });
     prisma.rentalOrder.updateMany.mockResolvedValue({ count: 1 });
     prisma.user.findUnique.mockImplementation(({ where }) =>
-      Promise.resolve(
-        where.id === payerId ? createBuyerDatabaseRecord() : createSellerDatabaseRecord()
-      )
+      Promise.resolve(where.id === payerId ? createBuyerDatabaseRecord() : createSellerDatabaseRecord())
     );
-    prisma.$transaction.mockImplementation(async (input) => (typeof input === 'function' ? input(prisma) : Promise.all(input)));
+    prisma.$transaction.mockImplementation(async (input) =>
+      typeof input === 'function' ? input(prisma) : Promise.all(input)
+    );
   });
 
   it('pays auction order from wallet balance', async () => {
     prisma.order.findUnique.mockResolvedValue(createOrder());
-    prisma.wallet.findUnique
-      .mockResolvedValueOnce(createWallet())
-      .mockResolvedValueOnce(
-        createWallet({
-          balance: 350000
-        })
-      );
+    prisma.wallet.findUnique.mockResolvedValueOnce(createWallet()).mockResolvedValueOnce(
+      createWallet({
+        balance: 350000
+      })
+    );
     prisma.order.update.mockResolvedValue(
       createOrder({
         status: ORDER_STATUSES.CONFIRMED
@@ -404,13 +402,11 @@ describe('Payment service', () => {
 
   it('pays rental order from wallet balance', async () => {
     prisma.rentalOrder.findUnique.mockResolvedValue(createRentalOrder());
-    prisma.wallet.findUnique
-      .mockResolvedValueOnce(createWallet())
-      .mockResolvedValueOnce(
-        createWallet({
-          balance: 300000
-        })
-      );
+    prisma.wallet.findUnique.mockResolvedValueOnce(createWallet()).mockResolvedValueOnce(
+      createWallet({
+        balance: 300000
+      })
+    );
     prisma.rentalOrder.update.mockResolvedValue(
       createRentalOrder({
         status: RENTAL_ORDER_STATUSES.CONFIRMED

@@ -1,9 +1,6 @@
 const prisma = require('../../config/prisma');
 const { NOTIFICATION_READ_FILTERS } = require('../../constants/notifications');
-const {
-  emitAllNotificationsRead,
-  emitNotificationRead
-} = require('../../realtime/socket');
+const { emitAllNotificationsRead, emitNotificationRead } = require('../../realtime/socket');
 const HttpError = require('../../utils/http-error');
 const { serializeNotification } = require('./notification.serializer');
 

@@ -1,0 +1,106 @@
+import { Availability } from './models';
+import { planSellerAvailability } from './seller-availability-plan';
+
+const EXISTING: Availability = {
+  id: 'availability-existing',
+  assetId: 'asset-1',
+  status: 'AVAILABLE',
+  startAt: '2099-08-10T02:00:00.000Z',
+  endAt: '2099-08-10T06:00:00.000Z',
+  priceAmount: 100000,
+  currency: 'IDR',
+};
+
+describe('planSellerAvailability', () => {
+  it('calculates rounded units and estimated slot value', () => {
+    const result = planSellerAvailability({
+      startAt: '2099-08-11T02:00:00.000Z',
+      endAt: '2099-08-11T04:30:00.000Z',
+      priceAmount: 125000,
+      durationUnit: 'hour',
+      status: 'AVAILABLE',
+    });
+
+    expect(result.error).toBeNull();
+    expect(result.plan).toEqual(
+      jasmine.objectContaining({
+        durationHours: 2.5,
+        durationUnit: 'hour',
+        billableUnits: 3,
+        unitPriceAmount: 125000,
+        estimatedTotalAmount: 375000,
+      }),
+    );
+  });
+
+  it('finds overlap with active schedules', () => {
+    const result = planSellerAvailability({
+      startAt: '2099-08-10T05:00:00.000Z',
+      endAt: '2099-08-10T07:00:00.000Z',
+      priceAmount: 100000,
+      durationUnit: 'hour',
+      status: 'AVAILABLE',
+      existingAvailabilities: [EXISTING],
+    });
+
+    expect(result.error).toBe('OVERLAPPING_SCHEDULE');
+    expect(result.conflictingAvailability?.id).toBe(EXISTING.id);
+  });
+
+  it('allows adjacent schedules and excludes the schedule being edited', () => {
+    const adjacent = planSellerAvailability({
+      startAt: EXISTING.endAt,
+      endAt: '2099-08-10T08:00:00.000Z',
+      priceAmount: 100000,
+      durationUnit: 'hour',
+      status: 'AVAILABLE',
+      existingAvailabilities: [EXISTING],
+    });
+    const editing = planSellerAvailability({
+      startAt: EXISTING.startAt,
+      endAt: EXISTING.endAt,
+      priceAmount: 100000,
+      durationUnit: 'hour',
+      status: 'AVAILABLE',
+      existingAvailabilities: [EXISTING],
+      editingAvailabilityId: EXISTING.id,
+    });
+
+    expect(adjacent.error).toBeNull();
+    expect(editing.error).toBeNull();
+  });
+
+  it('requires a positive price only for buyer-visible schedules', () => {
+    const available = planSellerAvailability({
+      startAt: '2099-08-11T02:00:00.000Z',
+      endAt: '2099-08-11T04:00:00.000Z',
+      priceAmount: 0,
+      durationUnit: 'hour',
+      status: 'AVAILABLE',
+    });
+    const blocked = planSellerAvailability({
+      startAt: '2099-08-11T02:00:00.000Z',
+      endAt: '2099-08-11T04:00:00.000Z',
+      priceAmount: 0,
+      durationUnit: 'hour',
+      status: 'BLOCKED',
+    });
+
+    expect(available.error).toBe('INVALID_PRICE');
+    expect(blocked.error).toBeNull();
+  });
+
+  it('rejects past start times for newly created schedules', () => {
+    const result = planSellerAvailability({
+      startAt: '2026-08-10T02:00:00.000Z',
+      endAt: '2026-08-10T04:00:00.000Z',
+      priceAmount: 100000,
+      durationUnit: 'hour',
+      status: 'AVAILABLE',
+      requireFutureStart: true,
+      now: new Date('2026-08-11T00:00:00.000Z'),
+    });
+
+    expect(result.error).toBe('START_NOT_FUTURE');
+  });
+});

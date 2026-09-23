@@ -75,11 +75,7 @@ async function getById(req, res, next) {
 
 async function getReceipt(req, res, next) {
   try {
-    const data = await paymentService.getReceipt(
-      req.params.targetType,
-      req.params.targetId,
-      req.auth
-    );
+    const data = await paymentService.getReceipt(req.params.targetType, req.params.targetId, req.auth);
 
     return successResponse(res, {
       message: 'Payment receipt retrieved successfully',

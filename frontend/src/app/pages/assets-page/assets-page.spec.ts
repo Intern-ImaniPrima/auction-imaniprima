@@ -1,0 +1,199 @@
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+
+import type { Asset, Availability, Category } from '../../core/models';
+import { toDatetimeLocalValue } from '../../core/rental-booking';
+import { SellerApiService } from '../../core/seller-api.service';
+import { AssetsPage } from './assets-page';
+
+const CATEGORY: Category = {
+  id: 'category-hourly',
+  name: 'Peralatan Produksi',
+  slug: 'production-equipment',
+  durationUnit: 'hour',
+  status: 'ACTIVE',
+  attributes: [],
+};
+
+const ASSET: Asset = {
+  id: 'asset-camera',
+  ownerId: 'seller-1',
+  categoryId: CATEGORY.id,
+  name: 'Paket Kamera Produksi',
+  description: 'Kamera, lensa, dan tripod untuk produksi lapangan.',
+  assetType: 'OTHER',
+  status: 'ACTIVE',
+  baseLocation: 'Jakarta Selatan',
+  serviceArea: 'Jabodetabek',
+  createdAt: '2026-08-01T02:00:00.000Z',
+  category: CATEGORY,
+};
+
+const EXISTING_SLOT: Availability = {
+  id: 'availability-existing',
+  assetId: ASSET.id,
+  status: 'RESERVED',
+  startAt: '2099-08-12T02:00:00.000Z',
+  endAt: '2099-08-12T10:00:00.000Z',
+  priceAmount: 250000,
+  currency: 'IDR',
+  notes: 'Sudah dipesan Buyer.',
+};
+
+function pageResult<T>(items: T[]) {
+  return {
+    items,
+    meta: { page: 1, limit: 100, total: items.length, totalPages: items.length ? 1 : 0 },
+  };
+}
+
+async function render() {
+  const api = jasmine.createSpyObj<SellerApiService>('SellerApiService', [
+    'listMyListings',
+    'listCategories',
+    'listAvailabilities',
+    'createListing',
+    'createAvailability',
+  ]);
+  api.listMyListings.and.returnValue(of(pageResult([ASSET])));
+  api.listCategories.and.returnValue(of(pageResult([CATEGORY])));
+  api.listAvailabilities.and.returnValue(of(pageResult([EXISTING_SLOT])));
+  api.createListing.and.returnValue(
+    of({ ...ASSET, id: 'asset-draft', status: 'DRAFT', name: 'Studio Podcast Jakarta' }),
+  );
+
+  await TestBed.configureTestingModule({
+    imports: [AssetsPage],
+    providers: [provideRouter([]), { provide: SellerApiService, useValue: api }],
+  }).compileComponents();
+
+  const fixture = TestBed.createComponent(AssetsPage);
+  fixture.detectChanges();
+  return { fixture, api };
+}
+
+describe('AssetsPage availability planner', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('blocks an overlapping slot before calling the API', async () => {
+    const { fixture, api } = await render();
+    const component = fixture.componentInstance;
+    component.setTab('SCHEDULES');
+    component.openScheduleForm();
+    component.scheduleForm.patchValue({
+      startAt: toDatetimeLocalValue('2099-08-12T03:00:00.000Z'),
+      endAt: toDatetimeLocalValue('2099-08-12T05:00:00.000Z'),
+      priceAmount: 250000,
+    });
+    fixture.detectChanges();
+
+    expect(component.schedulePlanResult().error).toBe('OVERLAPPING_SCHEDULE');
+    expect(component.scheduleValidationMessage()).toContain('Bertabrakan dengan jadwal dipesan');
+    expect(component.canCreateSchedule()).toBeFalse();
+
+    component.createSchedule();
+
+    expect(api.createAvailability).not.toHaveBeenCalled();
+  });
+
+  it('previews rounded hourly pricing and creates a normalized schedule', async () => {
+    const { fixture, api } = await render();
+    const component = fixture.componentInstance;
+    const startAt = '2099-08-15T02:00:00.000Z';
+    const endAt = '2099-08-15T04:30:00.000Z';
+    const createdSlot: Availability = {
+      id: 'availability-new',
+      assetId: ASSET.id,
+      status: 'AVAILABLE',
+      startAt,
+      endAt,
+      priceAmount: 250000,
+      currency: 'IDR',
+      notes: 'Slot produksi pagi.',
+    };
+    api.createAvailability.and.returnValue(of(createdSlot));
+    component.setTab('SCHEDULES');
+    component.openScheduleForm();
+    component.scheduleForm.patchValue({
+      startAt: toDatetimeLocalValue(startAt),
+      endAt: toDatetimeLocalValue(endAt),
+      priceAmount: 250000,
+      currency: 'IDR',
+      status: 'AVAILABLE',
+      notes: 'Slot produksi pagi.',
+    });
+    fixture.detectChanges();
+
+    expect(component.schedulePlanResult().plan).toEqual(
+      jasmine.objectContaining({
+        durationHours: 2.5,
+        billableUnits: 3,
+        estimatedTotalAmount: 750000,
+      }),
+    );
+    expect(component.canCreateSchedule()).toBeTrue();
+    expect(fixture.nativeElement.textContent).toContain('Estimasi nilai slot');
+
+    component.createSchedule();
+
+    expect(api.createAvailability).toHaveBeenCalledOnceWith(ASSET.id, {
+      startAt,
+      endAt,
+      priceAmount: 250000,
+      currency: 'IDR',
+      status: 'AVAILABLE',
+      notes: 'Slot produksi pagi.',
+    });
+    expect(component.showScheduleCreator()).toBeFalse();
+    expect(component.notice()).toBe('Jadwal baru berhasil ditambahkan.');
+  });
+
+  it('guides a seller through the listing creator before saving the draft', async () => {
+    const { fixture, api } = await render();
+    const component = fixture.componentInstance;
+    component.openListingForm();
+
+    component.nextListingCreatorStep();
+    expect(component.listingCreatorStep()).toBe(1);
+    expect(component.listingForm.controls.categoryId.touched).toBeTrue();
+
+    component.selectCategory(CATEGORY.id);
+    component.nextListingCreatorStep();
+    expect(component.listingCreatorStep()).toBe(2);
+
+    component.listingForm.patchValue({
+      name: 'Studio Podcast Jakarta',
+      description: 'Studio lengkap untuk produksi podcast perusahaan.',
+      baseLocation: 'Jakarta Selatan',
+      serviceArea: 'Jabodetabek',
+    });
+    component.nextListingCreatorStep();
+    expect(component.listingCreatorStep()).toBe(3);
+
+    component.nextListingCreatorStep();
+    fixture.detectChanges();
+    expect(component.listingCreatorStep()).toBe(4);
+    expect(fixture.nativeElement.textContent).toContain('Tinjau draft sebelum disimpan');
+
+    component.createListing();
+    fixture.detectChanges();
+
+    expect(api.createListing).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({
+        name: 'Studio Podcast Jakarta',
+        categoryId: CATEGORY.id,
+        baseLocation: 'Jakarta Selatan',
+        attributeValues: [],
+      }),
+    );
+    expect(component.createdListing()?.id).toBe('asset-draft');
+    expect(fixture.nativeElement.textContent).toContain('Draft berhasil dibuat');
+    expect(fixture.nativeElement.textContent).toContain('Lengkapi listing');
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    component.continueCreatedListing();
+    expect(navigate).toHaveBeenCalledWith(['/assets', 'asset-draft'], {
+      queryParams: { setup: '1' },
+    });
+  });
+});

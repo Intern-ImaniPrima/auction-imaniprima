@@ -1,4 +1,7 @@
-const { serializeServiceRequest, serviceRequestInclude } = require('../service-requests/service-request.serializer');
+const {
+  serializeServiceRequest,
+  serviceRequestInclude
+} = require('../service-requests/service-request.serializer');
 const { specificationListingInclude } = require('../orders/order-specification.service');
 
 function decimalToNumber(value) {

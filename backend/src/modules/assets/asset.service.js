@@ -109,7 +109,10 @@ function normalizeListingAttributeValue(categoryAttribute, value) {
     const options = categoryAttribute.options?.values;
 
     if (Array.isArray(options) && !options.includes(value)) {
-      throw new HttpError(400, `Attribute value for "${categoryAttribute.label}" is not one of the allowed options`);
+      throw new HttpError(
+        400,
+        `Attribute value for "${categoryAttribute.label}" is not one of the allowed options`
+      );
     }
 
     data.normalizedText = normalizeText(value);
@@ -132,7 +135,10 @@ function assertSingleSelectOption(categoryAttribute, value) {
   const options = categoryAttribute.options?.values;
 
   if (Array.isArray(options) && !options.includes(value)) {
-    throw new HttpError(400, `Filter value for "${categoryAttribute.label}" is not one of the allowed options`);
+    throw new HttpError(
+      400,
+      `Filter value for "${categoryAttribute.label}" is not one of the allowed options`
+    );
   }
 }
 
@@ -161,7 +167,8 @@ function buildAttributeValueCondition(categoryAttribute, filter) {
   }
 
   if (valueType === ATTRIBUTE_VALUE_TYPES.BOOLEAN) {
-    condition.normalizedBoolean = filter.boolean !== undefined ? filter.boolean : normalizeBoolean(filter.value);
+    condition.normalizedBoolean =
+      filter.boolean !== undefined ? filter.boolean : normalizeBoolean(filter.value);
     return condition;
   }
 
@@ -274,7 +281,9 @@ async function getActiveCategoryWithAttributes(categoryId) {
 
 function validateAndNormalizeAttributeValues(category, attributeValues = [], existingAttributeValues = []) {
   const categoryAttributesById = new Map(category.attributes.map((attribute) => [attribute.id, attribute]));
-  const existingValueIds = new Set(existingAttributeValues.map((attributeValue) => attributeValue.categoryAttributeId));
+  const existingValueIds = new Set(
+    existingAttributeValues.map((attributeValue) => attributeValue.categoryAttributeId)
+  );
   const submittedValueIds = new Set();
   const normalizedValues = [];
 
@@ -356,7 +365,11 @@ async function prepareAttributeValuesForUpdate(existingAsset, payload) {
 
   return {
     categoryChanged,
-    values: validateAndNormalizeAttributeValues(category, payload.attributeValues || [], existingAttributeValues)
+    values: validateAndNormalizeAttributeValues(
+      category,
+      payload.attributeValues || [],
+      existingAttributeValues
+    )
   };
 }
 
@@ -635,9 +648,7 @@ async function submit(id, auth, user) {
   }
 
   const config = await assertSellerEligible(user);
-  const nextStatus = config.listingApprovalRequired
-    ? ASSET_STATUSES.PENDING_APPROVAL
-    : ASSET_STATUSES.ACTIVE;
+  const nextStatus = config.listingApprovalRequired ? ASSET_STATUSES.PENDING_APPROVAL : ASSET_STATUSES.ACTIVE;
   const submittedAt = new Date();
 
   const asset = await prisma.$transaction(async (tx) => {

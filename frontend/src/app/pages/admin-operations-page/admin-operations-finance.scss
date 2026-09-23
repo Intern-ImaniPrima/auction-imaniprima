@@ -1,0 +1,475 @@
+.settlement-panel {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.settlement-header {
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.settlement-header > div:first-child {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.settlement-mode {
+  flex: 0 0 auto;
+  min-width: 174px;
+  display: grid;
+  gap: 3px;
+  border-left: 3px solid #98a2b3;
+  padding: 5px 0 5px 12px;
+}
+
+.settlement-mode span {
+  color: #667085;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.settlement-mode strong {
+  color: #475467;
+  font-size: 14px;
+}
+
+.settlement-mode.is-enabled {
+  border-left-color: #0a8f72;
+}
+
+.settlement-mode.is-enabled strong {
+  color: #087961;
+}
+
+.settlement-mode-guidance {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 13px;
+  border-top: 1px solid #ead195;
+  border-bottom: 1px solid #ead195;
+  padding: 14px 20px;
+  background: #fff8e6;
+  color: #7b5707;
+}
+
+.settlement-mode-guidance > div {
+  display: grid;
+  gap: 2px;
+}
+
+.settlement-mode-guidance strong {
+  color: #654700;
+  font-size: 14px;
+}
+
+.settlement-mode-guidance span {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.settlement-feedback {
+  margin: 14px 20px 0;
+}
+
+.settlement-feedback span {
+  min-width: 0;
+  flex: 1;
+}
+
+.settlement-loading {
+  min-height: 118px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  color: #526c69;
+}
+
+.settlement-loading svg {
+  animation: settlement-spin 0.9s linear infinite;
+}
+
+@keyframes settlement-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.settlement-list {
+  display: grid;
+}
+
+.settlement-row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(240px, 1.45fr) minmax(190px, 1fr) minmax(150px, 0.7fr) auto;
+  align-items: center;
+  gap: 20px;
+  border-top: 1px solid #e2e9e8;
+  padding: 17px 20px;
+  background: #ffffff;
+}
+
+.settlement-row:first-child {
+  border-top: 0;
+}
+
+.settlement-row.is-ineligible {
+  background: #fafbfb;
+}
+
+.settlement-subject,
+.settlement-deadline,
+.settlement-amount {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.settlement-subject > span,
+.settlement-deadline > span,
+.settlement-amount > span {
+  color: #667085;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.settlement-subject strong,
+.settlement-deadline strong,
+.settlement-amount strong {
+  color: #182230;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.settlement-subject small,
+.settlement-deadline small {
+  color: #667085;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.settlement-amount strong {
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.settlement-action,
+.payment-confirm-button {
+  border-color: #157b69;
+  background: #157b69;
+  color: #ffffff;
+}
+
+.settlement-action:hover:not(:disabled),
+.payment-confirm-button:hover:not(:disabled) {
+  border-color: #0d6657;
+  background: #0d6657;
+}
+
+.settlement-action:disabled {
+  border-color: #d0d5dd;
+  background: #eaecf0;
+  color: #98a2b3;
+}
+
+.settlement-empty {
+  border-top: 1px solid #e2e9e8;
+}
+
+.payment-dialog-backdrop {
+  position: fixed;
+  z-index: 120;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 24px;
+  background: rgb(12 34 33 / 68%);
+}
+
+.payment-confirmation-dialog {
+  width: min(100%, 590px);
+  overflow: hidden;
+  border: 1px solid #cddbd8;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 24px 70px rgb(16 44 42 / 24%);
+}
+
+.payment-confirmation-dialog > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #e2e9e8;
+  padding: 16px 20px;
+  background: #edf6f4;
+}
+
+.payment-confirmation-dialog > header > button {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #526c69;
+  cursor: pointer;
+}
+
+.payment-confirmation-dialog > header > button:hover:not(:disabled) {
+  background: #dcebe8;
+  color: #164f50;
+}
+
+.payment-confirmation-icon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #dcefe9;
+  color: #087961;
+}
+
+.payment-confirmation-body {
+  display: grid;
+  gap: 14px;
+  padding: 22px 24px;
+}
+
+.payment-confirmation-body > p:first-child {
+  margin: 0;
+  color: #087961;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.payment-confirmation-body h2,
+.payment-confirmation-body > p {
+  margin: 0;
+}
+
+.payment-confirmation-body h2 {
+  color: #142d2b;
+  font-size: 23px;
+  line-height: 1.25;
+}
+
+.payment-confirmation-body > p:not(:first-child) {
+  color: #526c69;
+  line-height: 1.55;
+}
+
+.payment-confirmation-body dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 2px 0;
+  border: 1px solid #d7e1df;
+  border-radius: 7px;
+}
+
+.payment-confirmation-body dl > div {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  border-right: 1px solid #d7e1df;
+  padding: 12px;
+}
+
+.payment-confirmation-body dl > div:last-child {
+  border-right: 0;
+}
+
+.payment-confirmation-body dt {
+  color: #667085;
+  font-size: 12px;
+}
+
+.payment-confirmation-body dd {
+  margin: 0;
+  color: #182230;
+  font-size: 13px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.payment-note-field {
+  display: grid;
+  gap: 7px;
+  color: #344054;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.payment-note-field > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.payment-note-field > span small,
+.payment-note-field > small {
+  color: #7b8d8b;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.payment-note-field > small {
+  text-align: right;
+}
+
+.payment-note-field textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid #bfcfcd;
+  border-radius: 6px;
+  padding: 11px 12px;
+  background: #fbfdfc;
+  color: #182230;
+  font: inherit;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.payment-note-field textarea:focus {
+  border-color: #157b69;
+  outline: 3px solid rgb(21 123 105 / 14%);
+}
+
+.payment-note-field textarea[aria-invalid='true'] {
+  border-color: #c9372c;
+}
+
+.payment-note-error {
+  color: #b42318 !important;
+  font-size: 13px;
+}
+
+.payment-simulation-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  border-left: 3px solid #d79700;
+  padding: 10px 12px;
+  background: #fff8e6;
+  color: #765500;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.payment-simulation-warning svg {
+  flex: 0 0 auto;
+}
+
+.payment-confirmation-dialog > footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  border-top: 1px solid #e2e9e8;
+  padding: 16px 24px;
+  background: #fafcfc;
+}
+
+@media (max-width: 980px) {
+  .settlement-row {
+    grid-template-columns: minmax(220px, 1.3fr) minmax(180px, 1fr) auto;
+  }
+
+  .settlement-amount {
+    grid-column: 2;
+  }
+
+  .settlement-action {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+}
+
+@media (max-width: 760px) {
+  .settlement-header,
+  .settlement-mode-guidance {
+    align-items: stretch;
+    grid-template-columns: 1fr;
+  }
+
+  .settlement-header {
+    flex-direction: column;
+  }
+
+  .settlement-mode {
+    width: 100%;
+  }
+
+  .settlement-mode-guidance .btn {
+    width: 100%;
+  }
+
+  .settlement-row {
+    grid-template-columns: 1fr;
+    gap: 13px;
+  }
+
+  .settlement-amount,
+  .settlement-action {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .settlement-action {
+    width: 100%;
+  }
+
+  .payment-dialog-backdrop {
+    align-items: end;
+    padding: 0;
+  }
+
+  .payment-confirmation-dialog {
+    width: 100%;
+    max-height: 94vh;
+    overflow-y: auto;
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: 8px 8px 0 0;
+  }
+
+  .payment-confirmation-body {
+    padding: 20px 16px;
+  }
+
+  .payment-confirmation-body dl {
+    grid-template-columns: 1fr;
+  }
+
+  .payment-confirmation-body dl > div {
+    border-right: 0;
+    border-bottom: 1px solid #d7e1df;
+  }
+
+  .payment-confirmation-body dl > div:last-child {
+    border-bottom: 0;
+  }
+
+  .payment-confirmation-dialog > footer {
+    flex-direction: column-reverse;
+    padding: 14px 16px;
+  }
+
+  .payment-confirmation-dialog > footer .btn {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settlement-loading svg {
+    animation: none;
+  }
+}

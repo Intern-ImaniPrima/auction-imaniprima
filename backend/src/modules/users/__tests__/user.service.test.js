@@ -400,13 +400,11 @@ describe('User service', () => {
   });
 
   it('updates user roles transactionally for admin operations', async () => {
-    prisma.user.findUnique
-      .mockResolvedValueOnce(createUser())
-      .mockResolvedValueOnce(
-        createUser({
-          roles: [createRole(ROLES.BUYER), createRole(ROLES.VENDOR)]
-        })
-      );
+    prisma.user.findUnique.mockResolvedValueOnce(createUser()).mockResolvedValueOnce(
+      createUser({
+        roles: [createRole(ROLES.BUYER), createRole(ROLES.VENDOR)]
+      })
+    );
     prisma.role.findMany.mockResolvedValue([
       {
         id: '33333333-3333-4333-8333-333333333333',

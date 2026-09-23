@@ -50,7 +50,7 @@ function initializeRealtime(server) {
       socket.data.roles = payload.roles || [];
 
       return next();
-    } catch (error) {
+    } catch {
       return next(new Error('Invalid or expired access token'));
     }
   });

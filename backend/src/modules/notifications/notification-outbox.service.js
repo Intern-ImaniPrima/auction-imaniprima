@@ -28,7 +28,9 @@ function assertRunOptions({ now, batchSize, leaseMs, retryDelayMs, maxAttempts, 
 
   if (
     eventIds !== null &&
-    (!Array.isArray(eventIds) || eventIds.length === 0 || eventIds.some((id) => typeof id !== 'string' || !id))
+    (!Array.isArray(eventIds) ||
+      eventIds.length === 0 ||
+      eventIds.some((id) => typeof id !== 'string' || !id))
   ) {
     throw new TypeError('eventIds must be a non-empty array of IDs when provided');
   }

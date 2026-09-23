@@ -27,7 +27,7 @@ function getPathSegments(req) {
 }
 
 function shouldAudit(req, res) {
-  if (process.env.NODE_ENV === 'test') {
+  if (process.env.NODE_ENV === 'test' && process.env.AUDIT_LOG_IN_TESTS_ENABLED !== 'true') {
     return false;
   }
 

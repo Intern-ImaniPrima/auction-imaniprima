@@ -1,77 +1,82 @@
-.flow-steps {
-  min-height: 58px;
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  align-items: start;
-  margin: 18px 0 20px;
+:host {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
 }
 
-.flow-steps::before {
-  content: '';
-  height: 1px;
-  position: absolute;
-  top: 15px;
-  right: 12.5%;
-  left: 12.5%;
-  background: #ccd5dc;
+.flow-steps {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin: 0;
 }
 
 .flow-step {
   min-width: 0;
-  position: relative;
-  z-index: 1;
-  display: grid;
-  justify-items: center;
-  gap: 7px;
-  color: #7a8695;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #8a9a96;
+}
+
+.flow-step:not(:last-child)::after {
+  content: '';
+  width: 40px;
+  height: 2px;
+  margin: 0 8px;
+  background: var(--ui-border);
+}
+
+.flow-step.complete:not(:last-child)::after {
+  background: var(--ui-tracking);
 }
 
 .step-marker {
-  width: 31px;
-  height: 31px;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
   display: grid;
   place-items: center;
-  border: 1px solid #cbd4db;
+  border: 0;
   border-radius: 50%;
-  background: #f4f6f8;
-  color: #697586;
-  font-size: 14px;
+  background: var(--ui-mint);
+  color: #ffffff;
+  font-size: 12px;
   font-weight: 800;
 }
 
 .step-label {
-  width: 100%;
-  overflow: hidden;
   font-size: 13px;
-  font-weight: 700;
-  text-align: center;
-  text-overflow: ellipsis;
+  font-weight: 650;
   white-space: nowrap;
 }
 
 .flow-step.active,
 .flow-step.complete {
-  color: #17685d;
+  color: var(--ui-ink);
 }
 
 .flow-step.active .step-marker {
-  border-color: #17685d;
-  background: #17685d;
-  color: #ffffff;
-  box-shadow: 0 0 0 4px #e4f1ee;
+  background: var(--ui-action);
+  color: var(--ui-ink);
 }
 
 .flow-step.complete .step-marker {
-  border-color: #78b5a9;
-  background: #e7f4f1;
-  color: #17685d;
+  background: var(--ui-tracking);
+  color: #ffffff;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 680px) {
   .flow-steps {
-    min-height: 54px;
-    margin: 14px 0 17px;
+    width: 100%;
+    justify-content: flex-start;
+    overflow-x: auto;
+  }
+
+  .flow-step:not(:last-child)::after {
+    width: 24px;
+    margin: 0 5px;
   }
 
   .step-label {

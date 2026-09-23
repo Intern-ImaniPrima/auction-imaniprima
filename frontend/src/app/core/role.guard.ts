@@ -26,8 +26,8 @@ export const roleGuard: CanActivateFn = (route) => {
   return router.createUrlTree(['/access-denied'], {
     queryParams: {
       required: allowedRoles.join(','),
-      current: session.user().roles.join(',')
-    }
+      current: session.user().roles.join(','),
+    },
   });
 };
 

@@ -26,27 +26,26 @@ const env = {
   authEmailOutboxEncryptionSecret:
     process.env.AUTH_EMAIL_OUTBOX_ENCRYPTION_SECRET || process.env.JWT_REFRESH_SECRET || null,
   authEmailOutboxPublisherEnabled: process.env.AUTH_EMAIL_OUTBOX_PUBLISHER_ENABLED !== 'false',
-  authEmailOutboxPublisherIntervalMs: Number(
-    process.env.AUTH_EMAIL_OUTBOX_PUBLISHER_INTERVAL_MS || 1000
-  ),
-  authEmailOutboxPublisherBatchSize: Number(
-    process.env.AUTH_EMAIL_OUTBOX_PUBLISHER_BATCH_SIZE || 50
-  ),
+  authEmailOutboxPublisherIntervalMs: Number(process.env.AUTH_EMAIL_OUTBOX_PUBLISHER_INTERVAL_MS || 1000),
+  authEmailOutboxPublisherBatchSize: Number(process.env.AUTH_EMAIL_OUTBOX_PUBLISHER_BATCH_SIZE || 50),
   authEmailOutboxLeaseMs: Number(process.env.AUTH_EMAIL_OUTBOX_LEASE_MS || 30_000),
   authEmailOutboxRetryDelayMs: Number(process.env.AUTH_EMAIL_OUTBOX_RETRY_DELAY_MS || 5_000),
-  authEmailOutboxMaxRetryDelayMs: Number(
-    process.env.AUTH_EMAIL_OUTBOX_MAX_RETRY_DELAY_MS || 60 * 60 * 1000
-  ),
+  authEmailOutboxMaxRetryDelayMs: Number(process.env.AUTH_EMAIL_OUTBOX_MAX_RETRY_DELAY_MS || 60 * 60 * 1000),
   authEmailOutboxMaxAttempts: Number(process.env.AUTH_EMAIL_OUTBOX_MAX_ATTEMPTS || 5),
   authEmailOutboxCleanupEnabled: process.env.AUTH_EMAIL_OUTBOX_CLEANUP_ENABLED !== 'false',
   authEmailOutboxCleanupIntervalMs: Number(
     process.env.AUTH_EMAIL_OUTBOX_CLEANUP_INTERVAL_MS || 60 * 60 * 1000
   ),
-  authEmailOutboxCleanupBatchSize: Number(
-    process.env.AUTH_EMAIL_OUTBOX_CLEANUP_BATCH_SIZE || 1000
+  authEmailOutboxCleanupBatchSize: Number(process.env.AUTH_EMAIL_OUTBOX_CLEANUP_BATCH_SIZE || 1000),
+  authEmailOutboxRetentionHours: Number(process.env.AUTH_EMAIL_OUTBOX_RETENTION_HOURS || 7 * 24),
+  authEmailOutboxPendingWarningThreshold: Number(
+    process.env.AUTH_EMAIL_OUTBOX_PENDING_WARNING_THRESHOLD || 25
   ),
-  authEmailOutboxRetentionHours: Number(
-    process.env.AUTH_EMAIL_OUTBOX_RETENTION_HOURS || 7 * 24
+  authEmailOutboxExpiredWarningThreshold: Number(
+    process.env.AUTH_EMAIL_OUTBOX_EXPIRED_WARNING_THRESHOLD || 1
+  ),
+  authEmailOutboxFailedCriticalThreshold: Number(
+    process.env.AUTH_EMAIL_OUTBOX_FAILED_CRITICAL_THRESHOLD || 1
   ),
   mailProvider: process.env.MAIL_PROVIDER || 'preview',
   mailFromName: process.env.MAIL_FROM_NAME || 'Imani Marketplace',
@@ -75,13 +74,17 @@ const env = {
   idempotencyCleanupBatchSize: Number(process.env.IDEMPOTENCY_CLEANUP_BATCH_SIZE || 1000),
   idempotencyRetentionHours: Number(process.env.IDEMPOTENCY_RETENTION_HOURS || 24),
   notificationOutboxPublisherEnabled: process.env.NOTIFICATION_OUTBOX_PUBLISHER_ENABLED !== 'false',
-  notificationOutboxPublisherIntervalMs: Number(process.env.NOTIFICATION_OUTBOX_PUBLISHER_INTERVAL_MS || 1000),
+  notificationOutboxPublisherIntervalMs: Number(
+    process.env.NOTIFICATION_OUTBOX_PUBLISHER_INTERVAL_MS || 1000
+  ),
   notificationOutboxPublisherBatchSize: Number(process.env.NOTIFICATION_OUTBOX_PUBLISHER_BATCH_SIZE || 100),
   notificationOutboxLeaseMs: Number(process.env.NOTIFICATION_OUTBOX_LEASE_MS || 30_000),
   notificationOutboxRetryDelayMs: Number(process.env.NOTIFICATION_OUTBOX_RETRY_DELAY_MS || 5_000),
   notificationOutboxMaxAttempts: Number(process.env.NOTIFICATION_OUTBOX_MAX_ATTEMPTS || 10),
   notificationOutboxCleanupEnabled: process.env.NOTIFICATION_OUTBOX_CLEANUP_ENABLED !== 'false',
-  notificationOutboxCleanupIntervalMs: Number(process.env.NOTIFICATION_OUTBOX_CLEANUP_INTERVAL_MS || 60 * 60 * 1000),
+  notificationOutboxCleanupIntervalMs: Number(
+    process.env.NOTIFICATION_OUTBOX_CLEANUP_INTERVAL_MS || 60 * 60 * 1000
+  ),
   notificationOutboxCleanupBatchSize: Number(process.env.NOTIFICATION_OUTBOX_CLEANUP_BATCH_SIZE || 1000),
   notificationOutboxRetentionHours: Number(process.env.NOTIFICATION_OUTBOX_RETENTION_HOURS || 7 * 24),
   notificationOutboxPendingWarningThreshold: Number(
@@ -96,9 +99,56 @@ const env = {
   mutationRateLimitWindowMs: Number(process.env.MUTATION_RATE_LIMIT_WINDOW_MS || 60 * 1000),
   mutationRateLimitMax: Number(process.env.MUTATION_RATE_LIMIT_MAX || 120),
   healthDatabaseTimeoutMs: Number(process.env.HEALTH_DATABASE_TIMEOUT_MS || 2000),
+  healthStorageTimeoutMs: Number(process.env.HEALTH_STORAGE_TIMEOUT_MS || 1000),
   shutdownTimeoutMs: Number(process.env.SHUTDOWN_TIMEOUT_MS || 10_000),
+  storageProvider: process.env.STORAGE_PROVIDER || 'local',
   uploadRoot: process.env.UPLOAD_ROOT || path.resolve(process.cwd(), 'uploads'),
-  verificationMaxUploadSizeBytes: Number(process.env.VERIFICATION_MAX_UPLOAD_SIZE_BYTES || 5 * 1024 * 1024)
+  storageSignedUrlExpiresInSeconds: Number(process.env.STORAGE_SIGNED_URL_EXPIRES_IN_SECONDS || 300),
+  s3Bucket: process.env.S3_BUCKET || null,
+  s3Region: process.env.S3_REGION || 'us-east-1',
+  s3Endpoint: process.env.S3_ENDPOINT || null,
+  s3PublicEndpoint: process.env.S3_PUBLIC_ENDPOINT || null,
+  s3ForcePathStyle: process.env.S3_FORCE_PATH_STYLE === 'true',
+  s3AccessKeyId: process.env.S3_ACCESS_KEY_ID || null,
+  s3SecretAccessKey: process.env.S3_SECRET_ACCESS_KEY || null,
+  storageCleanupLeaseDurationMs: Number(process.env.STORAGE_CLEANUP_LEASE_DURATION_MS || 60_000),
+  storageCleanupHeartbeatIntervalMs: Number(process.env.STORAGE_CLEANUP_HEARTBEAT_INTERVAL_MS || 15_000),
+  verificationMaxUploadSizeBytes: Number(process.env.VERIFICATION_MAX_UPLOAD_SIZE_BYTES || 5 * 1024 * 1024),
+  fulfillmentEvidenceMaxUploadSizeBytes: Number(
+    process.env.FULFILLMENT_EVIDENCE_MAX_UPLOAD_SIZE_BYTES || 10 * 1024 * 1024
+  ),
+  fulfillmentEvidenceMaxFiles: Number(process.env.FULFILLMENT_EVIDENCE_MAX_FILES || 5),
+  fulfillmentEvidenceOrphanCleanupEnabled:
+    process.env.FULFILLMENT_EVIDENCE_ORPHAN_CLEANUP_ENABLED !== 'false',
+  fulfillmentEvidenceOrphanCleanupIntervalMs: Number(
+    process.env.FULFILLMENT_EVIDENCE_ORPHAN_CLEANUP_INTERVAL_MS || 6 * 60 * 60 * 1000
+  ),
+  fulfillmentEvidenceOrphanMinAgeHours: Number(process.env.FULFILLMENT_EVIDENCE_ORPHAN_MIN_AGE_HOURS || 24),
+  fulfillmentEvidenceOrphanCleanupBatchSize: Number(
+    process.env.FULFILLMENT_EVIDENCE_ORPHAN_CLEANUP_BATCH_SIZE || 100
+  ),
+  listingMediaMaxUploadSizeBytes: Number(process.env.LISTING_MEDIA_MAX_UPLOAD_SIZE_BYTES || 5 * 1024 * 1024),
+  listingMediaMaxFiles: Number(process.env.LISTING_MEDIA_MAX_FILES || 8),
+  listingMediaMinDimension: Number(process.env.LISTING_MEDIA_MIN_DIMENSION || 320),
+  listingMediaMaxDimension: Number(process.env.LISTING_MEDIA_MAX_DIMENSION || 1920),
+  listingMediaThumbnailDimension: Number(process.env.LISTING_MEDIA_THUMBNAIL_DIMENSION || 480),
+  listingMediaWebpQuality: Number(process.env.LISTING_MEDIA_WEBP_QUALITY || 82),
+  listingMediaMaxInputPixels: Number(process.env.LISTING_MEDIA_MAX_INPUT_PIXELS || 40_000_000),
+  listingMediaOrphanCleanupEnabled: process.env.LISTING_MEDIA_ORPHAN_CLEANUP_ENABLED !== 'false',
+  listingMediaOrphanCleanupIntervalMs: Number(
+    process.env.LISTING_MEDIA_ORPHAN_CLEANUP_INTERVAL_MS || 6 * 60 * 60 * 1000
+  ),
+  listingMediaOrphanMinAgeHours: Number(process.env.LISTING_MEDIA_ORPHAN_MIN_AGE_HOURS || 24),
+  listingMediaOrphanCleanupBatchSize: Number(process.env.LISTING_MEDIA_ORPHAN_CLEANUP_BATCH_SIZE || 100),
+  verificationDocumentOrphanCleanupEnabled:
+    process.env.VERIFICATION_DOCUMENT_ORPHAN_CLEANUP_ENABLED !== 'false',
+  verificationDocumentOrphanCleanupIntervalMs: Number(
+    process.env.VERIFICATION_DOCUMENT_ORPHAN_CLEANUP_INTERVAL_MS || 6 * 60 * 60 * 1000
+  ),
+  verificationDocumentOrphanMinAgeHours: Number(process.env.VERIFICATION_DOCUMENT_ORPHAN_MIN_AGE_HOURS || 24),
+  verificationDocumentOrphanCleanupBatchSize: Number(
+    process.env.VERIFICATION_DOCUMENT_ORPHAN_CLEANUP_BATCH_SIZE || 100
+  )
 };
 
 module.exports = env;

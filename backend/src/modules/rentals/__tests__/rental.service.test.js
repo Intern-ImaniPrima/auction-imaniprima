@@ -2,6 +2,7 @@ jest.mock('../../../config/prisma', () => ({
   $transaction: jest.fn(),
   assetAvailability: {
     count: jest.fn(),
+    create: jest.fn(),
     findMany: jest.fn(),
     findUnique: jest.fn(),
     update: jest.fn(),
@@ -104,6 +105,11 @@ function createRental(overrides = {}) {
     vendorId,
     assetId,
     availabilityId,
+    bookingStartAt: new Date('2099-07-02T01:00:00.000Z'),
+    bookingEndAt: new Date('2099-07-02T03:00:00.000Z'),
+    unitPriceAmount: 100000,
+    durationUnit: 'booking',
+    billableUnits: 1,
     priceAmount: 100000,
     currency: 'IDR',
     status: RENTAL_ORDER_STATUSES.PENDING_PAYMENT,
@@ -202,7 +208,12 @@ describe('Rental service', () => {
           vendorId,
           assetId,
           availabilityId,
-          priceAmount: 100000,
+          bookingStartAt: new Date('2099-07-02T01:00:00.000Z'),
+          bookingEndAt: new Date('2099-07-02T03:00:00.000Z'),
+          unitPriceAmount: expect.anything(),
+          durationUnit: 'booking',
+          billableUnits: 1,
+          priceAmount: expect.anything(),
           currency: 'IDR',
           notes: 'Need secure document pickup',
           specificationSnapshot: expect.objectContaining({
@@ -226,6 +237,81 @@ describe('Rental service', () => {
     );
     expect(result.id).toBe(rentalId);
     expect(result.status).toBe(RENTAL_ORDER_STATUSES.PENDING_PAYMENT);
+  });
+
+  it('prices and reserves only the requested subrange', async () => {
+    const availability = createAvailability({
+      startAt: new Date('2099-07-02T01:00:00.000Z'),
+      endAt: new Date('2099-07-02T05:00:00.000Z'),
+      asset: createAsset({
+        categoryId: '77777777-7777-4777-8777-777777777777',
+        category: {
+          id: '77777777-7777-4777-8777-777777777777',
+          durationUnit: 'hour'
+        }
+      })
+    });
+    const bookingStartAt = new Date('2099-07-02T02:30:00.000Z');
+    const bookingEndAt = new Date('2099-07-02T04:00:00.000Z');
+
+    prisma.assetAvailability.findUnique.mockResolvedValue(availability);
+    prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
+    prisma.assetAvailability.create.mockResolvedValue({});
+    prisma.rentalOrder.create.mockResolvedValue(
+      createRental({
+        bookingStartAt,
+        bookingEndAt,
+        unitPriceAmount: 100000,
+        durationUnit: 'hour',
+        billableUnits: 2,
+        priceAmount: 200000
+      })
+    );
+
+    await rentalService.create(buyerAuth, createUser(), {
+      availabilityId,
+      startAt: bookingStartAt,
+      endAt: bookingEndAt
+    });
+
+    expect(prisma.assetAvailability.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: availabilityId,
+        status: AVAILABILITY_STATUSES.AVAILABLE,
+        updatedAt: availability.updatedAt
+      },
+      data: {
+        status: AVAILABILITY_STATUSES.RESERVED,
+        startAt: bookingStartAt,
+        endAt: bookingEndAt
+      }
+    });
+    expect(prisma.assetAvailability.create).toHaveBeenNthCalledWith(1, {
+      data: expect.objectContaining({
+        assetId,
+        status: AVAILABILITY_STATUSES.AVAILABLE,
+        startAt: availability.startAt,
+        endAt: bookingStartAt
+      })
+    });
+    expect(prisma.assetAvailability.create).toHaveBeenNthCalledWith(2, {
+      data: expect.objectContaining({
+        assetId,
+        status: AVAILABILITY_STATUSES.AVAILABLE,
+        startAt: bookingEndAt,
+        endAt: availability.endAt
+      })
+    });
+
+    const createData = prisma.rentalOrder.create.mock.calls[0][0].data;
+    expect(createData).toMatchObject({
+      bookingStartAt,
+      bookingEndAt,
+      durationUnit: 'hour',
+      billableUnits: 2
+    });
+    expect(Number(createData.unitPriceAmount)).toBe(100000);
+    expect(Number(createData.priceAmount)).toBe(200000);
   });
 
   it('rejects an unverified buyer when rental price reaches the KYC threshold', async () => {
@@ -550,6 +636,53 @@ describe('Rental service', () => {
     });
   });
 
+  it('cancels a confirmed rental, preserves its confirmation history, and releases availability', async () => {
+    prisma.rentalOrder.findUnique
+      .mockResolvedValueOnce(
+        createRental({
+          status: RENTAL_ORDER_STATUSES.CONFIRMED,
+          confirmedAt: new Date('2026-07-01T00:30:00.000Z')
+        })
+      )
+      .mockResolvedValueOnce(
+        createRental({
+          status: RENTAL_ORDER_STATUSES.CANCELLED,
+          confirmedAt: new Date('2026-07-01T00:30:00.000Z'),
+          cancelledAt: new Date('2026-07-01T01:00:00.000Z')
+        })
+      );
+    prisma.rentalOrder.updateMany.mockResolvedValue({ count: 1 });
+    prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
+    prisma.notification.create.mockResolvedValue({});
+    prisma.orderTimelineEvent.create.mockResolvedValue({});
+
+    const result = await rentalService.cancel(rentalId, buyerAuth, {
+      reason: 'Rencana penggunaan ruangan dibatalkan.'
+    });
+
+    expect(prisma.rentalOrder.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: rentalId,
+        status: RENTAL_ORDER_STATUSES.CONFIRMED
+      },
+      data: {
+        status: RENTAL_ORDER_STATUSES.CANCELLED,
+        cancelledAt: expect.any(Date)
+      }
+    });
+    expect(prisma.orderTimelineEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        fromStatus: RENTAL_ORDER_STATUSES.CONFIRMED,
+        toStatus: RENTAL_ORDER_STATUSES.CANCELLED,
+        message: expect.stringContaining('setelah konfirmasi')
+      })
+    });
+    expect(result).toMatchObject({
+      status: RENTAL_ORDER_STATUSES.CANCELLED,
+      confirmedAt: new Date('2026-07-01T00:30:00.000Z')
+    });
+  });
+
   it('requires a cancellation reason for admin rental actions', async () => {
     prisma.rentalOrder.findUnique.mockResolvedValue(createRental());
 
@@ -602,7 +735,7 @@ describe('Rental service', () => {
 
     await expect(rentalService.cancel(rentalId, buyerAuth)).rejects.toMatchObject({
       statusCode: 409,
-      message: 'Only pending payment rentals can be cancelled'
+      message: 'Only pending payment or confirmed rentals can be cancelled'
     });
 
     expect(prisma.assetAvailability.updateMany).not.toHaveBeenCalled();
@@ -615,12 +748,14 @@ describe('Rental service', () => {
     prisma.rentalOrder.findUnique
       .mockResolvedValueOnce(
         createRental({
-          status: RENTAL_ORDER_STATUSES.CONFIRMED
+          status: RENTAL_ORDER_STATUSES.CONFIRMED,
+          bookingEndAt: new Date('2026-07-01T01:00:00.000Z')
         })
       )
       .mockResolvedValueOnce(
         createRental({
           status: RENTAL_ORDER_STATUSES.COMPLETED,
+          bookingEndAt: new Date('2026-07-01T01:00:00.000Z'),
           completedAt: new Date('2026-07-01T02:00:00.000Z')
         })
       );
@@ -665,10 +800,67 @@ describe('Rental service', () => {
     });
   });
 
-  it('rejects a confirmed rental completion without a valid note', async () => {
+  it('rejects seller completion before the scheduled end time', async () => {
     prisma.rentalOrder.findUnique.mockResolvedValue(
       createRental({
         status: RENTAL_ORDER_STATUSES.CONFIRMED
+      })
+    );
+
+    await expect(
+      rentalService.complete(rentalId, vendorAuth, {
+        completionNote: 'Ruangan telah digunakan dan dikembalikan dengan baik.'
+      })
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Rental order cannot be completed before the scheduled end time',
+      errors: {
+        field: 'bookingEndAt',
+        completionAllowedAt: '2099-07-02T03:00:00.000Z'
+      }
+    });
+
+    expect(prisma.rentalOrder.updateMany).not.toHaveBeenCalled();
+    expect(prisma.orderTimelineEvent.create).not.toHaveBeenCalled();
+    expect(prisma.notification.create).not.toHaveBeenCalled();
+  });
+
+  it('allows admin to complete a rental before the scheduled end time', async () => {
+    const completionNote = 'Penyelesaian administratif telah diverifikasi oleh admin.';
+    prisma.rentalOrder.findUnique
+      .mockResolvedValueOnce(
+        createRental({
+          status: RENTAL_ORDER_STATUSES.CONFIRMED
+        })
+      )
+      .mockResolvedValueOnce(
+        createRental({
+          status: RENTAL_ORDER_STATUSES.COMPLETED,
+          completedAt: new Date('2026-07-01T02:00:00.000Z')
+        })
+      );
+    prisma.rentalOrder.updateMany.mockResolvedValue({ count: 1 });
+    prisma.notification.create.mockResolvedValue({});
+    prisma.orderTimelineEvent.create.mockResolvedValue({});
+
+    const result = await rentalService.complete(rentalId, adminAuth, { completionNote });
+
+    expect(result.status).toBe(RENTAL_ORDER_STATUSES.COMPLETED);
+    expect(prisma.orderTimelineEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        metadata: {
+          reason: 'ADMIN_COMPLETION',
+          completionNote
+        }
+      })
+    });
+  });
+
+  it('rejects a confirmed rental completion without a valid note', async () => {
+    prisma.rentalOrder.findUnique.mockResolvedValue(
+      createRental({
+        status: RENTAL_ORDER_STATUSES.CONFIRMED,
+        bookingEndAt: new Date('2026-07-01T01:00:00.000Z')
       })
     );
 
@@ -702,7 +894,8 @@ describe('Rental service', () => {
   it('does not create completion side effects when the confirmed status was already consumed', async () => {
     prisma.rentalOrder.findUnique.mockResolvedValue(
       createRental({
-        status: RENTAL_ORDER_STATUSES.CONFIRMED
+        status: RENTAL_ORDER_STATUSES.CONFIRMED,
+        bookingEndAt: new Date('2026-07-01T01:00:00.000Z')
       })
     );
     prisma.rentalOrder.updateMany.mockResolvedValue({ count: 0 });

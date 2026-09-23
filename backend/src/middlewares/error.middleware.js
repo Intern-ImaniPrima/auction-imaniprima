@@ -18,7 +18,7 @@ function resolveMessage(err, statusCode) {
   return err.message;
 }
 
-function errorMiddleware(err, req, res, next) {
+function errorMiddleware(err, req, res, _next) {
   const statusCode = err.statusCode || err.status || 500;
   const message = resolveMessage(err, statusCode);
 

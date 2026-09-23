@@ -10,7 +10,7 @@ import {
   LucideReceiptText,
   LucideRefreshCw,
   LucideWalletCards,
-  LucideX
+  LucideX,
 } from '@lucide/angular';
 import { forkJoin, map } from 'rxjs';
 
@@ -23,7 +23,7 @@ import {
   PaymentTargetType,
   RentalOrder,
   Wallet,
-  WalletTransaction
+  WalletTransaction,
 } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
@@ -60,10 +60,10 @@ interface LoadOptions {
     LucideReceiptText,
     LucideRefreshCw,
     LucideWalletCards,
-    LucideX
+    LucideX,
   ],
   templateUrl: './finance-page.html',
-  styleUrl: './finance-page.scss'
+  styleUrl: './finance-page.scss',
 })
 export class FinancePage implements OnInit {
   private readonly fb = inject(FormBuilder);
@@ -80,6 +80,7 @@ export class FinancePage implements OnInit {
   readonly selectedPayable = signal<PaymentReview | null>(null);
   readonly loading = signal(false);
   readonly actionBusy = signal(false);
+  readonly historyView = signal<'PAYMENTS' | 'WALLET'>('PAYMENTS');
   readonly notice = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly highlightedTarget = toSignal(
@@ -91,40 +92,47 @@ export class FinancePage implements OnInit {
         if ((targetType === 'AUCTION_ORDER' || targetType === 'RENTAL_ORDER') && targetId) {
           return {
             targetType: targetType as PaymentTargetType,
-            targetId
+            targetId,
           };
         }
 
         return null;
-      })
+      }),
     ),
-    { initialValue: null }
+    { initialValue: null },
   );
 
   readonly topUpForm = this.fb.nonNullable.group({
     amount: [1000000, [Validators.required, Validators.min(1)]],
     currency: ['IDR', [Validators.required, Validators.minLength(3), Validators.maxLength(3)]],
-    description: ['Simulated wallet top up']
+    description: ['Isi saldo wallet simulasi'],
   });
 
   readonly pendingAuctionOrders = computed(() =>
     this.moveHighlightedFirst(
-      this.orders().filter((order) => order.status === 'PENDING_PAYMENT' && order.buyerId === this.session.user().id),
-      'AUCTION_ORDER'
-    )
+      this.orders().filter(
+        (order) => order.status === 'PENDING_PAYMENT' && order.buyerId === this.session.user().id,
+      ),
+      'AUCTION_ORDER',
+    ),
   );
   readonly pendingRentals = computed(() =>
     this.moveHighlightedFirst(
-      this.rentals().filter((rental) => rental.status === 'PENDING_PAYMENT' && rental.buyerId === this.session.user().id),
-      'RENTAL_ORDER'
-    )
+      this.rentals().filter(
+        (rental) =>
+          rental.status === 'PENDING_PAYMENT' && rental.buyerId === this.session.user().id,
+      ),
+      'RENTAL_ORDER',
+    ),
   );
   readonly totalPendingAmount = computed(
     () =>
       this.pendingAuctionOrders().reduce((total, order) => total + order.amount, 0) +
-      this.pendingRentals().reduce((total, rental) => total + rental.priceAmount, 0)
+      this.pendingRentals().reduce((total, rental) => total + rental.priceAmount, 0),
   );
-  readonly confirmedPayments = computed(() => this.payments().filter((payment) => payment.status === 'SUCCEEDED').length);
+  readonly confirmedPayments = computed(
+    () => this.payments().filter((payment) => payment.status === 'SUCCEEDED').length,
+  );
   readonly selectedBalanceAfter = computed(() => {
     const wallet = this.wallet();
     const payable = this.selectedPayable();
@@ -148,7 +156,9 @@ export class FinancePage implements OnInit {
     const payable = this.selectedPayable();
     const wallet = this.wallet();
 
-    return Boolean(payable && wallet && wallet.currency === payable.currency && wallet.balance >= payable.amount);
+    return Boolean(
+      payable && wallet && wallet.currency === payable.currency && wallet.balance >= payable.amount,
+    );
   });
   readonly highlightedTargetLabel = computed(() => {
     const target = this.highlightedTarget();
@@ -159,11 +169,11 @@ export class FinancePage implements OnInit {
 
     if (target.targetType === 'AUCTION_ORDER') {
       const order = this.orders().find((item) => item.id === target.targetId);
-      return order ? `Auction order ${order.id}` : `Auction order ${target.targetId}`;
+      return order ? `Pesanan lelang ${order.id}` : `Pesanan lelang ${target.targetId}`;
     }
 
     const rental = this.rentals().find((item) => item.id === target.targetId);
-    return rental ? `Rental order ${rental.id}` : `Rental order ${target.targetId}`;
+    return rental ? `Pesanan sewa ${rental.id}` : `Pesanan sewa ${target.targetId}`;
   });
 
   ngOnInit(): void {
@@ -188,7 +198,7 @@ export class FinancePage implements OnInit {
       orders: this.financeApi.listMyOrders(),
       rentals: this.financeApi.listMyRentals(),
       payments: this.financeApi.listMyPayments(),
-      transactions: this.financeApi.listWalletTransactions()
+      transactions: this.financeApi.listWalletTransactions(),
     }).subscribe({
       next: ({ wallet, orders, rentals, payments, transactions }) => {
         this.wallet.set(wallet);
@@ -205,9 +215,9 @@ export class FinancePage implements OnInit {
         this.loading.set(false);
       },
       error: () => {
-        this.error.set('Finance data could not be loaded from API.');
+        this.error.set('Data keuangan tidak dapat dimuat dari API.');
         this.loading.set(false);
-      }
+      },
     });
   }
 
@@ -232,23 +242,39 @@ export class FinancePage implements OnInit {
         this.wallet.set(wallet);
         this.actionBusy.set(false);
         this.load({
-          successMessage: 'Wallet top up completed.',
-          autoOpenTarget: true
+          successMessage: 'Saldo wallet berhasil ditambahkan.',
+          autoOpenTarget: true,
         });
       },
       error: () => {
-        this.error.set('Wallet top up failed.');
+        this.error.set('Pengisian saldo wallet gagal.');
         this.actionBusy.set(false);
-      }
+      },
     });
+  }
+
+  chooseTopUpAmount(amount: number): void {
+    this.topUpForm.patchValue({ amount });
+  }
+
+  shortReference(reference?: string | null): string {
+    if (!reference) {
+      return '-';
+    }
+
+    return reference.length > 12 ? reference.slice(-8).toUpperCase() : reference.toUpperCase();
+  }
+
+  currencyLabel(currency?: string | null): string {
+    return currency === 'IDR' || !currency ? 'Rp' : currency;
   }
 
   payAuctionOrder(order: Order): void {
     if (this.session.mode() === 'demo') {
       const success = this.runDemoAction(
         () => this.store.payAuctionOrder(this.session.user(), order.id),
-        'Demo auction payment completed.',
-        { autoOpenTarget: false }
+        'Pembayaran lelang demo berhasil.',
+        { autoOpenTarget: false },
       );
       if (success) {
         this.selectedPayable.set(null);
@@ -263,8 +289,8 @@ export class FinancePage implements OnInit {
     if (this.session.mode() === 'demo') {
       const success = this.runDemoAction(
         () => this.store.payRentalOrder(this.session.user(), rental.id),
-        'Demo rental payment completed.',
-        { autoOpenTarget: false }
+        'Pembayaran sewa demo berhasil.',
+        { autoOpenTarget: false },
       );
       if (success) {
         this.selectedPayable.set(null);
@@ -287,10 +313,66 @@ export class FinancePage implements OnInit {
     return 'wait';
   }
 
+  statusLabel(status: string): string {
+    const labels: Record<string, string> = {
+      PENDING: 'Menunggu',
+      PENDING_PAYMENT: 'Menunggu pembayaran',
+      CONFIRMED: 'Dikonfirmasi',
+      COMPLETED: 'Selesai',
+      SUCCEEDED: 'Berhasil',
+      CANCELLED: 'Dibatalkan',
+      FAILED: 'Gagal',
+    };
+
+    return labels[status] || status;
+  }
+
+  orderTypeLabel(orderType: string): string {
+    const labels: Record<string, string> = {
+      FORWARD_AUCTION: 'Lelang maju',
+      REVERSE_AUCTION: 'Lelang balik',
+      DIRECT_RENTAL: 'Sewa langsung',
+    };
+
+    return labels[orderType] || orderType;
+  }
+
+  paymentTargetLabel(targetType: PaymentTargetType): string {
+    return targetType === 'AUCTION_ORDER' ? 'Pesanan lelang' : 'Pesanan sewa';
+  }
+
+  transactionTypeLabel(type: string): string {
+    const labels: Record<string, string> = {
+      TOP_UP: 'Isi saldo',
+      PAYMENT: 'Pembayaran',
+      REFUND: 'Pengembalian dana',
+    };
+
+    return labels[type] || type;
+  }
+
+  transactionDescriptionLabel(description?: string | null): string {
+    if (!description) {
+      return '-';
+    }
+
+    if (description.startsWith('Seeded initial top up for ')) {
+      return `Saldo awal untuk ${description.replace('Seeded initial top up for ', '')}`;
+    }
+
+    if (description === 'Simulated wallet top up') {
+      return 'Isi saldo wallet simulasi';
+    }
+
+    return description;
+  }
+
   isHighlighted(targetType: PaymentTargetType, targetId?: string | null): boolean {
     const target = this.highlightedTarget();
 
-    return Boolean(target && targetId && target.targetType === targetType && target.targetId === targetId);
+    return Boolean(
+      target && targetId && target.targetType === targetType && target.targetId === targetId,
+    );
   }
 
   isPaymentHighlighted(payment: Payment): boolean {
@@ -301,16 +383,20 @@ export class FinancePage implements OnInit {
     this.selectedPayable.set({
       targetType: 'AUCTION_ORDER',
       targetId: order.id,
-      title: 'Auction Order',
-      subtitle: order.orderType,
+      title: 'Pesanan Lelang',
+      subtitle: this.orderTypeLabel(order.orderType),
       status: order.status,
       amount: order.amount,
       currency: order.currency,
       assetName: this.assetName(order.assetId, order.asset),
       vendorLabel: order.vendor?.name || order.vendorId,
-      scheduleLabel: this.scheduleLabel(order.availability, order.auction?.startAt, order.auction?.endAt),
+      scheduleLabel: this.scheduleLabel(
+        order.availability,
+        order.auction?.startAt,
+        order.auction?.endAt,
+      ),
       referenceLabel: order.auction?.title || order.id,
-      source: order
+      source: order,
     });
   }
 
@@ -318,8 +404,8 @@ export class FinancePage implements OnInit {
     this.selectedPayable.set({
       targetType: 'RENTAL_ORDER',
       targetId: rental.id,
-      title: 'Direct Rental',
-      subtitle: 'RENTAL_ORDER',
+      title: 'Sewa Langsung',
+      subtitle: 'Pesanan sewa',
       status: rental.status,
       amount: rental.priceAmount,
       currency: rental.currency,
@@ -327,7 +413,7 @@ export class FinancePage implements OnInit {
       vendorLabel: rental.vendor?.name || rental.asset?.owner?.name || rental.vendorId,
       scheduleLabel: this.scheduleLabel(rental.availability),
       referenceLabel: rental.notes || rental.id,
-      source: rental
+      source: rental,
     });
   }
 
@@ -361,10 +447,10 @@ export class FinancePage implements OnInit {
     this.topUpForm.patchValue({
       amount: shortfall,
       currency: payable.currency,
-      description: `Top up for ${payable.targetType} ${payable.targetId}`
+      description: `Isi saldo untuk ${this.paymentTargetLabel(payable.targetType)} ${payable.targetId}`,
     });
     this.closeReview();
-    this.notice.set('Top up amount prepared for the selected payment target.');
+    this.notice.set('Nominal isi saldo sudah disiapkan untuk target pembayaran yang dipilih.');
   }
 
   private pay(targetType: PaymentTargetType, targetId: string): void {
@@ -376,14 +462,14 @@ export class FinancePage implements OnInit {
         this.selectedPayable.set(null);
         this.actionBusy.set(false);
         this.load({
-          successMessage: 'Payment completed from wallet balance.',
-          autoOpenTarget: false
+          successMessage: 'Pembayaran dari saldo wallet berhasil.',
+          autoOpenTarget: false,
         });
       },
       error: () => {
-        this.error.set('Payment failed. Check wallet balance and target status.');
+        this.error.set('Pembayaran gagal. Periksa saldo wallet dan status pesanan.');
         this.actionBusy.set(false);
-      }
+      },
     });
   }
 
@@ -407,14 +493,18 @@ export class FinancePage implements OnInit {
         this.store.topUpWallet(this.session.user(), {
           amount,
           currency,
-          description
+          description,
         }),
-      'Demo wallet top up completed.',
-      { autoOpenTarget: true }
+      'Saldo wallet demo berhasil ditambahkan.',
+      { autoOpenTarget: true },
     );
   }
 
-  private runDemoAction(action: () => unknown, successMessage: string, options: LoadOptions = {}): boolean {
+  private runDemoAction(
+    action: () => unknown,
+    successMessage: string,
+    options: LoadOptions = {},
+  ): boolean {
     try {
       this.notice.set(null);
       this.error.set(null);
@@ -423,12 +513,15 @@ export class FinancePage implements OnInit {
       this.notice.set(successMessage);
       return true;
     } catch (error) {
-      this.error.set(error instanceof Error ? error.message : 'Demo action failed.');
+      this.error.set(error instanceof Error ? error.message : 'Tindakan demo gagal.');
       return false;
     }
   }
 
-  private moveHighlightedFirst<T extends { id: string }>(items: T[], targetType: PaymentTargetType): T[] {
+  private moveHighlightedFirst<T extends { id: string }>(
+    items: T[],
+    targetType: PaymentTargetType,
+  ): T[] {
     const target = this.highlightedTarget();
 
     if (!target || target.targetType !== targetType) {
@@ -480,7 +573,11 @@ export class FinancePage implements OnInit {
     return this.store.assets().find((item) => item.id === assetId)?.name || assetId;
   }
 
-  private scheduleLabel(availability?: Availability | null, fallbackStart?: string | null, fallbackEnd?: string | null): string {
+  private scheduleLabel(
+    availability?: Availability | null,
+    fallbackStart?: string | null,
+    fallbackEnd?: string | null,
+  ): string {
     const start = availability?.startAt || fallbackStart;
     const end = availability?.endAt || fallbackEnd;
 

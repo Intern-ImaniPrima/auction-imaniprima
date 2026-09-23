@@ -1,10 +1,11 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   LucideArrowRight,
   LucideBadgeCheck,
+  LucideBan,
   LucideCalendarClock,
   LucideCheck,
   LucideCheckCircle2,
@@ -22,10 +23,23 @@ import {
 import { forkJoin } from 'rxjs';
 
 import { FinanceApiService } from '../../core/finance-api.service';
-import { Order, OrderStatus, Payment, Wallet } from '../../core/models';
+import { FulfillmentEvidence, Order, OrderStatus, Payment, Wallet } from '../../core/models';
+import { NotificationRealtimeService } from '../../core/notification-realtime.service';
+import { orderCompletionReadiness } from '../../core/order-completion-readiness';
 import { OperationsApiService } from '../../core/operations-api.service';
+import { RealtimeOrderUpdate, realtimeOrderUpdate } from '../../core/order-realtime';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
+import {
+  AdminOrderAction,
+  AdminOrderActionConfirmation,
+  AdminOrderActionDialog,
+} from '../../shared/admin-order-action-dialog/admin-order-action-dialog';
+import { FulfillmentEvidencePanel } from '../../shared/fulfillment-evidence-panel/fulfillment-evidence-panel';
+import { OrderSpecificationSnapshotPanel } from '../../shared/order-specification-snapshot/order-specification-snapshot';
+
+type AuctionOrderStep = 'REQUEST' | 'AUCTION' | 'SELECTED' | 'PAYMENT' | 'FULFILLMENT';
+type StepState = 'complete' | 'active' | 'upcoming';
 
 @Component({
   selector: 'app-auction-order-detail-page',
@@ -36,6 +50,7 @@ import { WorkspaceStoreService } from '../../core/workspace-store.service';
     RouterLink,
     LucideArrowRight,
     LucideBadgeCheck,
+    LucideBan,
     LucideCalendarClock,
     LucideCheck,
     LucideCheckCircle2,
@@ -49,6 +64,9 @@ import { WorkspaceStoreService } from '../../core/workspace-store.service';
     LucideShieldCheck,
     LucideUserRound,
     LucideWalletCards,
+    AdminOrderActionDialog,
+    FulfillmentEvidencePanel,
+    OrderSpecificationSnapshotPanel,
   ],
   templateUrl: './auction-order-detail-page.html',
   styleUrl: './auction-order-detail-page.scss',
@@ -57,6 +75,7 @@ export class AuctionOrderDetailPage implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly route = inject(ActivatedRoute);
   private readonly financeApi = inject(FinanceApiService);
+  private readonly notificationRealtime = inject(NotificationRealtimeService);
   private readonly operationsApi = inject(OperationsApiService);
   readonly session = inject(SessionService);
   private readonly store = inject(WorkspaceStoreService);
@@ -66,15 +85,49 @@ export class AuctionOrderDetailPage implements OnInit {
   readonly payment = signal<Payment | null>(null);
   readonly loading = signal(true);
   readonly action = signal<'TOP_UP' | 'PAY' | null>(null);
+  readonly orderActionBusy = signal<AdminOrderAction | null>(null);
+  readonly orderConfirmation = signal<AdminOrderAction | null>(null);
   readonly notice = signal<string | null>(null);
   readonly error = signal<string | null>(null);
+  private readonly completionClock = signal(new Date());
 
   readonly topUpForm = this.fb.nonNullable.group({
     amount: [100000, [Validators.required, Validators.min(1)]],
   });
 
   readonly isBuyer = computed(() => this.order()?.buyerId === this.session.user().id);
+  readonly isSeller = computed(() => this.order()?.vendorId === this.session.user().id);
+  readonly isAdmin = computed(() => this.session.user().roles.includes('ADMIN'));
   readonly isPaid = computed(() => ['CONFIRMED', 'COMPLETED'].includes(this.order()?.status || ''));
+  readonly completionReadiness = computed(() => {
+    const order = this.order();
+    if (!order) {
+      return { allowed: false, blockReason: 'STATUS' as const, allowedAt: null };
+    }
+
+    return orderCompletionReadiness({
+      status: order.status,
+      vendorId: order.vendorId,
+      currentUserId: this.session.user().id,
+      isAdmin: this.isAdmin(),
+      scheduledEndAt: order.bookingEndAt,
+      now: this.completionClock(),
+    });
+  });
+  readonly buyerRequestId = computed(() =>
+    this.isBuyer() ? this.order()?.serviceRequestId || null : null,
+  );
+  readonly pageHeading = computed(() => {
+    const status = this.order()?.status;
+    if (status === 'PENDING_PAYMENT') {
+      return this.isBuyer() ? 'Selesaikan pembayaran pesanan' : 'Menunggu pembayaran buyer';
+    }
+    if (status === 'CONFIRMED') {
+      return this.isSeller() ? 'Pesanan siap dipenuhi' : 'Pesanan sudah dikonfirmasi';
+    }
+    if (status === 'COMPLETED') return 'Pesanan telah selesai';
+    return 'Pesanan dibatalkan';
+  });
   readonly shortfall = computed(() => {
     const order = this.order();
     if (!order) return 0;
@@ -85,6 +138,61 @@ export class AuctionOrderDetailPage implements OnInit {
       (left, right) => Date.parse(left.occurredAt) - Date.parse(right.occurredAt),
     ),
   );
+  readonly fulfillmentStartAt = computed(
+    () =>
+      this.order()?.bookingStartAt ||
+      this.order()?.serviceRequest?.startAt ||
+      this.order()?.availability?.startAt ||
+      null,
+  );
+  readonly fulfillmentEndAt = computed(
+    () =>
+      this.order()?.bookingEndAt ||
+      this.order()?.serviceRequest?.endAt ||
+      this.order()?.availability?.endAt ||
+      null,
+  );
+
+  private lastRealtimeNotificationId = this.notificationRealtime.latestNotification()?.id || null;
+  private realtimeWasConnected = this.notificationRealtime.connected();
+  private realtimeRefreshSequence = 0;
+
+  constructor() {
+    effect((onCleanup) => {
+      const intervalId = window.setInterval(() => this.completionClock.set(new Date()), 30_000);
+      onCleanup(() => window.clearInterval(intervalId));
+    });
+
+    effect(() => {
+      const update = realtimeOrderUpdate(this.notificationRealtime.latestNotification());
+      const order = this.order();
+
+      if (
+        this.session.mode() !== 'api' ||
+        !update ||
+        !order ||
+        update.notificationId === this.lastRealtimeNotificationId ||
+        update.targetType !== 'AUCTION_ORDER' ||
+        update.targetId !== order.id
+      ) {
+        return;
+      }
+
+      this.lastRealtimeNotificationId = update.notificationId;
+      this.refreshFromRealtime(order.id, update);
+    });
+
+    effect(() => {
+      const connected = this.notificationRealtime.connected();
+      const order = this.order();
+      const reconnected = connected && !this.realtimeWasConnected;
+      this.realtimeWasConnected = connected;
+
+      if (reconnected && order && this.session.mode() === 'api') {
+        this.refreshFromRealtime(order.id);
+      }
+    });
+  }
 
   ngOnInit(): void {
     const orderId = this.route.snapshot.paramMap.get('id');
@@ -189,6 +297,108 @@ export class AuctionOrderDetailPage implements OnInit {
     this.topUpForm.controls.amount.setValue(this.suggestedTopUp());
   }
 
+  stepState(step: AuctionOrderStep): StepState {
+    const order = this.order();
+    if (!order) return 'upcoming';
+
+    const stepIndex: Record<AuctionOrderStep, number> = {
+      REQUEST: 0,
+      AUCTION: 1,
+      SELECTED: 2,
+      PAYMENT: 3,
+      FULFILLMENT: 4,
+    };
+
+    if (order.status === 'COMPLETED') return 'complete';
+    if (order.status === 'CANCELLED') {
+      if (stepIndex[step] <= stepIndex.SELECTED) return 'complete';
+      if (step === 'PAYMENT' && order.confirmedAt) return 'complete';
+      return 'upcoming';
+    }
+
+    const activeIndex = order.status === 'CONFIRMED' ? stepIndex.FULFILLMENT : stepIndex.PAYMENT;
+    if (stepIndex[step] < activeIndex) return 'complete';
+    if (stepIndex[step] === activeIndex) return 'active';
+    return 'upcoming';
+  }
+
+  canCancel(): boolean {
+    return this.isAdmin() && this.order()?.status === 'PENDING_PAYMENT';
+  }
+
+  canComplete(): boolean {
+    return this.completionReadiness().allowed;
+  }
+
+  requestOrderAction(action: AdminOrderAction): void {
+    if (
+      (action === 'CANCEL' && !this.canCancel()) ||
+      (action === 'COMPLETE' && !this.canComplete())
+    ) {
+      return;
+    }
+
+    this.clearFeedback();
+    this.orderConfirmation.set(action);
+  }
+
+  dismissOrderConfirmation(): void {
+    if (this.orderActionBusy()) return;
+    this.orderConfirmation.set(null);
+  }
+
+  confirmOrderAction(confirmation: AdminOrderActionConfirmation): void {
+    const order = this.order();
+    const action = confirmation.action;
+    const completionNote = confirmation.completionNote;
+    if (!order || this.orderConfirmation() !== action || this.orderActionBusy()) return;
+    if (action === 'COMPLETE' && !completionNote) return;
+
+    this.orderConfirmation.set(null);
+    this.orderActionBusy.set(action);
+    this.clearFeedback();
+
+    if (this.session.mode() === 'demo') {
+      const successful =
+        action === 'CANCEL'
+          ? this.store.cancelAuctionOrder(this.session.user(), order.id)
+          : this.store.completeAuctionOrder(this.session.user(), order.id, completionNote!);
+      this.order.set(this.store.orders().find((item) => item.id === order.id) || order);
+      this.orderActionBusy.set(null);
+
+      if (successful) {
+        this.notice.set(
+          action === 'CANCEL'
+            ? 'Pesanan reverse auction berhasil dibatalkan.'
+            : 'Pesanan reverse auction berhasil diselesaikan.',
+        );
+      } else {
+        this.error.set('Status pesanan sudah berubah dan tindakan tidak dapat dijalankan.');
+      }
+      return;
+    }
+
+    const request =
+      action === 'CANCEL'
+        ? this.operationsApi.cancelOrder(order.id, confirmation.reason)
+        : this.operationsApi.completeOrder(order.id, completionNote!);
+    request.subscribe({
+      next: (updated) => {
+        this.order.set(updated);
+        this.orderActionBusy.set(null);
+        this.notice.set(
+          action === 'CANCEL'
+            ? 'Pesanan reverse auction berhasil dibatalkan.'
+            : 'Pesanan reverse auction berhasil diselesaikan.',
+        );
+      },
+      error: (error) => {
+        this.error.set(error?.error?.message || 'Tindakan pesanan belum dapat diselesaikan.');
+        this.orderActionBusy.set(null);
+      },
+    });
+  }
+
   statusLabel(status: OrderStatus): string {
     const labels: Record<OrderStatus, string> = {
       PENDING_PAYMENT: 'Menunggu pembayaran',
@@ -199,15 +409,23 @@ export class AuctionOrderDetailPage implements OnInit {
     return labels[status];
   }
 
+  shortReference(reference: string): string {
+    return reference.length > 12 ? reference.slice(-8).toUpperCase() : reference.toUpperCase();
+  }
+
   orderTypeLabel(order: Order): string {
     return order.orderType === 'REVERSE_AUCTION' ? 'Lelang balik' : 'Lelang maju';
   }
 
+  updateFulfillmentEvidence(evidence: FulfillmentEvidence[]): void {
+    this.order.update((order) => (order ? { ...order, fulfillmentEvidence: evidence } : order));
+  }
+
   private load(orderId: string): void {
     if (this.session.mode() === 'demo') {
-      const order = this.store
-        .ordersForUser(this.session.user())
-        .find((item) => item.id === orderId);
+      const order = (
+        this.isAdmin() ? this.store.orders() : this.store.ordersForUser(this.session.user())
+      ).find((item) => item.id === orderId);
       this.order.set(order || null);
       if (order?.buyerId === this.session.user().id) {
         this.wallet.set(this.store.ensureWallet(this.session.user()));
@@ -257,6 +475,25 @@ export class AuctionOrderDetailPage implements OnInit {
       error: () => {
         this.notice.set('Pembayaran berhasil. Muat ulang halaman untuk melihat status terbaru.');
         this.action.set(null);
+      },
+    });
+  }
+
+  private refreshFromRealtime(orderId: string, update: RealtimeOrderUpdate | null = null): void {
+    const sequence = ++this.realtimeRefreshSequence;
+
+    this.operationsApi.getOrder(orderId).subscribe({
+      next: (order) => {
+        if (sequence !== this.realtimeRefreshSequence) return;
+
+        this.order.set(order);
+        if (update) this.notice.set(update.message);
+        this.error.set(null);
+      },
+      error: () => {
+        if (sequence !== this.realtimeRefreshSequence || !update) return;
+
+        this.error.set('Perubahan realtime diterima, tetapi detail terbaru belum dapat dimuat.');
       },
     });
   }

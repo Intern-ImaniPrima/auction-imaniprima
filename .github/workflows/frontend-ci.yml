@@ -1,0 +1,132 @@
+name: Frontend CI
+
+on:
+  push:
+    branches:
+      - main
+      - staging
+      - feature
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+      - staging
+  workflow_dispatch:
+
+concurrency:
+  group: frontend-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CI: "true"
+
+jobs:
+  frontend-quality:
+    name: Lint, formatting, unit tests, and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Run Angular unit tests
+        run: npm run test:ci
+
+      - name: Build production frontend
+        run: npm run build -- --configuration production
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+  frontend-e2e:
+    name: Playwright user journeys
+    needs:
+      - frontend-quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: auction_e2e
+          POSTGRES_USER: auction_e2e
+          POSTGRES_PASSWORD: e2e_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U auction_e2e -d auction_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://auction_e2e:e2e_password@127.0.0.1:5432/auction_e2e?schema=public
+      E2E_DATABASE_SCHEMA: e2e
+      JWT_ACCESS_SECRET: ci-only-access-secret-ci-only-access-secret
+      JWT_REFRESH_SECRET: ci-only-refresh-secret-ci-only-refresh-secret
+      RATE_LIMIT_ENABLED: "false"
+      AUCTION_AUTO_CLOSE_ENABLED: "false"
+      AUCTION_ORDER_PAYMENT_EXPIRY_ENABLED: "false"
+      RENTAL_PAYMENT_EXPIRY_ENABLED: "false"
+      IDEMPOTENCY_CLEANUP_ENABLED: "false"
+      AUTH_EMAIL_OUTBOX_PUBLISHER_ENABLED: "false"
+      AUTH_EMAIL_OUTBOX_CLEANUP_ENABLED: "false"
+      NOTIFICATION_OUTBOX_PUBLISHER_ENABLED: "false"
+      NOTIFICATION_OUTBOX_CLEANUP_ENABLED: "false"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+        working-directory: backend
+
+      - name: Generate Prisma Client
+        run: npm run prisma:generate
+        working-directory: backend
+
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: Install Playwright Chrome and system dependencies
+        run: npx playwright install --with-deps chrome
+        working-directory: frontend
+
+      - name: Run Playwright journeys
+        run: npm run e2e
+        working-directory: frontend

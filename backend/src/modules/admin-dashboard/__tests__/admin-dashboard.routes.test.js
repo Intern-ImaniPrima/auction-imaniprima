@@ -37,10 +37,29 @@ jest.mock('../admin-dashboard.service', () => ({
   getSummary: jest.fn()
 }));
 
+jest.mock('../storage-diagnostics.service', () => ({
+  getDiagnostics: jest.fn()
+}));
+
+jest.mock('../storage-cleanup.service', () => ({
+  cleanup: jest.fn(),
+  dryRun: jest.fn(),
+  listRuns: jest.fn()
+}));
+
+jest.mock('../../auth/auth-email-outbox-admin.service', () => ({
+  getMetrics: jest.fn(),
+  listEvents: jest.fn()
+}));
+
 const request = require('supertest');
 
 const app = require('../../../app');
+const { AUTH_EMAIL_OUTBOX_STATUSES, AUTH_EMAIL_PURPOSES } = require('../../../constants/auth-email');
+const authEmailOutboxAdminService = require('../../auth/auth-email-outbox-admin.service');
 const adminDashboardService = require('../admin-dashboard.service');
+const storageCleanupService = require('../storage-cleanup.service');
+const storageDiagnosticsService = require('../storage-diagnostics.service');
 
 describe('Admin dashboard routes', () => {
   beforeEach(() => {
@@ -58,6 +77,10 @@ describe('Admin dashboard routes', () => {
         total: 3
       },
       operations: {
+        authEmailOutbox: {
+          status: 'HEALTHY',
+          alerts: []
+        },
         notificationOutbox: {
           status: 'HEALTHY',
           alerts: []
@@ -71,11 +94,205 @@ describe('Admin dashboard routes', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.message).toBe('Admin dashboard summary retrieved successfully');
+    expect(response.body.data.operations.authEmailOutbox.status).toBe('HEALTHY');
     expect(response.body.data.operations.notificationOutbox.status).toBe('HEALTHY');
     expect(adminDashboardService.getSummary).toHaveBeenCalledWith({
       from: new Date('2026-07-01T00:00:00.000Z'),
       to: new Date('2026-07-13T00:00:00.000Z')
     });
+  });
+
+  it('returns auth email outbox metrics for admin users', async () => {
+    authEmailOutboxAdminService.getMetrics.mockResolvedValue({
+      total: 4,
+      byStatus: {
+        PENDING: 1,
+        PROCESSING: 0,
+        SENT: 2,
+        FAILED: 1
+      },
+      duePending: 1,
+      expiredPending: 0
+    });
+
+    const response = await request(app).get('/api/v1/admin/dashboard/operations/auth-email-outbox/metrics');
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Auth email outbox metrics retrieved successfully');
+    expect(response.body.data.byStatus.FAILED).toBe(1);
+    expect(authEmailOutboxAdminService.getMetrics).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists filtered auth email outbox events for admin users', async () => {
+    const userId = '22222222-2222-4222-8222-222222222222';
+    authEmailOutboxAdminService.listEvents.mockResolvedValue({
+      items: [],
+      meta: {
+        page: 2,
+        limit: 5,
+        total: 0,
+        totalPages: 0
+      }
+    });
+
+    const response = await request(app).get(
+      `/api/v1/admin/dashboard/operations/auth-email-outbox/events?status=${AUTH_EMAIL_OUTBOX_STATUSES.FAILED}&purpose=${AUTH_EMAIL_PURPOSES.PASSWORD_RESET}&userId=${userId}&page=2&limit=5`
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Auth email outbox events retrieved successfully');
+    expect(authEmailOutboxAdminService.listEvents).toHaveBeenCalledWith({
+      status: AUTH_EMAIL_OUTBOX_STATUSES.FAILED,
+      purpose: AUTH_EMAIL_PURPOSES.PASSWORD_RESET,
+      userId,
+      page: 2,
+      limit: 5
+    });
+  });
+
+  it('blocks non-admin users from auth email outbox operations', async () => {
+    mockAuthState.roles = ['BUYER'];
+
+    const response = await request(app).get('/api/v1/admin/dashboard/operations/auth-email-outbox/metrics');
+
+    expect(response.status).toBe(403);
+    expect(authEmailOutboxAdminService.getMetrics).not.toHaveBeenCalled();
+  });
+
+  it('retrieves aggregate storage diagnostics for admin users', async () => {
+    storageDiagnosticsService.getDiagnostics.mockResolvedValue({
+      status: 'HEALTHY',
+      provider: { name: 'local', status: 'ok', reason: null },
+      totals: {
+        storedObjects: 2,
+        missingReferences: 0,
+        eligibleOrphanObjects: 0
+      },
+      namespaces: {},
+      alerts: []
+    });
+
+    const response = await request(app).get('/api/v1/admin/dashboard/operations/storage');
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Storage diagnostics retrieved successfully');
+    expect(response.body.data.status).toBe('HEALTHY');
+    expect(storageDiagnosticsService.getDiagnostics).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks non-admin users from storage diagnostics', async () => {
+    mockAuthState.roles = ['BUYER'];
+
+    const response = await request(app).get('/api/v1/admin/dashboard/operations/storage');
+
+    expect(response.status).toBe(403);
+    expect(response.body.message).toBe('Insufficient role permission');
+    expect(storageDiagnosticsService.getDiagnostics).not.toHaveBeenCalled();
+  });
+
+  it('lists filtered persistent storage cleanup runs', async () => {
+    storageCleanupService.listRuns.mockResolvedValue({
+      items: [],
+      meta: { page: 2, limit: 5, total: 0, totalPages: 0 }
+    });
+
+    const response = await request(app).get(
+      '/api/v1/admin/dashboard/operations/storage/cleanup-runs?namespace=LISTINGS&mode=DELETE&trigger=ADMIN&status=SUCCEEDED&page=2&limit=5'
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Storage cleanup runs retrieved successfully');
+    expect(storageCleanupService.listRuns).toHaveBeenCalledWith({
+      namespace: 'LISTINGS',
+      mode: 'DELETE',
+      trigger: 'ADMIN',
+      status: 'SUCCEEDED',
+      page: 2,
+      limit: 5
+    });
+  });
+
+  it('runs an admin storage cleanup preview without an idempotency key', async () => {
+    storageCleanupService.dryRun.mockResolvedValue({
+      id: '22222222-2222-4222-8222-222222222222',
+      namespace: 'LISTINGS',
+      mode: 'DRY_RUN',
+      status: 'SUCCEEDED'
+    });
+
+    const response = await request(app)
+      .post('/api/v1/admin/dashboard/operations/storage/cleanup/dry-run')
+      .send({ namespace: 'LISTINGS', minimumAgeHours: 48, batchSize: 25 });
+
+    expect(response.status).toBe(201);
+    expect(response.body.message).toBe('Storage cleanup dry run completed successfully');
+    expect(storageCleanupService.dryRun).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: mockAuthState.userId, roles: ['ADMIN'] }),
+      { namespace: 'LISTINGS', minimumAgeHours: 48, batchSize: 25 }
+    );
+  });
+
+  it('requires and reports idempotency for destructive storage cleanup', async () => {
+    const missingKeyResponse = await request(app)
+      .post('/api/v1/admin/dashboard/operations/storage/cleanup')
+      .send({ namespace: 'VERIFICATIONS' });
+
+    expect(missingKeyResponse.status).toBe(400);
+    expect(missingKeyResponse.body.message).toBe('Idempotency-Key header is required');
+    expect(storageCleanupService.cleanup).not.toHaveBeenCalled();
+
+    storageCleanupService.cleanup.mockResolvedValue({
+      replayed: false,
+      data: {
+        id: '33333333-3333-4333-8333-333333333333',
+        namespace: 'VERIFICATIONS',
+        mode: 'DELETE',
+        status: 'SUCCEEDED'
+      }
+    });
+    const response = await request(app)
+      .post('/api/v1/admin/dashboard/operations/storage/cleanup')
+      .set('Idempotency-Key', '44444444-4444-4444-8444-444444444444')
+      .send({ namespace: 'VERIFICATIONS', minimumAgeHours: 72, batchSize: 10 });
+
+    expect(response.status).toBe(201);
+    expect(response.headers['idempotency-replayed']).toBe('false');
+    expect(storageCleanupService.cleanup).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: mockAuthState.userId }),
+      { namespace: 'VERIFICATIONS', minimumAgeHours: 72, batchSize: 10 },
+      '44444444-4444-4444-8444-444444444444'
+    );
+  });
+
+  it('rejects unsafe storage cleanup limits before service execution', async () => {
+    const response = await request(app)
+      .post('/api/v1/admin/dashboard/operations/storage/cleanup/dry-run')
+      .send({ namespace: 'LISTINGS', minimumAgeHours: 23, batchSize: 501 });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('Validation failed');
+    expect(storageCleanupService.dryRun).not.toHaveBeenCalled();
+  });
+
+  it('blocks non-admin users from all storage cleanup operations', async () => {
+    mockAuthState.roles = ['BUYER'];
+
+    const response = await request(app)
+      .post('/api/v1/admin/dashboard/operations/storage/cleanup/dry-run')
+      .send({ namespace: 'LISTINGS' });
+
+    expect(response.status).toBe(403);
+    expect(storageCleanupService.dryRun).not.toHaveBeenCalled();
+  });
+
+  it('rejects unsupported auth email outbox filters', async () => {
+    const response = await request(app).get(
+      '/api/v1/admin/dashboard/operations/auth-email-outbox/events?purpose=UNKNOWN'
+    );
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('Validation failed');
+    expect(authEmailOutboxAdminService.listEvents).not.toHaveBeenCalled();
   });
 
   it('retrieves marketplace report for admin users', async () => {

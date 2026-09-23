@@ -4,10 +4,53 @@ const {
   buildOrderSpecificationSnapshot,
   specificationListingInclude
 } = require('../src/modules/orders/order-specification.service');
+const objectStorage = require('../src/utils/storage/object-storage');
 
 const prisma = new PrismaClient();
 
 const PASSWORD = 'ImaniPrima@2026';
+
+function createSeedVerificationPdf() {
+  const stream = [
+    'BT',
+    '/F1 18 Tf',
+    '72 760 Td',
+    '(PT Buyer Demo 2) Tj',
+    '0 -30 Td',
+    '/F1 11 Tf',
+    '(Dokumen legal contoh untuk verifikasi marketplace.) Tj',
+    '0 -20 Td',
+    '(Nomor dokumen: NIB-BUYER-0002) Tj',
+    '0 -20 Td',
+    '(Status: diajukan untuk pemeriksaan administrator.) Tj',
+    'ET'
+  ].join('\n');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
+    `<< /Length ${Buffer.byteLength(stream, 'ascii')} >>\nstream\n${stream}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+  ];
+  const offsets = [0];
+  let pdf = '%PDF-1.4\n';
+
+  objects.forEach((object, index) => {
+    offsets.push(Buffer.byteLength(pdf, 'ascii'));
+    pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+
+  const xrefOffset = Buffer.byteLength(pdf, 'ascii');
+  pdf += `xref\n0 ${objects.length + 1}\n`;
+  pdf += '0000000000 65535 f \n';
+  offsets.slice(1).forEach((offset) => {
+    pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
+  });
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\n`;
+  pdf += `startxref\n${xrefOffset}\n%%EOF\n`;
+
+  return Buffer.from(pdf, 'ascii');
+}
 
 const IDS = {
   buyer1: '10000000-0000-4000-8000-000000000001',
@@ -60,12 +103,48 @@ const IDS = {
 };
 
 const accounts = [
-  { key: 'buyer1', id: IDS.buyer1, role: RoleName.BUYER, name: 'Buyer Demo 1', email: 'buyer1@imaniprima.local' },
-  { key: 'buyer2', id: IDS.buyer2, role: RoleName.BUYER, name: 'Buyer Demo 2', email: 'buyer2@imaniprima.local' },
-  { key: 'vendor1', id: IDS.vendor1, role: RoleName.VENDOR, name: 'Vendor Demo 1', email: 'vendor1@imaniprima.local' },
-  { key: 'vendor2', id: IDS.vendor2, role: RoleName.VENDOR, name: 'Vendor Demo 2', email: 'vendor2@imaniprima.local' },
-  { key: 'admin1', id: IDS.admin1, role: RoleName.ADMIN, name: 'Admin Demo 1', email: 'admin1@imaniprima.local' },
-  { key: 'admin2', id: IDS.admin2, role: RoleName.ADMIN, name: 'Admin Demo 2', email: 'admin2@imaniprima.local' }
+  {
+    key: 'buyer1',
+    id: IDS.buyer1,
+    role: RoleName.BUYER,
+    name: 'Buyer Demo 1',
+    email: 'buyer1@imaniprima.local'
+  },
+  {
+    key: 'buyer2',
+    id: IDS.buyer2,
+    role: RoleName.BUYER,
+    name: 'Buyer Demo 2',
+    email: 'buyer2@imaniprima.local'
+  },
+  {
+    key: 'vendor1',
+    id: IDS.vendor1,
+    role: RoleName.VENDOR,
+    name: 'Vendor Demo 1',
+    email: 'vendor1@imaniprima.local'
+  },
+  {
+    key: 'vendor2',
+    id: IDS.vendor2,
+    role: RoleName.VENDOR,
+    name: 'Vendor Demo 2',
+    email: 'vendor2@imaniprima.local'
+  },
+  {
+    key: 'admin1',
+    id: IDS.admin1,
+    role: RoleName.ADMIN,
+    name: 'Admin Demo 1',
+    email: 'admin1@imaniprima.local'
+  },
+  {
+    key: 'admin2',
+    id: IDS.admin2,
+    role: RoleName.ADMIN,
+    name: 'Admin Demo 2',
+    email: 'admin2@imaniprima.local'
+  }
 ];
 
 const seededUserIds = {};
@@ -632,7 +711,9 @@ async function seedAssetsAndAvailabilities() {
   }
 
   if (venueCategory) {
-    const attributesByLabel = Object.fromEntries(venueCategory.attributes.map((attribute) => [attribute.label, attribute]));
+    const attributesByLabel = Object.fromEntries(
+      venueCategory.attributes.map((attribute) => [attribute.label, attribute])
+    );
     const listingValues = [
       {
         attribute: attributesByLabel['Kapasitas Ruangan'],
@@ -678,7 +759,9 @@ async function seedAssetsAndAvailabilities() {
   }
 
   if (courierCategory) {
-    const attributesByLabel = Object.fromEntries(courierCategory.attributes.map((attribute) => [attribute.label, attribute]));
+    const attributesByLabel = Object.fromEntries(
+      courierCategory.attributes.map((attribute) => [attribute.label, attribute])
+    );
     const courierListingValues = [
       {
         assetId: IDS.vendor1AssetCourier,
@@ -746,6 +829,31 @@ async function seedAssetsAndAvailabilities() {
 }
 
 async function seedVerificationRequests() {
+  const verificationDocument = createSeedVerificationPdf();
+  const storedVerificationDocument = await objectStorage.putObject(
+    'verifications/seed-buyer2-company-document.pdf',
+    verificationDocument,
+    {
+      contentType: 'application/pdf',
+      cacheControl: 'private, no-store'
+    }
+  );
+  const verificationData = {
+    userId: userId('buyer2'),
+    status: 'PENDING',
+    documentType: 'COMPANY_LEGAL_DOCUMENT',
+    documentNumber: 'NIB-BUYER-0002',
+    documentUrl: storedVerificationDocument.storageUrl,
+    documentOriginalName: 'buyer2-company-document.pdf',
+    documentMimeType: 'application/pdf',
+    documentSizeBytes: verificationDocument.length,
+    companyName: 'PT Buyer Demo 2',
+    submittedNote: 'Dokumen legal perusahaan untuk pemeriksaan akun buyer perusahaan.',
+    reviewNote: null,
+    reviewerId: null,
+    reviewedAt: null
+  };
+
   await prisma.user.update({
     where: { id: userId('buyer2') },
     data: {
@@ -755,33 +863,10 @@ async function seedVerificationRequests() {
 
   await prisma.verificationRequest.upsert({
     where: { id: IDS.buyer2Verification },
-    update: {
-      userId: userId('buyer2'),
-      status: 'PENDING',
-      documentType: 'COMPANY_LEGAL_DOCUMENT',
-      documentNumber: 'NIB-BUYER-0002',
-      documentUrl: 'https://example.com/buyer2-company-document.pdf',
-      documentOriginalName: 'buyer2-company-document.pdf',
-      documentMimeType: 'application/pdf',
-      documentSizeBytes: 245760,
-      companyName: 'PT Buyer Demo 2',
-      submittedNote: 'Seeded pending verification for admin review testing',
-      reviewNote: null,
-      reviewerId: null,
-      reviewedAt: null
-    },
+    update: verificationData,
     create: {
       id: IDS.buyer2Verification,
-      userId: userId('buyer2'),
-      status: 'PENDING',
-      documentType: 'COMPANY_LEGAL_DOCUMENT',
-      documentNumber: 'NIB-BUYER-0002',
-      documentUrl: 'https://example.com/buyer2-company-document.pdf',
-      documentOriginalName: 'buyer2-company-document.pdf',
-      documentMimeType: 'application/pdf',
-      documentSizeBytes: 245760,
-      companyName: 'PT Buyer Demo 2',
-      submittedNote: 'Seeded pending verification for admin review testing'
+      ...verificationData
     }
   });
 }
@@ -864,6 +949,10 @@ async function seedOrdersAndAuctions() {
     availability: auctionOrderAvailability
   });
 
+  if (!auctionOrderAvailability) {
+    throw new Error('Auction order availability was not created before order seeding');
+  }
+
   await prisma.order.upsert({
     where: { id: IDS.auctionOrder },
     update: {
@@ -899,6 +988,11 @@ async function seedOrdersAndAuctions() {
       status: 'PENDING_PAYMENT',
       notes: 'Seeded pending auction order for wallet payment testing',
       specificationSnapshot: auctionOrderSpecificationSnapshot,
+      bookingStartAt: auctionOrderAvailability.startAt,
+      bookingEndAt: auctionOrderAvailability.endAt,
+      unitPriceAmount: 950000,
+      durationUnit: 'auction',
+      billableUnits: 1,
       paymentExpiresAt: auctionOrderPaymentExpiresAt
     }
   });
@@ -917,6 +1011,10 @@ async function seedOrdersAndAuctions() {
     listing: rentalOrderListing,
     availability: rentalOrderAvailability
   });
+
+  if (!rentalOrderAvailability) {
+    throw new Error('Rental availability was not created before rental order seeding');
+  }
 
   await prisma.rentalOrder.upsert({
     where: { id: IDS.rentalOrder },
@@ -945,6 +1043,11 @@ async function seedOrdersAndAuctions() {
       status: 'PENDING_PAYMENT',
       notes: 'Seeded pending direct rental for wallet payment testing',
       specificationSnapshot: rentalOrderSpecificationSnapshot,
+      bookingStartAt: rentalOrderAvailability.startAt,
+      bookingEndAt: rentalOrderAvailability.endAt,
+      unitPriceAmount: 450000,
+      durationUnit: 'booking',
+      billableUnits: 1,
       paymentExpiresAt: rentalPaymentExpiresAt
     }
   });
@@ -1044,7 +1147,9 @@ async function seedReverseAuctionScenario() {
   });
 
   if (courierCategory) {
-    const attributesByLabel = Object.fromEntries(courierCategory.attributes.map((attribute) => [attribute.label, attribute]));
+    const attributesByLabel = Object.fromEntries(
+      courierCategory.attributes.map((attribute) => [attribute.label, attribute])
+    );
     const requestedValues = [
       {
         attribute: attributesByLabel['Kapasitas Dokumen Harian'],
@@ -1237,7 +1342,9 @@ async function main() {
   console.log('Seeded marketplace config, attribute type library, and validation categories.');
   console.log('Seeded pending verification for buyer2@imaniprima.local.');
   console.log('Seeded finance scenario for buyer1@imaniprima.local.');
-  console.log('Seeded open reverse auction scenario for buyer2@imaniprima.local and vendor2@imaniprima.local.');
+  console.log(
+    'Seeded open reverse auction scenario for buyer2@imaniprima.local and vendor2@imaniprima.local.'
+  );
 }
 
 main()

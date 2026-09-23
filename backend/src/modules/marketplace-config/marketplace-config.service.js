@@ -30,7 +30,10 @@ async function assertDefaultCurrencyCanChange(existingConfig, payload) {
   ]);
 
   if (currencyBoundRecords.some(Boolean)) {
-    throw new HttpError(409, 'Default currency cannot be changed after currency-bound marketplace data exists');
+    throw new HttpError(
+      409,
+      'Default currency cannot be changed after currency-bound marketplace data exists'
+    );
   }
 }
 
@@ -53,10 +56,12 @@ async function ensureConfig(client = prisma) {
 function buildUpdateData(payload) {
   const data = {};
 
-  if (payload.listingApprovalRequired !== undefined) data.listingApprovalRequired = payload.listingApprovalRequired;
+  if (payload.listingApprovalRequired !== undefined)
+    data.listingApprovalRequired = payload.listingApprovalRequired;
   if (payload.sellerKybRequired !== undefined) data.sellerKybRequired = payload.sellerKybRequired;
   if (payload.buyerKycRequired !== undefined) data.buyerKycRequired = payload.buyerKycRequired;
-  if (payload.buyerKycThresholdAmount !== undefined) data.buyerKycThresholdAmount = payload.buyerKycThresholdAmount;
+  if (payload.buyerKycThresholdAmount !== undefined)
+    data.buyerKycThresholdAmount = payload.buyerKycThresholdAmount;
   if (payload.marketplaceMode !== undefined) data.marketplaceMode = payload.marketplaceMode;
   if (payload.defaultCurrency !== undefined) data.defaultCurrency = payload.defaultCurrency;
   if (payload.paymentSimulationMode !== undefined) data.paymentSimulationMode = payload.paymentSimulationMode;

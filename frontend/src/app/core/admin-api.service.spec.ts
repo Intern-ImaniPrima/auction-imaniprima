@@ -40,6 +40,58 @@ describe('AdminApiService', () => {
     expect(api.get).toHaveBeenCalledOnceWith('/assets?limit=20&status=PENDING_APPROVAL&page=3');
   });
 
+  it('builds a filtered auction order query for Admin Market', () => {
+    service.listOrders({
+      status: 'PENDING_PAYMENT',
+      orderType: 'REVERSE_AUCTION',
+      search: '  Buyer Operasional  ',
+      page: 2,
+      limit: 10,
+    });
+
+    expect(api.get).toHaveBeenCalledOnceWith(
+      '/orders?limit=10&status=PENDING_PAYMENT&orderType=REVERSE_AUCTION&search=Buyer+Operasional&page=2',
+    );
+  });
+
+  it('builds a filtered rental order query for Admin Market', () => {
+    service.listRentals({
+      status: 'CONFIRMED',
+      search: 'Ruang Rapat',
+      page: 3,
+      limit: 10,
+    });
+
+    expect(api.get).toHaveBeenCalledOnceWith(
+      '/rentals?limit=10&status=CONFIRMED&search=Ruang+Rapat&page=3',
+    );
+  });
+
+  it('loads the aggregate Admin dashboard summary', () => {
+    service.getDashboardSummary();
+
+    expect(api.get).toHaveBeenCalledOnceWith('/admin/dashboard/summary');
+  });
+
+  it('marks an eligible payment target as paid with an idempotency key', () => {
+    service.markPaymentAsPaid(
+      'RENTAL_ORDER',
+      'rental-1',
+      'Pembayaran simulasi sudah diverifikasi.',
+      'mark-paid-key-1',
+    );
+
+    expect(api.post).toHaveBeenCalledOnceWith(
+      '/payments/mark-as-paid',
+      {
+        targetType: 'RENTAL_ORDER',
+        targetId: 'rental-1',
+        note: 'Pembayaran simulasi sudah diverifikasi.',
+      },
+      { idempotencyKey: 'mark-paid-key-1' },
+    );
+  });
+
   it('downloads a verification document through the authenticated API client', () => {
     service.downloadVerificationDocument('verification-1');
 
@@ -64,20 +116,36 @@ describe('AdminApiService', () => {
     });
   });
 
-  it('sends audited reasons and fulfillment notes for admin order actions', () => {
-    service.cancelOrder('order-1', 'Transaksi duplikat hasil verifikasi admin.');
-    service.completeRental('rental-1', 'Pemenuhan telah diperiksa oleh admin.');
+  it('submits an admin cancellation reason for auction orders', () => {
+    service.cancelOrder('order-1', 'Data transaksi perlu dikoreksi oleh admin.');
 
-    expect(api.patch.calls.allArgs()).toEqual([
-      [
-        '/orders/order-1/cancel',
-        { reason: 'Transaksi duplikat hasil verifikasi admin.' },
-      ],
-      [
-        '/rentals/rental-1/complete',
-        { completionNote: 'Pemenuhan telah diperiksa oleh admin.' },
-      ],
-    ]);
+    expect(api.patch).toHaveBeenCalledOnceWith('/orders/order-1/cancel', {
+      reason: 'Data transaksi perlu dikoreksi oleh admin.',
+    });
+  });
+
+  it('submits an admin cancellation reason for rental orders', () => {
+    service.cancelRental('rental-1', 'Jadwal penyedia perlu diverifikasi ulang.');
+
+    expect(api.patch).toHaveBeenCalledOnceWith('/rentals/rental-1/cancel', {
+      reason: 'Jadwal penyedia perlu diverifikasi ulang.',
+    });
+  });
+
+  it('submits a completion note for auction orders', () => {
+    service.completeOrder('order-1', 'Layanan pengiriman selesai sesuai jadwal.');
+
+    expect(api.patch).toHaveBeenCalledOnceWith('/orders/order-1/complete', {
+      completionNote: 'Layanan pengiriman selesai sesuai jadwal.',
+    });
+  });
+
+  it('submits a completion note for rental orders', () => {
+    service.completeRental('rental-1', 'Ruangan telah dikembalikan dengan baik.');
+
+    expect(api.patch).toHaveBeenCalledOnceWith('/rentals/rental-1/complete', {
+      completionNote: 'Ruangan telah dikembalikan dengan baik.',
+    });
   });
 
   it('builds a filtered storage cleanup history query', () => {
@@ -93,6 +161,29 @@ describe('AdminApiService', () => {
     expect(api.get).toHaveBeenCalledOnceWith(
       '/admin/dashboard/operations/storage/cleanup-runs?namespace=LISTINGS&mode=DELETE&trigger=ADMIN&status=PARTIAL&page=2&limit=10',
     );
+  });
+
+  it('builds a filtered and paginated audit log query', () => {
+    service.listAuditLogs({
+      action: 'ORDER_COMPLETE',
+      actorId: '30000000-0000-4000-8000-000000000001',
+      entityType: 'ORDER',
+      entityId: 'order-17',
+      from: '2026-08-01T00:00:00.000Z',
+      to: '2026-08-04T23:59:59.999Z',
+      page: 2,
+      limit: 20,
+    });
+
+    expect(api.get).toHaveBeenCalledOnceWith(
+      '/audit-logs?action=ORDER_COMPLETE&actorId=30000000-0000-4000-8000-000000000001&entityType=ORDER&entityId=order-17&from=2026-08-01T00%3A00%3A00.000Z&to=2026-08-04T23%3A59%3A59.999Z&page=2&limit=20',
+    );
+  });
+
+  it('loads one audit log for operational inspection', () => {
+    service.getAuditLog('audit-log-1');
+
+    expect(api.get).toHaveBeenCalledOnceWith('/audit-logs/audit-log-1');
   });
 
   it('runs destructive storage cleanup with an idempotency key', () => {

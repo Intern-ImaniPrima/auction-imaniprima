@@ -29,6 +29,8 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
   await loginAsSeller(page);
 
   await expect(page.getByRole('heading', { name: 'Listing & jadwal' })).toBeVisible();
+  await expect(page.locator('.listing-brief')).toContainText('listing sedang dikelola');
+  await expect(page.locator('.listing-brief')).toContainText('Slot siap dipesan');
   await expect(page.getByText('Secure Document Courier Fleet')).toBeVisible();
   await expect(page.getByText('Warehouse Transit Slot')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Jelajahi Sewa' })).toHaveCount(0);
@@ -36,18 +38,103 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
   await capture(page, testInfo.outputPath('seller-listings.png'));
 
   await page.getByRole('button', { name: 'Tambah listing' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Tambahkan layanan' });
+  const dialog = page.getByRole('dialog', { name: 'Buat listing baru' });
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel('Kategori').selectOption({ label: 'Sewa Peralatan' });
+  await expect(dialog.getByText('Pilih jenis layanan yang akan ditawarkan')).toBeVisible();
+  await dialog.getByRole('radio', { name: /Sewa Peralatan/ }).click();
+  await dialog.getByRole('button', { name: 'Lanjut' }).click();
+
+  await expect(dialog.getByText('Jelaskan layanan kepada Buyer')).toBeVisible();
+  await dialog.getByLabel('Nama listing').fill('Paket Kamera Produksi Lapangan');
+  await dialog
+    .getByLabel('Deskripsi')
+    .fill('Kamera, lensa, tripod, dan operator untuk produksi perusahaan.');
+  await dialog.getByLabel('Lokasi utama').fill('Jakarta Selatan');
+  await dialog.getByLabel('Area layanan').fill('Jabodetabek');
+  await dialog.getByRole('button', { name: 'Lanjut' }).click();
+
   await expect(dialog.getByText('Beban Maksimum')).toBeVisible();
   await expect(dialog.getByText('Lokasi Peralatan')).toBeVisible();
   await expect(dialog.getByText('Kondisi Peralatan')).toBeVisible();
+  await dialog.getByLabel('Beban Maksimum').fill('25');
+  await dialog.getByLabel('Lokasi Peralatan').fill('Gudang Jakarta Selatan');
+  await dialog.getByLabel('Kondisi Peralatan').selectOption('GOOD');
+  await dialog.getByRole('button', { name: 'Lanjut' }).click();
+
+  await expect(dialog.getByText('Tinjau draft sebelum disimpan')).toBeVisible();
+  await expect(dialog.getByText('Paket Kamera Produksi Lapangan')).toBeVisible();
+  await expect(dialog.getByText('3/3 terisi')).toBeVisible();
   await expectNoHorizontalOverflow(page);
-  await capture(page, testInfo.outputPath('seller-listing-form.png'));
-  await dialog.getByTitle('Tutup').click();
+  await capture(page, testInfo.outputPath('seller-listing-wizard-review.png'));
+
+  let createdListing: Record<string, unknown> = {};
+  await page.route('**/api/v1/assets', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.fallback();
+      return;
+    }
+    const payload = route.request().postDataJSON() as Record<string, unknown>;
+    createdListing = {
+      id: '20000000-0000-4000-8000-000000000099',
+      ownerId: '10000000-0000-4000-8000-000000000003',
+      ...payload,
+      status: 'DRAFT',
+      createdAt: '2026-09-08T02:00:00.000Z',
+      updatedAt: '2026-09-08T02:00:00.000Z',
+      media: [],
+      attributeValues: [],
+      category: {
+        id: payload['categoryId'],
+        name: 'Sewa Peralatan',
+        slug: 'equipment-rental',
+        durationUnit: 'day',
+        status: 'ACTIVE',
+      },
+    };
+    await route.fulfill({
+      status: 201,
+      json: { success: true, message: 'Created', data: createdListing },
+    });
+  });
+  await dialog.getByRole('button', { name: 'Simpan draft' }).click();
+  const successDialog = page.getByRole('dialog', { name: 'Lanjutkan persiapan listing' });
+  await expect(successDialog).toBeVisible();
+  await expect(successDialog.getByText('Draft berhasil dibuat')).toBeVisible();
+  await expect(successDialog.getByRole('button', { name: 'Lengkapi listing' })).toBeVisible();
+  await capture(page, testInfo.outputPath('seller-listing-wizard-success.png'));
+  const createdId = String(createdListing['id']);
+  await page.route(`**/api/v1/assets/${createdId}`, (route) =>
+    route.fulfill({ json: { success: true, message: 'OK', data: createdListing } }),
+  );
+  await page.route(`**/api/v1/assets/${createdId}/availabilities?*`, (route) =>
+    route.fulfill({
+      json: {
+        success: true,
+        message: 'OK',
+        data: {
+          items: [],
+          meta: { page: 1, limit: 100, total: 0, totalPages: 0 },
+        },
+      },
+    }),
+  );
+  await successDialog.getByRole('button', { name: 'Lengkapi listing' }).click();
+  await expect(page).toHaveURL(new RegExp(`/assets/${createdId}\\?setup=1$`));
+  await expect(page.getByRole('heading', { name: 'Paket Kamera Produksi Lapangan' })).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Lengkapi listing, selangkah demi selangkah' }),
+  ).toContainText('0/4 langkah selesai');
+  await expectNoHorizontalOverflow(page);
+  await capture(page, testInfo.outputPath('seller-wizard-to-setup.png'));
+  await page.getByRole('link', { name: 'Kembali ke Listing & Jadwal' }).click();
 
   await page.locator('.workspace-tabs button').filter({ hasText: 'Jadwal' }).click();
+  await page
+    .locator('.asset-selector button')
+    .filter({ hasText: 'Warehouse Transit Slot' })
+    .click();
   await expect(page.getByRole('heading', { name: 'Warehouse Transit Slot' })).toBeVisible();
+  await expect(page.locator('.schedule-context')).toContainText('slot siap dipesan buyer');
   await expect(
     page.locator('.schedule-row .slot-status').filter({ hasText: 'Dipesan' }),
   ).toBeVisible();

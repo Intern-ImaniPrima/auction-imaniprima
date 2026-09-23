@@ -316,9 +316,7 @@ describe('Category service', () => {
       })
     );
 
-    await expect(
-      categoryService.removeAttribute(categoryId, attributeId, adminAuth)
-    ).rejects.toMatchObject({
+    await expect(categoryService.removeAttribute(categoryId, attributeId, adminAuth)).rejects.toMatchObject({
       statusCode: 409,
       message: 'Category attribute is already in use and must be deactivated instead'
     });

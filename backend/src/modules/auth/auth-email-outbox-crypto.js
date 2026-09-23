@@ -51,13 +51,7 @@ function decryptToken(envelope, secret = env.authEmailOutboxEncryptionSecret) {
 
   const [version, ivValue, authTagValue, ciphertextValue, ...extra] = envelope.split('.');
 
-  if (
-    version !== ENVELOPE_VERSION ||
-    !ivValue ||
-    !authTagValue ||
-    !ciphertextValue ||
-    extra.length > 0
-  ) {
+  if (version !== ENVELOPE_VERSION || !ivValue || !authTagValue || !ciphertextValue || extra.length > 0) {
     const error = new Error('Encrypted auth email token envelope is invalid');
     error.code = 'AUTH_EMAIL_OUTBOX_TOKEN_INVALID';
     throw error;

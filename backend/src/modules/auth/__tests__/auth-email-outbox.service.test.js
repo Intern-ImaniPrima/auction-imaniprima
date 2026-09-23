@@ -1,5 +1,4 @@
-process.env.AUTH_EMAIL_OUTBOX_ENCRYPTION_SECRET =
-  'unit-test-auth-email-outbox-encryption-secret';
+process.env.AUTH_EMAIL_OUTBOX_ENCRYPTION_SECRET = 'unit-test-auth-email-outbox-encryption-secret';
 
 jest.mock('../../../config/prisma', () => ({
   $transaction: jest.fn(),
@@ -25,10 +24,7 @@ jest.mock('../auth-email.service', () => ({
 }));
 
 const prisma = require('../../../config/prisma');
-const {
-  AUTH_EMAIL_OUTBOX_STATUSES,
-  AUTH_EMAIL_PURPOSES
-} = require('../../../constants/auth-email');
+const { AUTH_EMAIL_OUTBOX_STATUSES, AUTH_EMAIL_PURPOSES } = require('../../../constants/auth-email');
 const { decryptToken, encryptToken } = require('../auth-email-outbox-crypto');
 const authEmailService = require('../auth-email.service');
 const {
@@ -85,9 +81,7 @@ function createClaimedVerificationEvent(overrides = {}) {
 }
 
 function mockPublishCandidate(event = createClaimedVerificationEvent()) {
-  prisma.authEmailOutboxEvent.findMany
-    .mockResolvedValueOnce([])
-    .mockResolvedValueOnce([{ id: event.id }]);
+  prisma.authEmailOutboxEvent.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: event.id }]);
   prisma.authEmailOutboxEvent.updateMany
     .mockResolvedValueOnce({ count: 0 })
     .mockResolvedValueOnce({ count: 1 });
@@ -178,9 +172,9 @@ describe('Auth email outbox service', () => {
         passwordResetTokenId: resetTokenId
       })
     });
-    expect(
-      prisma.authEmailOutboxEvent.create.mock.calls[0][0].data
-    ).not.toHaveProperty('emailVerificationTokenId');
+    expect(prisma.authEmailOutboxEvent.create.mock.calls[0][0].data).not.toHaveProperty(
+      'emailVerificationTokenId'
+    );
   });
 
   it('claims, decrypts, delivers, and marks a verification email as sent', async () => {

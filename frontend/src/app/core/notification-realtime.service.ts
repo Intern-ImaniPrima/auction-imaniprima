@@ -8,7 +8,7 @@ import { NotificationApiService } from './notification-api.service';
 import { SessionService } from './session.service';
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class NotificationRealtimeService {
   private readonly api = inject(ApiClientService);
@@ -47,7 +47,7 @@ export class NotificationRealtimeService {
 
     this.notificationApi.listMyNotifications({ read: 'UNREAD', limit: 1 }).subscribe({
       next: (result) => this.unreadCount.set(result.meta.total),
-      error: () => this.unreadCount.set(0)
+      error: () => this.unreadCount.set(0),
     });
   }
 
@@ -61,9 +61,9 @@ export class NotificationRealtimeService {
 
     this.socket = io(this.socketBaseUrl(), {
       auth: {
-        token
+        token,
       },
-      transports: ['websocket']
+      transports: ['websocket'],
     });
 
     this.socket.on('connect', () => this.connected.set(true));
@@ -76,10 +76,13 @@ export class NotificationRealtimeService {
       this.latestReadNotification.set(notification);
       this.unreadCount.update((count) => Math.max(0, count - 1));
     });
-    this.socket.on('notifications:read-all', (payload: { readAt: string; updatedCount: number }) => {
-      this.latestReadAll.set(payload);
-      this.unreadCount.set(0);
-    });
+    this.socket.on(
+      'notifications:read-all',
+      (payload: { readAt: string; updatedCount: number }) => {
+        this.latestReadAll.set(payload);
+        this.unreadCount.set(0);
+      },
+    );
   }
 
   private disconnect(): void {

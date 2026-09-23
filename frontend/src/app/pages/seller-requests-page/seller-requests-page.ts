@@ -1,7 +1,8 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   LucideAlertCircle,
   LucideArrowRight,
@@ -9,6 +10,7 @@ import {
   LucideBoxes,
   LucideCalendarClock,
   LucideCheckCircle2,
+  LucideChevronLeft,
   LucideFileText,
   LucideGavel,
   LucideMapPin,
@@ -19,16 +21,18 @@ import {
   LucideShieldCheck,
   LucideUndo2,
   LucideUserRound,
-  LucideX
+  LucideX,
 } from '@lucide/angular';
 import { Observable, catchError, finalize, forkJoin, map, of, switchMap } from 'rxjs';
 
 import { MarketApiService } from '../../core/market-api.service';
-import { Asset, Auction, Availability, Bid, PageResult, RequestedAttributeValue } from '../../core/models';
+import { Asset, Auction, Availability, Bid, RequestedAttributeValue } from '../../core/models';
 import { SellerApiService } from '../../core/seller-api.service';
 import { SellerAssetMatch, evaluateSellerAssetMatch } from './seller-request-match';
 
 type SellerRequestTab = 'OPEN' | 'MY_BIDS';
+type OpportunityFilter = 'ALL' | 'MATCHED' | 'URGENT';
+type SellerRequestPageMode = 'LIST' | 'DETAIL' | 'BID';
 
 @Component({
   selector: 'app-seller-requests-page',
@@ -43,6 +47,7 @@ type SellerRequestTab = 'OPEN' | 'MY_BIDS';
     LucideBoxes,
     LucideCalendarClock,
     LucideCheckCircle2,
+    LucideChevronLeft,
     LucideFileText,
     LucideGavel,
     LucideMapPin,
@@ -53,15 +58,17 @@ type SellerRequestTab = 'OPEN' | 'MY_BIDS';
     LucideShieldCheck,
     LucideUndo2,
     LucideUserRound,
-    LucideX
+    LucideX,
   ],
   templateUrl: './seller-requests-page.html',
-  styleUrl: './seller-requests-page.scss'
+  styleUrls: ['./seller-requests-page.scss', './seller-requests-clean.scss'],
 })
 export class SellerRequestsPage implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly marketApi = inject(MarketApiService);
   private readonly sellerApi = inject(SellerApiService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   readonly auctions = signal<Auction[]>([]);
   readonly bids = signal<Bid[]>([]);
@@ -72,31 +79,58 @@ export class SellerRequestsPage implements OnInit {
   readonly error = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
   readonly activeTab = signal<SellerRequestTab>('OPEN');
+  readonly opportunityFilter = signal<OpportunityFilter>('ALL');
   readonly query = signal('');
-  readonly selectedAuctionId = signal<string | null>(null);
-  readonly showBidDialog = signal(false);
   readonly bidFormSubmitted = signal(false);
+  readonly bidSubmitted = signal(false);
   readonly withdrawConfirmationId = signal<string | null>(null);
 
   readonly bidForm = this.fb.nonNullable.group({
     assetId: ['', Validators.required],
     amount: [0, [Validators.required, Validators.min(1)]],
-    notes: ['', [Validators.maxLength(1000)]]
+    notes: ['', [Validators.maxLength(1000)]],
+  });
+
+  readonly routeAuctionId = toSignal(
+    this.route.paramMap.pipe(map((params) => params.get('auctionId'))),
+    { initialValue: this.route.snapshot.paramMap.get('auctionId') },
+  );
+  readonly pageMode = toSignal(
+    this.route.data.pipe(map((data) => (data['pageMode'] || 'LIST') as SellerRequestPageMode)),
+    { initialValue: (this.route.snapshot.data['pageMode'] || 'LIST') as SellerRequestPageMode },
+  );
+  readonly listMode = computed(() => this.pageMode() === 'LIST');
+  readonly detailMode = computed(() => this.pageMode() === 'DETAIL');
+  readonly bidMode = computed(() => this.pageMode() === 'BID');
+  readonly selectedAuctionId = computed(() => this.routeAuctionId());
+  readonly selectedBidAssetId = toSignal(this.bidForm.controls.assetId.valueChanges, {
+    initialValue: this.bidForm.controls.assetId.value,
+  });
+  readonly selectedBidAmount = toSignal(this.bidForm.controls.amount.valueChanges, {
+    initialValue: this.bidForm.controls.amount.value,
   });
 
   readonly selectedAuction = computed(
-    () => this.auctions().find((auction) => auction.id === this.selectedAuctionId()) || null
+    () => this.auctions().find((auction) => auction.id === this.selectedAuctionId()) || null,
   );
   readonly selectedRequest = computed(() => this.selectedAuction()?.serviceRequest || null);
   readonly filteredAuctions = computed(() => {
     const query = this.query().trim().toLowerCase();
+    const filter = this.opportunityFilter();
     const auctions = [...this.auctions()].sort(
-      (left, right) => new Date(left.endAt).getTime() - new Date(right.endAt).getTime()
+      (left, right) => new Date(left.endAt).getTime() - new Date(right.endAt).getTime(),
     );
 
-    if (!query) return auctions;
-
     return auctions.filter((auction) => {
+      if (filter === 'MATCHED' && !this.matchesFor(auction).some((match) => match.eligible)) {
+        return false;
+      }
+      if (filter === 'URGENT') {
+        const hours = this.hoursUntil(auction.endAt);
+        if (hours <= 0 || hours > 24) return false;
+      }
+      if (!query) return true;
+
       const request = auction.serviceRequest;
       return [
         auction.title,
@@ -106,7 +140,7 @@ export class SellerRequestsPage implements OnInit {
         request?.category?.name,
         request?.originLocation,
         request?.destinationLocation,
-        request?.buyer?.name
+        request?.buyer?.name,
       ]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(query));
@@ -114,10 +148,17 @@ export class SellerRequestsPage implements OnInit {
   });
   readonly selectedMatches = computed(() => this.matchesFor(this.selectedAuction()));
   readonly categoryMatches = computed(() =>
-    this.selectedMatches().filter((match) => match.categoryMatches)
+    this.selectedMatches().filter((match) => match.categoryMatches),
   );
   readonly eligibleMatches = computed(() =>
-    this.selectedMatches().filter((match) => match.eligible)
+    this.selectedMatches().filter((match) => match.eligible),
+  );
+  readonly selectedBidMatch = computed(
+    () =>
+      this.eligibleMatches().find((match) => match.asset.id === this.selectedBidAssetId()) || null,
+  );
+  readonly bidDifference = computed(() =>
+    Math.max(0, (this.selectedAuction()?.startingPrice || 0) - (this.selectedBidAmount() || 0)),
   );
   readonly selectedAuctionBids = computed(() => {
     const auctionId = this.selectedAuctionId();
@@ -125,28 +166,36 @@ export class SellerRequestsPage implements OnInit {
 
     return this.bids()
       .filter((bid) => bid.auctionId === auctionId)
-      .sort((left, right) => new Date(right.submittedAt).getTime() - new Date(left.submittedAt).getTime());
+      .sort(
+        (left, right) =>
+          new Date(right.submittedAt).getTime() - new Date(left.submittedAt).getTime(),
+      );
   });
   readonly sortedBids = computed(() =>
     [...this.bids()].sort(
-      (left, right) => new Date(right.submittedAt).getTime() - new Date(left.submittedAt).getTime()
-    )
+      (left, right) => new Date(right.submittedAt).getTime() - new Date(left.submittedAt).getTime(),
+    ),
   );
   readonly activeBidCount = computed(
-    () => this.bids().filter((bid) => bid.status === 'ACTIVE').length
+    () => this.bids().filter((bid) => bid.status === 'ACTIVE').length,
   );
   readonly urgentAuctionCount = computed(
     () =>
       this.auctions().filter((auction) => {
         const hours = this.hoursUntil(auction.endAt);
         return hours > 0 && hours <= 24;
-      }).length
+      }).length,
   );
   readonly eligibleOpportunityCount = computed(
-    () => this.auctions().filter((auction) => this.matchesFor(auction).some((match) => match.eligible)).length
+    () =>
+      this.auctions().filter((auction) => this.matchesFor(auction).some((match) => match.eligible))
+        .length,
   );
 
   ngOnInit(): void {
+    if (this.route.snapshot.queryParamMap.get('tab') === 'bids') {
+      this.activeTab.set('MY_BIDS');
+    }
     this.loadWorkspace();
   }
 
@@ -157,15 +206,15 @@ export class SellerRequestsPage implements OnInit {
     forkJoin({
       auctions: this.marketApi.listAuctions({ auctionType: 'REVERSE', status: 'OPEN' }),
       bids: this.marketApi.listMyBids(),
-      assets: this.sellerApi.listMyListings({ status: 'ACTIVE', limit: 100 })
+      assets: this.sellerApi.listMyListings({ status: 'ACTIVE', limit: 100 }),
     })
       .pipe(
         switchMap((result) =>
           this.loadAvailabilities(result.assets.items).pipe(
-            map((availabilityByAsset) => ({ ...result, availabilityByAsset }))
-          )
+            map((availabilityByAsset) => ({ ...result, availabilityByAsset })),
+          ),
         ),
-        finalize(() => this.loading.set(false))
+        finalize(() => this.loading.set(false)),
       )
       .subscribe({
         next: ({ auctions, bids, assets, availabilityByAsset }) => {
@@ -174,14 +223,11 @@ export class SellerRequestsPage implements OnInit {
           this.assets.set(assets.items);
           this.availabilityByAsset.set(availabilityByAsset);
 
-          const currentId = this.selectedAuctionId();
-          const selectedStillExists = auctions.items.some((auction) => auction.id === currentId);
-          this.selectedAuctionId.set(
-            selectedStillExists ? currentId : this.firstAuctionId(auctions.items)
-          );
+          const selected = auctions.items.find((auction) => auction.id === this.routeAuctionId());
+          if (this.bidMode() && selected) this.prepareBidForm(selected);
         },
         error: (error) =>
-          this.error.set(this.errorMessage(error, 'Permintaan buyer belum dapat dimuat.'))
+          this.error.set(this.errorMessage(error, 'Permintaan buyer belum dapat dimuat.')),
       });
   }
 
@@ -191,10 +237,14 @@ export class SellerRequestsPage implements OnInit {
     this.clearFeedback();
   }
 
+  setOpportunityFilter(filter: OpportunityFilter): void {
+    this.opportunityFilter.set(filter);
+  }
+
   selectAuction(auctionId: string): void {
-    this.selectedAuctionId.set(auctionId);
     this.withdrawConfirmationId.set(null);
     this.clearFeedback();
+    void this.router.navigate(['/seller/requests', auctionId]);
   }
 
   updateQuery(event: Event): void {
@@ -211,28 +261,21 @@ export class SellerRequestsPage implements OnInit {
     }
 
     if (eligible.length === 0) {
-      this.error.set('Belum ada listing aktif dengan spesifikasi dan jadwal yang memenuhi permintaan ini.');
+      this.error.set(
+        'Belum ada listing aktif dengan spesifikasi dan jadwal yang memenuhi permintaan ini.',
+      );
       return;
     }
 
-    const currentBid = this.selectedAuctionBids().find((bid) => bid.status === 'ACTIVE');
-    const referenceAmount = currentBid?.amount || auction.startingPrice;
-    const suggestedAmount = Math.max(1, referenceAmount - (auction.bidStepAmount || 1));
-
-    this.bidForm.reset({
-      assetId: eligible[0].asset.id,
-      amount: suggestedAmount,
-      notes: ''
-    });
-    this.bidFormSubmitted.set(false);
     this.clearFeedback();
-    this.showBidDialog.set(true);
+    void this.router.navigate(['/seller/requests', auction.id, 'bid']);
   }
 
   closeBid(): void {
     if (this.action() === 'create-bid') return;
-    this.showBidDialog.set(false);
     this.bidFormSubmitted.set(false);
+    const auctionId = this.selectedAuctionId();
+    void this.router.navigate(auctionId ? ['/seller/requests', auctionId] : ['/seller/requests']);
   }
 
   submitBid(): void {
@@ -257,17 +300,17 @@ export class SellerRequestsPage implements OnInit {
         assetId: value.assetId,
         amount: value.amount,
         currency: auction.currency,
-        notes: value.notes.trim() || undefined
+        notes: value.notes.trim() || undefined,
       })
       .pipe(finalize(() => this.action.set(null)))
       .subscribe({
         next: (bid) => {
           this.bids.update((bids) => [bid, ...bids]);
-          this.showBidDialog.set(false);
+          this.bidSubmitted.set(true);
           this.notice.set('Penawaran berhasil dikirim kepada buyer.');
         },
         error: (error) =>
-          this.error.set(this.errorMessage(error, 'Penawaran belum berhasil dikirim.'))
+          this.error.set(this.errorMessage(error, 'Penawaran belum berhasil dikirim.')),
       });
   }
 
@@ -295,7 +338,7 @@ export class SellerRequestsPage implements OnInit {
           this.notice.set('Penawaran telah ditarik.');
         },
         error: (error) =>
-          this.error.set(this.errorMessage(error, 'Penawaran belum dapat ditarik.'))
+          this.error.set(this.errorMessage(error, 'Penawaran belum dapat ditarik.')),
       });
   }
 
@@ -305,9 +348,19 @@ export class SellerRequestsPage implements OnInit {
 
     return this.assets()
       .map((asset) =>
-        evaluateSellerAssetMatch(asset, request, this.availabilityByAsset()[asset.id] || [])
+        evaluateSellerAssetMatch(asset, request, this.availabilityByAsset()[asset.id] || []),
       )
       .sort((left, right) => Number(right.eligible) - Number(left.eligible));
+  }
+
+  matchCountFor(auction: Auction): number {
+    return this.matchesFor(auction).filter((match) => match.eligible).length;
+  }
+
+  activeBidFor(auctionId: string): Bid | null {
+    return (
+      this.bids().find((bid) => bid.auctionId === auctionId && bid.status === 'ACTIVE') || null
+    );
   }
 
   auctionForBid(bid: Bid): Auction | null {
@@ -326,7 +379,7 @@ export class SellerRequestsPage implements OnInit {
       ACTIVE: 'Aktif',
       WITHDRAWN: 'Ditarik',
       WINNING: 'Terpilih',
-      REJECTED: 'Tidak dipilih'
+      REJECTED: 'Tidak dipilih',
     };
     return labels[status];
   }
@@ -359,16 +412,33 @@ export class SellerRequestsPage implements OnInit {
       assets.map((asset) =>
         this.sellerApi.listAvailabilities(asset.id).pipe(
           map((result) => [asset.id, result.items] as const),
-          catchError(() => of([asset.id, []] as const))
-        )
-      )
+          catchError(() => of([asset.id, []] as const)),
+        ),
+      ),
     ).pipe(map((entries) => Object.fromEntries(entries)));
   }
 
-  private firstAuctionId(auctions: PageResult<Auction>['items']): string | null {
-    return [...auctions].sort(
-      (left, right) => new Date(left.endAt).getTime() - new Date(right.endAt).getTime()
-    )[0]?.id || null;
+  private prepareBidForm(auction: Auction): void {
+    const eligible = this.matchesFor(auction).filter((match) => match.eligible);
+    const currentBid = this.bids().find(
+      (bid) => bid.auctionId === auction.id && bid.status === 'ACTIVE',
+    );
+    const referenceAmount = currentBid?.amount || auction.startingPrice;
+    const suggestedAmount = Math.max(1, referenceAmount - (auction.bidStepAmount || 1));
+
+    this.bidForm.controls.amount.setValidators([
+      Validators.required,
+      Validators.min(1),
+      Validators.max(auction.startingPrice),
+    ]);
+    this.bidForm.reset({
+      assetId: eligible[0]?.asset.id || '',
+      amount: suggestedAmount,
+      notes: '',
+    });
+    this.bidForm.controls.amount.updateValueAndValidity();
+    this.bidFormSubmitted.set(false);
+    this.bidSubmitted.set(false);
   }
 
   private hoursUntil(value: string): number {

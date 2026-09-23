@@ -20,11 +20,24 @@ function resolveE2eDatabaseUrl() {
   return databaseUrl.toString();
 }
 
+function assertSafeE2eDatabaseUrl(databaseUrl) {
+  const expectedSchema = process.env.E2E_DATABASE_SCHEMA || 'e2e';
+  const schema = new URL(databaseUrl).searchParams.get('schema');
+
+  if (expectedSchema === 'public' || schema !== expectedSchema) {
+    throw new Error(
+      `E2E database reset requires the dedicated "${expectedSchema}" schema; received "${schema || 'none'}".`
+    );
+  }
+
+  return databaseUrl;
+}
+
 function runNodeScript(scriptPath, args = []) {
   const result = spawnSync(process.execPath, [scriptPath, ...args], {
     cwd: backendRoot,
     env: process.env,
-    stdio: 'inherit',
+    stdio: 'inherit'
   });
 
   if (result.status !== 0) {
@@ -32,7 +45,7 @@ function runNodeScript(scriptPath, args = []) {
   }
 }
 
-process.env.DATABASE_URL = resolveE2eDatabaseUrl();
+process.env.DATABASE_URL = assertSafeE2eDatabaseUrl(resolveE2eDatabaseUrl());
 process.env.NODE_ENV = 'test';
 process.env.PORT = process.env.PORT || '3100';
 process.env.RATE_LIMIT_ENABLED = 'false';
@@ -47,7 +60,9 @@ process.env.NOTIFICATION_OUTBOX_CLEANUP_ENABLED = 'false';
 
 runNodeScript(path.join(backendRoot, 'node_modules', 'prisma', 'build', 'index.js'), [
   'migrate',
-  'deploy',
+  'reset',
+  '--force',
+  '--skip-seed'
 ]);
 runNodeScript(path.join(backendRoot, 'prisma', 'seed.js'));
 

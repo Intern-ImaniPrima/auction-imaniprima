@@ -1,19 +1,17 @@
 const path = require('path');
 
 const prisma = require('../../config/prisma');
-const {
-  VERIFICATION_DECISIONS,
-  VERIFICATION_REQUEST_STATUSES
-} = require('../../constants/verifications');
+const { VERIFICATION_DECISIONS, VERIFICATION_REQUEST_STATUSES } = require('../../constants/verifications');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const HttpError = require('../../utils/http-error');
-const { deleteStoredFile, resolveStoredFile, saveVerificationDocument } = require('../../utils/file-storage');
+const {
+  createStoredFileDownload,
+  deleteStoredFile,
+  saveVerificationDocument
+} = require('../../utils/file-storage');
 const { isAdmin } = require('../assets/asset.service');
 const notificationService = require('../notifications/notification.service');
-const {
-  serializeVerificationRequest,
-  verificationRequestInclude
-} = require('./verification.serializer');
+const { serializeVerificationRequest, verificationRequestInclude } = require('./verification.serializer');
 
 async function assertCanSubmit(userId) {
   const user = await prisma.user.findUnique({
@@ -167,7 +165,8 @@ async function review(id, reviewerId, payload) {
       ? VERIFICATION_REQUEST_STATUSES.APPROVED
       : VERIFICATION_REQUEST_STATUSES.REJECTED;
 
-  const userVerificationStatus = payload.decision === VERIFICATION_DECISIONS.APPROVE ? 'VERIFIED' : 'REJECTED';
+  const userVerificationStatus =
+    payload.decision === VERIFICATION_DECISIONS.APPROVE ? 'VERIFIED' : 'REJECTED';
 
   const [, verificationRequest] = await prisma.$transaction([
     prisma.user.update({
@@ -228,13 +227,13 @@ async function getDocument(id, auth) {
     throw new HttpError(403, 'Verification document access is not allowed');
   }
 
-  const storedFile = resolveStoredFile(verificationRequest.documentUrl);
-  const extension = path.extname(storedFile.absolutePath);
+  const extension = path.extname(verificationRequest.documentUrl);
+  const downloadName = `${verificationRequest.documentType.toLowerCase()}-${verificationRequest.id}${extension}`;
 
-  return {
-    ...storedFile,
-    downloadName: `${verificationRequest.documentType.toLowerCase()}-${verificationRequest.id}${extension}`
-  };
+  return createStoredFileDownload(verificationRequest.documentUrl, {
+    disposition: 'attachment',
+    downloadName
+  });
 }
 
 module.exports = {

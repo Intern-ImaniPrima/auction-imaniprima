@@ -90,6 +90,33 @@ const API_ENDPOINTS = Object.freeze([
       ...ADMIN
     },
     [
+      [
+        'GET',
+        '/operations/auth-email-outbox/events',
+        'listAuthEmailOutboxEvents',
+        'List auth email outbox events'
+      ],
+      [
+        'GET',
+        '/operations/auth-email-outbox/metrics',
+        'getAuthEmailOutboxMetrics',
+        'Get auth email outbox metrics'
+      ],
+      ['GET', '/operations/storage/cleanup-runs', 'listStorageCleanupRuns', 'List storage cleanup runs'],
+      [
+        'POST',
+        '/operations/storage/cleanup/dry-run',
+        'dryRunStorageCleanup',
+        'Preview storage cleanup candidates'
+      ],
+      [
+        'POST',
+        '/operations/storage/cleanup',
+        'runStorageCleanup',
+        'Run storage cleanup',
+        { idempotencyRequired: true }
+      ],
+      ['GET', '/operations/storage', 'getStorageDiagnostics', 'Get storage integrity diagnostics'],
       ['GET', '/reports/finance-transactions', 'listAdminFinanceTransactions', 'List finance transactions'],
       ['GET', '/reports/payments', 'getAdminPaymentReport', 'Get payment report'],
       ['GET', '/reports/marketplace', 'getAdminMarketplaceReport', 'Get marketplace report'],
@@ -114,8 +141,20 @@ const API_ENDPOINTS = Object.freeze([
     ['POST', '/login', 'loginAccount', 'Log in to an account', { successStatus: 200 }],
     ['POST', '/refresh', 'refreshAccessToken', 'Refresh an access token', { successStatus: 200 }],
     ['POST', '/logout', 'logoutAccount', 'Revoke a refresh token', { successStatus: 200 }],
-    ['POST', '/email-verification/request', 'requestEmailVerification', 'Request email verification', { successStatus: 200 }],
-    ['POST', '/email-verification/confirm', 'confirmEmailVerification', 'Confirm email verification', { successStatus: 200 }],
+    [
+      'POST',
+      '/email-verification/request',
+      'requestEmailVerification',
+      'Request email verification',
+      { successStatus: 200 }
+    ],
+    [
+      'POST',
+      '/email-verification/confirm',
+      'confirmEmailVerification',
+      'Confirm email verification',
+      { successStatus: 200 }
+    ],
     ['POST', '/password/forgot', 'requestPasswordReset', 'Request a password reset', { successStatus: 200 }],
     ['POST', '/password/reset', 'resetPassword', 'Reset an account password', { successStatus: 200 }]
   ]),
@@ -133,7 +172,13 @@ const API_ENDPOINTS = Object.freeze([
       ['PATCH', '/:id', 'updateAuction', 'Update a draft auction', RESOURCE],
       ['PATCH', '/:id/publish', 'publishAuction', 'Publish an auction', RESOURCE],
       ['PATCH', '/:id/cancel', 'cancelAuction', 'Cancel an auction', RESOURCE],
-      ['PATCH', '/:id/select-winner', 'selectReverseAuctionWinner', 'Select a reverse auction winning bid', BUYER_OR_ADMIN_RESOURCE],
+      [
+        'PATCH',
+        '/:id/select-winner',
+        'selectReverseAuctionWinner',
+        'Select a reverse auction winning bid',
+        BUYER_OR_ADMIN_RESOURCE
+      ],
       ['PATCH', '/:id/close', 'closeAuction', 'Close an auction', RESOURCE]
     ]
   ),
@@ -147,6 +192,21 @@ const API_ENDPOINTS = Object.freeze([
     ['POST', '/', 'createListing', 'Create a listing', SELLER],
     ['GET', '/', 'listListings', 'Browse and filter listings'],
     ['GET', '/me', 'listMyListings', 'List listings owned by the current seller', SELLER],
+    [
+      'POST',
+      '/:id/media',
+      'uploadListingImage',
+      'Upload an image to a listing',
+      { ...SELLER, contentType: 'multipart/form-data' }
+    ],
+    [
+      'PATCH',
+      '/:id/media/order',
+      'reorderListingImages',
+      'Reorder listing images and select the cover image',
+      SELLER
+    ],
+    ['DELETE', '/:id/media/:mediaId', 'removeListingImage', 'Remove an image from a listing', SELLER],
     ['GET', '/:id', 'getListing', 'Get a listing'],
     ['PATCH', '/:id/submit', 'submitListing', 'Submit a listing for approval', SELLER],
     ['PATCH', '/:id/review', 'reviewListing', 'Approve or reject a listing', ADMIN],
@@ -174,10 +234,28 @@ const API_ENDPOINTS = Object.freeze([
   ...defineGroup({ basePath: '/categories', tag: 'Categories' }, [
     ['POST', '/', 'createCategory', 'Create a marketplace category', ADMIN],
     ['GET', '/', 'listCategories', 'List marketplace categories'],
-    ['POST', '/:categoryId/attributes', 'createCategoryAttribute', 'Assign an attribute slot to a category', ADMIN],
+    [
+      'POST',
+      '/:categoryId/attributes',
+      'createCategoryAttribute',
+      'Assign an attribute slot to a category',
+      ADMIN
+    ],
     ['GET', '/:categoryId/attributes', 'listCategoryAttributes', 'List category attribute slots'],
-    ['PATCH', '/:categoryId/attributes/:attributeId', 'updateCategoryAttribute', 'Update a category attribute slot', ADMIN],
-    ['DELETE', '/:categoryId/attributes/:attributeId', 'deleteCategoryAttribute', 'Remove a category attribute slot', ADMIN],
+    [
+      'PATCH',
+      '/:categoryId/attributes/:attributeId',
+      'updateCategoryAttribute',
+      'Update a category attribute slot',
+      ADMIN
+    ],
+    [
+      'DELETE',
+      '/:categoryId/attributes/:attributeId',
+      'deleteCategoryAttribute',
+      'Remove a category attribute slot',
+      ADMIN
+    ],
     ['GET', '/:id', 'getCategory', 'Get a marketplace category'],
     ['PATCH', '/:id', 'updateCategory', 'Update a marketplace category', ADMIN],
     ['PATCH', '/:id/archive', 'archiveCategory', 'Archive a marketplace category', ADMIN]
@@ -212,13 +290,32 @@ const API_ENDPOINTS = Object.freeze([
     [
       ['GET', '/', 'getApiMetadata', 'Get API and product capability metadata'],
       ['GET', '/contract', 'getApiContract', 'Get the machine-readable endpoint contract'],
+      [
+        'GET',
+        '/docs',
+        'getSwaggerUi',
+        'Open interactive API documentation',
+        { contentType: 'text/html', rawResponse: true }
+      ],
       ['GET', '/openapi.json', 'getOpenApiDocument', 'Get the OpenAPI document', { rawResponse: true }]
     ]
   ),
   ...defineGroup({ basePath: '/notifications', tag: 'Notifications', phase: PHASES.SUPPORTING }, [
-    ['GET', '/outbox/metrics', 'getNotificationOutboxMetrics', 'Get notification outbox operational metrics', ADMIN],
+    [
+      'GET',
+      '/outbox/metrics',
+      'getNotificationOutboxMetrics',
+      'Get notification outbox operational metrics',
+      ADMIN
+    ],
     ['GET', '/outbox/events', 'listNotificationOutboxEvents', 'List notification outbox events', ADMIN],
-    ['POST', '/outbox/events/:id/retry', 'retryNotificationOutboxEvent', 'Retry a failed notification outbox event', ADMIN],
+    [
+      'POST',
+      '/outbox/events/:id/retry',
+      'retryNotificationOutboxEvent',
+      'Retry a failed notification outbox event',
+      ADMIN
+    ],
     ['GET', '/me', 'listMyNotifications', 'List current account notifications'],
     ['GET', '/', 'listNotifications', 'List all notifications', ADMIN],
     ['PATCH', '/read-all', 'markAllNotificationsRead', 'Mark all current account notifications as read'],
@@ -227,28 +324,110 @@ const API_ENDPOINTS = Object.freeze([
   ...defineGroup({ basePath: '/orders', tag: 'Auction Orders' }, [
     ['GET', '/me', 'listMyAuctionOrders', 'List current account auction orders'],
     ['GET', '/', 'listAuctionOrders', 'List all auction orders', ADMIN],
+    ['GET', '/:id/evidence', 'listAuctionOrderEvidence', 'List auction order fulfillment evidence', RESOURCE],
+    [
+      'POST',
+      '/:id/evidence',
+      'uploadAuctionOrderEvidence',
+      'Upload auction order fulfillment evidence',
+      {
+        ...SELLER_OR_ADMIN,
+        authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY,
+        contentType: 'multipart/form-data'
+      }
+    ],
+    [
+      'GET',
+      '/:id/evidence/:evidenceId/download',
+      'downloadAuctionOrderEvidence',
+      'Download auction order fulfillment evidence',
+      { ...RESOURCE, rawResponse: true }
+    ],
+    [
+      'DELETE',
+      '/:id/evidence/:evidenceId',
+      'removeAuctionOrderEvidence',
+      'Remove auction order fulfillment evidence before completion',
+      { ...SELLER_OR_ADMIN, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }
+    ],
     ['GET', '/:id/timeline', 'listAuctionOrderTimeline', 'List an auction order timeline', RESOURCE],
     ['GET', '/:id', 'getAuctionOrder', 'Get an auction order', RESOURCE],
-    ['PATCH', '/:id/cancel', 'cancelAuctionOrder', 'Cancel a pending auction order', RESOURCE],
-    ['PATCH', '/:id/complete', 'completeAuctionOrder', 'Complete a confirmed auction order', RESOURCE]
+    ['PATCH', '/:id/cancel', 'cancelAuctionOrder', 'Cancel a pending or confirmed auction order', RESOURCE],
+    [
+      'PATCH',
+      '/:id/complete',
+      'completeAuctionOrder',
+      'Complete a confirmed auction order with a fulfillment note after its scheduled end; admins may override the schedule',
+      { ...SELLER_OR_ADMIN, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }
+    ]
   ]),
   ...defineGroup({ basePath: '/payments', tag: 'Simulated Payments' }, [
-    ['POST', '/', 'createSimulatedPayment', 'Pay an order using simulated wallet funds', { ...BUYER, idempotencyRequired: true }],
-    ['POST', '/mark-as-paid', 'markPaymentAsPaid', 'Mark an order as paid through admin simulation', { ...ADMIN, idempotencyRequired: true }],
+    [
+      'POST',
+      '/',
+      'createSimulatedPayment',
+      'Pay an order using simulated wallet funds',
+      { ...BUYER, idempotencyRequired: true }
+    ],
+    [
+      'POST',
+      '/mark-as-paid',
+      'markPaymentAsPaid',
+      'Mark an order as paid through admin simulation',
+      { ...ADMIN, idempotencyRequired: true }
+    ],
     ['GET', '/me', 'listMyPayments', 'List current account payments'],
     ['GET', '/', 'listPayments', 'List all payments', ADMIN],
-    ['GET', '/receipts/:targetType/:targetId', 'getPaymentReceipt', 'Get an immutable simulated payment receipt', RESOURCE],
+    [
+      'GET',
+      '/receipts/:targetType/:targetId',
+      'getPaymentReceipt',
+      'Get an immutable simulated payment receipt',
+      RESOURCE
+    ],
     ['GET', '/:id', 'getPayment', 'Get a payment', RESOURCE]
   ]),
   ...defineGroup({ basePath: '/rentals', tag: 'Direct Booking' }, [
-    ['POST', '/', 'createRentalBooking', 'Book an available listing slot', BUYER],
+    ['POST', '/', 'createRentalBooking', 'Book all or part of an available listing slot', BUYER],
     ['GET', '/available-slots', 'listAvailableRentalSlots', 'Browse available rental slots'],
     ['GET', '/me', 'listMyRentalBookings', 'List current account rental bookings'],
     ['GET', '/', 'listRentalBookings', 'List all rental bookings', ADMIN],
+    ['GET', '/:id/evidence', 'listRentalEvidence', 'List rental fulfillment evidence', RESOURCE],
+    [
+      'POST',
+      '/:id/evidence',
+      'uploadRentalEvidence',
+      'Upload rental fulfillment evidence',
+      {
+        ...SELLER_OR_ADMIN,
+        authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY,
+        contentType: 'multipart/form-data'
+      }
+    ],
+    [
+      'GET',
+      '/:id/evidence/:evidenceId/download',
+      'downloadRentalEvidence',
+      'Download rental fulfillment evidence',
+      { ...RESOURCE, rawResponse: true }
+    ],
+    [
+      'DELETE',
+      '/:id/evidence/:evidenceId',
+      'removeRentalEvidence',
+      'Remove rental fulfillment evidence before completion',
+      { ...SELLER_OR_ADMIN, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }
+    ],
     ['GET', '/:id/timeline', 'listRentalTimeline', 'List a rental booking timeline', RESOURCE],
     ['GET', '/:id', 'getRentalBooking', 'Get a rental booking', RESOURCE],
-    ['PATCH', '/:id/cancel', 'cancelRentalBooking', 'Cancel a rental booking', RESOURCE],
-    ['PATCH', '/:id/complete', 'completeRentalBooking', 'Complete a confirmed rental booking', { ...SELLER_OR_ADMIN, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }]
+    ['PATCH', '/:id/cancel', 'cancelRentalBooking', 'Cancel a pending or confirmed rental booking', RESOURCE],
+    [
+      'PATCH',
+      '/:id/complete',
+      'completeRentalBooking',
+      'Complete a confirmed rental booking with a fulfillment note after its scheduled end; admins may override the schedule',
+      { ...SELLER_OR_ADMIN, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }
+    ]
   ]),
   ...defineGroup({ basePath: '/service-requests', tag: 'Job Requests' }, [
     ['POST', '/', 'createJobRequest', 'Create a reverse-auction job request', BUYER],
@@ -257,7 +436,13 @@ const API_ENDPOINTS = Object.freeze([
     ['GET', '/:id', 'getJobRequest', 'Get a job request', RESOURCE],
     ['PATCH', '/:id', 'updateJobRequest', 'Update a draft job request', RESOURCE],
     ['PATCH', '/:id/open', 'openJobRequest', 'Open a job request', RESOURCE],
-    ['PATCH', '/:id/cancel', 'cancelJobRequest', 'Cancel a job request', RESOURCE]
+    [
+      'PATCH',
+      '/:id/cancel',
+      'cancelJobRequest',
+      'Cancel a draft, open, or active-auction job request',
+      RESOURCE
+    ]
   ]),
   ...defineGroup({ basePath: '/users', tag: 'Users', phase: PHASES.SUPPORTING }, [
     ['GET', '/me', 'getCurrentUser', 'Get the current account profile'],
@@ -271,16 +456,34 @@ const API_ENDPOINTS = Object.freeze([
   ]),
   ...defineGroup({ basePath: '/verifications', tag: 'KYC and KYB' }, [
     ['POST', '/', 'submitVerification', 'Submit verification metadata'],
-    ['POST', '/upload', 'uploadVerificationDocument', 'Upload and submit a verification document', { contentType: 'multipart/form-data' }],
+    [
+      'POST',
+      '/upload',
+      'uploadVerificationDocument',
+      'Upload and submit a verification document',
+      { contentType: 'multipart/form-data' }
+    ],
     ['GET', '/me', 'listMyVerifications', 'List current account verification requests'],
     ['GET', '/', 'listVerifications', 'List verification requests', ADMIN],
-    ['GET', '/:id/document', 'downloadVerificationDocument', 'Download a permitted verification document', RESOURCE],
+    [
+      'GET',
+      '/:id/document',
+      'downloadVerificationDocument',
+      'Download a permitted verification document',
+      RESOURCE
+    ],
     ['PATCH', '/:id/review', 'reviewVerification', 'Approve or reject a verification request', ADMIN]
   ]),
   ...defineGroup({ basePath: '/wallet', tag: 'Wallet Simulation', phase: PHASES.SUPPORTING }, [
     ['GET', '/me', 'getMyWallet', 'Get the current account simulated wallet'],
     ['POST', '/top-ups', 'topUpWallet', 'Create a simulated wallet top-up', { idempotencyRequired: true }],
-    ['GET', '/transactions/all', 'listAllWalletTransactions', 'List all simulated wallet transactions', ADMIN],
+    [
+      'GET',
+      '/transactions/all',
+      'listAllWalletTransactions',
+      'List all simulated wallet transactions',
+      ADMIN
+    ],
     ['GET', '/transactions', 'listMyWalletTransactions', 'List current account wallet transactions']
   ])
 ]);
@@ -322,6 +525,15 @@ const API_CAPABILITIES = Object.freeze({
     accountTypes: Object.freeze([ROLES.BUYER, ROLES.VENDOR, ROLES.ADMIN]),
     sellerTechnicalAlias: ROLES.VENDOR,
     buyerAndSellerUseSeparateAccounts: true
+  }),
+  accountEmailDelivery: Object.freeze({
+    transactionalOutbox: true,
+    deliveryGuarantee: 'AT_LEAST_ONCE',
+    tokenAtRestEncryption: 'AES_256_GCM',
+    failedEventAdminRetry: false,
+    failedEventRecovery: 'REQUEST_FRESH_LINK',
+    adminDashboardMonitoring: true,
+    recipientEmailMaskedForAdmin: true
   }),
   payments: Object.freeze({
     realPaymentGateway: false,

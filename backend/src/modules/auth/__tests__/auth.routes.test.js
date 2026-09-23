@@ -142,9 +142,11 @@ describe('Auth routes', () => {
       user: createAuthResponse().user
     });
 
-    const response = await request(app).post('/api/v1/auth/email-verification/confirm').send({
-      token: 'a'.repeat(64)
-    });
+    const response = await request(app)
+      .post('/api/v1/auth/email-verification/confirm')
+      .send({
+        token: 'a'.repeat(64)
+      });
 
     expect(response.status).toBe(200);
     expect(response.body.message).toBe('Email verified successfully');
@@ -175,10 +177,12 @@ describe('Auth routes', () => {
       reset: true
     });
 
-    const response = await request(app).post('/api/v1/auth/password/reset').send({
-      token: 'b'.repeat(64),
-      password: 'new-password123'
-    });
+    const response = await request(app)
+      .post('/api/v1/auth/password/reset')
+      .send({
+        token: 'b'.repeat(64),
+        password: 'new-password123'
+      });
 
     expect(response.status).toBe(200);
     expect(response.body.message).toBe('Password reset successfully');

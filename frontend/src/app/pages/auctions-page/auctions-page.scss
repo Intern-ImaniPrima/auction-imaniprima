@@ -48,3 +48,17 @@
 .data-table.compact {
   min-width: 560px;
 }
+.auction-detail-link {
+  color: #182230;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.auction-detail-link:hover {
+  color: #0f766e;
+  text-decoration: underline;
+}
+
+.button-row a {
+  text-decoration: none;
+}

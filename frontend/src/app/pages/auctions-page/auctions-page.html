@@ -4,7 +4,8 @@
       <p class="page-kicker">Market</p>
       <h1 class="page-title">Forward & Reverse Auctions</h1>
       <p class="page-subtitle">
-        {{ auctions().length }} auctions · {{ serviceRequests().length }} service requests · {{ bids().length }} bids
+        {{ auctions().length }} auctions · {{ serviceRequests().length }} service requests ·
+        {{ bids().length }} bids
       </p>
     </div>
     <button type="button" class="btn secondary" [disabled]="loading()" (click)="load()">
@@ -38,57 +39,71 @@
   <section class="grid two">
     @if (canCreateForwardAuction()) {
       <article class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Create Forward Auction</h2>
-        <svg lucideGavel size="18"></svg>
-      </div>
-      <form class="panel-body form-grid" [formGroup]="forwardForm" (ngSubmit)="createForwardAuction()">
-        <div class="field">
-          <label for="auction-slot">Availability</label>
-          @if (session.mode() === 'demo') {
-            <select id="auction-slot" formControlName="availabilityId">
-              @for (slot of availableSlots(); track slot.id) {
-                <option [value]="slot.id">{{ assetName(slot.assetId) }} · {{ slot.startAt | date: 'dd MMM HH:mm' }}</option>
-              }
-            </select>
-          } @else {
-            <input id="auction-slot" type="text" formControlName="availabilityId" />
-          }
+        <div class="panel-header">
+          <h2 class="panel-title">Create Forward Auction</h2>
+          <svg lucideGavel size="18"></svg>
         </div>
-        <div class="field">
-          <label for="auction-title">Title</label>
-          <input id="auction-title" type="text" formControlName="title" />
-        </div>
-        <div class="field">
-          <label for="auction-description">Description</label>
-          <textarea id="auction-description" formControlName="description"></textarea>
-        </div>
-        <div class="inline-fields">
+        <form
+          class="panel-body form-grid"
+          [formGroup]="forwardForm"
+          (ngSubmit)="createForwardAuction()"
+        >
           <div class="field">
-            <label for="auction-start">Start</label>
-            <input id="auction-start" type="datetime-local" formControlName="startAt" />
+            <label for="auction-slot">Availability</label>
+            @if (session.mode() === 'demo') {
+              <select id="auction-slot" formControlName="availabilityId">
+                @for (slot of availableSlots(); track slot.id) {
+                  <option [value]="slot.id">
+                    {{ assetName(slot.assetId) }} · {{ slot.startAt | date: 'dd MMM HH:mm' }}
+                  </option>
+                }
+              </select>
+            } @else {
+              <input id="auction-slot" type="text" formControlName="availabilityId" />
+            }
           </div>
           <div class="field">
-            <label for="auction-end">End</label>
-            <input id="auction-end" type="datetime-local" formControlName="endAt" />
-          </div>
-        </div>
-        <div class="inline-fields">
-          <div class="field">
-            <label for="auction-starting-price">Starting Price</label>
-            <input id="auction-starting-price" type="number" formControlName="startingPrice" />
+            <label for="auction-title">Title</label>
+            <input id="auction-title" type="text" formControlName="title" />
           </div>
           <div class="field">
-            <label for="auction-bid-step">Bid Step</label>
-            <input id="auction-bid-step" type="number" formControlName="bidStepAmount" />
+            <label for="auction-description">Description</label>
+            <textarea id="auction-description" formControlName="description"></textarea>
           </div>
-        </div>
-        <button type="submit" class="btn primary" [disabled]="forwardForm.invalid || actionBusy() || (session.mode() === 'demo' && availableSlots().length === 0)">
-          <svg lucidePlus size="17"></svg>
-          Create Forward
-        </button>
-      </form>
-    </article>
+          <div class="inline-fields">
+            <div class="field">
+              <label for="auction-start">Start</label>
+              <input id="auction-start" type="datetime-local" formControlName="startAt" />
+            </div>
+            <div class="field">
+              <label for="auction-end">End</label>
+              <input id="auction-end" type="datetime-local" formControlName="endAt" />
+            </div>
+          </div>
+          <div class="inline-fields">
+            <div class="field">
+              <label for="auction-starting-price">Starting Price</label>
+              <input id="auction-starting-price" type="number" formControlName="startingPrice" />
+            </div>
+            <div class="field">
+              <label for="auction-bid-step">Bid Step</label>
+              <input id="auction-bid-step" type="number" formControlName="bidStepAmount" />
+            </div>
+          </div>
+          <button
+            type="submit"
+            class="btn primary"
+            [disabled]="
+              forwardForm.invalid ||
+              actionBusy() ||
+              (session.mode() === 'demo' && availableSlots().length === 0)
+            "
+          >
+            <svg lucidePlus size="17"></svg>
+            Create Forward
+          </button>
+        </form>
+      </article>
     } @else {
       <article class="panel">
         <div class="panel-header">
@@ -97,69 +112,79 @@
         </div>
         <div class="panel-body">
           <span class="status wait">VENDOR ACCESS</span>
-          <p class="field-hint">Forward auction dibuat oleh Vendor dari availability aset yang tersedia.</p>
+          <p class="field-hint">
+            Forward auction dibuat oleh Vendor dari availability aset yang tersedia.
+          </p>
         </div>
       </article>
     }
 
     @if (canCreateBuyerDemand()) {
       <article class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Create Service Request</h2>
-        <svg lucidePlus size="18"></svg>
-      </div>
-      <form class="panel-body form-grid" [formGroup]="serviceRequestForm" (ngSubmit)="createServiceRequest()">
-        <div class="inline-fields">
-          <div class="field">
-            <label for="request-type">Request Type</label>
-            <select id="request-type" formControlName="requestType">
-              <option value="DOCUMENT_HANDLING">DOCUMENT_HANDLING</option>
-              <option value="COURIER_SERVICE">COURIER_SERVICE</option>
-              <option value="VEHICLE">VEHICLE</option>
-              <option value="WAREHOUSE">WAREHOUSE</option>
-              <option value="MANPOWER">MANPOWER</option>
-              <option value="OTHER">OTHER</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="request-budget">Max Budget</label>
-            <input id="request-budget" type="number" formControlName="maxBudget" />
-          </div>
+        <div class="panel-header">
+          <h2 class="panel-title">Create Service Request</h2>
+          <svg lucidePlus size="18"></svg>
         </div>
-        <div class="field">
-          <label for="request-title">Title</label>
-          <input id="request-title" type="text" formControlName="title" />
-        </div>
-        <div class="field">
-          <label for="request-description">Description</label>
-          <textarea id="request-description" formControlName="description"></textarea>
-        </div>
-        <div class="inline-fields">
-          <div class="field">
-            <label for="request-origin">Origin</label>
-            <input id="request-origin" type="text" formControlName="originLocation" />
+        <form
+          class="panel-body form-grid"
+          [formGroup]="serviceRequestForm"
+          (ngSubmit)="createServiceRequest()"
+        >
+          <div class="inline-fields">
+            <div class="field">
+              <label for="request-type">Request Type</label>
+              <select id="request-type" formControlName="requestType">
+                <option value="DOCUMENT_HANDLING">DOCUMENT_HANDLING</option>
+                <option value="COURIER_SERVICE">COURIER_SERVICE</option>
+                <option value="VEHICLE">VEHICLE</option>
+                <option value="WAREHOUSE">WAREHOUSE</option>
+                <option value="MANPOWER">MANPOWER</option>
+                <option value="OTHER">OTHER</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="request-budget">Max Budget</label>
+              <input id="request-budget" type="number" formControlName="maxBudget" />
+            </div>
           </div>
           <div class="field">
-            <label for="request-destination">Destination</label>
-            <input id="request-destination" type="text" formControlName="destinationLocation" />
-          </div>
-        </div>
-        <div class="inline-fields">
-          <div class="field">
-            <label for="request-start">Start</label>
-            <input id="request-start" type="datetime-local" formControlName="startAt" />
+            <label for="request-title">Title</label>
+            <input id="request-title" type="text" formControlName="title" />
           </div>
           <div class="field">
-            <label for="request-end">End</label>
-            <input id="request-end" type="datetime-local" formControlName="endAt" />
+            <label for="request-description">Description</label>
+            <textarea id="request-description" formControlName="description"></textarea>
           </div>
-        </div>
-        <button type="submit" class="btn primary" [disabled]="serviceRequestForm.invalid || actionBusy()">
-          <svg lucidePlus size="17"></svg>
-          Open Request
-        </button>
-      </form>
-    </article>
+          <div class="inline-fields">
+            <div class="field">
+              <label for="request-origin">Origin</label>
+              <input id="request-origin" type="text" formControlName="originLocation" />
+            </div>
+            <div class="field">
+              <label for="request-destination">Destination</label>
+              <input id="request-destination" type="text" formControlName="destinationLocation" />
+            </div>
+          </div>
+          <div class="inline-fields">
+            <div class="field">
+              <label for="request-start">Start</label>
+              <input id="request-start" type="datetime-local" formControlName="startAt" />
+            </div>
+            <div class="field">
+              <label for="request-end">End</label>
+              <input id="request-end" type="datetime-local" formControlName="endAt" />
+            </div>
+          </div>
+          <button
+            type="submit"
+            class="btn primary"
+            [disabled]="serviceRequestForm.invalid || actionBusy()"
+          >
+            <svg lucidePlus size="17"></svg>
+            Open Request
+          </button>
+        </form>
+      </article>
     } @else {
       <article class="panel">
         <div class="panel-header">
@@ -168,7 +193,9 @@
         </div>
         <div class="panel-body">
           <span class="status wait">BUYER ACCESS</span>
-          <p class="field-hint">Service request dibuat oleh Buyer sebagai kebutuhan untuk reverse auction.</p>
+          <p class="field-hint">
+            Service request dibuat oleh Buyer sebagai kebutuhan untuk reverse auction.
+          </p>
         </div>
       </article>
     }
@@ -177,56 +204,69 @@
   <section class="grid two">
     @if (canCreateBuyerDemand()) {
       <article class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Create Reverse Auction</h2>
-        <svg lucideGavel size="18"></svg>
-      </div>
-      <form class="panel-body form-grid" [formGroup]="reverseAuctionForm" (ngSubmit)="createReverseAuction()">
-        <div class="field">
-          <label for="reverse-request">Service Request</label>
-          <select id="reverse-request" formControlName="serviceRequestId">
-            @for (request of openServiceRequests(); track request.id) {
-              <option [value]="request.id">{{ request.title }} · {{ request.currency }} {{ request.maxBudget || 0 | number: '1.0-0' }}</option>
+        <div class="panel-header">
+          <h2 class="panel-title">Create Reverse Auction</h2>
+          <svg lucideGavel size="18"></svg>
+        </div>
+        <form
+          class="panel-body form-grid"
+          [formGroup]="reverseAuctionForm"
+          (ngSubmit)="createReverseAuction()"
+        >
+          <div class="field">
+            <label for="reverse-request">Service Request</label>
+            <select id="reverse-request" formControlName="serviceRequestId">
+              @for (request of openServiceRequests(); track request.id) {
+                <option [value]="request.id">
+                  {{ request.title }} · {{ request.currency }}
+                  {{ request.maxBudget || 0 | number: '1.0-0' }}
+                </option>
+              }
+            </select>
+            @if (openServiceRequests().length === 0) {
+              <p class="field-hint">No open service request owned by current buyer.</p>
             }
-          </select>
-          @if (openServiceRequests().length === 0) {
-            <p class="field-hint">No open service request owned by current buyer.</p>
-          }
-        </div>
-        <div class="field">
-          <label for="reverse-title">Title</label>
-          <input id="reverse-title" type="text" formControlName="title" />
-        </div>
-        <div class="field">
-          <label for="reverse-description">Description</label>
-          <textarea id="reverse-description" formControlName="description"></textarea>
-        </div>
-        <div class="inline-fields">
-          <div class="field">
-            <label for="reverse-start">Start</label>
-            <input id="reverse-start" type="datetime-local" formControlName="startAt" />
           </div>
           <div class="field">
-            <label for="reverse-end">End</label>
-            <input id="reverse-end" type="datetime-local" formControlName="endAt" />
-          </div>
-        </div>
-        <div class="inline-fields">
-          <div class="field">
-            <label for="reverse-starting-price">Starting Price</label>
-            <input id="reverse-starting-price" type="number" formControlName="startingPrice" />
+            <label for="reverse-title">Title</label>
+            <input id="reverse-title" type="text" formControlName="title" />
           </div>
           <div class="field">
-            <label for="reverse-bid-step">Decrease Step</label>
-            <input id="reverse-bid-step" type="number" formControlName="bidStepAmount" />
+            <label for="reverse-description">Description</label>
+            <textarea id="reverse-description" formControlName="description"></textarea>
           </div>
-        </div>
-        <button type="submit" class="btn primary" [disabled]="reverseAuctionForm.invalid || actionBusy() || openServiceRequests().length === 0">
-          <svg lucidePlus size="17"></svg>
-          Create Reverse
-        </button>
-      </form>
-    </article>
+          <div class="inline-fields">
+            <div class="field">
+              <label for="reverse-start">Start</label>
+              <input id="reverse-start" type="datetime-local" formControlName="startAt" />
+            </div>
+            <div class="field">
+              <label for="reverse-end">End</label>
+              <input id="reverse-end" type="datetime-local" formControlName="endAt" />
+            </div>
+          </div>
+          <div class="inline-fields">
+            <div class="field">
+              <label for="reverse-starting-price">Starting Price</label>
+              <input id="reverse-starting-price" type="number" formControlName="startingPrice" />
+            </div>
+            <div class="field">
+              <label for="reverse-bid-step">Decrease Step</label>
+              <input id="reverse-bid-step" type="number" formControlName="bidStepAmount" />
+            </div>
+          </div>
+          <button
+            type="submit"
+            class="btn primary"
+            [disabled]="
+              reverseAuctionForm.invalid || actionBusy() || openServiceRequests().length === 0
+            "
+          >
+            <svg lucidePlus size="17"></svg>
+            Create Reverse
+          </button>
+        </form>
+      </article>
     } @else {
       <article class="panel">
         <div class="panel-header">
@@ -235,49 +275,57 @@
         </div>
         <div class="panel-body">
           <span class="status wait">BUYER ACCESS</span>
-          <p class="field-hint">Reverse auction dibuat oleh Buyer dari service request yang masih open.</p>
+          <p class="field-hint">
+            Reverse auction dibuat oleh Buyer dari service request yang masih open.
+          </p>
         </div>
       </article>
     }
 
     @if (canSubmitMarketBid()) {
       <article class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Submit Bid</h2>
-        <svg lucideSend size="18"></svg>
-      </div>
-      <form class="panel-body form-grid" [formGroup]="bidForm" (ngSubmit)="createBid()">
-        <div class="field">
-          <label for="bid-auction">Auction</label>
-          <select id="bid-auction" formControlName="auctionId">
-            @for (auction of openBidAuctions(); track auction.id) {
-              <option [value]="auction.id">{{ auction.auctionType }} · {{ auction.title }}</option>
+        <div class="panel-header">
+          <h2 class="panel-title">Submit Bid</h2>
+          <svg lucideSend size="18"></svg>
+        </div>
+        <form class="panel-body form-grid" [formGroup]="bidForm" (ngSubmit)="createBid()">
+          <div class="field">
+            <label for="bid-auction">Auction</label>
+            <select id="bid-auction" formControlName="auctionId">
+              @for (auction of openBidAuctions(); track auction.id) {
+                <option [value]="auction.id">
+                  {{ auction.auctionType }} · {{ auction.title }}
+                </option>
+              }
+            </select>
+            @if (openBidAuctions().length === 0) {
+              <p class="field-hint">No open auction available for current role.</p>
             }
-          </select>
-          @if (openBidAuctions().length === 0) {
-            <p class="field-hint">No open auction available for current role.</p>
-          }
-        </div>
-        <div class="inline-fields">
-          <div class="field">
-            <label for="bid-amount">Amount</label>
-            <input id="bid-amount" type="number" formControlName="amount" />
+          </div>
+          <div class="inline-fields">
+            <div class="field">
+              <label for="bid-amount">Amount</label>
+              <input id="bid-amount" type="number" formControlName="amount" />
+            </div>
+            <div class="field">
+              <label for="bid-currency">Currency</label>
+              <input id="bid-currency" type="text" formControlName="currency" />
+            </div>
           </div>
           <div class="field">
-            <label for="bid-currency">Currency</label>
-            <input id="bid-currency" type="text" formControlName="currency" />
+            <label for="bid-notes">Notes</label>
+            <textarea id="bid-notes" formControlName="notes"></textarea>
           </div>
-        </div>
-        <div class="field">
-          <label for="bid-notes">Notes</label>
-          <textarea id="bid-notes" formControlName="notes"></textarea>
-        </div>
-        <button type="submit" class="btn primary" [disabled]="bidForm.invalid || actionBusy() || openBidAuctions().length === 0">
-          <svg lucideSend size="17"></svg>
-          Submit Bid
-        </button>
-      </form>
-    </article>
+          <button
+            type="submit"
+            class="btn primary"
+            [disabled]="bidForm.invalid || actionBusy() || openBidAuctions().length === 0"
+          >
+            <svg lucideSend size="17"></svg>
+            Submit Bid
+          </button>
+        </form>
+      </article>
     } @else {
       <article class="panel">
         <div class="panel-header">
@@ -314,13 +362,23 @@
                 <strong>{{ request.title }}</strong>
                 <div class="muted">{{ request.requestType }}</div>
               </td>
-              <td>{{ request.originLocation || '-' }} → {{ request.destinationLocation || '-' }}</td>
               <td>
-                <span class="status" [class.ok]="statusClass(request.status) === 'ok'" [class.wait]="statusClass(request.status) === 'wait'" [class.stop]="statusClass(request.status) === 'stop'">
+                {{ request.originLocation || '-' }} → {{ request.destinationLocation || '-' }}
+              </td>
+              <td>
+                <span
+                  class="status"
+                  [class.ok]="statusClass(request.status) === 'ok'"
+                  [class.wait]="statusClass(request.status) === 'wait'"
+                  [class.stop]="statusClass(request.status) === 'stop'"
+                >
                   {{ request.status }}
                 </span>
               </td>
-              <td>{{ request.startAt | date: 'dd MMM HH:mm' }} - {{ request.endAt | date: 'dd MMM HH:mm' }}</td>
+              <td>
+                {{ request.startAt | date: 'dd MMM HH:mm' }} -
+                {{ request.endAt | date: 'dd MMM HH:mm' }}
+              </td>
               <td>{{ request.currency }} {{ request.maxBudget || 0 | number: '1.0-0' }}</td>
             </tr>
           }
@@ -354,35 +412,77 @@
           @for (auction of auctions(); track auction.id) {
             <tr>
               <td>
-                <strong>{{ auction.title }}</strong>
-                <div class="muted">{{ auction.auctionType }} · {{ auction.currency }} {{ auction.startingPrice | number: '1.0-0' }}</div>
+                <a class="auction-detail-link" [routerLink]="['/auctions', auction.id]">
+                  {{ auction.title }}
+                </a>
+                <div class="muted">
+                  {{ auction.auctionType }} · {{ auction.currency }}
+                  {{ auction.startingPrice | number: '1.0-0' }}
+                </div>
               </td>
               <td>{{ sourceLabel(auction) }}</td>
               <td>
-                <span class="status" [class.ok]="statusClass(auction.status) === 'ok'" [class.wait]="statusClass(auction.status) === 'wait'" [class.stop]="statusClass(auction.status) === 'stop'">
+                <span
+                  class="status"
+                  [class.ok]="statusClass(auction.status) === 'ok'"
+                  [class.wait]="statusClass(auction.status) === 'wait'"
+                  [class.stop]="statusClass(auction.status) === 'stop'"
+                >
                   {{ auction.status }}
                 </span>
               </td>
-              <td>{{ auction.startAt | date: 'dd MMM HH:mm' }} - {{ auction.endAt | date: 'dd MMM HH:mm' }}</td>
+              <td>
+                {{ auction.startAt | date: 'dd MMM HH:mm' }} -
+                {{ auction.endAt | date: 'dd MMM HH:mm' }}
+              </td>
               <td>
                 @if (bestBid(auction); as bid) {
                   <strong>{{ bid.currency }} {{ bid.amount | number: '1.0-0' }}</strong>
-                  <div class="muted">{{ bid.status }} · {{ bidsForAuction(auction.id).length }} bids</div>
+                  <div class="muted">
+                    {{ bid.status }} · {{ bidsForAuction(auction.id).length }} bids
+                  </div>
                 } @else {
                   <span class="muted">No bid</span>
                 }
               </td>
               <td>
                 <div class="button-row">
-                  <button type="button" class="btn secondary" [disabled]="auction.status !== 'DRAFT' || !canManageAuction(auction) || actionBusy()" (click)="publishAuction(auction)">
+                  <a class="btn secondary" [routerLink]="['/auctions', auction.id]"> Detail </a>
+                  <button
+                    type="button"
+                    class="btn secondary"
+                    [disabled]="
+                      auction.status !== 'DRAFT' || !canManageAuction(auction) || actionBusy()
+                    "
+                    (click)="publishAuction(auction)"
+                  >
                     <svg lucidePlay size="16"></svg>
                     Publish
                   </button>
-                  <button type="button" class="btn warn" [disabled]="(auction.status !== 'SCHEDULED' && auction.status !== 'OPEN') || !canManageAuction(auction) || actionBusy()" (click)="closeAuction(auction)">
+                  <button
+                    type="button"
+                    class="btn warn"
+                    [disabled]="
+                      (auction.status !== 'SCHEDULED' && auction.status !== 'OPEN') ||
+                      !canManageAuction(auction) ||
+                      actionBusy()
+                    "
+                    (click)="closeAuction(auction)"
+                  >
                     <svg lucideCircleStop size="16"></svg>
                     Close
                   </button>
-                  <button type="button" class="btn danger" [disabled]="auction.status === 'CANCELLED' || auction.status === 'CLOSED' || !canManageAuction(auction) || actionBusy()" (click)="cancelAuction(auction)">
+                  <button
+                    type="button"
+                    class="btn danger"
+                    [disabled]="
+                      auction.status === 'CANCELLED' ||
+                      auction.status === 'CLOSED' ||
+                      !canManageAuction(auction) ||
+                      actionBusy()
+                    "
+                    (click)="cancelAuction(auction)"
+                  >
                     <svg lucideX size="16"></svg>
                     Cancel
                   </button>
@@ -419,18 +519,30 @@
           @for (bid of bids(); track bid.id) {
             <tr>
               <td>
-                <strong>{{ bid.id }}</strong>
+                <strong>#{{ shortReference(bid.id) }}</strong>
                 <div class="muted">{{ bid.submittedAt | date: 'dd MMM HH:mm' }}</div>
               </td>
               <td>{{ bid.auction?.title || bid.auctionId }}</td>
               <td>
-                <span class="status" [class.ok]="statusClass(bid.status) === 'ok'" [class.wait]="statusClass(bid.status) === 'wait'" [class.stop]="statusClass(bid.status) === 'stop'">
+                <span
+                  class="status"
+                  [class.ok]="statusClass(bid.status) === 'ok'"
+                  [class.wait]="statusClass(bid.status) === 'wait'"
+                  [class.stop]="statusClass(bid.status) === 'stop'"
+                >
                   {{ bid.status }}
                 </span>
               </td>
               <td>{{ bid.currency }} {{ bid.amount | number: '1.0-0' }}</td>
               <td>
-                <button type="button" class="btn danger" [disabled]="bid.status !== 'ACTIVE' || bid.bidderId !== session.user().id || actionBusy()" (click)="withdrawBid(bid)">
+                <button
+                  type="button"
+                  class="btn danger"
+                  [disabled]="
+                    bid.status !== 'ACTIVE' || bid.bidderId !== session.user().id || actionBusy()
+                  "
+                  (click)="withdrawBid(bid)"
+                >
                   <svg lucideX size="16"></svg>
                   Withdraw
                 </button>

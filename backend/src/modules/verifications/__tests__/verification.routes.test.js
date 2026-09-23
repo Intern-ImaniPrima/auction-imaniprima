@@ -185,6 +185,7 @@ describe('Verification routes', () => {
 
   it('downloads a verification document for authorized users', async () => {
     verificationService.getDocument.mockResolvedValue({
+      mode: 'local',
       absolutePath: __filename,
       downloadName: 'document.pdf'
     });
@@ -197,6 +198,19 @@ describe('Verification routes', () => {
       userId: mockAuthState.userId,
       roles: mockAuthState.roles
     });
+  });
+
+  it('redirects authorized verification downloads to a signed object URL', async () => {
+    verificationService.getDocument.mockResolvedValue({
+      mode: 'redirect',
+      signedUrl: 'http://localhost:9000/auction-files/document.pdf?signature=test'
+    });
+
+    const response = await request(app).get(`/api/v1/verifications/${verificationId}/document`);
+
+    expect(response.status).toBe(302);
+    expect(response.headers.location).toBe('http://localhost:9000/auction-files/document.pdf?signature=test');
+    expect(response.headers['cache-control']).toBe('private, no-store');
   });
 
   it('blocks non-admin users from listing all verification requests', async () => {

@@ -94,11 +94,24 @@ jobs:
       - name: Generate Prisma Client
         run: npm run prisma:generate
 
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Check formatting
+        run: npm run format:check
+
       - name: Apply database migrations
         run: npm run prisma:migrate:deploy
 
       - name: Verify migration state
         run: npx prisma migrate status
+
+      - name: Verify Prisma schema drift
+        run: >-
+          npx prisma migrate diff
+          --from-schema-datasource prisma/schema.prisma
+          --to-schema-datamodel prisma/schema.prisma
+          --exit-code
 
       - name: Run unit tests
         run: npm test
@@ -138,6 +151,18 @@ jobs:
           file: ./backend/Dockerfile
           target: ${{ matrix.target }}
           push: false
+          load: true
           tags: auction-imaniprima:${{ matrix.target }}-ci
           cache-from: type=gha,scope=backend-${{ matrix.target }}
           cache-to: type=gha,mode=max,scope=backend-${{ matrix.target }}
+
+      - name: Scan production image with Trivy
+        if: matrix.target == 'production'
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          image-ref: auction-imaniprima:production-ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: HIGH,CRITICAL

@@ -2,6 +2,7 @@ jest.mock('../../../config/prisma', () => ({
   $queryRaw: jest.fn(),
   $transaction: jest.fn(),
   assetAvailability: {
+    create: jest.fn(),
     findFirst: jest.fn(),
     findUnique: jest.fn(),
     update: jest.fn(),
@@ -770,13 +771,11 @@ describe('Auction service', () => {
   });
 
   it('rejects publish when the draft changes before its row lock is acquired', async () => {
-    prisma.auction.findUnique
-      .mockResolvedValueOnce(createAuction())
-      .mockResolvedValueOnce(
-        createAuction({
-          updatedAt: new Date('2026-07-01T00:01:00.000Z')
-        })
-      );
+    prisma.auction.findUnique.mockResolvedValueOnce(createAuction()).mockResolvedValueOnce(
+      createAuction({
+        updatedAt: new Date('2026-07-01T00:01:00.000Z')
+      })
+    );
 
     await expect(auctionService.publish(auctionId, vendorAuth, createUser())).rejects.toMatchObject({
       statusCode: 409,
@@ -1151,8 +1150,13 @@ describe('Auction service', () => {
 
     prisma.auction.findUnique.mockResolvedValueOnce(openAuction).mockResolvedValueOnce(closedAuction);
     prisma.bid.findUnique.mockResolvedValue(winningBid);
-    prisma.assetAvailability.findFirst.mockResolvedValue(createAvailability());
+    const matchingAvailability = createAvailability({
+      startAt: new Date('2030-07-02T23:00:00.000Z'),
+      endAt: new Date('2030-07-03T07:00:00.000Z')
+    });
+    prisma.assetAvailability.findFirst.mockResolvedValue(matchingAvailability);
     prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
+    prisma.assetAvailability.create.mockResolvedValue({});
     prisma.auction.updateMany.mockResolvedValue({ count: 1 });
     prisma.serviceRequest.updateMany.mockResolvedValue({ count: 1 });
     prisma.bid.updateMany.mockReturnValue({ count: 0 });
@@ -1172,6 +1176,11 @@ describe('Auction service', () => {
         assetId,
         availabilityId,
         serviceRequestId,
+        bookingStartAt: new Date('2030-07-03T00:00:00.000Z'),
+        bookingEndAt: new Date('2030-07-03T06:00:00.000Z'),
+        unitPriceAmount: 430000,
+        durationUnit: 'auction',
+        billableUnits: 1,
         amount: 430000,
         currency: 'IDR',
         specificationSnapshot: expect.objectContaining({
@@ -1198,9 +1207,12 @@ describe('Auction service', () => {
         updatedAt: new Date('2026-07-01T00:00:00.000Z')
       },
       data: {
-        status: AVAILABILITY_STATUSES.RESERVED
+        status: AVAILABILITY_STATUSES.RESERVED,
+        startAt: new Date('2030-07-03T00:00:00.000Z'),
+        endAt: new Date('2030-07-03T06:00:00.000Z')
       }
     });
+    expect(prisma.assetAvailability.create).toHaveBeenCalledTimes(2);
     expect(prisma.serviceRequest.updateMany).toHaveBeenCalledWith({
       where: {
         id: serviceRequestId,

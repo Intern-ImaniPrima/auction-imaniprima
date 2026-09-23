@@ -139,6 +139,8 @@ enum OrderTimelineEventType {
   PAYMENT_SUCCEEDED
   STATUS_CHANGED
   CONFIRMED
+  EVIDENCE_ADDED
+  EVIDENCE_REMOVED
   CANCELLED
   COMPLETED
 }
@@ -158,6 +160,30 @@ enum IdempotencyOperation {
   WALLET_TOP_UP
   WALLET_PAYMENT
   PAYMENT_MARK_AS_PAID
+  STORAGE_CLEANUP
+}
+
+enum StorageCleanupNamespace {
+  LISTINGS
+  VERIFICATIONS
+  FULFILLMENT_EVIDENCE
+}
+
+enum StorageCleanupMode {
+  DELETE
+  DRY_RUN
+}
+
+enum StorageCleanupTrigger {
+  ADMIN
+  SCHEDULED
+}
+
+enum StorageCleanupRunStatus {
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
 }
 
 enum RentalOrderStatus {
@@ -190,6 +216,7 @@ enum NotificationType {
   VERIFICATION_REJECTED
   LISTING_APPROVED
   LISTING_REJECTED
+  FULFILLMENT_EVIDENCE_ADDED
 }
 
 enum NotificationOutboxStatus {
@@ -246,7 +273,9 @@ model User {
   notifications                Notification[]
   auditLogs                    AuditLog[]
   orderTimelineEvents          OrderTimelineEvent[]
+  fulfillmentEvidenceUploads   FulfillmentEvidence[]    @relation("FulfillmentEvidenceUploader")
   idempotencyRecords           IdempotencyRecord[]
+  storageCleanupRuns           StorageCleanupRun[]
 
   @@index([verificationStatus])
   @@index([status])
@@ -328,7 +357,7 @@ model PasswordResetToken {
 }
 
 model AuthEmailOutboxEvent {
-  id                       String                @id @default(uuid()) @db.Uuid
+  id                       String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId                   String                @map("user_id") @db.Uuid
   purpose                  AuthEmailPurpose
   status                   AuthEmailOutboxStatus @default(PENDING)
@@ -513,6 +542,7 @@ model Asset {
   reviewer        User?                   @relation("AssetReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
   category        Category?               @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   attributeValues ListingAttributeValue[]
+  media           AssetMedia[]
   availabilities  AssetAvailability[]
   auctions        Auction[]
   bids            Bid[]
@@ -525,6 +555,29 @@ model Asset {
   @@index([assetType])
   @@index([status])
   @@map("assets")
+}
+
+model AssetMedia {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  assetId             String   @map("asset_id") @db.Uuid
+  storageUrl          String   @unique @map("storage_url") @db.VarChar(500)
+  thumbnailStorageUrl String?  @unique @map("thumbnail_storage_url") @db.VarChar(500)
+  originalName        String   @map("original_name") @db.VarChar(255)
+  sourceMimeType      String?  @map("source_mime_type") @db.VarChar(100)
+  sourceSizeBytes     Int?     @map("source_size_bytes")
+  mimeType            String   @map("mime_type") @db.VarChar(100)
+  sizeBytes           Int      @map("size_bytes")
+  width               Int?
+  height              Int?
+  thumbnailSizeBytes  Int?     @map("thumbnail_size_bytes")
+  sortOrder           Int      @default(0) @map("sort_order")
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, sortOrder])
+  @@index([assetId, createdAt])
+  @@map("asset_media")
 }
 
 model ListingAttributeValue {
@@ -581,6 +634,11 @@ model RentalOrder {
   vendorId              String            @map("vendor_id") @db.Uuid
   assetId               String            @map("asset_id") @db.Uuid
   availabilityId        String            @map("availability_id") @db.Uuid
+  bookingStartAt        DateTime          @map("booking_start_at")
+  bookingEndAt          DateTime          @map("booking_end_at")
+  unitPriceAmount       Decimal           @map("unit_price_amount") @db.Decimal(14, 2)
+  durationUnit          String            @map("duration_unit") @db.VarChar(40)
+  billableUnits         Int               @map("billable_units")
   priceAmount           Decimal           @map("price_amount") @db.Decimal(14, 2)
   currency              String            @default("IDR") @db.VarChar(3)
   status                RentalOrderStatus @default(PENDING_PAYMENT)
@@ -593,16 +651,18 @@ model RentalOrder {
   createdAt             DateTime          @default(now()) @map("created_at")
   updatedAt             DateTime          @updatedAt @map("updated_at")
 
-  buyer        User                 @relation("RentalBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
-  vendor       User                 @relation("RentalVendor", fields: [vendorId], references: [id], onDelete: Restrict)
-  asset        Asset                @relation(fields: [assetId], references: [id], onDelete: Restrict)
-  availability AssetAvailability    @relation(fields: [availabilityId], references: [id], onDelete: Restrict)
-  payment      Payment?
-  timeline     OrderTimelineEvent[]
+  buyer               User                  @relation("RentalBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+  vendor              User                  @relation("RentalVendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  asset               Asset                 @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  availability        AssetAvailability     @relation(fields: [availabilityId], references: [id], onDelete: Restrict)
+  payment             Payment?
+  timeline            OrderTimelineEvent[]
+  fulfillmentEvidence FulfillmentEvidence[]
 
   @@index([buyerId])
   @@index([vendorId])
   @@index([assetId])
+  @@index([assetId, bookingStartAt, bookingEndAt])
   @@index([availabilityId])
   @@index([status])
   @@index([status, paymentExpiresAt])
@@ -660,7 +720,7 @@ model JobRequestAttributeValue {
   serviceRequest    ServiceRequest    @relation(fields: [serviceRequestId], references: [id], onDelete: Cascade)
   categoryAttribute CategoryAttribute @relation(fields: [categoryAttributeId], references: [id], onDelete: Restrict)
 
-  @@unique([serviceRequestId, categoryAttributeId])
+  @@unique([serviceRequestId, categoryAttributeId], map: "job_request_attribute_values_service_request_id_category_attrib")
   @@index([serviceRequestId])
   @@index([categoryAttributeId])
   @@index([normalizedText])
@@ -747,6 +807,11 @@ model Order {
   assetId               String?     @map("asset_id") @db.Uuid
   availabilityId        String?     @map("availability_id") @db.Uuid
   serviceRequestId      String?     @map("service_request_id") @db.Uuid
+  bookingStartAt        DateTime    @map("booking_start_at")
+  bookingEndAt          DateTime    @map("booking_end_at")
+  unitPriceAmount       Decimal     @map("unit_price_amount") @db.Decimal(14, 2)
+  durationUnit          String      @map("duration_unit") @db.VarChar(40)
+  billableUnits         Int         @map("billable_units")
   amount                Decimal     @db.Decimal(14, 2)
   currency              String      @default("IDR") @db.VarChar(3)
   status                OrderStatus @default(PENDING_PAYMENT)
@@ -759,20 +824,22 @@ model Order {
   createdAt             DateTime    @default(now()) @map("created_at")
   updatedAt             DateTime    @updatedAt @map("updated_at")
 
-  auction        Auction              @relation(fields: [auctionId], references: [id], onDelete: Restrict)
-  winningBid     Bid                  @relation(fields: [winningBidId], references: [id], onDelete: Restrict)
-  buyer          User                 @relation("OrderBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
-  vendor         User                 @relation("OrderVendor", fields: [vendorId], references: [id], onDelete: Restrict)
-  asset          Asset?               @relation(fields: [assetId], references: [id], onDelete: Restrict)
-  availability   AssetAvailability?   @relation(fields: [availabilityId], references: [id], onDelete: Restrict)
-  serviceRequest ServiceRequest?      @relation(fields: [serviceRequestId], references: [id], onDelete: Restrict)
-  payment        Payment?
-  timeline       OrderTimelineEvent[]
+  auction             Auction               @relation(fields: [auctionId], references: [id], onDelete: Restrict)
+  winningBid          Bid                   @relation(fields: [winningBidId], references: [id], onDelete: Restrict)
+  buyer               User                  @relation("OrderBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+  vendor              User                  @relation("OrderVendor", fields: [vendorId], references: [id], onDelete: Restrict)
+  asset               Asset?                @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  availability        AssetAvailability?    @relation(fields: [availabilityId], references: [id], onDelete: Restrict)
+  serviceRequest      ServiceRequest?       @relation(fields: [serviceRequestId], references: [id], onDelete: Restrict)
+  payment             Payment?
+  timeline            OrderTimelineEvent[]
+  fulfillmentEvidence FulfillmentEvidence[]
 
   @@index([orderType])
   @@index([buyerId])
   @@index([vendorId])
   @@index([assetId])
+  @@index([assetId, bookingStartAt, bookingEndAt])
   @@index([availabilityId])
   @@index([serviceRequestId])
   @@index([status])
@@ -807,6 +874,31 @@ model OrderTimelineEvent {
   @@index([eventType])
   @@index([occurredAt])
   @@map("order_timeline_events")
+}
+
+model FulfillmentEvidence {
+  id            String            @id @default(uuid()) @db.Uuid
+  targetType    PaymentTargetType @map("target_type")
+  orderId       String?           @map("order_id") @db.Uuid
+  rentalOrderId String?           @map("rental_order_id") @db.Uuid
+  uploaderId    String            @map("uploader_id") @db.Uuid
+  storageUrl    String            @unique @map("storage_url") @db.VarChar(500)
+  originalName  String            @map("original_name") @db.VarChar(255)
+  mimeType      String            @map("mime_type") @db.VarChar(100)
+  sizeBytes     Int               @map("size_bytes")
+  note          String?           @db.VarChar(500)
+  createdAt     DateTime          @default(now()) @map("created_at")
+
+  order       Order?       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  rentalOrder RentalOrder? @relation(fields: [rentalOrderId], references: [id], onDelete: Cascade)
+  uploader    User         @relation("FulfillmentEvidenceUploader", fields: [uploaderId], references: [id], onDelete: Restrict)
+
+  @@index([targetType])
+  @@index([orderId, createdAt])
+  @@index([rentalOrderId, createdAt])
+  @@index([uploaderId])
+  @@index([createdAt])
+  @@map("fulfillment_evidence")
 }
 
 model Wallet {
@@ -892,7 +984,7 @@ model Payment {
 }
 
 model IdempotencyRecord {
-  id           String               @id @default(uuid()) @db.Uuid
+  id           String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId       String               @map("user_id") @db.Uuid
   operation    IdempotencyOperation
   key          String               @db.VarChar(128)
@@ -906,6 +998,43 @@ model IdempotencyRecord {
   @@unique([userId, operation, key])
   @@index([createdAt])
   @@map("idempotency_records")
+}
+
+model StorageCleanupRun {
+  id              String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  namespace       StorageCleanupNamespace
+  mode            StorageCleanupMode
+  trigger         StorageCleanupTrigger
+  status          StorageCleanupRunStatus @default(RUNNING)
+  actorId         String?                 @map("actor_id") @db.Uuid
+  workerId        String?                 @map("worker_id") @db.VarChar(100)
+  heartbeatAt     DateTime?               @map("heartbeat_at")
+  leaseExpiresAt  DateTime?               @map("lease_expires_at")
+  minimumAgeHours Float                   @map("minimum_age_hours")
+  batchSize       Int                     @map("batch_size")
+  cutoff          DateTime?
+  scanned         Int?
+  eligible        Int?
+  orphaned        Int?
+  planned         Int?
+  attempted       Int?
+  deleted         Int?
+  alreadyMissing  Int?                    @map("already_missing")
+  failed          Int?
+  deferred        Int?
+  failureCode     String?                 @map("failure_code") @db.VarChar(100)
+  startedAt       DateTime                @default(now()) @map("started_at")
+  completedAt     DateTime?               @map("completed_at")
+  createdAt       DateTime                @default(now()) @map("created_at")
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([namespace, startedAt])
+  @@index([status, startedAt])
+  @@index([namespace, status, leaseExpiresAt])
+  @@index([trigger, startedAt])
+  @@index([actorId, startedAt])
+  @@map("storage_cleanup_runs")
 }
 
 model Notification {
@@ -931,7 +1060,7 @@ model Notification {
 }
 
 model NotificationOutboxEvent {
-  id             String                   @id @default(uuid()) @db.Uuid
+  id             String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   notificationId String                   @unique @map("notification_id") @db.Uuid
   status         NotificationOutboxStatus @default(PENDING)
   attemptCount   Int                      @default(0) @map("attempt_count")

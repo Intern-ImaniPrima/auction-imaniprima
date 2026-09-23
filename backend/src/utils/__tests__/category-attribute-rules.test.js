@@ -34,9 +34,7 @@ describe('Category attribute rules', () => {
   });
 
   it('rejects malformed numeric constraints', () => {
-    expect(() => numericConstraints({ min: '10' })).toThrow(
-      'Numeric validation min must be a finite number'
-    );
+    expect(() => numericConstraints({ min: '10' })).toThrow('Numeric validation min must be a finite number');
     expect(() => numericConstraints({ min: 50, max: 10 })).toThrow(
       'Numeric validation min cannot be greater than max'
     );

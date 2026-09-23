@@ -38,7 +38,7 @@ function parseAttributeFilters(value) {
 
   try {
     return JSON.parse(value);
-  } catch (error) {
+  } catch {
     return value;
   }
 }
@@ -101,7 +101,10 @@ const reviewAssetSchema = z
 const listAssetQuerySchema = z.object({
   assetType: z.enum(assetTypeValues).optional(),
   categoryId: z.string().uuid().optional(),
-  attributeFilters: z.preprocess(parseAttributeFilters, z.array(listAttributeFilterSchema).max(20).optional()),
+  attributeFilters: z.preprocess(
+    parseAttributeFilters,
+    z.array(listAttributeFilterSchema).max(20).optional()
+  ),
   status: z.enum(assetStatusValues).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20)
@@ -111,11 +114,32 @@ const assetIdParamsSchema = z.object({
   id: z.string().uuid()
 });
 
+const assetMediaParamsSchema = z.object({
+  id: z.string().uuid(),
+  mediaId: z.string().uuid()
+});
+
+const reorderAssetMediaSchema = z
+  .object({
+    mediaIds: z.array(z.string().uuid()).min(1).max(20)
+  })
+  .superRefine((value, ctx) => {
+    if (new Set(value.mediaIds).size !== value.mediaIds.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['mediaIds'],
+        message: 'Media IDs must be unique'
+      });
+    }
+  });
+
 module.exports = {
   assetIdParamsSchema,
+  assetMediaParamsSchema,
   createAssetSchema,
   listingAttributeValueSchema,
   listAssetQuerySchema,
+  reorderAssetMediaSchema,
   reviewAssetSchema,
   updateAssetSchema
 };

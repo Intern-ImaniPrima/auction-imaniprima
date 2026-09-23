@@ -1,0 +1,138 @@
+@if (snapshot(); as currentSnapshot) {
+  <section class="snapshot-panel" aria-labelledby="snapshot-heading">
+    <header class="snapshot-header">
+      <span class="header-icon"><svg lucideLockKeyhole size="19"></svg></span>
+      <div>
+        <p>Data transaksi terkunci</p>
+        <h2 id="snapshot-heading">Spesifikasi saat transaksi</h2>
+        <small>
+          Disimpan pada {{ currentSnapshot.capturedAt | date: 'dd MMM y, HH:mm' }} WIB
+        </small>
+      </div>
+      <span class="snapshot-version">Versi {{ currentSnapshot.version }}</span>
+    </header>
+
+    @if (currentSnapshot.request; as request) {
+      <div class="snapshot-block">
+        <div class="block-heading">
+          <svg lucideClipboardList size="18"></svg>
+          <div>
+            <p>Kebutuhan buyer</p>
+            <h3>{{ request.title }}</h3>
+          </div>
+        </div>
+
+        <dl class="context-grid">
+          <div>
+            <dt>Kategori</dt>
+            <dd>{{ request.category?.name || 'Tanpa kategori' }}</dd>
+          </div>
+          <div>
+            <dt>Jadwal diminta</dt>
+            <dd>
+              {{ request.startAt | date: 'dd MMM y, HH:mm' }} -
+              {{ request.endAt | date: 'dd MMM y, HH:mm' }} WIB
+            </dd>
+          </div>
+          @if (request.originLocation || request.destinationLocation) {
+            <div>
+              <dt>Lokasi</dt>
+              <dd>
+                {{ request.originLocation || 'Tidak dicantumkan' }}
+                @if (request.destinationLocation) {
+                  menuju {{ request.destinationLocation }}
+                }
+              </dd>
+            </div>
+          }
+          @if (request.maxBudget !== null && request.maxBudget !== undefined) {
+            <div>
+              <dt>Anggaran maksimum</dt>
+              <dd>{{ request.currency }} {{ request.maxBudget | number: '1.0-0' }}</dd>
+            </div>
+          }
+        </dl>
+
+        @if (request.attributes.length) {
+          <dl class="attribute-list" aria-label="Atribut kebutuhan buyer">
+            @for (attribute of request.attributes; track attribute.categoryAttributeId) {
+              <div>
+                <dt>{{ attribute.label }}</dt>
+                <dd>{{ formatValue(attribute.value) }}</dd>
+              </div>
+            }
+          </dl>
+        }
+      </div>
+    }
+
+    @if (currentSnapshot.listing; as listing) {
+      <div class="snapshot-block">
+        <div class="block-heading">
+          <svg lucidePackageCheck size="18"></svg>
+          <div>
+            <p>{{ currentSnapshot.request ? 'Penawaran seller terpilih' : 'Listing dipesan' }}</p>
+            <h3>{{ listing.name }}</h3>
+          </div>
+        </div>
+
+        <dl class="context-grid">
+          <div>
+            <dt>Kategori</dt>
+            <dd>{{ listing.category?.name || 'Tanpa kategori' }}</dd>
+          </div>
+          <div>
+            <dt>Lokasi utama</dt>
+            <dd>{{ listing.baseLocation }}</dd>
+          </div>
+          @if (listing.serviceArea) {
+            <div>
+              <dt>Area layanan</dt>
+              <dd>{{ listing.serviceArea }}</dd>
+            </div>
+          }
+          @if (listing.capacityValue !== null && listing.capacityValue !== undefined) {
+            <div>
+              <dt>Kapasitas</dt>
+              <dd>
+                {{ listing.capacityValue | number: '1.0-2' }}
+                {{ listing.capacityUnit || '' }}
+              </dd>
+            </div>
+          }
+        </dl>
+
+        @if (listing.attributes.length) {
+          <dl class="attribute-list" aria-label="Atribut listing yang disepakati">
+            @for (attribute of listing.attributes; track attribute.categoryAttributeId) {
+              <div>
+                <dt>{{ attribute.label }}</dt>
+                <dd>{{ formatValue(attribute.value) }}</dd>
+              </div>
+            }
+          </dl>
+        }
+      </div>
+    }
+
+    @if (currentSnapshot.availability; as availability) {
+      <div class="snapshot-block schedule-block">
+        <div class="block-heading">
+          <svg lucideCalendarClock size="18"></svg>
+          <div>
+            <p>Jadwal yang dikunci</p>
+            <h3>
+              {{ availability.startAt | date: 'dd MMM y, HH:mm' }} -
+              {{ availability.endAt | date: 'dd MMM y, HH:mm' }} WIB
+            </h3>
+          </div>
+        </div>
+        @if (availability.priceAmount !== null && availability.priceAmount !== undefined) {
+          <strong class="snapshot-price">
+            {{ availability.currency }} {{ availability.priceAmount | number: '1.0-0' }}
+          </strong>
+        }
+      </div>
+    }
+  </section>
+}

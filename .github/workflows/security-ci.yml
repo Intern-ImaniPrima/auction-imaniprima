@@ -1,0 +1,65 @@
+name: Security CI
+
+on:
+  push:
+    branches:
+      - main
+      - staging
+      - feature
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+      - staging
+  workflow_dispatch:
+
+concurrency:
+  group: security-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  SEMGREP_IMAGE: semgrep/semgrep:1.164.0@sha256:207983631beecdbe7fa29196c7f4a7a5f29033933cdb76c687ce4a672e07618d
+
+jobs:
+  semgrep:
+    name: Semgrep SAST
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Test local security rules
+        run: >-
+          docker run --rm
+          -v "$GITHUB_WORKSPACE:/src"
+          -w /src
+          "$SEMGREP_IMAGE"
+          semgrep test
+          --strict
+          security/semgrep
+
+      - name: Scan application source
+        run: >-
+          docker run --rm
+          -v "$GITHUB_WORKSPACE:/src"
+          -w /src
+          "$SEMGREP_IMAGE"
+          semgrep scan
+          --config security/semgrep/security.yml
+          --metrics=off
+          --disable-version-check
+          --strict
+          --error
+          --jobs 2
+          --timeout 10
+          --timeout-threshold 1
+          --exclude "**/__tests__/**"
+          --exclude "**/*.spec.ts"
+          backend/src
+          frontend/src

@@ -1,4 +1,12 @@
-const { serializeOrderTimelineEvent, timelineInclude } = require('../order-timeline/order-timeline.serializer');
+const {
+  serializeOrderTimelineEvent,
+  timelineInclude
+} = require('../order-timeline/order-timeline.serializer');
+const { serializeAssetMedia } = require('../assets/asset.serializer');
+const {
+  fulfillmentEvidenceInclude,
+  serializeFulfillmentEvidence
+} = require('../fulfillment-evidence/fulfillment-evidence.serializer');
 
 function decimalToNumber(value) {
   if (value === null || value === undefined) {
@@ -38,6 +46,16 @@ function serializeAssetSummary(asset) {
     capacityValue: decimalToNumber(asset.capacityValue),
     capacityUnit: asset.capacityUnit,
     metadata: asset.metadata || null,
+    category: asset.category
+      ? {
+          id: asset.category.id,
+          name: asset.category.name,
+          slug: asset.category.slug,
+          durationUnit: asset.category.durationUnit,
+          status: asset.category.status
+        }
+      : null,
+    media: asset.media ? asset.media.map(serializeAssetMedia) : undefined,
     owner: serializeUserSummary(asset.owner)
   };
 }
@@ -75,6 +93,11 @@ function serializeRentalOrder(rental) {
     vendorId: rental.vendorId,
     assetId: rental.assetId,
     availabilityId: rental.availabilityId,
+    bookingStartAt: rental.bookingStartAt,
+    bookingEndAt: rental.bookingEndAt,
+    unitPriceAmount: decimalToNumber(rental.unitPriceAmount),
+    durationUnit: rental.durationUnit,
+    billableUnits: rental.billableUnits,
     priceAmount: decimalToNumber(rental.priceAmount),
     currency: rental.currency,
     status: rental.status,
@@ -90,6 +113,9 @@ function serializeRentalOrder(rental) {
     vendor: serializeUserSummary(rental.vendor),
     asset: serializeAssetSummary(rental.asset),
     availability: serializeAvailabilitySummary(rental.availability),
+    fulfillmentEvidence: rental.fulfillmentEvidence
+      ? rental.fulfillmentEvidence.map(serializeFulfillmentEvidence)
+      : undefined,
     timeline: rental.timeline ? rental.timeline.map(serializeOrderTimelineEvent) : undefined
   };
 }
@@ -111,8 +137,16 @@ const rentalInclude = {
       verificationStatus: true
     }
   },
-  asset: true,
+  asset: {
+    include: {
+      category: true,
+      media: {
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }]
+      }
+    }
+  },
   availability: true,
+  fulfillmentEvidence: fulfillmentEvidenceInclude,
   timeline: timelineInclude
 };
 

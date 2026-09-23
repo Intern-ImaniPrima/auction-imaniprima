@@ -10,6 +10,7 @@ const ROLES = require('../src/constants/roles');
 const { SERVICE_REQUEST_STATUSES } = require('../src/constants/service-requests');
 const auctionService = require('../src/modules/auctions/auction.service');
 const orderService = require('../src/modules/orders/order.service');
+const serviceRequestService = require('../src/modules/service-requests/service-request.service');
 const { waitForBlockedTableQuery } = require('./support/postgres-lock');
 
 const fixtures = [];
@@ -208,14 +209,26 @@ describe('PostgreSQL reverse auction winner selection', () => {
     await prisma.$disconnect();
   });
 
-  it('persists the bid explicitly selected by the buyer and releases its slot after cancellation', async () => {
+  it('persists the selected bid and releases its slot when the confirmed order is cancelled', async () => {
     const fixture = createFixture('explicit-selection');
     await seedFixture(fixture);
 
-    const auction = await auctionService.selectWinner(fixture.auctionId, buyerAuth(fixture), fixture.bidIds[1]);
+    const auction = await auctionService.selectWinner(
+      fixture.auctionId,
+      buyerAuth(fixture),
+      fixture.bidIds[1]
+    );
     const order = await prisma.order.findUnique({
       where: {
         auctionId: fixture.auctionId
+      }
+    });
+    const reservedWindows = await prisma.assetAvailability.findMany({
+      where: {
+        assetId: fixture.assetIds[1]
+      },
+      orderBy: {
+        startAt: 'asc'
       }
     });
     const bids = await prisma.bid.findMany({
@@ -248,9 +261,14 @@ describe('PostgreSQL reverse auction winner selection', () => {
       vendorId: fixture.sellerIds[1],
       assetId: fixture.assetIds[1],
       availabilityId: fixture.availabilityIds[1],
+      bookingStartAt: expect.any(Date),
+      bookingEndAt: expect.any(Date),
+      durationUnit: 'auction',
+      billableUnits: 1,
       status: ORDER_STATUSES.PENDING_PAYMENT
     });
     expect(Number(order.amount)).toBe(350000);
+    expect(Number(order.unitPriceAmount)).toBe(350000);
     expect(order.paymentExpiresAt).toBeInstanceOf(Date);
     expect(order.specificationSnapshot).toMatchObject({
       version: 1,
@@ -283,7 +301,17 @@ describe('PostgreSQL reverse auction winner selection', () => {
           id: fixture.availabilityIds[1]
         }
       })
-    ).toMatchObject({ status: 'RESERVED' });
+    ).toMatchObject({
+      status: 'RESERVED',
+      startAt: order.bookingStartAt,
+      endAt: order.bookingEndAt
+    });
+    expect(reservedWindows).toHaveLength(3);
+    expect(reservedWindows.map((availability) => availability.status)).toEqual([
+      AVAILABILITY_STATUSES.AVAILABLE,
+      AVAILABILITY_STATUSES.RESERVED,
+      AVAILABILITY_STATUSES.AVAILABLE
+    ]);
 
     await expect(
       prisma.order.update({
@@ -297,6 +325,16 @@ describe('PostgreSQL reverse auction winner selection', () => {
         }
       })
     ).rejects.toThrow('specification_snapshot is immutable once created');
+    await expect(
+      prisma.order.update({
+        where: {
+          id: order.id
+        },
+        data: {
+          bookingEndAt: new Date(order.bookingEndAt.getTime() + 60 * 60 * 1000)
+        }
+      })
+    ).rejects.toThrow('auction order schedule and pricing snapshot is immutable once created');
     expect(
       (
         await prisma.order.findUnique({
@@ -307,15 +345,138 @@ describe('PostgreSQL reverse auction winner selection', () => {
       ).specificationSnapshot
     ).toEqual(order.specificationSnapshot);
 
-    await orderService.cancel(order.id, buyerAuth(fixture));
+    await prisma.order.update({
+      where: {
+        id: order.id
+      },
+      data: {
+        status: ORDER_STATUSES.CONFIRMED,
+        confirmedAt: new Date()
+      }
+    });
 
-    expect(
-      await prisma.assetAvailability.findUnique({
+    await orderService.cancel(order.id, buyerAuth(fixture), {
+      reason: 'Kebutuhan layanan dibatalkan setelah konfirmasi.'
+    });
+
+    const [cancelledOrder, releasedAvailability, releasedWindows, cancellationTimeline] = await Promise.all([
+      prisma.order.findUnique({
+        where: {
+          id: order.id
+        }
+      }),
+      prisma.assetAvailability.findUnique({
         where: {
           id: fixture.availabilityIds[1]
         }
+      }),
+      prisma.assetAvailability.findMany({
+        where: {
+          assetId: fixture.assetIds[1]
+        }
+      }),
+      prisma.orderTimelineEvent.findFirst({
+        where: {
+          orderId: order.id,
+          eventType: 'CANCELLED'
+        }
       })
-    ).toMatchObject({ status: 'AVAILABLE' });
+    ]);
+
+    expect(cancelledOrder).toMatchObject({
+      status: ORDER_STATUSES.CANCELLED,
+      confirmedAt: expect.any(Date),
+      cancelledAt: expect.any(Date)
+    });
+    expect(releasedAvailability).toMatchObject({ status: AVAILABILITY_STATUSES.AVAILABLE });
+    expect(
+      releasedWindows.every((availability) => availability.status === AVAILABILITY_STATUSES.AVAILABLE)
+    ).toBe(true);
+    expect(cancellationTimeline).toMatchObject({
+      fromStatus: ORDER_STATUSES.CONFIRMED,
+      toStatus: ORDER_STATUSES.CANCELLED,
+      metadata: expect.objectContaining({
+        availabilityReleased: true
+      })
+    });
+  });
+
+  it('cancels an active job request, its reverse auction, and every open bid atomically', async () => {
+    const fixture = createFixture('request-cancellation');
+    await seedFixture(fixture);
+
+    const result = await serviceRequestService.cancel(fixture.serviceRequestId, buyerAuth(fixture));
+    const [serviceRequest, auction, bids, availabilities, orderCount] = await Promise.all([
+      prisma.serviceRequest.findUnique({ where: { id: fixture.serviceRequestId } }),
+      prisma.auction.findUnique({ where: { id: fixture.auctionId } }),
+      prisma.bid.findMany({ where: { auctionId: fixture.auctionId } }),
+      prisma.assetAvailability.findMany({
+        where: {
+          id: {
+            in: fixture.availabilityIds
+          }
+        }
+      }),
+      prisma.order.count({ where: { auctionId: fixture.auctionId } })
+    ]);
+
+    expect(result.status).toBe(SERVICE_REQUEST_STATUSES.CANCELLED);
+    expect(serviceRequest).toMatchObject({
+      status: SERVICE_REQUEST_STATUSES.CANCELLED,
+      cancelledAt: expect.any(Date)
+    });
+    expect(auction).toMatchObject({
+      status: AUCTION_STATUSES.CANCELLED,
+      cancelledAt: expect.any(Date)
+    });
+    expect(bids.every((bid) => bid.status === BID_STATUSES.REJECTED)).toBe(true);
+    expect(
+      availabilities.every((availability) => availability.status === AVAILABILITY_STATUSES.AVAILABLE)
+    ).toBe(true);
+    expect(orderCount).toBe(0);
+  });
+
+  it('serializes job-request cancellation against winner selection', async () => {
+    const fixture = createFixture('cancel-winner-race');
+    await seedFixture(fixture);
+
+    const results = await Promise.allSettled([
+      serviceRequestService.cancel(fixture.serviceRequestId, buyerAuth(fixture)),
+      auctionService.selectWinner(fixture.auctionId, buyerAuth(fixture), fixture.bidIds[0])
+    ]);
+    const [serviceRequest, auction, bids, availabilities, orders] = await Promise.all([
+      prisma.serviceRequest.findUnique({ where: { id: fixture.serviceRequestId } }),
+      prisma.auction.findUnique({ where: { id: fixture.auctionId } }),
+      prisma.bid.findMany({ where: { auctionId: fixture.auctionId } }),
+      prisma.assetAvailability.findMany({
+        where: {
+          id: {
+            in: fixture.availabilityIds
+          }
+        }
+      }),
+      prisma.order.findMany({ where: { auctionId: fixture.auctionId } })
+    ]);
+
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+
+    if (serviceRequest.status === SERVICE_REQUEST_STATUSES.CANCELLED) {
+      expect(auction.status).toBe(AUCTION_STATUSES.CANCELLED);
+      expect(orders).toHaveLength(0);
+      expect(bids.every((bid) => bid.status === BID_STATUSES.REJECTED)).toBe(true);
+      expect(
+        availabilities.every((availability) => availability.status === AVAILABILITY_STATUSES.AVAILABLE)
+      ).toBe(true);
+    } else {
+      expect(serviceRequest.status).toBe(SERVICE_REQUEST_STATUSES.CLOSED);
+      expect(auction.status).toBe(AUCTION_STATUSES.CLOSED);
+      expect(orders).toHaveLength(1);
+      expect(bids.filter((bid) => bid.status === BID_STATUSES.WINNING)).toHaveLength(1);
+      expect(
+        availabilities.filter((availability) => availability.status === AVAILABILITY_STATUSES.RESERVED)
+      ).toHaveLength(1);
+    }
   });
 
   it('rolls back winner selection when the matching availability version changes', async () => {
@@ -475,9 +636,9 @@ describe('PostgreSQL reverse auction winner selection', () => {
 
     expect(auction.status).toBe(AUCTION_STATUSES.OPEN);
     expect(serviceRequest.status).toBe(SERVICE_REQUEST_STATUSES.CANCELLED);
-    expect(availabilities.every((availability) => availability.status === AVAILABILITY_STATUSES.AVAILABLE)).toBe(
-      true
-    );
+    expect(
+      availabilities.every((availability) => availability.status === AVAILABILITY_STATUSES.AVAILABLE)
+    ).toBe(true);
     expect(bids.every((bid) => bid.status === BID_STATUSES.ACTIVE)).toBe(true);
     expect(
       await prisma.order.count({

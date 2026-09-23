@@ -15,6 +15,32 @@ export const routes: Routes = [
       import('./pages/dashboard-page/dashboard-page').then((m) => m.DashboardPage),
   },
   {
+    path: 'auth/forgot-password',
+    canActivate: [guestOnlyGuard],
+    data: { operation: 'forgot-password' },
+    loadComponent: () =>
+      import('./pages/account-access-page/account-access-page').then((m) => m.AccountAccessPage),
+  },
+  {
+    path: 'auth/reset-password',
+    data: { operation: 'reset-password' },
+    loadComponent: () =>
+      import('./pages/account-access-page/account-access-page').then((m) => m.AccountAccessPage),
+  },
+  {
+    path: 'auth/verify-email',
+    data: { operation: 'email-verification' },
+    loadComponent: () =>
+      import('./pages/account-access-page/account-access-page').then((m) => m.AccountAccessPage),
+  },
+  {
+    path: 'account/email-verification',
+    canActivate: [activeSessionGuard],
+    data: { operation: 'email-verification' },
+    loadComponent: () =>
+      import('./pages/account-access-page/account-access-page').then((m) => m.AccountAccessPage),
+  },
+  {
     path: 'auth',
     canActivate: [guestOnlyGuard],
     loadComponent: () => import('./pages/auth-page/auth-page').then((m) => m.AuthPage),
@@ -56,11 +82,32 @@ export const routes: Routes = [
       import('./pages/buyer-requests-page/buyer-requests-page').then((m) => m.BuyerRequestsPage),
   },
   {
-    path: 'seller/requests',
+    path: 'seller/requests/:auctionId/bid',
     canActivate: [roleGuard],
-    data: { roles: ['VENDOR'] },
+    data: { roles: ['VENDOR'], pageMode: 'BID' },
     loadComponent: () =>
       import('./pages/seller-requests-page/seller-requests-page').then((m) => m.SellerRequestsPage),
+  },
+  {
+    path: 'seller/requests/:auctionId',
+    canActivate: [roleGuard],
+    data: { roles: ['VENDOR'], pageMode: 'DETAIL' },
+    loadComponent: () =>
+      import('./pages/seller-requests-page/seller-requests-page').then((m) => m.SellerRequestsPage),
+  },
+  {
+    path: 'seller/requests',
+    canActivate: [roleGuard],
+    data: { roles: ['VENDOR'], pageMode: 'LIST' },
+    loadComponent: () =>
+      import('./pages/seller-requests-page/seller-requests-page').then((m) => m.SellerRequestsPage),
+  },
+  {
+    path: 'auctions/:id',
+    canActivate: [roleGuard],
+    data: { roles: ['BUYER', 'VENDOR'] },
+    loadComponent: () =>
+      import('./pages/auction-detail-page/auction-detail-page').then((m) => m.AuctionDetailPage),
   },
   {
     path: 'auctions',
@@ -89,9 +136,36 @@ export const routes: Routes = [
       import('./pages/rental-checkout-page/rental-checkout-page').then((m) => m.RentalCheckoutPage),
   },
   {
+    path: 'orders/rentals/:id/receipt',
+    canActivate: [roleGuard],
+    data: { roles: ['BUYER', 'VENDOR', 'ADMIN'], receiptTargetType: 'RENTAL_ORDER' },
+    loadComponent: () =>
+      import('./pages/transaction-receipt-page/transaction-receipt-page').then(
+        (m) => m.TransactionReceiptPage,
+      ),
+  },
+  {
+    path: 'orders/rentals/:id',
+    canActivate: [roleGuard],
+    data: { roles: ['BUYER', 'VENDOR', 'ADMIN'] },
+    loadComponent: () =>
+      import('./pages/rental-order-detail-page/rental-order-detail-page').then(
+        (m) => m.RentalOrderDetailPage,
+      ),
+  },
+  {
+    path: 'orders/:id/receipt',
+    canActivate: [roleGuard],
+    data: { roles: ['BUYER', 'VENDOR', 'ADMIN'], receiptTargetType: 'AUCTION_ORDER' },
+    loadComponent: () =>
+      import('./pages/transaction-receipt-page/transaction-receipt-page').then(
+        (m) => m.TransactionReceiptPage,
+      ),
+  },
+  {
     path: 'orders/:id',
     canActivate: [roleGuard],
-    data: { roles: ['BUYER', 'VENDOR'] },
+    data: { roles: ['BUYER', 'VENDOR', 'ADMIN'] },
     loadComponent: () =>
       import('./pages/auction-order-detail-page/auction-order-detail-page').then(
         (m) => m.AuctionOrderDetailPage,
@@ -108,6 +182,31 @@ export const routes: Routes = [
     canActivate: [activeSessionGuard],
     loadComponent: () =>
       import('./pages/notifications-page/notifications-page').then((m) => m.NotificationsPage),
+  },
+  {
+    path: 'admin/configuration',
+    canActivate: [roleGuard],
+    data: { roles: ['ADMIN'] },
+    loadComponent: () =>
+      import('./pages/admin-marketplace-config-page/admin-marketplace-config-page').then(
+        (m) => m.AdminMarketplaceConfigPage,
+      ),
+  },
+  {
+    path: 'admin/listings',
+    canActivate: [roleGuard],
+    data: { roles: ['ADMIN'] },
+    loadComponent: () =>
+      import('./pages/admin-listings-page/admin-listings-page').then((m) => m.AdminListingsPage),
+  },
+  {
+    path: 'admin/verifications',
+    canActivate: [roleGuard],
+    data: { roles: ['ADMIN'] },
+    loadComponent: () =>
+      import('./pages/admin-verifications-page/admin-verifications-page').then(
+        (m) => m.AdminVerificationsPage,
+      ),
   },
   {
     path: 'admin',

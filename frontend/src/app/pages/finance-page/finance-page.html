@@ -1,310 +1,418 @@
-<div class="page">
-  <header class="page-header">
+<div class="finance-page">
+  <header class="finance-header">
     <div>
-      <p class="page-kicker">Finance</p>
-      <h1 class="page-title">Wallet & simulated payment</h1>
-      <p class="page-subtitle">Top up wallet balance, then pay pending auction orders and direct rentals.</p>
+      <p class="eyebrow">Keuangan</p>
+      <h1>Wallet dan pembayaran</h1>
+      <p>Kelola saldo dan selesaikan pembayaran pesanan dari satu tempat.</p>
     </div>
-    <button type="button" class="btn secondary" [disabled]="loading()" (click)="load()">
-      <svg lucideRefreshCw size="17"></svg>
-      Refresh
+    <button
+      type="button"
+      class="refresh-button"
+      title="Muat ulang data keuangan"
+      aria-label="Muat ulang data keuangan"
+      [disabled]="loading()"
+      (click)="load()"
+    >
+      <svg lucideRefreshCw size="18"></svg>
     </button>
   </header>
 
   @if (notice()) {
-    <div class="alert ok">{{ notice() }}</div>
+    <div class="finance-alert success" role="status">{{ notice() }}</div>
   }
   @if (error()) {
-    <div class="alert stop">{{ error() }}</div>
+    <div class="finance-alert error" role="alert">{{ error() }}</div>
   }
   @if (highlightedTargetLabel(); as label) {
-    <div class="alert info">Selected payment target: {{ label }}</div>
+    <div class="finance-alert info">Pembayaran yang akan ditinjau: {{ label }}</div>
   }
 
-  <section class="grid three">
-    <article class="panel metric green">
-      <span>Wallet balance</span>
-      <strong>{{ wallet()?.currency || 'IDR' }} {{ wallet()?.balance || 0 | number: '1.0-0' }}</strong>
-    </article>
-    <article class="panel metric orange">
-      <span>Pending payment</span>
-      <strong>IDR {{ totalPendingAmount() | number: '1.0-0' }}</strong>
-    </article>
-    <article class="panel metric blue">
-      <span>Successful payments</span>
-      <strong>{{ confirmedPayments() }}</strong>
-    </article>
-  </section>
+  <section class="wallet-overview" aria-label="Ringkasan wallet">
+    <article class="balance-card">
+      <header>
+        <span class="wallet-label"><svg lucideWalletCards size="18"></svg> Wallet Saya</span>
+        <span class="simulation-badge">Simulasi</span>
+      </header>
 
-  <section class="grid two">
-    <article class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Top Up Wallet</h2>
-        <svg lucideBanknoteArrowUp size="18"></svg>
+      <div class="balance-copy">
+        <span>Saldo tersedia</span>
+        <strong>
+          <small>{{ currencyLabel(wallet()?.currency) }}</small>
+          {{ wallet()?.balance || 0 | number: '1.0-0' }}
+        </strong>
       </div>
-      <form class="panel-body form-grid" [formGroup]="topUpForm" (ngSubmit)="topUp()">
-        <div class="inline-fields">
-          <div class="field">
-            <label for="top-up-amount">Amount</label>
-            <input id="top-up-amount" type="number" formControlName="amount" />
-          </div>
-          <div class="field">
-            <label for="top-up-currency">Currency</label>
-            <input id="top-up-currency" type="text" formControlName="currency" />
-          </div>
+
+      <footer>
+        <div>
+          <span>Tagihan menunggu</span>
+          <strong>
+            {{ currencyLabel(wallet()?.currency) }}
+            {{ totalPendingAmount() | number: '1.0-0' }}
+          </strong>
         </div>
-        <div class="field">
-          <label for="top-up-description">Description</label>
+        <div>
+          <span>Pembayaran berhasil</span>
+          <strong>{{ confirmedPayments() }} transaksi</strong>
+        </div>
+      </footer>
+    </article>
+
+    <section class="top-up-panel" aria-labelledby="top-up-title">
+      <header>
+        <div>
+          <h2 id="top-up-title">Isi saldo</h2>
+          <p>Tambahkan saldo simulasi sebelum membayar pesanan.</p>
+        </div>
+        <svg lucideBanknoteArrowUp size="21"></svg>
+      </header>
+
+      <form [formGroup]="topUpForm" (ngSubmit)="topUp()">
+        <div class="quick-amounts" aria-label="Pilihan nominal cepat">
+          @for (amount of [500000, 1000000, 2000000]; track amount) {
+            <button type="button" (click)="chooseTopUpAmount(amount)">
+              Rp {{ amount | number: '1.0-0' }}
+            </button>
+          }
+        </div>
+
+        <div class="amount-fields">
+          <label class="amount-field">
+            <span>Nominal isi saldo</span>
+            <div>
+              <span>{{ currencyLabel(topUpForm.controls.currency.value) }}</span>
+              <input
+                id="top-up-amount"
+                type="number"
+                min="1"
+                formControlName="amount"
+                aria-label="Nominal isi saldo"
+              />
+            </div>
+          </label>
+
+          <label class="currency-field">
+            <span>Mata uang</span>
+            <input id="top-up-currency" type="text" maxlength="3" formControlName="currency" />
+          </label>
+        </div>
+
+        <label class="description-field">
+          <span>Keterangan</span>
           <input id="top-up-description" type="text" formControlName="description" />
-        </div>
-        <button type="submit" class="btn primary" [disabled]="topUpForm.invalid || actionBusy()">
-          <svg lucideWalletCards size="17"></svg>
-          Top Up
+        </label>
+
+        <button type="submit" class="top-up-button" [disabled]="topUpForm.invalid || actionBusy()">
+          <svg lucideBanknoteArrowUp size="17"></svg>
+          Tambah saldo
         </button>
       </form>
-    </article>
 
-    <article class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Payment Rules</h2>
-        <svg lucideCreditCard size="18"></svg>
-      </div>
-      <div class="panel-body rule-list">
-        <div>
-          <span class="status wait">STEP 1</span>
-          <strong>Top up wallet</strong>
-        </div>
-        <div>
-          <span class="status wait">STEP 2</span>
-          <strong>Pay pending order or rental</strong>
-        </div>
-        <div>
-          <span class="status ok">SUCCESS</span>
-          <strong>Target becomes confirmed</strong>
-        </div>
-      </div>
-    </article>
+      <p class="simulation-note">
+        Saldo ini hanya digunakan untuk simulasi pembayaran di dalam aplikasi.
+      </p>
+    </section>
   </section>
 
-  <section class="panel">
-    <div class="panel-header">
-      <h2 class="panel-title">Pending Payables</h2>
-    </div>
-    <div class="table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Type</th>
-            <th>Reference</th>
-            <th>Status</th>
-            <th>Amount</th>
-            <th>Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (order of pendingAuctionOrders(); track order.id) {
-            <tr [class.highlighted-row]="isHighlighted('AUCTION_ORDER', order.id)">
-              <td>
-                <strong>Auction Order</strong>
-                <div class="muted">{{ order.orderType }}</div>
-              </td>
-              <td>{{ order.id }}</td>
-              <td>
-                <span class="status wait">{{ order.status }}</span>
-              </td>
-              <td>{{ order.currency }} {{ order.amount | number: '1.0-0' }}</td>
-              <td>
-                <button type="button" class="btn secondary" [disabled]="actionBusy()" (click)="openAuctionReview(order)">
-                  <svg lucideEye size="16"></svg>
-                  Review
-                </button>
-              </td>
-            </tr>
-          }
-          @for (rental of pendingRentals(); track rental.id) {
-            <tr [class.highlighted-row]="isHighlighted('RENTAL_ORDER', rental.id)">
-              <td>
-                <strong>Direct Rental</strong>
-                <div class="muted">RENTAL_ORDER</div>
-              </td>
-              <td>{{ rental.id }}</td>
-              <td>
-                <span class="status wait">{{ rental.status }}</span>
-              </td>
-              <td>{{ rental.currency }} {{ rental.priceAmount | number: '1.0-0' }}</td>
-              <td>
-                <button type="button" class="btn secondary" [disabled]="actionBusy()" (click)="openRentalReview(rental)">
-                  <svg lucideEye size="16"></svg>
-                  Review
-                </button>
-              </td>
-            </tr>
-          }
-          @if (pendingAuctionOrders().length === 0 && pendingRentals().length === 0) {
-            <tr>
-              <td colspan="5" class="muted">No pending payable items.</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
+  <section class="bills-section" aria-labelledby="pending-bills-title">
+    <header class="section-heading">
+      <div>
+        <p>Perlu diselesaikan</p>
+        <h2 id="pending-bills-title">Tagihan tertunda</h2>
+      </div>
+      <span> {{ pendingAuctionOrders().length + pendingRentals().length }} tagihan </span>
+    </header>
+
+    @if (pendingAuctionOrders().length > 0 || pendingRentals().length > 0) {
+      <div class="bill-list">
+        @for (order of pendingAuctionOrders(); track order.id) {
+          <article class="bill-row" [class.highlighted]="isHighlighted('AUCTION_ORDER', order.id)">
+            <span class="bill-icon auction"><svg lucideReceiptText size="21"></svg></span>
+            <div class="bill-copy">
+              <div class="bill-title-row">
+                <div>
+                  <span>Lelang balik</span>
+                  <h3>{{ order.auction?.title || 'Pesanan hasil lelang' }}</h3>
+                </div>
+                <span class="payment-status"><i></i>{{ statusLabel(order.status) }}</span>
+              </div>
+              <p>
+                Pesanan #{{ shortReference(order.id) }}
+                <span aria-hidden="true">&middot;</span>
+                {{ orderTypeLabel(order.orderType) }}
+              </p>
+            </div>
+            <div class="bill-amount">
+              <span>Total pembayaran</span>
+              <strong>
+                {{ currencyLabel(order.currency) }} {{ order.amount | number: '1.0-0' }}
+              </strong>
+            </div>
+            <button
+              type="button"
+              class="review-button"
+              [disabled]="actionBusy()"
+              (click)="openAuctionReview(order)"
+            >
+              Tinjau
+              <svg lucideEye size="17"></svg>
+            </button>
+          </article>
+        }
+
+        @for (rental of pendingRentals(); track rental.id) {
+          <article class="bill-row" [class.highlighted]="isHighlighted('RENTAL_ORDER', rental.id)">
+            <span class="bill-icon rental"><svg lucideCreditCard size="21"></svg></span>
+            <div class="bill-copy">
+              <div class="bill-title-row">
+                <div>
+                  <span>Sewa langsung</span>
+                  <h3>{{ rental.asset?.name || 'Pesanan sewa' }}</h3>
+                </div>
+                <span class="payment-status"><i></i>{{ statusLabel(rental.status) }}</span>
+              </div>
+              <p>
+                Pesanan #{{ shortReference(rental.id) }}
+                @if (rental.vendor?.name || rental.asset?.owner?.name) {
+                  <span aria-hidden="true">&middot;</span>
+                  {{ rental.vendor?.name || rental.asset?.owner?.name }}
+                }
+              </p>
+            </div>
+            <div class="bill-amount">
+              <span>Total pembayaran</span>
+              <strong>
+                {{ currencyLabel(rental.currency) }}
+                {{ rental.priceAmount | number: '1.0-0' }}
+              </strong>
+            </div>
+            <button
+              type="button"
+              class="review-button"
+              [disabled]="actionBusy()"
+              (click)="openRentalReview(rental)"
+            >
+              Tinjau
+              <svg lucideEye size="17"></svg>
+            </button>
+          </article>
+        }
+      </div>
+    } @else {
+      <div class="bills-empty">
+        <span><svg lucideCreditCard size="25"></svg></span>
+        <div>
+          <h3>Semua pembayaran sudah selesai</h3>
+          <p>Tagihan baru dari sewa atau lelang akan tampil di sini.</p>
+        </div>
+      </div>
+    }
   </section>
 
-  <section class="grid two">
-    <article class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Payment History</h2>
-        <svg lucideReceiptText size="18"></svg>
+  <section class="history-section" aria-labelledby="finance-history-title">
+    <header class="history-header">
+      <div>
+        <p>Aktivitas</p>
+        <h2 id="finance-history-title">Riwayat keuangan</h2>
       </div>
-      <div class="table-wrap">
-        <table class="data-table compact">
+      <div class="history-tabs" role="tablist" aria-label="Jenis riwayat">
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="historyView() === 'PAYMENTS'"
+          [class.active]="historyView() === 'PAYMENTS'"
+          (click)="historyView.set('PAYMENTS')"
+        >
+          Pembayaran
+        </button>
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="historyView() === 'WALLET'"
+          [class.active]="historyView() === 'WALLET'"
+          (click)="historyView.set('WALLET')"
+        >
+          Mutasi wallet
+        </button>
+      </div>
+    </header>
+
+    @if (historyView() === 'PAYMENTS') {
+      <div class="history-table-wrap" role="tabpanel">
+        <table class="history-table">
           <thead>
             <tr>
-              <th>Target</th>
+              <th>Transaksi</th>
               <th>Status</th>
-              <th>Amount</th>
-              <th>Paid</th>
+              <th>Tanggal</th>
+              <th class="align-right">Nominal</th>
             </tr>
           </thead>
           <tbody>
             @for (payment of payments(); track payment.id) {
-              <tr [class.highlighted-row]="isPaymentHighlighted(payment)">
-                <td>
-                  <strong>{{ payment.targetType }}</strong>
-                  <div class="muted">{{ payment.orderId || payment.rentalOrderId }}</div>
+              <tr [class.highlighted]="isPaymentHighlighted(payment)">
+                <td data-label="Transaksi">
+                  <strong>{{ paymentTargetLabel(payment.targetType) }}</strong>
+                  <span>#{{ shortReference(payment.orderId || payment.rentalOrderId) }}</span>
                 </td>
-                <td>
-                  <span
-                    class="status"
-                    [class.ok]="statusClass(payment.status) === 'ok'"
-                    [class.wait]="statusClass(payment.status) === 'wait'"
-                    [class.stop]="statusClass(payment.status) === 'stop'"
-                  >
-                    {{ payment.status }}
+                <td data-label="Status">
+                  <span class="history-status" [attr.data-status]="statusClass(payment.status)">
+                    <i></i>{{ statusLabel(payment.status) }}
                   </span>
                 </td>
-                <td>{{ payment.currency }} {{ payment.amount | number: '1.0-0' }}</td>
-                <td>{{ payment.paidAt || payment.createdAt | date: 'dd MMM HH:mm' }}</td>
+                <td data-label="Tanggal">
+                  {{ payment.paidAt || payment.createdAt | date: 'dd MMM yyyy, HH:mm' }}
+                </td>
+                <td data-label="Nominal" class="align-right">
+                  <strong>
+                    {{ currencyLabel(payment.currency) }} {{ payment.amount | number: '1.0-0' }}
+                  </strong>
+                </td>
               </tr>
             }
             @if (payments().length === 0) {
               <tr>
-                <td colspan="4" class="muted">No payment history yet.</td>
+                <td colspan="4" class="history-empty">Belum ada riwayat pembayaran.</td>
               </tr>
             }
           </tbody>
         </table>
       </div>
-    </article>
-
-    <article class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Wallet Ledger</h2>
-        <svg lucideWalletCards size="18"></svg>
-      </div>
-      <div class="table-wrap">
-        <table class="data-table compact">
+    } @else {
+      <div class="history-table-wrap" role="tabpanel">
+        <table class="history-table">
           <thead>
             <tr>
-              <th>Type</th>
-              <th>Amount</th>
-              <th>Balance</th>
-              <th>Date</th>
+              <th>Aktivitas</th>
+              <th>Tanggal</th>
+              <th>Saldo akhir</th>
+              <th class="align-right">Perubahan</th>
             </tr>
           </thead>
           <tbody>
             @for (transaction of transactions(); track transaction.id) {
               <tr>
-                <td>
-                  <strong>{{ transaction.type }}</strong>
-                  <div class="muted">{{ transaction.description }}</div>
+                <td data-label="Aktivitas">
+                  <strong>{{ transactionTypeLabel(transaction.type) }}</strong>
+                  <span>{{ transactionDescriptionLabel(transaction.description) }}</span>
                 </td>
-                <td>{{ transaction.currency }} {{ transaction.amount | number: '1.0-0' }}</td>
-                <td>{{ transaction.currency }} {{ transaction.balanceAfter | number: '1.0-0' }}</td>
-                <td>{{ transaction.createdAt | date: 'dd MMM HH:mm' }}</td>
+                <td data-label="Tanggal">
+                  {{ transaction.createdAt | date: 'dd MMM yyyy, HH:mm' }}
+                </td>
+                <td data-label="Saldo akhir">
+                  {{ currencyLabel(transaction.currency) }}
+                  {{ transaction.balanceAfter | number: '1.0-0' }}
+                </td>
+                <td
+                  data-label="Perubahan"
+                  class="align-right transaction-amount"
+                  [class.credit]="transaction.type === 'TOP_UP' || transaction.type === 'REFUND'"
+                >
+                  <strong>
+                    {{ transaction.type === 'PAYMENT' ? '-' : '+'
+                    }}{{ currencyLabel(transaction.currency) }}
+                    {{ transaction.amount | number: '1.0-0' }}
+                  </strong>
+                </td>
               </tr>
             }
             @if (transactions().length === 0) {
               <tr>
-                <td colspan="4" class="muted">No wallet ledger entries yet.</td>
+                <td colspan="4" class="history-empty">Belum ada mutasi wallet.</td>
               </tr>
             }
           </tbody>
         </table>
       </div>
-    </article>
+    }
   </section>
 
   @if (selectedPayable(); as payable) {
     <div class="modal-backdrop" (click)="closeReview()">
-      <section class="payment-drawer" role="dialog" aria-modal="true" aria-label="Payment review" (click)="$event.stopPropagation()">
+      <section
+        class="payment-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Tinjauan pembayaran"
+        (click)="$event.stopPropagation()"
+      >
         <header class="drawer-header">
           <div>
-            <span class="status wait">{{ payable.status }}</span>
+            <span class="drawer-eyebrow">Tinjauan pembayaran</span>
             <h2>{{ payable.title }}</h2>
-            <p>{{ payable.subtitle }}</p>
+            <p>{{ payable.subtitle }} #{{ shortReference(payable.targetId) }}</p>
           </div>
-          <button type="button" class="icon-button" title="Close" (click)="closeReview()">
+          <button type="button" class="icon-button" title="Tutup" (click)="closeReview()">
             <svg lucideX size="18"></svg>
           </button>
         </header>
 
-        <div class="review-metrics">
-          <div>
-            <span>Amount</span>
-            <strong>{{ payable.currency }} {{ payable.amount | number: '1.0-0' }}</strong>
-          </div>
-          <div>
-            <span>Wallet</span>
-            <strong>{{ wallet()?.currency || payable.currency }} {{ wallet()?.balance || 0 | number: '1.0-0' }}</strong>
-          </div>
-          <div [class.balance-stop]="selectedShortfall() > 0" [class.balance-ok]="selectedShortfall() === 0">
-            <span>After Payment</span>
-            <strong>{{ payable.currency }} {{ selectedBalanceAfter() || 0 | number: '1.0-0' }}</strong>
-          </div>
+        <div class="drawer-amount">
+          <span>Total yang dibayar</span>
+          <strong>
+            {{ currencyLabel(payable.currency) }} {{ payable.amount | number: '1.0-0' }}
+          </strong>
+          <small><i></i>{{ statusLabel(payable.status) }}</small>
         </div>
+
+        <dl class="review-list">
+          <div>
+            <dt>Listing</dt>
+            <dd>{{ payable.assetName }}</dd>
+          </div>
+          <div>
+            <dt>Seller</dt>
+            <dd>{{ payable.vendorLabel }}</dd>
+          </div>
+          <div>
+            <dt>Jadwal</dt>
+            <dd>{{ payable.scheduleLabel }}</dd>
+          </div>
+          <div>
+            <dt>Referensi</dt>
+            <dd>{{ payable.referenceLabel }}</dd>
+          </div>
+        </dl>
+
+        <section class="balance-preview" [class.insufficient]="selectedShortfall() > 0">
+          <div>
+            <span>Saldo wallet</span>
+            <strong>
+              {{ currencyLabel(wallet()?.currency || payable.currency) }}
+              {{ wallet()?.balance || 0 | number: '1.0-0' }}
+            </strong>
+          </div>
+          <div>
+            <span>Saldo setelah bayar</span>
+            <strong>
+              {{ currencyLabel(payable.currency) }}
+              {{ selectedBalanceAfter() || 0 | number: '1.0-0' }}
+            </strong>
+          </div>
+        </section>
 
         @if (selectedShortfall() > 0) {
           <div class="shortfall-callout">
             <div>
-              <span class="status stop">Insufficient balance</span>
-              <strong>Need {{ payable.currency }} {{ selectedShortfall() | number: '1.0-0' }} more.</strong>
+              <strong>Saldo belum cukup</strong>
+              <span>
+                Tambahkan {{ currencyLabel(payable.currency) }}
+                {{ selectedShortfall() | number: '1.0-0' }} untuk melanjutkan.
+              </span>
             </div>
-            <button type="button" class="btn secondary" (click)="prepareShortfallTopUp()">
-              <svg lucideBanknoteArrowUp size="16"></svg>
-              Prepare Top Up
-            </button>
+            <button type="button" (click)="prepareShortfallTopUp()">Siapkan isi saldo</button>
           </div>
         }
 
-        <div class="review-list">
-          <div>
-            <span>Reference</span>
-            <strong>{{ payable.referenceLabel }}</strong>
-          </div>
-          <div>
-            <span>Target ID</span>
-            <strong>{{ payable.targetId }}</strong>
-          </div>
-          <div>
-            <span>Asset</span>
-            <strong>{{ payable.assetName }}</strong>
-          </div>
-          <div>
-            <span>Vendor</span>
-            <strong>{{ payable.vendorLabel }}</strong>
-          </div>
-          <div>
-            <span>Schedule</span>
-            <strong>{{ payable.scheduleLabel }}</strong>
-          </div>
-        </div>
-
         <footer class="drawer-actions">
-          <button type="button" class="btn secondary" (click)="closeReview()">Cancel</button>
-          <button type="button" class="btn primary" [disabled]="actionBusy() || !canPaySelected()" (click)="paySelected()">
+          <button type="button" class="cancel-button" (click)="closeReview()">Batal</button>
+          <button
+            type="button"
+            class="pay-button"
+            [disabled]="actionBusy() || !canPaySelected()"
+            (click)="paySelected()"
+          >
             <svg lucideCreditCard size="17"></svg>
-            Pay from Wallet
+            Bayar sekarang
           </button>
         </footer>
       </section>

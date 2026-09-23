@@ -1,187 +1,388 @@
 <div class="catalog-page">
-  <header class="catalog-header">
-    <div>
-      <p class="eyebrow">Sewa langsung</p>
-      <h1>Temukan layanan yang tersedia</h1>
-      <p>Pilih listing, periksa jadwal, lalu lanjutkan ke pemesanan.</p>
-    </div>
-    <button
-      type="button"
-      class="refresh-button"
-      title="Muat ulang katalog"
-      [disabled]="loading()"
-      (click)="load()"
-    >
-      <svg lucideRefreshCw size="18"></svg>
-    </button>
-  </header>
+  <form class="catalog-experience" [formGroup]="filterForm" (ngSubmit)="applyFilters()">
+    <header class="catalog-intro">
+      <div class="intro-copy">
+        <p class="eyebrow">Marketplace / Sewa langsung + Lelang balik</p>
+        <h1>Temukan ruang dan peralatan yang siap disewa.</h1>
+        <p>Bandingkan jadwal, spesifikasi, dan seller terverifikasi sebelum memesan.</p>
+      </div>
 
-  <app-rental-flow-steps [current]="1" />
+      <div class="search-tools">
+        <label class="search-control">
+          <svg lucideSearch size="22"></svg>
+          <input
+            type="search"
+            formControlName="query"
+            placeholder="Cari layanan, seller, lokasi, atau kategori..."
+          />
+        </label>
+        <div class="marketplace-modes" aria-label="Mode marketplace">
+          <button type="submit" class="active">Sewa langsung</button>
+          <a routerLink="/buyer/requests">Buat permintaan</a>
+        </div>
+      </div>
+    </header>
 
-  <form class="catalog-toolbar" [formGroup]="filterForm" (ngSubmit)="applyFilters()">
-    <label class="search-control">
-      <svg lucideSearch size="18"></svg>
-      <input
-        type="search"
-        formControlName="query"
-        placeholder="Cari layanan, seller, atau lokasi"
-      />
-    </label>
+    <div class="catalog-main">
+      <aside class="filter-rail" aria-label="Filter pencarian">
+        <header class="filter-head">
+          <h2>Filter pencarian</h2>
+          <button type="button" (click)="clearFilters()">Reset</button>
+        </header>
 
-    <label class="select-control">
-      <span>Kategori</span>
-      <select formControlName="assetType">
-        <option value="">Semua kategori</option>
-        <option value="DOCUMENT_HANDLING">Penanganan Dokumen</option>
-        <option value="COURIER_SERVICE">Layanan Kurir</option>
-        <option value="VEHICLE">Kendaraan</option>
-        <option value="WAREHOUSE">Gudang</option>
-        <option value="MANPOWER">Tenaga Kerja</option>
-        <option value="OTHER">Layanan Lain</option>
-      </select>
-    </label>
+        <section class="filter-group">
+          <h3>Jadwal</h3>
+          <label class="rail-field date-control">
+            <span>Mulai setelah</span>
+            <input type="datetime-local" formControlName="startFrom" />
+          </label>
+        </section>
 
-    <label class="date-control">
-      <span>Mulai setelah</span>
-      <input type="datetime-local" formControlName="startFrom" />
-    </label>
+        <section class="filter-group">
+          <h3>Kategori</h3>
+          <label class="rail-field select-control">
+            <span>Kategori</span>
+            <select formControlName="categoryId" (change)="chooseCategory($event)">
+              <option value="">Semua kategori</option>
+              @for (category of categories(); track category.id) {
+                <option [value]="category.id">{{ category.name }}</option>
+              }
+            </select>
+          </label>
+        </section>
 
-    <label class="price-control">
-      <span>Budget maksimum</span>
-      <input type="number" min="0" formControlName="maxPrice" placeholder="Rp" />
-    </label>
+        <section class="filter-group">
+          <h3>Budget maksimum</h3>
+          <label class="rail-field price-control">
+            <span>Nilai maksimum</span>
+            <span class="currency-input">
+              <span>Rp</span>
+              <input type="number" min="0" formControlName="maxPrice" placeholder="15.000.000" />
+            </span>
+          </label>
+        </section>
 
-    <button type="submit" class="filter-button">
-      <svg lucideSearch size="17"></svg>
-      Terapkan
-    </button>
-    @if (activeFilterCount() > 0) {
-      <button type="button" class="clear-button" title="Hapus filter" (click)="clearFilters()">
-        <svg lucideX size="17"></svg>
-      </button>
-    }
-  </form>
+        @if (selectedCategory(); as category) {
+          @if (filterableAttributes().length > 0) {
+            <section
+              class="filter-group attribute-filter-panel"
+              [attr.aria-label]="'Spesifikasi ' + category.name"
+            >
+              <header>
+                <svg lucideListFilter size="17"></svg>
+                <div>
+                  <h3>Spesifikasi {{ category.name }}</h3>
+                  <small>{{ filterableAttributes().length }} filter tersedia</small>
+                </div>
+              </header>
 
-  <div class="catalog-summary">
-    <p>
-      <strong>{{ listings().length }}</strong>
-      listing tersedia
-      @if (activeFilterCount() > 0) {
-        <span>{{ activeFilterCount() }} filter aktif</span>
-      }
-    </p>
-    <label>
-      <span>Urutkan</span>
-      <select [value]="sortMode()" (change)="changeSort($any($event.target).value)">
-        <option value="SOONEST">Jadwal terdekat</option>
-        <option value="PRICE_ASC">Harga terendah</option>
-        <option value="PRICE_DESC">Harga tertinggi</option>
-      </select>
-    </label>
-  </div>
+              <div class="attribute-filter-grid">
+                @for (attribute of filterableAttributes(); track attribute.id) {
+                  <div class="attribute-control">
+                    <label [for]="'catalog-attribute-' + attribute.id">{{ attribute.label }}</label>
 
-  @if (error()) {
-    <div class="catalog-alert" role="alert">{{ error() }}</div>
-  }
-
-  @if (loading()) {
-    <section class="listing-grid" aria-label="Memuat katalog">
-      @for (item of [1, 2, 3, 4]; track item) {
-        <article class="listing-card skeleton-card">
-          <div class="skeleton visual"></div>
-          <div class="skeleton line wide"></div>
-          <div class="skeleton line"></div>
-          <div class="skeleton line short"></div>
-        </article>
-      }
-    </section>
-  } @else if (listings().length > 0) {
-    <section class="listing-grid" aria-label="Katalog sewa">
-      @for (listing of listings(); track listing.asset.id) {
-        <article class="listing-card">
-          <div
-            class="listing-visual"
-            [class.has-image]="listingImageUrl(listing.asset)"
-            [attr.data-type]="listing.asset.assetType"
-          >
-            @if (listingImageUrl(listing.asset); as imageUrl) {
-              <img [src]="imageUrl" [alt]="listing.asset.name" loading="lazy" />
-            } @else {
-              @switch (listing.asset.assetType) {
-                @case ('COURIER_SERVICE') {
-                  <svg lucideTruck size="38"></svg>
+                    @switch (attribute.attributeType?.valueType) {
+                      @case ('NUMBER') {
+                        <div class="number-range">
+                          <input
+                            [id]="'catalog-attribute-' + attribute.id"
+                            type="number"
+                            [attr.min]="attribute.validation?.['min'] ?? null"
+                            [attr.max]="attribute.validation?.['max'] ?? null"
+                            [value]="attributeFilterValue(attribute.id, 'min')"
+                            [attr.aria-label]="attribute.label + ' minimum'"
+                            placeholder="Min."
+                            (input)="updateAttributeFilter(attribute.id, 'min', $event)"
+                          />
+                          <span>-</span>
+                          <input
+                            type="number"
+                            [attr.min]="attribute.validation?.['min'] ?? null"
+                            [attr.max]="attribute.validation?.['max'] ?? null"
+                            [value]="attributeFilterValue(attribute.id, 'max')"
+                            [attr.aria-label]="attribute.label + ' maksimum'"
+                            placeholder="Maks."
+                            (input)="updateAttributeFilter(attribute.id, 'max', $event)"
+                          />
+                        </div>
+                      }
+                      @case ('BOOLEAN') {
+                        <select
+                          [id]="'catalog-attribute-' + attribute.id"
+                          [value]="attributeFilterValue(attribute.id, 'value')"
+                          (change)="updateAttributeFilter(attribute.id, 'value', $event)"
+                        >
+                          <option value="">Semua</option>
+                          <option value="true">Tersedia</option>
+                          <option value="false">Tidak tersedia</option>
+                        </select>
+                      }
+                      @case ('SINGLE_SELECT') {
+                        <select
+                          [id]="'catalog-attribute-' + attribute.id"
+                          [value]="attributeFilterValue(attribute.id, 'value')"
+                          (change)="updateAttributeFilter(attribute.id, 'value', $event)"
+                        >
+                          <option value="">Semua pilihan</option>
+                          @for (option of attributeOptions(attribute); track option) {
+                            <option [value]="option">{{ attributeOptionLabel(option) }}</option>
+                          }
+                        </select>
+                      }
+                      @default {
+                        <input
+                          [id]="'catalog-attribute-' + attribute.id"
+                          type="search"
+                          [value]="attributeFilterValue(attribute.id, 'value')"
+                          placeholder="Semua nilai"
+                          (input)="updateAttributeFilter(attribute.id, 'value', $event)"
+                        />
+                      }
+                    }
+                  </div>
                 }
-                @case ('WAREHOUSE') {
-                  <svg lucideWarehouse size="38"></svg>
-                }
-                @case ('MANPOWER') {
-                  <svg lucideUsers size="38"></svg>
-                }
-                @case ('DOCUMENT_HANDLING') {
-                  <svg lucideFileText size="38"></svg>
-                }
-                @default {
-                  <svg lucideBoxes size="38"></svg>
-                }
+              </div>
+            </section>
+          }
+        }
+
+        <div class="filter-actions">
+          <button type="submit" class="filter-button">
+            <svg lucideSearch size="17"></svg>
+            Terapkan
+          </button>
+          @if (activeFilterCount() > 0) {
+            <button
+              type="button"
+              class="clear-button"
+              title="Hapus filter"
+              (click)="clearFilters()"
+            >
+              <svg lucideX size="17"></svg>
+            </button>
+          }
+        </div>
+      </aside>
+
+      <main class="catalog-results">
+        <header class="results-heading">
+          <div>
+            <h2>Pilihan yang tersedia</h2>
+            <p>
+              {{ listings().length }} listing sesuai dengan filter Anda
+              @if (activeFilterCount() > 0) {
+                <span>{{ activeFilterCount() }} filter aktif</span>
+              }
+            </p>
+          </div>
+          <div class="result-actions">
+            <label class="sort-control">
+              <span>Urutkan</span>
+              <select [value]="sortMode()" (change)="changeSort($any($event.target).value)">
+                <option value="SOONEST">Paling relevan</option>
+                <option value="PRICE_ASC">Harga terendah</option>
+                <option value="PRICE_DESC">Harga tertinggi</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              class="refresh-button"
+              title="Muat ulang katalog"
+              [disabled]="loading()"
+              (click)="load()"
+            >
+              <svg lucideRefreshCw size="18"></svg>
+            </button>
+          </div>
+        </header>
+
+        @if (categories().length > 0) {
+          <section class="category-strip" aria-label="Kategori populer">
+            @for (category of categories(); track category.id; let index = $index) {
+              @if (index < 4) {
+                <button
+                  type="button"
+                  class="category-card"
+                  [class.active]="selectedCategoryId() === category.id"
+                  (click)="selectCategory(category.id)"
+                >
+                  <span class="category-icon">
+                    @switch (index % 4) {
+                      @case (0) {
+                        <svg lucideWarehouse size="26"></svg>
+                      }
+                      @case (1) {
+                        <svg lucideTruck size="26"></svg>
+                      }
+                      @case (2) {
+                        <svg lucideUsers size="26"></svg>
+                      }
+                      @default {
+                        <svg lucideFileText size="26"></svg>
+                      }
+                    }
+                  </span>
+                  <span class="category-copy">
+                    <strong>{{ category.name }}</strong>
+                    <small>{{ listingCountForCategory(category.id) }} tersedia</small>
+                  </span>
+                </button>
               }
             }
-            <span>{{ assetTypeLabel(listing.asset.assetType) }}</span>
-          </div>
+          </section>
+        }
 
-          <div class="listing-content">
-            <div class="listing-title-row">
-              <div>
-                <p class="category-label">{{ assetTypeLabel(listing.asset.assetType) }}</p>
-                <h2>{{ listing.asset.name }}</h2>
-              </div>
-              @if (listing.asset.owner?.verificationStatus === 'VERIFIED') {
-                <span class="verified" title="Seller terverifikasi"
-                  ><svg lucideCheckCircle2 size="16"></svg
-                ></span>
+        @if (error()) {
+          <div class="catalog-alert" role="alert">{{ error() }}</div>
+        }
+
+        <div class="results-layout">
+          @if (loading()) {
+            <section class="listing-grid" aria-label="Memuat katalog">
+              @for (item of [1, 2, 3, 4]; track item) {
+                <article class="listing-card skeleton-card">
+                  <div class="skeleton visual"></div>
+                  <div class="skeleton line wide"></div>
+                  <div class="skeleton line"></div>
+                  <div class="skeleton line short"></div>
+                </article>
               }
-            </div>
+            </section>
+          } @else if (listings().length > 0) {
+            <section class="listing-grid" aria-label="Katalog sewa">
+              @for (listing of listings(); track listing.asset.id) {
+                <article class="listing-card">
+                  <div
+                    class="listing-visual"
+                    [class.has-image]="listingImageUrl(listing.asset)"
+                    [attr.data-type]="listing.asset.assetType"
+                  >
+                    @if (listingImageUrl(listing.asset); as imageUrl) {
+                      <img [src]="imageUrl" [alt]="listing.asset.name" loading="lazy" />
+                    } @else {
+                      @switch (listing.asset.assetType) {
+                        @case ('COURIER_SERVICE') {
+                          <svg lucideTruck size="38"></svg>
+                        }
+                        @case ('WAREHOUSE') {
+                          <svg lucideWarehouse size="38"></svg>
+                        }
+                        @case ('MANPOWER') {
+                          <svg lucideUsers size="38"></svg>
+                        }
+                        @case ('DOCUMENT_HANDLING') {
+                          <svg lucideFileText size="38"></svg>
+                        }
+                        @default {
+                          <svg lucideBoxes size="38"></svg>
+                        }
+                      }
+                    }
+                    @if (listing.asset.owner?.verificationStatus === 'VERIFIED') {
+                      <span class="verified-chip"><i></i>Seller terverifikasi</span>
+                    }
+                  </div>
 
-            <p class="description">
-              {{ listing.asset.description || 'Informasi layanan tersedia pada halaman detail.' }}
-            </p>
+                  <div class="listing-content">
+                    <div class="listing-meta-row">
+                      <p class="category-label"><i></i>{{ categoryLabel(listing.asset) }}</p>
+                      <span>{{ listing.asset.baseLocation }}</span>
+                    </div>
 
-            <div class="listing-meta">
-              <span><svg lucideMapPin size="15"></svg>{{ listing.asset.baseLocation }}</span>
-              <span
-                ><svg lucideCalendarDays size="15"></svg
-                >{{ listing.nextSlot.startAt | date: 'dd MMM, HH:mm' }}</span
-              >
-            </div>
+                    <h2>{{ listing.asset.name }}</h2>
+                    <p class="seller-copy">
+                      {{ listing.asset.owner?.name || 'Seller marketplace' }}
+                    </p>
 
-            <div class="seller-row">
-              <span>{{ listing.asset.owner?.name || 'Seller marketplace' }}</span>
-              <small>{{ listing.slots.length }} jadwal tersedia</small>
-            </div>
+                    @if (listingHighlights(listing.asset); as highlights) {
+                      @if (highlights.length > 0) {
+                        <dl class="listing-specs">
+                          @for (highlight of highlights; track highlight.label) {
+                            <div>
+                              <dt>{{ highlight.label }}</dt>
+                              <dd>{{ highlight.value }}</dd>
+                            </div>
+                          }
+                        </dl>
+                      }
+                    }
 
-            <div class="listing-footer">
-              <div class="price">
-                <small>Mulai dari</small>
-                <strong
-                  >{{ listing.nextSlot.currency }}
-                  {{ listing.minimumPrice | number: '1.0-0' }}</strong
-                >
-                <span>/ {{ durationHours(listing.minimumPriceSlot) }} jam</span>
+                    <div class="availability-summary">
+                      <i></i>
+                      <span>
+                        <strong
+                          >Tersedia {{ availabilityDayLabel(listing.nextSlot.startAt) }}</strong
+                        >
+                        <small>
+                          Slot terdekat {{ listing.nextSlot.startAt | date: 'HH.mm' }} -
+                          {{ listing.nextSlot.endAt | date: 'HH.mm' }}
+                        </small>
+                      </span>
+                    </div>
+
+                    <div class="listing-footer">
+                      <div class="price">
+                        <small>Mulai dari</small>
+                        <strong>
+                          {{ listing.nextSlot.currency === 'IDR' ? 'Rp' : listing.nextSlot.currency
+                          }}{{ listing.minimumPrice | number: '1.0-0' }}
+                          <span>/ {{ durationUnitLabel(listing.asset) }}</span>
+                        </strong>
+                      </div>
+                      <a [routerLink]="['/rentals', listing.asset.id]" class="detail-link">
+                        Lihat detail
+                      </a>
+                    </div>
+                  </div>
+                </article>
+              }
+            </section>
+          } @else {
+            <section class="empty-state">
+              <span class="empty-icon"><svg lucideSearch size="28"></svg></span>
+              <h2>Belum ada listing yang cocok</h2>
+              <p>Ubah kategori, jadwal, atau budget pencarian.</p>
+              <button type="button" (click)="clearFilters()">Hapus filter</button>
+            </section>
+          }
+
+          <aside class="trust-rail" aria-label="Sinyal keputusan marketplace">
+            <p>Imani Trust</p>
+            <h3>Sinyal keputusan</h3>
+            <dl>
+              <div>
+                <dt>{{ slots().length }}</dt>
+                <dd>slot tersedia</dd>
               </div>
-              <a [routerLink]="['/rentals', listing.asset.id]" class="detail-link">
-                Lihat detail
-                <svg lucideArrowRight size="17"></svg>
-              </a>
-            </div>
+              <div>
+                <dt>{{ verifiedListingCount() }}</dt>
+                <dd>seller terverifikasi</dd>
+              </div>
+              <div>
+                <dt>{{ resultLocationCount() }}</dt>
+                <dd>area layanan</dd>
+              </div>
+              <div>
+                <dt>{{ categories().length }}</dt>
+                <dd>kategori aktif</dd>
+              </div>
+            </dl>
+          </aside>
+        </div>
+
+        <section class="reverse-auction-entry">
+          <span class="auction-mark"><svg lucideListFilter size="34"></svg></span>
+          <div>
+            <p>Lelang balik</p>
+            <h2>Belum menemukan pilihan yang pas?</h2>
+            <span>
+              Publikasikan kebutuhan, jadwal, dan spesifikasi Anda. Seller akan mengirim penawaran
+              untuk dibandingkan.
+            </span>
           </div>
-        </article>
-      }
-    </section>
-  } @else {
-    <section class="empty-state">
-      <span class="empty-icon"><svg lucideSearch size="28"></svg></span>
-      <h2>Belum ada listing yang cocok</h2>
-      <p>Ubah kategori, jadwal, atau budget pencarian.</p>
-      <button type="button" (click)="clearFilters()">Hapus filter</button>
-    </section>
-  }
+          <a routerLink="/buyer/requests">Buat permintaan</a>
+        </section>
+      </main>
+    </div>
+  </form>
 </div>

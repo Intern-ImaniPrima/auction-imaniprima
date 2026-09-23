@@ -29,7 +29,12 @@ router.post(
   notificationOutboxController.retryFailedEvent
 );
 router.get('/me', validateQuery(listNotificationQuerySchema), notificationController.listMine);
-router.get('/', authorizeRoles(ROLES.ADMIN), validateQuery(listNotificationQuerySchema), notificationController.list);
+router.get(
+  '/',
+  authorizeRoles(ROLES.ADMIN),
+  validateQuery(listNotificationQuerySchema),
+  notificationController.list
+);
 router.patch('/read-all', notificationController.markAllRead);
 router.patch('/:id/read', validateParams(notificationIdParamsSchema), notificationController.markRead);
 

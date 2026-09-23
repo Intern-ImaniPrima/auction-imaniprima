@@ -160,4 +160,65 @@ describe('Idempotency service', () => {
       })
     );
   });
+
+  it('claims a two-phase idempotency record before external work starts', async () => {
+    const options = executeOptions();
+
+    const result = await idempotencyService.claim(options);
+
+    expect(prisma.idempotencyRecord.create).toHaveBeenCalledWith({
+      data: {
+        userId,
+        operation: IDEMPOTENCY_OPERATIONS.WALLET_TOP_UP,
+        key,
+        requestHash: idempotencyService.createRequestHash(options.payload)
+      }
+    });
+    expect(result).toEqual({
+      recordId,
+      replayed: false
+    });
+  });
+
+  it('replays a completed two-phase claim without claiming it again', async () => {
+    const options = executeOptions();
+    prisma.idempotencyRecord.create.mockRejectedValue({ code: 'P2002' });
+    prisma.idempotencyRecord.findUnique.mockResolvedValue({
+      requestHash: idempotencyService.createRequestHash(options.payload),
+      responseBody: {
+        id: 'cleanup-run-1',
+        status: 'SUCCEEDED'
+      }
+    });
+
+    const result = await idempotencyService.claim(options);
+
+    expect(result).toEqual({
+      data: {
+        id: 'cleanup-run-1',
+        status: 'SUCCEEDED'
+      },
+      replayed: true
+    });
+  });
+
+  it('completes a two-phase claim with a JSON-safe response', async () => {
+    const data = {
+      id: 'cleanup-run-1',
+      completedAt: new Date('2026-08-03T12:00:00.000Z')
+    };
+
+    const result = await idempotencyService.complete(recordId, data);
+
+    expect(prisma.idempotencyRecord.update).toHaveBeenCalledWith({
+      where: { id: recordId },
+      data: {
+        responseBody: {
+          id: 'cleanup-run-1',
+          completedAt: '2026-08-03T12:00:00.000Z'
+        }
+      }
+    });
+    expect(result).toBe(data);
+  });
 });

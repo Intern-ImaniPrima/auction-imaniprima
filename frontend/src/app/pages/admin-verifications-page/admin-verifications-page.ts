@@ -1,0 +1,556 @@
+import { DatePipe } from '@angular/common';
+import {
+  Component,
+  HostListener,
+  OnDestroy,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import {
+  LucideBuilding2,
+  LucideCheckCircle2,
+  LucideClock3,
+  LucideDownload,
+  LucideEye,
+  LucideFileText,
+  LucideRefreshCw,
+  LucideSearch,
+  LucideShieldCheck,
+  LucideUserRound,
+  LucideX,
+  LucideXCircle,
+} from '@lucide/angular';
+import { finalize } from 'rxjs';
+
+import { AdminApiService } from '../../core/admin-api.service';
+import {
+  DocumentType,
+  UserStatus,
+  VerificationRequest,
+  VerificationRequestStatus,
+} from '../../core/models';
+import { SessionService } from '../../core/session.service';
+import { WorkspaceStoreService } from '../../core/workspace-store.service';
+
+type VerificationFilter = 'ALL' | VerificationRequestStatus;
+type ReviewDecision = 'APPROVE' | 'REJECT';
+
+interface FilterOption {
+  value: VerificationFilter;
+  label: string;
+}
+
+interface VerificationDocumentPreview {
+  requestId: string;
+  name: string;
+  mimeType: string;
+  objectUrl: string;
+  safeUrl: SafeResourceUrl;
+}
+
+@Component({
+  selector: 'app-admin-verifications-page',
+  imports: [
+    DatePipe,
+    LucideBuilding2,
+    LucideCheckCircle2,
+    LucideClock3,
+    LucideDownload,
+    LucideEye,
+    LucideFileText,
+    LucideRefreshCw,
+    LucideSearch,
+    LucideShieldCheck,
+    LucideUserRound,
+    LucideX,
+    LucideXCircle,
+  ],
+  templateUrl: './admin-verifications-page.html',
+  styleUrl: './admin-verifications-page.scss',
+})
+export class AdminVerificationsPage implements OnInit, OnDestroy {
+  private readonly adminApi = inject(AdminApiService);
+  private readonly sanitizer = inject(DomSanitizer);
+  readonly session = inject(SessionService);
+  readonly store = inject(WorkspaceStoreService);
+
+  readonly filters: FilterOption[] = [
+    { value: 'PENDING', label: 'Perlu direview' },
+    { value: 'ALL', label: 'Semua' },
+    { value: 'APPROVED', label: 'Disetujui' },
+    { value: 'REJECTED', label: 'Ditolak' },
+  ];
+
+  readonly requests = signal<VerificationRequest[]>([]);
+  readonly loading = signal(false);
+  readonly notice = signal<string | null>(null);
+  readonly error = signal<string | null>(null);
+  readonly activeFilter = signal<VerificationFilter>('PENDING');
+  readonly searchQuery = signal('');
+  readonly selectedRequestId = signal<string | null>(null);
+  readonly reviewNote = signal('');
+  readonly reviewError = signal<string | null>(null);
+  readonly pendingDecision = signal<ReviewDecision | null>(null);
+  readonly actionBusyId = signal<string | null>(null);
+  readonly downloadBusyId = signal<string | null>(null);
+  readonly previewBusyId = signal<string | null>(null);
+  readonly documentPreview = signal<VerificationDocumentPreview | null>(null);
+
+  readonly isAdmin = computed(() => this.session.user().roles.includes('ADMIN'));
+  readonly counts = computed(() => {
+    const requests = this.requests();
+
+    return {
+      ALL: requests.length,
+      PENDING: requests.filter((request) => request.status === 'PENDING').length,
+      APPROVED: requests.filter((request) => request.status === 'APPROVED').length,
+      REJECTED: requests.filter((request) => request.status === 'REJECTED').length,
+    };
+  });
+  readonly filteredRequests = computed(() => {
+    const filter = this.activeFilter();
+    const query = this.searchQuery().trim().toLocaleLowerCase('id-ID');
+
+    return [...this.requests()]
+      .filter((request) => filter === 'ALL' || request.status === filter)
+      .filter((request) => {
+        if (!query) {
+          return true;
+        }
+
+        return [
+          request.user?.name,
+          request.user?.email,
+          request.companyName,
+          request.documentNumber,
+          request.documentOriginalName,
+          this.documentTypeLabel(request.documentType),
+        ]
+          .filter(Boolean)
+          .some((value) => String(value).toLocaleLowerCase('id-ID').includes(query));
+      })
+      .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt));
+  });
+  readonly selectedRequest = computed(() => {
+    const requests = this.filteredRequests();
+    const selectedId = this.selectedRequestId();
+
+    return requests.find((request) => request.id === selectedId) ?? requests[0] ?? null;
+  });
+  readonly reviewNoteLength = computed(() => this.reviewNote().length);
+  readonly reviewBusy = computed(() => this.actionBusyId() === this.selectedRequest()?.id);
+
+  ngOnInit(): void {
+    this.load();
+  }
+
+  ngOnDestroy(): void {
+    this.closeDocumentPreview();
+  }
+
+  @HostListener('document:keydown.escape')
+  closePreviewOnEscape(): void {
+    if (this.documentPreview()) {
+      this.closeDocumentPreview();
+    }
+  }
+
+  load(showNotice = false): void {
+    this.notice.set(null);
+    this.error.set(null);
+    this.cancelDecision();
+    this.closeDocumentPreview();
+
+    if (!this.isAdmin()) {
+      this.error.set('Akses Administrator diperlukan untuk membuka antrean verifikasi.');
+      return;
+    }
+
+    if (this.session.mode() === 'demo') {
+      this.requests.set(this.store.verifications());
+      if (showNotice) {
+        this.notice.set('Antrean demo berhasil diperbarui.');
+      }
+      return;
+    }
+
+    this.loading.set(true);
+    this.adminApi
+      .listVerifications({ limit: 100 })
+      .pipe(finalize(() => this.loading.set(false)))
+      .subscribe({
+        next: (result) => {
+          this.requests.set(result.items);
+          if (showNotice) {
+            this.notice.set('Antrean verifikasi berhasil diperbarui.');
+          }
+        },
+        error: (requestError) => {
+          this.error.set(
+            this.apiErrorMessage(
+              requestError,
+              'Antrean verifikasi belum dapat dimuat dari server.',
+            ),
+          );
+        },
+      });
+  }
+
+  setFilter(filter: VerificationFilter): void {
+    this.closeDocumentPreview();
+    this.activeFilter.set(filter);
+    this.selectedRequestId.set(null);
+    this.resetReviewForm();
+  }
+
+  setSearch(event: Event): void {
+    this.closeDocumentPreview();
+    this.searchQuery.set((event.target as HTMLInputElement).value);
+    this.selectedRequestId.set(null);
+    this.resetReviewForm();
+  }
+
+  selectRequest(request: VerificationRequest): void {
+    this.closeDocumentPreview();
+    this.selectedRequestId.set(request.id);
+    this.reviewNote.set(request.status === 'PENDING' ? '' : request.reviewNote || '');
+    this.reviewError.set(null);
+    this.pendingDecision.set(null);
+  }
+
+  isSelected(request: VerificationRequest): boolean {
+    return this.selectedRequest()?.id === request.id;
+  }
+
+  shortReference(reference: string): string {
+    return reference.length > 12 ? reference.slice(-8).toUpperCase() : reference.toUpperCase();
+  }
+
+  updateReviewNote(event: Event): void {
+    this.reviewNote.set((event.target as HTMLTextAreaElement).value.slice(0, 1000));
+    this.reviewError.set(null);
+    this.pendingDecision.set(null);
+  }
+
+  beginDecision(decision: ReviewDecision): void {
+    const request = this.selectedRequest();
+    const note = this.reviewNote().trim();
+
+    this.reviewError.set(null);
+
+    if (!request || request.status !== 'PENDING' || this.reviewBusy()) {
+      return;
+    }
+
+    if (note.length === 1) {
+      this.reviewError.set('Catatan review harus berisi minimal 2 karakter.');
+      return;
+    }
+
+    if (decision === 'REJECT' && note.length < 2) {
+      this.reviewError.set(
+        'Tuliskan alasan penolakan agar pemohon tahu apa yang perlu diperbaiki.',
+      );
+      return;
+    }
+
+    this.pendingDecision.set(decision);
+  }
+
+  cancelDecision(): void {
+    this.pendingDecision.set(null);
+    this.reviewError.set(null);
+  }
+
+  confirmDecision(): void {
+    const request = this.selectedRequest();
+    const decision = this.pendingDecision();
+    const note = this.reviewNote().trim();
+
+    if (!request || request.status !== 'PENDING' || !decision || this.reviewBusy()) {
+      return;
+    }
+
+    this.notice.set(null);
+    this.error.set(null);
+    this.actionBusyId.set(request.id);
+
+    if (this.session.mode() === 'demo') {
+      if (decision === 'APPROVE') {
+        this.store.approveVerification(request.id, note || undefined);
+      } else {
+        this.store.rejectVerification(request.id, note);
+      }
+
+      const reviewedRequest = this.store
+        .verifications()
+        .find((verification) => verification.id === request.id);
+      this.actionBusyId.set(null);
+
+      if (!reviewedRequest) {
+        this.error.set('Keputusan demo belum dapat disimpan.');
+        return;
+      }
+
+      this.finishReview(reviewedRequest, decision);
+      return;
+    }
+
+    this.adminApi.reviewVerification(request.id, decision, note || undefined).subscribe({
+      next: (reviewedRequest) => {
+        this.actionBusyId.set(null);
+        this.finishReview(reviewedRequest, decision);
+      },
+      error: (reviewError) => {
+        this.actionBusyId.set(null);
+        this.error.set(this.apiErrorMessage(reviewError, 'Keputusan review belum dapat disimpan.'));
+      },
+    });
+  }
+
+  downloadDocument(request: VerificationRequest): void {
+    if (this.downloadBusyId()) {
+      return;
+    }
+
+    this.notice.set(null);
+    this.error.set(null);
+
+    if (this.session.mode() === 'demo') {
+      const demoDocument = this.createDemoDocument(request);
+      this.saveBlob(demoDocument, request.documentOriginalName || `verifikasi-${request.id}.txt`);
+      this.notice.set('Dokumen contoh berhasil diunduh.');
+      return;
+    }
+
+    this.downloadBusyId.set(request.id);
+    this.adminApi
+      .downloadVerificationDocument(request.id)
+      .pipe(finalize(() => this.downloadBusyId.set(null)))
+      .subscribe({
+        next: (document) => this.saveBlob(document, this.documentName(request)),
+        error: (downloadError) => {
+          this.error.set(
+            this.apiErrorMessage(downloadError, 'Dokumen belum dapat diunduh dari server.'),
+          );
+        },
+      });
+  }
+
+  previewDocument(request: VerificationRequest): void {
+    if (this.previewBusyId()) {
+      return;
+    }
+
+    this.notice.set(null);
+    this.error.set(null);
+    this.closeDocumentPreview();
+
+    if (this.session.mode() === 'demo') {
+      this.openDocumentPreview(request, this.createDemoDocument(request));
+      return;
+    }
+
+    this.previewBusyId.set(request.id);
+    this.adminApi
+      .downloadVerificationDocument(request.id)
+      .pipe(finalize(() => this.previewBusyId.set(null)))
+      .subscribe({
+        next: (document) => this.openDocumentPreview(request, document),
+        error: (previewError) => {
+          this.error.set(
+            this.apiErrorMessage(previewError, 'Pratinjau dokumen belum dapat dimuat dari server.'),
+          );
+        },
+      });
+  }
+
+  closeDocumentPreview(): void {
+    const preview = this.documentPreview();
+
+    if (preview) {
+      URL.revokeObjectURL(preview.objectUrl);
+      this.documentPreview.set(null);
+    }
+  }
+
+  isImagePreview(preview: VerificationDocumentPreview): boolean {
+    return preview.mimeType.startsWith('image/');
+  }
+
+  filterCount(filter: VerificationFilter): number {
+    return this.counts()[filter];
+  }
+
+  applicantName(request: VerificationRequest): string {
+    return request.user?.name || request.companyName || request.userId;
+  }
+
+  statusLabel(status: VerificationRequestStatus): string {
+    return {
+      PENDING: 'Perlu direview',
+      APPROVED: 'Disetujui',
+      REJECTED: 'Ditolak',
+    }[status];
+  }
+
+  accountStatusLabel(status?: UserStatus): string {
+    if (!status) {
+      return 'Tidak tersedia';
+    }
+
+    return {
+      ACTIVE: 'Aktif',
+      SUSPENDED: 'Ditangguhkan',
+      DELETED: 'Dihapus',
+    }[status];
+  }
+
+  documentTypeLabel(type: DocumentType): string {
+    return {
+      PERSONAL_ID: 'Identitas pribadi',
+      COMPANY_LEGAL_DOCUMENT: 'Dokumen legal perusahaan',
+      TAX_DOCUMENT: 'Dokumen perpajakan',
+      BUSINESS_LICENSE: 'Izin usaha',
+      OTHER: 'Dokumen pendukung',
+    }[type];
+  }
+
+  verificationKind(request: VerificationRequest): 'KYC' | 'KYB' {
+    if (
+      request.companyName ||
+      ['COMPANY_LEGAL_DOCUMENT', 'TAX_DOCUMENT', 'BUSINESS_LICENSE'].includes(request.documentType)
+    ) {
+      return 'KYB';
+    }
+
+    return 'KYC';
+  }
+
+  verificationSubjectLabel(request: VerificationRequest): 'Buyer' | 'Seller' {
+    return this.verificationKind(request) === 'KYB' ? 'Seller' : 'Buyer';
+  }
+
+  fileSize(size?: number | null): string {
+    if (!size) return 'Ukuran tidak tersedia';
+    if (size < 1024) return `${size} B`;
+    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+    return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  accountReviewReady(request: VerificationRequest): boolean {
+    return Boolean(request.user?.name && request.user.email && request.user.status === 'ACTIVE');
+  }
+
+  applicantReviewReady(request: VerificationRequest): boolean {
+    if (this.verificationKind(request) === 'KYB') {
+      return Boolean(request.companyName?.trim());
+    }
+
+    return Boolean(request.user?.name);
+  }
+
+  documentIdentityReady(request: VerificationRequest): boolean {
+    return Boolean(request.documentType && request.documentNumber?.trim());
+  }
+
+  documentFileReady(request: VerificationRequest): boolean {
+    return Boolean(
+      request.documentUrl &&
+      request.documentOriginalName &&
+      request.documentMimeType &&
+      request.documentSizeBytes,
+    );
+  }
+
+  verificationReadyCount(request: VerificationRequest): number {
+    return [
+      this.accountReviewReady(request),
+      this.applicantReviewReady(request),
+      this.documentIdentityReady(request),
+      this.documentFileReady(request),
+    ].filter(Boolean).length;
+  }
+
+  verificationIssueCount(request: VerificationRequest): number {
+    return 4 - this.verificationReadyCount(request);
+  }
+
+  private finishReview(reviewedRequest: VerificationRequest, decision: ReviewDecision): void {
+    this.closeDocumentPreview();
+    this.requests.update((requests) =>
+      requests.map((request) => (request.id === reviewedRequest.id ? reviewedRequest : request)),
+    );
+    this.selectedRequestId.set(null);
+    this.resetReviewForm();
+    this.notice.set(
+      decision === 'APPROVE'
+        ? `Verifikasi ${this.applicantName(reviewedRequest)} telah disetujui.`
+        : `Verifikasi ${this.applicantName(reviewedRequest)} telah ditolak dengan catatan perbaikan.`,
+    );
+  }
+
+  private resetReviewForm(): void {
+    this.reviewNote.set('');
+    this.reviewError.set(null);
+    this.pendingDecision.set(null);
+  }
+
+  private documentName(request: VerificationRequest): string {
+    if (request.documentOriginalName) {
+      return request.documentOriginalName;
+    }
+
+    const extension =
+      request.documentMimeType === 'image/jpeg'
+        ? 'jpg'
+        : request.documentMimeType === 'image/png'
+          ? 'png'
+          : 'pdf';
+    return `verifikasi-${request.id}.${extension}`;
+  }
+
+  private createDemoDocument(request: VerificationRequest): Blob {
+    return new Blob(
+      [
+        `Dokumen demo verifikasi\nPemohon: ${this.applicantName(request)}\nJenis: ${this.documentTypeLabel(
+          request.documentType,
+        )}\nNomor: ${request.documentNumber || '-'}\n`,
+      ],
+      { type: 'text/plain' },
+    );
+  }
+
+  private openDocumentPreview(request: VerificationRequest, document: Blob): void {
+    const objectUrl = URL.createObjectURL(document);
+    const mimeType = document.type || request.documentMimeType || 'application/octet-stream';
+
+    this.documentPreview.set({
+      requestId: request.id,
+      name: request.documentOriginalName || this.documentName(request),
+      mimeType,
+      objectUrl,
+      safeUrl: this.sanitizer.bypassSecurityTrustResourceUrl(objectUrl),
+    });
+  }
+
+  private saveBlob(document: Blob, fileName: string): void {
+    const objectUrl = URL.createObjectURL(document);
+    const anchor = window.document.createElement('a');
+    anchor.href = objectUrl;
+    anchor.download = fileName;
+    anchor.style.display = 'none';
+    window.document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+  }
+
+  private apiErrorMessage(error: unknown, fallback: string): string {
+    const response = error as { error?: { message?: string } };
+    return response?.error?.message || fallback;
+  }
+}

@@ -25,7 +25,9 @@ function assertValidRunOptions(now, batchSize, rentalIds) {
 
   if (
     rentalIds !== null &&
-    (!Array.isArray(rentalIds) || rentalIds.length === 0 || rentalIds.some((id) => typeof id !== 'string' || !id))
+    (!Array.isArray(rentalIds) ||
+      rentalIds.length === 0 ||
+      rentalIds.some((id) => typeof id !== 'string' || !id))
   ) {
     throw new TypeError('rentalIds must be a non-empty array of IDs when provided');
   }

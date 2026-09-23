@@ -1,13 +1,18 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
+  LucideArrowDownUp,
   LucideArrowRight,
   LucideBuilding2,
+  LucideCalendarCheck2,
+  LucideEye,
+  LucideEyeOff,
   LucideLockKeyhole,
   LucideMail,
   LucideServer,
-  LucideUserRound
+  LucideShieldCheck,
+  LucideUserRound,
 } from '@lucide/angular';
 
 import { ApiClientService } from '../../core/api-client.service';
@@ -19,15 +24,21 @@ type AuthView = 'login' | 'register';
   selector: 'app-auth-page',
   imports: [
     ReactiveFormsModule,
+    RouterLink,
+    LucideArrowDownUp,
     LucideArrowRight,
     LucideBuilding2,
+    LucideCalendarCheck2,
+    LucideEye,
+    LucideEyeOff,
     LucideLockKeyhole,
     LucideMail,
     LucideServer,
-    LucideUserRound
+    LucideShieldCheck,
+    LucideUserRound,
   ],
   templateUrl: './auth-page.html',
-  styleUrl: './auth-page.scss'
+  styleUrl: './auth-page.scss',
 })
 export class AuthPage implements OnInit {
   private readonly fb = inject(FormBuilder);
@@ -38,17 +49,19 @@ export class AuthPage implements OnInit {
   readonly view = signal<AuthView>('login');
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  readonly loginPasswordVisible = signal(false);
+  readonly registerPasswordVisible = signal(false);
 
   readonly loginForm = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
-    password: ['', [Validators.required, Validators.minLength(8)]]
+    password: ['', [Validators.required, Validators.minLength(8)]],
   });
 
   readonly registerForm = this.fb.nonNullable.group({
     name: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(120)]],
     email: ['', [Validators.required, Validators.email]],
     password: ['', [Validators.required, Validators.minLength(8)]],
-    role: ['BUYER' as 'BUYER' | 'VENDOR', [Validators.required]]
+    role: ['BUYER' as 'BUYER' | 'VENDOR', [Validators.required]],
   });
 
   ngOnInit(): void {
@@ -58,6 +71,14 @@ export class AuthPage implements OnInit {
   show(view: AuthView): void {
     this.error.set(null);
     this.view.set(view);
+  }
+
+  toggleLoginPassword(): void {
+    this.loginPasswordVisible.update((visible) => !visible);
+  }
+
+  toggleRegisterPassword(): void {
+    this.registerPasswordVisible.update((visible) => !visible);
   }
 
   login(): void {
@@ -78,7 +99,7 @@ export class AuthPage implements OnInit {
       error: (error) => {
         this.error.set(error?.error?.message || 'Email atau password tidak sesuai.');
         this.busy.set(false);
-      }
+      },
     });
   }
 
@@ -95,12 +116,12 @@ export class AuthPage implements OnInit {
     this.session.register(value.name, value.email, value.password, value.role).subscribe({
       next: () => {
         this.busy.set(false);
-        this.router.navigateByUrl(this.session.homeRoute());
+        this.router.navigateByUrl('/account/email-verification');
       },
       error: (error) => {
         this.error.set(error?.error?.message || 'Pendaftaran belum berhasil.');
         this.busy.set(false);
-      }
+      },
     });
   }
 }

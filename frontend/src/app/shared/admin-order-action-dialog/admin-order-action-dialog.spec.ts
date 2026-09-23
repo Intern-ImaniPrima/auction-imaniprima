@@ -7,18 +7,55 @@ describe('AdminOrderActionDialog', () => {
   let component: AdminOrderActionDialog;
 
   beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [AdminOrderActionDialog] }).compileComponents();
+    await TestBed.configureTestingModule({
+      imports: [AdminOrderActionDialog],
+    }).compileComponents();
 
     fixture = TestBed.createComponent(AdminOrderActionDialog);
     component = fixture.componentInstance;
-    fixture.componentRef.setInput('action', 'COMPLETE');
+    fixture.componentRef.setInput('action', 'CANCEL');
     fixture.componentRef.setInput('subject', 'Pesanan ORD-001');
     fixture.detectChanges();
   });
 
-  it('requires a completion note of at least ten characters', () => {
+  it('requires a valid reason for an admin cancellation', () => {
     const confirmed = jasmine.createSpy('confirmed');
     component.confirmed.subscribe(confirmed);
+
+    component.confirm();
+    fixture.detectChanges();
+
+    expect(confirmed).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('Alasan pembatalan wajib diisi.');
+  });
+
+  it('emits a trimmed cancellation reason', () => {
+    const confirmed = jasmine.createSpy('confirmed');
+    component.confirmed.subscribe(confirmed);
+    component.note.set('  Jadwal layanan tidak lagi tersedia.  ');
+
+    component.confirm();
+
+    expect(confirmed).toHaveBeenCalledWith({
+      action: 'CANCEL',
+      reason: 'Jadwal layanan tidak lagi tersedia.',
+    });
+  });
+
+  it('allows cancellation without a reason when it is optional', () => {
+    const confirmed = jasmine.createSpy('confirmed');
+    component.confirmed.subscribe(confirmed);
+    fixture.componentRef.setInput('reasonRequired', false);
+
+    component.confirm();
+
+    expect(confirmed).toHaveBeenCalledWith({ action: 'CANCEL' });
+  });
+
+  it('requires a completion note', () => {
+    const confirmed = jasmine.createSpy('confirmed');
+    component.confirmed.subscribe(confirmed);
+    fixture.componentRef.setInput('action', 'COMPLETE');
 
     component.confirm();
     fixture.detectChanges();
@@ -30,6 +67,7 @@ describe('AdminOrderActionDialog', () => {
   it('emits a trimmed completion note', () => {
     const confirmed = jasmine.createSpy('confirmed');
     component.confirmed.subscribe(confirmed);
+    fixture.componentRef.setInput('action', 'COMPLETE');
     component.note.set('  Layanan telah dipenuhi sesuai jadwal.  ');
 
     component.confirm();
@@ -38,17 +76,5 @@ describe('AdminOrderActionDialog', () => {
       action: 'COMPLETE',
       completionNote: 'Layanan telah dipenuhi sesuai jadwal.',
     });
-  });
-
-  it('requires a reason when an admin cancels an order', () => {
-    const confirmed = jasmine.createSpy('confirmed');
-    component.confirmed.subscribe(confirmed);
-    fixture.componentRef.setInput('action', 'CANCEL');
-
-    component.confirm();
-    fixture.detectChanges();
-
-    expect(confirmed).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.textContent).toContain('Alasan pembatalan wajib diisi.');
   });
 });

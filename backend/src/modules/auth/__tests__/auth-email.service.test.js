@@ -25,11 +25,7 @@ function createConfig(overrides = {}) {
 
 describe('Auth email service', () => {
   it('builds an environment-aware action URL without exposing data outside query params', () => {
-    const actionUrl = buildActionUrl(
-      createConfig(),
-      '/auth/reset-password',
-      'reset+token/value'
-    );
+    const actionUrl = buildActionUrl(createConfig(), '/auth/reset-password', 'reset+token/value');
 
     expect(actionUrl).toBe(
       'https://marketplace.example.com/app/auth/reset-password?token=reset%2Btoken%2Fvalue'
@@ -110,8 +106,7 @@ describe('Auth email service', () => {
         },
         replyTo: 'support@example.com',
         to: 'seller@example.com',
-        messageId:
-          '<auth-email-11111111-1111-4111-8111-111111111111@example.com>',
+        messageId: '<auth-email-11111111-1111-4111-8111-111111111111@example.com>',
         subject: 'Verifikasi email Imani Marketplace',
         text: expect.stringContaining(
           'https://marketplace.example.com/app/auth/verify-email?token=verification-token'

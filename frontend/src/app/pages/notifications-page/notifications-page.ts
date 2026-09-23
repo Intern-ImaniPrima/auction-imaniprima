@@ -1,23 +1,46 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { LucideBellRing, LucideCheck, LucideCheckCheck, LucideCircle, LucideRefreshCw } from '@lucide/angular';
+import { Router } from '@angular/router';
+import {
+  LucideArrowRight,
+  LucideBellRing,
+  LucideCalendarCheck2,
+  LucideCheck,
+  LucideCheckCheck,
+  LucideGavel,
+  LucideRefreshCw,
+  LucideShieldCheck,
+  LucideWalletCards,
+} from '@lucide/angular';
 
 import { Notification, NotificationReadFilter } from '../../core/models';
 import { NotificationApiService } from '../../core/notification-api.service';
+import { notificationDestination } from '../../core/notification-destination';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
 
 @Component({
   selector: 'app-notifications-page',
-  imports: [DatePipe, RouterLink, LucideBellRing, LucideCheck, LucideCheckCheck, LucideCircle, LucideRefreshCw],
+  imports: [
+    DatePipe,
+    LucideArrowRight,
+    LucideBellRing,
+    LucideCalendarCheck2,
+    LucideCheck,
+    LucideCheckCheck,
+    LucideGavel,
+    LucideRefreshCw,
+    LucideShieldCheck,
+    LucideWalletCards,
+  ],
   templateUrl: './notifications-page.html',
-  styleUrl: './notifications-page.scss'
+  styleUrls: ['./notifications-page.scss', './notifications-seller-clean.scss'],
 })
 export class NotificationsPage implements OnInit {
   private readonly notificationApi = inject(NotificationApiService);
   private readonly notificationRealtime = inject(NotificationRealtimeService);
+  private readonly router = inject(Router);
   readonly session = inject(SessionService);
   readonly store = inject(WorkspaceStoreService);
 
@@ -29,10 +52,16 @@ export class NotificationsPage implements OnInit {
   readonly error = signal<string | null>(null);
 
   readonly notifications = computed(() =>
-    this.session.mode() === 'demo' ? this.store.notificationsForUser(this.session.user()) : this.apiNotifications()
+    this.session.mode() === 'demo'
+      ? this.store.notificationsForUser(this.session.user())
+      : this.apiNotifications(),
   );
-  readonly unreadCount = computed(() => this.notifications().filter((notification) => !notification.readAt).length);
-  readonly readCount = computed(() => this.notifications().filter((notification) => notification.readAt).length);
+  readonly unreadCount = computed(
+    () => this.notifications().filter((notification) => !notification.readAt).length,
+  );
+  readonly readCount = computed(
+    () => this.notifications().filter((notification) => notification.readAt).length,
+  );
   readonly filteredNotifications = computed(() => {
     const filter = this.readFilter();
 
@@ -72,7 +101,7 @@ export class NotificationsPage implements OnInit {
       }
 
       this.apiNotifications.update((items) =>
-        items.map((item) => (item.id === notification.id ? notification : item))
+        items.map((item) => (item.id === notification.id ? notification : item)),
       );
     });
 
@@ -84,7 +113,7 @@ export class NotificationsPage implements OnInit {
       }
 
       this.apiNotifications.update((items) =>
-        items.map((item) => (item.readAt ? item : { ...item, readAt: payload.readAt }))
+        items.map((item) => (item.readAt ? item : { ...item, readAt: payload.readAt })),
       );
     });
   }
@@ -108,9 +137,9 @@ export class NotificationsPage implements OnInit {
         this.loading.set(false);
       },
       error: () => {
-        this.error.set('Notifications could not be loaded from API.');
+        this.error.set('Notifikasi tidak dapat dimuat dari API.');
         this.loading.set(false);
-      }
+      },
     });
   }
 
@@ -119,13 +148,31 @@ export class NotificationsPage implements OnInit {
   }
 
   markRead(notification: Notification): void {
+    this.markNotificationRead(notification);
+  }
+
+  openNotification(notification: Notification): void {
+    const destination = this.referenceLink(notification);
+
+    if (notification.readAt) {
+      void this.router.navigateByUrl(destination);
+      return;
+    }
+
+    this.markNotificationRead(notification, () => {
+      void this.router.navigateByUrl(destination);
+    });
+  }
+
+  private markNotificationRead(notification: Notification, onSuccess?: () => void): void {
     if (notification.readAt || this.actionBusy()) {
       return;
     }
 
     if (this.session.mode() === 'demo') {
       this.store.markNotificationRead(this.session.user(), notification.id);
-      this.notice.set('Demo notification marked as read.');
+      this.notice.set('Notifikasi demo ditandai sudah dibaca.');
+      onSuccess?.();
       return;
     }
 
@@ -135,16 +182,17 @@ export class NotificationsPage implements OnInit {
     this.notificationApi.markRead(notification.id).subscribe({
       next: (updatedNotification) => {
         this.apiNotifications.update((items) =>
-          items.map((item) => (item.id === updatedNotification.id ? updatedNotification : item))
+          items.map((item) => (item.id === updatedNotification.id ? updatedNotification : item)),
         );
         this.notificationRealtime.refreshUnreadCount();
-        this.notice.set('Notification marked as read.');
+        this.notice.set('Notifikasi ditandai sudah dibaca.');
         this.actionBusy.set(false);
+        onSuccess?.();
       },
       error: () => {
-        this.error.set('Notification could not be marked as read.');
+        this.error.set('Notifikasi tidak dapat ditandai sudah dibaca.');
         this.actionBusy.set(false);
-      }
+      },
     });
   }
 
@@ -155,7 +203,7 @@ export class NotificationsPage implements OnInit {
 
     if (this.session.mode() === 'demo') {
       const updatedCount = this.store.markAllNotificationsRead(this.session.user());
-      this.notice.set(`${updatedCount} demo notifications marked as read.`);
+      this.notice.set(`${updatedCount} notifikasi demo ditandai sudah dibaca.`);
       return;
     }
 
@@ -164,47 +212,20 @@ export class NotificationsPage implements OnInit {
     this.error.set(null);
     this.notificationApi.markAllRead().subscribe({
       next: (result) => {
-        this.notice.set(`${result.updatedCount} notifications marked as read.`);
         this.actionBusy.set(false);
         this.notificationRealtime.refreshUnreadCount();
         this.load();
+        this.notice.set(`${result.updatedCount} notifikasi ditandai sudah dibaca.`);
       },
       error: () => {
-        this.error.set('Notifications could not be marked as read.');
+        this.error.set('Notifikasi tidak dapat ditandai sudah dibaca.');
         this.actionBusy.set(false);
-      }
+      },
     });
   }
 
   referenceLink(notification: Notification): string {
-    if (notification.referenceType === 'TOP_UP' || notification.type === 'PAYMENT_SUCCEEDED') {
-      return '/finance';
-    }
-
-    if (
-      notification.referenceType === 'AUCTION' ||
-      notification.referenceType === 'BID' ||
-      notification.type.startsWith('BID_') ||
-      notification.type.startsWith('AUCTION_')
-    ) {
-      return '/auctions';
-    }
-
-    if (notification.referenceType === 'VERIFICATION_REQUEST' || notification.type.startsWith('VERIFICATION_')) {
-      return '/verifications';
-    }
-
-    if (
-      notification.referenceType === 'RENTAL_ORDER' ||
-      notification.referenceType === 'FORWARD_AUCTION' ||
-      notification.referenceType === 'REVERSE_AUCTION' ||
-      notification.type.startsWith('ORDER_') ||
-      notification.type.startsWith('RENTAL_')
-    ) {
-      return '/orders';
-    }
-
-    return '/dashboard';
+    return notificationDestination(notification);
   }
 
   statusClass(notification: Notification): string {
@@ -220,6 +241,42 @@ export class NotificationsPage implements OnInit {
   }
 
   typeLabel(type: string): string {
-    return type.replaceAll('_', ' ');
+    const labels: Record<string, string> = {
+      WALLET_TOP_UP: 'Wallet',
+      PAYMENT_SUCCEEDED: 'Pembayaran',
+      PAYMENT_FAILED: 'Pembayaran',
+      RENTAL_CREATED: 'Sewa langsung',
+      RENTAL_CONFIRMED: 'Sewa langsung',
+      RENTAL_CANCELLED: 'Sewa langsung',
+      RENTAL_COMPLETED: 'Sewa langsung',
+      AUCTION_OPENED: 'Lelang balik',
+      AUCTION_CLOSED: 'Lelang balik',
+      AUCTION_WINNER_SELECTED: 'Lelang balik',
+      BID_SUBMITTED: 'Penawaran',
+      BID_SELECTED: 'Penawaran',
+      BID_WITHDRAWN: 'Penawaran',
+      ORDER_CANCELLED: 'Pesanan',
+      ORDER_COMPLETED: 'Pesanan',
+      VERIFICATION_SUBMITTED: 'Verifikasi',
+      VERIFICATION_APPROVED: 'Verifikasi',
+      VERIFICATION_REJECTED: 'Verifikasi',
+      LISTING_APPROVED: 'Listing',
+      LISTING_REJECTED: 'Listing',
+      FULFILLMENT_EVIDENCE_ADDED: 'Bukti pemenuhan',
+    };
+    return labels[type] || 'Aktivitas akun';
+  }
+
+  notificationKind(
+    notification: Notification,
+  ): 'wallet' | 'rental' | 'auction' | 'verification' | 'general' {
+    const source = `${notification.type} ${notification.referenceType || ''}`;
+
+    if (/WALLET|PAYMENT|TOP_UP/.test(source)) return 'wallet';
+    if (/RENTAL/.test(source)) return 'rental';
+    if (/AUCTION|BID|SERVICE_REQUEST/.test(source)) return 'auction';
+    if (/VERIFICATION|KYC|KYB/.test(source)) return 'verification';
+
+    return 'general';
   }
 }

@@ -1,53 +1,102 @@
 <div class="auth-layout">
   <section class="brand-panel" aria-label="Imani Marketplace">
-    <div class="brand-lockup">
-      <span class="brand-mark">IP</span>
-      <span>
-        <strong>Imani Marketplace</strong>
-        <small>PT Imani Prima</small>
-      </span>
-    </div>
+    <img
+      class="brand-photo"
+      src="/images/marketplace/courier-service.jpg"
+      alt="Operasional layanan logistik di Imani Marketplace"
+      fetchpriority="high"
+    />
+    <div class="brand-overlay" aria-hidden="true"></div>
 
-    <div class="brand-message">
-      <span>Marketplace layanan</span>
-      <h1>Sewa dan lelang balik dalam satu workspace.</h1>
-    </div>
+    <div class="brand-content">
+      <header class="brand-lockup">
+        <img
+          src="/images/brand/imani-prima-logo.png"
+          alt="PT Imani Prima"
+          width="250"
+          height="83"
+        />
+        <span>Marketplace</span>
+      </header>
 
-    <div class="brand-visual" aria-hidden="true">
-      <span class="visual-block wide"></span>
-      <span class="visual-block"></span>
-      <span class="visual-block accent"></span>
-      <span class="visual-line"></span>
-      <span class="visual-line short"></span>
-    </div>
+      <div class="brand-message">
+        <p>Marketplace layanan B2B</p>
+        <strong>Sewa langsung dan lelang balik.</strong>
 
-    <div class="backend-state" [class.offline]="api.apiStatus() === 'offline'">
-      <svg lucideServer size="15"></svg>
-      <span>
-        @if (api.apiStatus() === 'online') {
-          Sistem siap digunakan
-        } @else if (api.apiStatus() === 'offline') {
-          Sistem tidak dapat dijangkau
-        } @else {
-          Memeriksa koneksi
-        }
-      </span>
+        <div class="market-modes" aria-label="Layanan utama marketplace">
+          <span>
+            <svg lucideCalendarCheck2 size="19"></svg>
+            Sewa langsung
+          </span>
+          <span>
+            <svg lucideArrowDownUp size="19"></svg>
+            Lelang balik
+          </span>
+        </div>
+      </div>
+
+      <footer class="brand-footer">
+        <div
+          class="backend-state"
+          [class.offline]="api.apiStatus() === 'offline'"
+          aria-live="polite"
+        >
+          <svg lucideServer size="16"></svg>
+          <span>
+            @if (api.apiStatus() === 'online') {
+              Sistem siap digunakan
+            } @else if (api.apiStatus() === 'offline') {
+              Sistem tidak dapat dijangkau
+            } @else {
+              Memeriksa koneksi sistem
+            }
+          </span>
+        </div>
+        <span>PT Imani Prima</span>
+      </footer>
     </div>
   </section>
 
   <main class="auth-main">
     <section class="auth-form-wrap">
       <div class="auth-heading">
-        <span class="mobile-brand">Imani Marketplace</span>
-        <h2>{{ view() === 'login' ? 'Masuk ke akun' : 'Buat akun baru' }}</h2>
+        <p class="auth-kicker">
+          <svg lucideShieldCheck size="17"></svg>
+          Akses aman Imani Marketplace
+        </p>
+        <h1>{{ view() === 'login' ? 'Masuk ke akun' : 'Buat akun baru' }}</h1>
         <p>
-          {{ view() === 'login' ? 'Gunakan akun Buyer, Seller, atau Administrator.' : 'Pilih satu tipe akun untuk memulai.' }}
+          {{
+            view() === 'login'
+              ? 'Masuk sebagai Buyer, Seller, atau Administrator.'
+              : 'Daftarkan satu tipe akun untuk melanjutkan.'
+          }}
         </p>
       </div>
 
       <div class="auth-tabs" role="tablist" aria-label="Pilihan autentikasi">
-        <button type="button" [class.active]="view() === 'login'" (click)="show('login')">Masuk</button>
-        <button type="button" [class.active]="view() === 'register'" (click)="show('register')">Daftar</button>
+        <button
+          id="auth-tab-login"
+          type="button"
+          role="tab"
+          [class.active]="view() === 'login'"
+          [attr.aria-selected]="view() === 'login'"
+          aria-controls="auth-panel-login"
+          (click)="show('login')"
+        >
+          Masuk
+        </button>
+        <button
+          id="auth-tab-register"
+          type="button"
+          role="tab"
+          [class.active]="view() === 'register'"
+          [attr.aria-selected]="view() === 'register'"
+          aria-controls="auth-panel-register"
+          (click)="show('register')"
+        >
+          Daftar akun
+        </button>
       </div>
 
       @if (error()) {
@@ -55,80 +104,184 @@
       }
 
       @if (view() === 'login') {
-        <form class="auth-form" [formGroup]="loginForm" (ngSubmit)="login()">
-          <label class="field-control">
-            <span>Email</span>
-            <span class="input-wrap">
-              <svg lucideMail size="17"></svg>
-              <input type="email" formControlName="email" autocomplete="email" placeholder="nama@perusahaan.com" />
-            </span>
+        <form
+          id="auth-panel-login"
+          class="auth-form"
+          role="tabpanel"
+          aria-labelledby="auth-tab-login"
+          [attr.aria-busy]="busy()"
+          [formGroup]="loginForm"
+          (ngSubmit)="login()"
+        >
+          <div class="field-control">
+            <label for="login-email">Email</label>
+            <div class="input-wrap">
+              <svg lucideMail size="18"></svg>
+              <input
+                id="login-email"
+                type="email"
+                formControlName="email"
+                autocomplete="email"
+                placeholder="nama@perusahaan.com"
+              />
+            </div>
             @if (loginForm.controls.email.touched && loginForm.controls.email.invalid) {
               <small>Masukkan alamat email yang valid.</small>
             }
-          </label>
+          </div>
 
-          <label class="field-control">
-            <span>Password</span>
-            <span class="input-wrap">
-              <svg lucideLockKeyhole size="17"></svg>
-              <input type="password" formControlName="password" autocomplete="current-password" placeholder="Minimal 8 karakter" />
-            </span>
+          <div class="field-control">
+            <div class="field-label-row">
+              <label for="login-password">Password</label>
+              <a routerLink="/auth/forgot-password">Lupa password?</a>
+            </div>
+            <div class="input-wrap">
+              <svg lucideLockKeyhole size="18"></svg>
+              <input
+                id="login-password"
+                [type]="loginPasswordVisible() ? 'text' : 'password'"
+                formControlName="password"
+                autocomplete="current-password"
+                placeholder="Minimal 8 karakter"
+              />
+              <button
+                type="button"
+                class="password-toggle"
+                [attr.aria-label]="
+                  loginPasswordVisible() ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'
+                "
+                [title]="loginPasswordVisible() ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'"
+                (click)="toggleLoginPassword()"
+              >
+                @if (loginPasswordVisible()) {
+                  <svg lucideEyeOff size="18"></svg>
+                } @else {
+                  <svg lucideEye size="18"></svg>
+                }
+              </button>
+            </div>
             @if (loginForm.controls.password.touched && loginForm.controls.password.invalid) {
               <small>Password minimal 8 karakter.</small>
             }
-          </label>
+          </div>
 
           <button type="submit" class="submit-button" [disabled]="busy()">
             <span>{{ busy() ? 'Memproses...' : 'Masuk' }}</span>
-            <svg lucideArrowRight size="18"></svg>
+            <svg lucideArrowRight size="19"></svg>
           </button>
         </form>
       } @else {
-        <form class="auth-form" [formGroup]="registerForm" (ngSubmit)="register()">
-          <label class="field-control">
-            <span>Nama lengkap</span>
-            <span class="input-wrap">
-              <svg lucideUserRound size="17"></svg>
-              <input type="text" formControlName="name" autocomplete="name" placeholder="Nama pengguna" />
-            </span>
-          </label>
+        <form
+          id="auth-panel-register"
+          class="auth-form"
+          role="tabpanel"
+          aria-labelledby="auth-tab-register"
+          [attr.aria-busy]="busy()"
+          [formGroup]="registerForm"
+          (ngSubmit)="register()"
+        >
+          <div class="field-control">
+            <label for="register-name">Nama lengkap</label>
+            <div class="input-wrap">
+              <svg lucideUserRound size="18"></svg>
+              <input
+                id="register-name"
+                type="text"
+                formControlName="name"
+                autocomplete="name"
+                placeholder="Nama pengguna"
+              />
+            </div>
+            @if (registerForm.controls.name.touched && registerForm.controls.name.invalid) {
+              <small>Nama harus terdiri dari 2 sampai 120 karakter.</small>
+            }
+          </div>
 
-          <label class="field-control">
-            <span>Email</span>
-            <span class="input-wrap">
-              <svg lucideMail size="17"></svg>
-              <input type="email" formControlName="email" autocomplete="email" placeholder="nama@perusahaan.com" />
-            </span>
-          </label>
+          <div class="field-control">
+            <label for="register-email">Email</label>
+            <div class="input-wrap">
+              <svg lucideMail size="18"></svg>
+              <input
+                id="register-email"
+                type="email"
+                formControlName="email"
+                autocomplete="email"
+                placeholder="nama@perusahaan.com"
+              />
+            </div>
+            @if (registerForm.controls.email.touched && registerForm.controls.email.invalid) {
+              <small>Masukkan alamat email yang valid.</small>
+            }
+          </div>
 
-          <label class="field-control">
-            <span>Password</span>
-            <span class="input-wrap">
-              <svg lucideLockKeyhole size="17"></svg>
-              <input type="password" formControlName="password" autocomplete="new-password" placeholder="Minimal 8 karakter" />
-            </span>
-          </label>
+          <div class="field-control">
+            <label for="register-password">Password</label>
+            <div class="input-wrap">
+              <svg lucideLockKeyhole size="18"></svg>
+              <input
+                id="register-password"
+                [type]="registerPasswordVisible() ? 'text' : 'password'"
+                formControlName="password"
+                autocomplete="new-password"
+                placeholder="Minimal 8 karakter"
+              />
+              <button
+                type="button"
+                class="password-toggle"
+                [attr.aria-label]="
+                  registerPasswordVisible() ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'
+                "
+                [title]="
+                  registerPasswordVisible() ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'
+                "
+                (click)="toggleRegisterPassword()"
+              >
+                @if (registerPasswordVisible()) {
+                  <svg lucideEyeOff size="18"></svg>
+                } @else {
+                  <svg lucideEye size="18"></svg>
+                }
+              </button>
+            </div>
+            @if (registerForm.controls.password.touched && registerForm.controls.password.invalid) {
+              <small>Password minimal 8 karakter.</small>
+            }
+          </div>
 
           <fieldset class="role-options">
             <legend>Tipe akun</legend>
             <label [class.selected]="registerForm.controls.role.value === 'BUYER'">
               <input type="radio" formControlName="role" value="BUYER" />
-              <svg lucideUserRound size="18"></svg>
-              <span>Buyer</span>
+              <svg lucideUserRound size="19"></svg>
+              <span>
+                <strong>Buyer</strong>
+                <small>Menyewa layanan</small>
+              </span>
             </label>
             <label [class.selected]="registerForm.controls.role.value === 'VENDOR'">
               <input type="radio" formControlName="role" value="VENDOR" />
-              <svg lucideBuilding2 size="18"></svg>
-              <span>Seller</span>
+              <svg lucideBuilding2 size="19"></svg>
+              <span>
+                <strong>Seller</strong>
+                <small>Menawarkan layanan</small>
+              </span>
             </label>
           </fieldset>
 
           <button type="submit" class="submit-button" [disabled]="busy()">
             <span>{{ busy() ? 'Memproses...' : 'Buat akun' }}</span>
-            <svg lucideArrowRight size="18"></svg>
+            <svg lucideArrowRight size="19"></svg>
           </button>
         </form>
       }
+
+      <div class="security-link">
+        <svg lucideShieldCheck size="17"></svg>
+        <span>Sudah menerima tautan keamanan?</span>
+        <a routerLink="/auth/verify-email">Verifikasi email</a>
+      </div>
+
+      <p class="auth-owner">PT Imani Prima | Marketplace Layanan</p>
     </section>
   </main>
 </div>

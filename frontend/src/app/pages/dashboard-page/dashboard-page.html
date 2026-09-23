@@ -1,160 +1,585 @@
-<div class="page">
-  <header class="page-header">
-    <div>
-      <p class="page-kicker">Operations</p>
-      <h1 class="page-title">Service rental & logistics auction workspace</h1>
-      <p class="page-subtitle">Ringkasan flow backend yang sudah tersedia dalam frontend Angular.</p>
-    </div>
-    @if (session.hasRole('BUYER')) {
-      <a routerLink="/rentals" class="btn primary">
-        <svg lucideHandshake size="17"></svg>
-        Sewa
-      </a>
-      <a routerLink="/finance" class="btn secondary">
-        <svg lucideWalletCards size="17"></svg>
-        Finance
-      </a>
-    }
-    @if (session.hasRole('VENDOR')) {
-      <a routerLink="/assets" class="btn primary">
-        <svg lucideBoxes size="17"></svg>
-        Assets
-      </a>
-    }
-    @if (session.hasRole('BUYER') || session.hasRole('VENDOR')) {
-      <a routerLink="/auctions" class="btn primary">
-        <svg lucideGavel size="17"></svg>
-        Auctions
-      </a>
-    }
-    @if (session.hasRole('ADMIN')) {
-      <a routerLink="/admin" class="btn primary">
-        <svg lucideActivity size="17"></svg>
-        Admin Ops
-      </a>
-    }
-  </header>
-
-  <section class="grid three">
-    <article class="panel metric blue">
-      <span>Active assets</span>
-      <strong>{{ store.metrics().activeAssets }}</strong>
-    </article>
-    <article class="panel metric green">
-      <span>Available slots</span>
-      <strong>{{ store.metrics().availableSlots }}</strong>
-    </article>
-    <article class="panel metric orange">
-      <span>Running auctions</span>
-      <strong>{{ store.metrics().runningAuctions }}</strong>
-    </article>
-    <article class="panel metric blue">
-      <span>Pending rentals</span>
-      <strong>{{ store.metrics().pendingRentals }}</strong>
-    </article>
-    <article class="panel metric orange">
-      <span>Unread notifications</span>
-      <strong>{{ store.metrics().unreadNotifications }}</strong>
-    </article>
-  </section>
-
-  <section class="grid two">
-    <article class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Module Flow</h2>
+<div
+  class="home-page"
+  [class.seller-home]="session.hasRole('VENDOR')"
+  [class.admin-home]="session.hasRole('ADMIN')"
+>
+  @if (session.hasRole('VENDOR')) {
+    <header class="home-header">
+      <div>
+        <p class="eyebrow">Seller workspace</p>
+        <h1>Selamat datang, {{ firstName() }}</h1>
+        <p>Pantau listing, permintaan buyer, dan pesanan yang perlu ditindaklanjuti.</p>
       </div>
-      <div class="panel-body timeline">
-        <a routerLink="/auth">
-          <svg lucideShieldCheck size="18"></svg>
-          Auth & RBAC
-          <svg lucideArrowRight size="16"></svg>
+      <div class="header-actions">
+        <button
+          type="button"
+          class="dashboard-refresh"
+          title="Muat ulang ringkasan"
+          aria-label="Muat ulang ringkasan Seller"
+          [disabled]="sellerLoading()"
+          (click)="loadSellerDashboard()"
+        >
+          <svg lucideRefreshCw size="17"></svg>
+        </button>
+        <a routerLink="/seller/requests" class="secondary-action">
+          <svg lucideGavel size="17"></svg>
+          Lihat permintaan
         </a>
-        @if (!session.hasRole('ADMIN')) {
-          <a routerLink="/verifications">
-            <svg lucideShieldCheck size="18"></svg>
-            Verification
-            <svg lucideArrowRight size="16"></svg>
-          </a>
-        }
-        @if (session.hasRole('VENDOR')) {
-          <a routerLink="/assets">
-            <svg lucideBoxes size="18"></svg>
-            Asset Management
-            <svg lucideArrowRight size="16"></svg>
-          </a>
-          <a routerLink="/assets">
-            <svg lucideCalendarDays size="18"></svg>
-            Availability
-            <svg lucideArrowRight size="16"></svg>
-          </a>
-        }
-        @if (session.hasRole('BUYER')) {
-          <a routerLink="/rentals">
-            <svg lucideHandshake size="18"></svg>
-            Sewa Langsung
-            <svg lucideArrowRight size="16"></svg>
-          </a>
-        }
-        @if (session.hasRole('BUYER') || session.hasRole('VENDOR')) {
-          <a routerLink="/auctions">
-            <svg lucideGavel size="18"></svg>
-            Auctions
-            <svg lucideArrowRight size="16"></svg>
-          </a>
+        <a routerLink="/assets" class="primary-action">
+          <svg lucideBoxes size="17"></svg>
+          Kelola listing
+        </a>
+      </div>
+    </header>
+
+    @if (sellerError()) {
+      <div class="dashboard-feedback" role="alert">
+        <span>{{ sellerError() }}</span>
+        <button type="button" (click)="loadSellerDashboard()">Coba lagi</button>
+      </div>
+    }
+
+    <section class="seller-day-brief" aria-label="Prioritas kerja seller">
+      <div class="day-priority">
+        <p>Prioritas hari ini</p>
+        <h2>
+          {{
+            sellerMetrics().actionRequired + sellerMetrics().openOpportunities > 0
+              ? sellerMetrics().actionRequired +
+                sellerMetrics().openOpportunities +
+                ' pekerjaan menunggu Anda'
+              : 'Operasional terkendali'
+          }}
+        </h2>
+        <span>Mulai dari transaksi aktif, lalu pilih peluang yang sesuai kapasitas layanan.</span>
+        <a routerLink="/orders">
+          Buka antrean kerja
+          <svg lucideArrowRight size="17"></svg>
+        </a>
+      </div>
+
+      <div class="priority-queue">
+        <a routerLink="/orders">
+          <span><svg lucideClipboardList size="19"></svg></span>
+          <div>
+            <small>Perlu ditindaklanjuti</small>
+            <strong>{{ sellerMetrics().actionRequired }} pesanan perlu tindakan</strong>
+          </div>
+          <svg lucideArrowRight size="17"></svg>
+        </a>
+        <a routerLink="/seller/requests">
+          <span><svg lucideGavel size="19"></svg></span>
+          <div>
+            <small>Peluang tersedia</small>
+            <strong>{{ sellerMetrics().openOpportunities }} permintaan buyer</strong>
+          </div>
+          <svg lucideArrowRight size="17"></svg>
+        </a>
+      </div>
+
+      <div class="supply-health">
+        <p>Kesiapan supply</p>
+        <div>
+          <span
+            ><strong>{{ sellerMetrics().activeAssets }}</strong> listing aktif</span
+          >
+          <span
+            ><strong>{{ sellerMetrics().availableSlots }}</strong> slot terbuka</span
+          >
+        </div>
+        <a routerLink="/assets">Atur listing & jadwal</a>
+      </div>
+    </section>
+
+    <div class="home-columns">
+      <section class="work-section" aria-labelledby="seller-work-title">
+        <header>
+          <div>
+            <p>Urutan kerja</p>
+            <h2 id="seller-work-title">Selesaikan dari yang paling mendesak</h2>
+          </div>
+          <span>Hari ini</span>
+        </header>
+
+        <div class="work-list">
           <a routerLink="/orders">
-            <svg lucideClipboardList size="18"></svg>
-            Orders
-            <svg lucideArrowRight size="16"></svg>
+            <span class="work-icon orders"><svg lucideClipboardList size="20"></svg></span>
+            <div>
+              <strong>Pantau pesanan masuk</strong>
+              <small>Periksa pembayaran dan layanan yang siap dipenuhi.</small>
+            </div>
+            <span class="work-count">{{ sellerMetrics().actionRequired }}</span>
+            <svg lucideArrowRight size="17"></svg>
           </a>
-        }
-        @if (session.hasRole('BUYER')) {
-          <a routerLink="/finance">
-            <svg lucideWalletCards size="18"></svg>
-            Wallet & Payment
-            <svg lucideArrowRight size="16"></svg>
+          <a routerLink="/seller/requests">
+            <span class="work-icon requests"><svg lucideGavel size="20"></svg></span>
+            <div>
+              <strong>Tinjau permintaan buyer</strong>
+              <small>Pilih kebutuhan yang sesuai sebelum mengirim penawaran.</small>
+            </div>
+            <span class="work-count">{{ sellerMetrics().openOpportunities }}</span>
+            <svg lucideArrowRight size="17"></svg>
           </a>
-        }
-        @if (session.hasRole('ADMIN')) {
-          <a routerLink="/admin">
-            <svg lucideActivity size="18"></svg>
-            Admin Operations
-            <svg lucideArrowRight size="16"></svg>
+          <a routerLink="/assets">
+            <span class="work-icon schedule"><svg lucideCalendarDays size="20"></svg></span>
+            <div>
+              <strong>Jaga ketersediaan jadwal</strong>
+              <small>Pastikan buyer hanya melihat waktu yang benar-benar tersedia.</small>
+            </div>
+            <span class="work-count">{{ sellerMetrics().availableSlots }}</span>
+            <svg lucideArrowRight size="17"></svg>
           </a>
+        </div>
+      </section>
+
+      <section class="latest-section" aria-labelledby="seller-listing-title">
+        <header>
+          <div>
+            <p>Supply</p>
+            <h2 id="seller-listing-title">Listing terbaru</h2>
+          </div>
+          <a routerLink="/assets">Lihat semua <svg lucideArrowRight size="16"></svg></a>
+        </header>
+
+        <div class="listing-rows">
+          @for (asset of recentAssets(); track asset.id) {
+            <article>
+              <span class="listing-icon"><svg lucideBoxes size="19"></svg></span>
+              <div>
+                <a [routerLink]="['/assets', asset.id]">
+                  <strong>{{ asset.name }}</strong>
+                </a>
+                <small>{{ asset.baseLocation }}</small>
+              </div>
+              <span class="item-status" [attr.data-status]="asset.status">
+                {{ assetStatusLabel(asset.status) }}
+              </span>
+            </article>
+          }
+          @if (recentAssets().length === 0) {
+            <div class="compact-empty">Belum ada listing untuk ditampilkan.</div>
+          }
+        </div>
+      </section>
+    </div>
+
+    <section class="opportunity-section" aria-labelledby="seller-opportunity-title">
+      <header>
+        <div>
+          <p>Peluang marketplace</p>
+          <h2 id="seller-opportunity-title">Permintaan terbaru dari buyer</h2>
+        </div>
+        <a routerLink="/seller/requests">Jelajahi peluang <svg lucideArrowRight size="16"></svg></a>
+      </header>
+
+      <div class="auction-rows">
+        @for (auction of reverseAuctions(); track auction.id) {
+          <article>
+            <div class="auction-title">
+              <span><svg lucideGavel size="18"></svg></span>
+              <div>
+                <strong>{{ auction.title }}</strong>
+                <small>{{
+                  auction.description || 'Kebutuhan layanan dari buyer marketplace.'
+                }}</small>
+              </div>
+            </div>
+            <div>
+              <span>Batas anggaran</span>
+              <strong>
+                {{ currencyLabel(auction.currency) }}
+                {{ auction.startingPrice | number: '1.0-0' }}
+              </strong>
+            </div>
+            <div>
+              <span>Berakhir</span>
+              <strong>{{ auction.endAt | date: 'dd MMM, HH.mm' }} WIB</strong>
+            </div>
+            <div class="opportunity-actions">
+              <span class="item-status" [attr.data-status]="auction.status">
+                {{ auctionStatusLabel(auction.status) }}
+              </span>
+              <a [routerLink]="['/seller/requests', auction.id]" title="Buka permintaan buyer">
+                <svg lucideArrowRight size="17"></svg>
+              </a>
+            </div>
+          </article>
         }
-        <a routerLink="/notifications">
-          <svg lucideBellRing size="18"></svg>
-          Notifications
-          <svg lucideArrowRight size="16"></svg>
+        @if (reverseAuctions().length === 0) {
+          <div class="compact-empty">Belum ada permintaan buyer yang terbuka.</div>
+        }
+      </div>
+    </section>
+  } @else if (session.hasRole('ADMIN')) {
+    <header class="home-header">
+      <div>
+        <p class="eyebrow">Workspace administrator</p>
+        <h1>Ringkasan operasional</h1>
+        <p>Mulai dari keputusan yang tertunda, lalu pantau aliran transaksi marketplace.</p>
+      </div>
+      <div class="header-actions">
+        <button
+          type="button"
+          class="dashboard-refresh"
+          title="Muat ulang ringkasan"
+          aria-label="Muat ulang ringkasan Administrator"
+          [disabled]="adminLoading()"
+          (click)="loadAdminDashboard()"
+        >
+          <svg lucideRefreshCw size="17"></svg>
+        </button>
+        <a routerLink="/admin/configuration" class="secondary-action">
+          <svg lucideShieldCheck size="17"></svg>
+          Konfigurasi
+        </a>
+        <a routerLink="/admin" class="primary-action">
+          <svg lucideActivity size="17"></svg>
+          Buka operasional
         </a>
       </div>
-    </article>
+    </header>
 
-    <article class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Recent Auctions</h2>
+    @if (adminError()) {
+      <div class="dashboard-feedback" role="alert">
+        <span>{{ adminError() }}</span>
+        <button type="button" (click)="loadAdminDashboard()">Coba lagi</button>
       </div>
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Title</th>
-              <th>Type</th>
-              <th>Status</th>
-              <th>Start</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (auction of recentAuctions(); track auction.id) {
-              <tr>
-                <td>{{ auction.title }}</td>
-                <td>{{ auction.auctionType }}</td>
-                <td><span class="status wait">{{ auction.status }}</span></td>
-                <td>{{ auction.startAt | date: 'dd MMM HH:mm' }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
+    }
+
+    <section class="admin-command" aria-label="Ringkasan administrasi">
+      <div class="admin-priority">
+        <p>Keputusan tertunda</p>
+        <div class="admin-priority-heading">
+          <strong>{{
+            adminMetrics().pendingVerifications + adminMetrics().pendingListings
+          }}</strong>
+          <span>pengajuan perlu ditinjau</span>
+        </div>
+        <p class="admin-priority-copy">
+          Dahulukan verifikasi akun dan listing agar buyer serta seller dapat melanjutkan transaksi.
+        </p>
+
+        <div class="admin-priority-links">
+          <a routerLink="/admin/verifications">
+            <span><svg lucideShieldCheck size="18"></svg> Verifikasi akun</span>
+            <b>{{ adminMetrics().pendingVerifications }}</b>
+            <svg lucideArrowRight size="17"></svg>
+          </a>
+          <a routerLink="/admin/listings">
+            <span><svg lucideBoxes size="18"></svg> Review listing</span>
+            <b>{{ adminMetrics().pendingListings }}</b>
+            <svg lucideArrowRight size="17"></svg>
+          </a>
+        </div>
       </div>
-    </article>
-  </section>
+
+      <aside class="admin-pulse" aria-label="Kondisi marketplace">
+        <header>
+          <div>
+            <p>Kondisi marketplace</p>
+            <h2>Marketplace dalam pemantauan</h2>
+          </div>
+          <span><i aria-hidden="true"></i> Aktif</span>
+        </header>
+        <dl>
+          <div>
+            <dt>Lelang berjalan</dt>
+            <dd>{{ adminMetrics().runningAuctions }}</dd>
+          </div>
+          <div>
+            <dt>Notifikasi baru</dt>
+            <dd>{{ adminMetrics().unreadNotifications }}</dd>
+          </div>
+        </dl>
+        <a routerLink="/admin">
+          Buka pusat operasional
+          <svg lucideArrowRight size="17"></svg>
+        </a>
+      </aside>
+    </section>
+
+    <div class="admin-context-strip" aria-label="Akses administrasi cepat">
+      <span>Kontrol utama</span>
+      <dl>
+        <div>
+          <dt>Keputusan identitas</dt>
+          <dd>Buyer dan seller</dd>
+        </div>
+        <div>
+          <dt>Kelayakan supply</dt>
+          <dd>Listing marketplace</dd>
+        </div>
+        <div>
+          <dt>Pengawasan transaksi</dt>
+          <dd>Sewa dan lelang balik</dd>
+        </div>
+        <div>
+          <dt>Jejak perubahan</dt>
+          <dd>Audit dan penyimpanan</dd>
+        </div>
+      </dl>
+    </div>
+
+    <div class="home-columns admin-columns">
+      <section class="work-section" aria-labelledby="admin-work-title">
+        <header>
+          <div>
+            <p>Prioritas</p>
+            <h2 id="admin-work-title">Yang perlu ditangani</h2>
+          </div>
+          <span>Berdasarkan antrean</span>
+        </header>
+
+        <div class="work-list">
+          <a routerLink="/admin/verifications">
+            <span class="work-icon verification"><svg lucideShieldCheck size="20"></svg></span>
+            <div>
+              <strong>Verifikasi akun buyer dan seller</strong>
+              <small>Periksa identitas dan dokumen legal yang baru diajukan.</small>
+            </div>
+            <span class="work-count">{{ adminMetrics().pendingVerifications }}</span>
+            <svg lucideArrowRight size="17"></svg>
+          </a>
+          <a routerLink="/admin/listings">
+            <span class="work-icon listing"><svg lucideBoxes size="20"></svg></span>
+            <div>
+              <strong>Review listing marketplace</strong>
+              <small>Pastikan informasi, atribut, dan media layak ditayangkan.</small>
+            </div>
+            <span class="work-count">{{ adminMetrics().pendingListings }}</span>
+            <svg lucideArrowRight size="17"></svg>
+          </a>
+          <a routerLink="/admin">
+            <span class="work-icon operations"><svg lucideActivity size="20"></svg></span>
+            <div>
+              <strong>Pantau transaksi dan sistem</strong>
+              <small>Buka kontrol pesanan, audit aktivitas, dan kondisi penyimpanan.</small>
+            </div>
+            <span class="work-count">{{ adminMetrics().runningAuctions }}</span>
+            <svg lucideArrowRight size="17"></svg>
+          </a>
+        </div>
+      </section>
+
+      <section class="latest-section" aria-labelledby="admin-market-title">
+        <header>
+          <div>
+            <p>Marketplace</p>
+            <h2 id="admin-market-title">Aktivitas lelang</h2>
+          </div>
+          <a routerLink="/admin">Lihat kontrol <svg lucideArrowRight size="16"></svg></a>
+        </header>
+
+        <div class="admin-auction-list">
+          @for (auction of adminRecentAuctions(); track auction.id) {
+            <article>
+              <div>
+                <strong>{{ auction.title }}</strong>
+                <small>
+                  {{ auctionTypeLabel(auction.auctionType) }} |
+                  {{ auction.startAt | date: 'dd MMM, HH.mm' }} WIB
+                </small>
+              </div>
+              <span class="item-status" [attr.data-status]="auction.status">
+                {{ auctionStatusLabel(auction.status) }}
+              </span>
+            </article>
+          }
+          @if (adminRecentAuctions().length === 0) {
+            <div class="compact-empty">Belum ada aktivitas lelang untuk ditampilkan.</div>
+          }
+        </div>
+      </section>
+    </div>
+  } @else {
+    <header class="home-header">
+      <div>
+        <p class="eyebrow">Marketplace layanan</p>
+        <h1>Selamat datang, {{ firstName() }}</h1>
+        <p>Temukan layanan siap sewa atau buat kebutuhan untuk menerima penawaran seller.</p>
+      </div>
+      <div class="header-actions">
+        <button
+          type="button"
+          class="dashboard-refresh"
+          title="Muat ulang ringkasan"
+          aria-label="Muat ulang ringkasan Buyer"
+          [disabled]="buyerLoading()"
+          (click)="loadBuyerDashboard()"
+        >
+          <svg lucideRefreshCw size="17"></svg>
+        </button>
+        <a routerLink="/buyer/requests" class="secondary-action">
+          <svg lucideGavel size="17"></svg>
+          Buat kebutuhan
+        </a>
+        <a routerLink="/rentals" class="primary-action">
+          <svg lucideHandshake size="17"></svg>
+          Cari layanan
+        </a>
+      </div>
+    </header>
+
+    @if (buyerError()) {
+      <div class="dashboard-feedback" role="alert">
+        <span>{{ buyerError() }}</span>
+        <button type="button" (click)="loadBuyerDashboard()">Coba lagi</button>
+      </div>
+    }
+
+    <section class="buyer-resume" aria-labelledby="buyer-resume-title">
+      <div class="buyer-resume-copy">
+        <p>Langkah berikutnya</p>
+        @if (buyerMetrics().pendingPayments > 0) {
+          <h2 id="buyer-resume-title">
+            {{ buyerMetrics().pendingPayments }} pesanan menunggu pembayaran
+          </h2>
+          <span>Selesaikan pembayaran simulasi agar jadwal dan layanan Anda dikonfirmasi.</span>
+          <a routerLink="/orders">Lanjutkan pembayaran <svg lucideArrowRight size="17"></svg></a>
+        } @else if (buyerMetrics().inProgress > 0) {
+          <h2 id="buyer-resume-title">{{ buyerMetrics().inProgress }} layanan sedang diproses</h2>
+          <span>Pantau jadwal dan perkembangan layanan yang sudah dikonfirmasi.</span>
+          <a routerLink="/orders">Pantau pesanan <svg lucideArrowRight size="17"></svg></a>
+        } @else {
+          <h2 id="buyer-resume-title">Temukan layanan untuk kebutuhan berikutnya</h2>
+          <span>Bandingkan listing siap sewa atau publikasikan kebutuhan khusus Anda.</span>
+          <a routerLink="/rentals">Jelajahi layanan <svg lucideArrowRight size="17"></svg></a>
+        }
+      </div>
+
+      <dl class="buyer-account-pulse">
+        <div>
+          <dt>Saldo wallet simulasi</dt>
+          <dd>
+            {{ currencyLabel(buyerMetrics().walletCurrency) }}
+            {{ buyerMetrics().walletBalance | number: '1.0-0' }}
+          </dd>
+        </div>
+        <div>
+          <dt>Layanan berjalan</dt>
+          <dd>{{ buyerMetrics().inProgress }}</dd>
+        </div>
+        <div>
+          <dt>Kebutuhan aktif</dt>
+          <dd>{{ buyerMetrics().activeRequests }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="buyer-start" aria-labelledby="buyer-start-title">
+      <header>
+        <p>Mulai transaksi</p>
+        <h2 id="buyer-start-title">Pilih cara mendapatkan layanan</h2>
+      </header>
+      <div>
+        <a routerLink="/rentals">
+          <span><svg lucideHandshake size="24"></svg></span>
+          <div>
+            <strong>Sewa langsung</strong>
+            <small>Pilih listing dan jadwal yang sudah tersedia.</small>
+          </div>
+          <svg lucideArrowRight size="18"></svg>
+        </a>
+        <a routerLink="/buyer/requests">
+          <span><svg lucideGavel size="24"></svg></span>
+          <div>
+            <strong>Lelang balik</strong>
+            <small>Buat kebutuhan dan bandingkan penawaran seller.</small>
+          </div>
+          <svg lucideArrowRight size="18"></svg>
+        </a>
+        <a routerLink="/orders">
+          <span><svg lucideClipboardList size="24"></svg></span>
+          <div>
+            <strong>Pesanan saya</strong>
+            <small>Lanjutkan pembayaran dan pantau layanan berjalan.</small>
+          </div>
+          <svg lucideArrowRight size="18"></svg>
+        </a>
+        <a routerLink="/finance">
+          <span><svg lucideWalletCards size="24"></svg></span>
+          <div>
+            <strong>Wallet</strong>
+            <small>Isi saldo simulasi dan selesaikan pembayaran.</small>
+          </div>
+          <svg lucideArrowRight size="18"></svg>
+        </a>
+      </div>
+    </section>
+
+    <div class="buyer-home-columns">
+      <section class="buyer-activity" aria-labelledby="buyer-activity-title">
+        <header>
+          <div>
+            <p>Transaksi Anda</p>
+            <h2 id="buyer-activity-title">Pesanan terbaru</h2>
+          </div>
+          <a routerLink="/orders">Lihat semua <svg lucideArrowRight size="16"></svg></a>
+        </header>
+
+        <div class="buyer-activity-list">
+          @for (activity of buyerActivities(); track activity.kind + activity.id) {
+            <a [routerLink]="activity.route">
+              <span class="buyer-activity-marker" [attr.data-kind]="activity.kind">
+                @if (activity.kind === 'RENTAL') {
+                  <svg lucideHandshake size="19"></svg>
+                } @else {
+                  <svg lucideGavel size="19"></svg>
+                }
+              </span>
+              <div>
+                <strong>{{ activity.title }}</strong>
+                <small>
+                  {{ activity.kind === 'RENTAL' ? 'Sewa langsung' : 'Lelang balik' }} |
+                  {{ activity.createdAt | date: 'dd MMM yyyy' }}
+                </small>
+              </div>
+              <div class="buyer-activity-value">
+                <strong>
+                  {{ currencyLabel(activity.currency) }} {{ activity.amount | number: '1.0-0' }}
+                </strong>
+                <span class="item-status" [attr.data-status]="activity.status">
+                  {{ transactionStatusLabel(activity.status) }}
+                </span>
+              </div>
+              <svg lucideArrowRight size="17"></svg>
+            </a>
+          }
+          @if (buyerActivities().length === 0) {
+            <div class="compact-empty">
+              Belum ada pesanan. Mulai dari layanan yang Anda butuhkan.
+            </div>
+          }
+        </div>
+      </section>
+
+      <section class="buyer-request-preview" aria-labelledby="buyer-request-preview-title">
+        <header>
+          <div>
+            <p>Kebutuhan khusus</p>
+            <h2 id="buyer-request-preview-title">Permintaan terbaru</h2>
+          </div>
+          <a routerLink="/buyer/requests">Kelola <svg lucideArrowRight size="16"></svg></a>
+        </header>
+
+        <div class="buyer-request-list">
+          @for (request of buyerRecentRequests(); track request.id) {
+            <a [routerLink]="['/buyer/requests', request.id]">
+              <div>
+                <strong>{{ request.title }}</strong>
+                <small>Jadwal {{ request.startAt | date: 'dd MMM yyyy, HH.mm' }} WIB</small>
+              </div>
+              <span class="item-status" [attr.data-status]="request.status">
+                {{ requestStatusLabel(request.status) }}
+              </span>
+              <svg lucideArrowRight size="17"></svg>
+            </a>
+          }
+          @if (buyerRecentRequests().length === 0) {
+            <div class="compact-empty">Belum ada kebutuhan khusus yang dibuat.</div>
+          }
+        </div>
+      </section>
+    </div>
+  }
 </div>

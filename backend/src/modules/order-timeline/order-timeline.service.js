@@ -48,7 +48,9 @@ async function recordStatusChanged(client, payload) {
     ...payload,
     eventType: payload.eventType || ORDER_TIMELINE_EVENT_TYPES.STATUS_CHANGED,
     title: payload.title || 'Status order berubah',
-    message: payload.message || `Status order berubah dari ${payload.fromStatus || '-'} ke ${payload.toStatus || '-'}.`
+    message:
+      payload.message ||
+      `Status order berubah dari ${payload.fromStatus || '-'} ke ${payload.toStatus || '-'}.`
   });
 }
 

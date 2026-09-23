@@ -19,6 +19,7 @@ const NON_OVERLAP_STATUSES = [
 const AVAILABILITY_OVERLAP_CONSTRAINT = 'asset_availabilities_no_active_schedule_overlap';
 const AVAILABILITY_OVERLAP_MESSAGE = 'Availability overlaps with an existing schedule';
 const AVAILABILITY_CONTENTION_MESSAGE = 'Availability is being processed by another request. Please retry';
+const AVAILABLE_PRICE_MESSAGE = 'Available availability price must be greater than zero';
 
 const availabilityManagementInclude = {
   asset: true,
@@ -52,6 +53,15 @@ function assertAvailabilityCanBeManaged(availability) {
 
   if (availability.status === AVAILABILITY_STATUSES.RESERVED || hasActiveRental || hasActiveAuctionOrder) {
     throw new HttpError(409, 'Reserved or booked availability cannot be modified');
+  }
+}
+
+function assertAvailabilityHasUsablePrice(status, priceAmount) {
+  if (status !== AVAILABILITY_STATUSES.AVAILABLE) return;
+
+  const normalizedPrice = Number(priceAmount);
+  if (!Number.isFinite(normalizedPrice) || normalizedPrice <= 0) {
+    throw new HttpError(400, AVAILABLE_PRICE_MESSAGE);
   }
 }
 
@@ -158,6 +168,8 @@ async function create(assetId, auth, user, payload) {
     throw new HttpError(409, 'Archived asset cannot receive new availability');
   }
 
+  const status = payload.status || AVAILABILITY_STATUSES.AVAILABLE;
+  assertAvailabilityHasUsablePrice(status, payload.priceAmount);
   await assertNoOverlap(assetId, payload.startAt, payload.endAt);
 
   let availability;
@@ -166,7 +178,7 @@ async function create(assetId, auth, user, payload) {
     availability = await prisma.assetAvailability.create({
       data: {
         assetId,
-        status: payload.status || AVAILABILITY_STATUSES.AVAILABLE,
+        status,
         startAt: payload.startAt,
         endAt: payload.endAt,
         priceAmount: payload.priceAmount,
@@ -262,10 +274,13 @@ async function update(assetId, availabilityId, auth, user, payload) {
   const nextStartAt = payload.startAt || availability.startAt;
   const nextEndAt = payload.endAt || availability.endAt;
   const nextStatus = payload.status || availability.status;
+  const nextPriceAmount = payload.priceAmount !== undefined ? payload.priceAmount : availability.priceAmount;
 
   if (nextEndAt <= nextStartAt) {
     throw new HttpError(400, 'End time must be after start time');
   }
+
+  assertAvailabilityHasUsablePrice(nextStatus, nextPriceAmount);
 
   if (payload.currency !== undefined || payload.priceAmount !== undefined) {
     await resolveMarketplaceCurrency(payload.currency || availability.currency, marketplaceConfig);

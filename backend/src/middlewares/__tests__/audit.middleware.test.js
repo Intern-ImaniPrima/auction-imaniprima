@@ -36,14 +36,61 @@ function createRequest() {
 
 describe('Audit middleware', () => {
   const originalNodeEnv = process.env.NODE_ENV;
+  const originalTestAudit = process.env.AUDIT_LOG_IN_TESTS_ENABLED;
 
   beforeEach(() => {
     jest.clearAllMocks();
     process.env.NODE_ENV = 'development';
+    delete process.env.AUDIT_LOG_IN_TESTS_ENABLED;
   });
 
   afterAll(() => {
     process.env.NODE_ENV = originalNodeEnv;
+    if (originalTestAudit === undefined) delete process.env.AUDIT_LOG_IN_TESTS_ENABLED;
+    else process.env.AUDIT_LOG_IN_TESTS_ENABLED = originalTestAudit;
+  });
+
+  it('keeps audit writes disabled in tests unless explicitly enabled', () => {
+    process.env.NODE_ENV = 'test';
+    const res = createResponse();
+    auditMiddleware(createRequest(), res, jest.fn());
+    res.json({ data: { id: '22222222-2222-4222-8222-222222222222' } });
+    res.emit('finish');
+    expect(auditLogService.createSafely).not.toHaveBeenCalled();
+  });
+
+  it('records real listing submission audits when integration tests opt in', () => {
+    process.env.NODE_ENV = 'test';
+    process.env.AUDIT_LOG_IN_TESTS_ENABLED = 'true';
+    const req = createRequest();
+    req.method = 'PATCH';
+    req.originalUrl = '/api/v1/assets/22222222-2222-4222-8222-222222222222/submit';
+    req.auth.roles = ['VENDOR'];
+    const res = createResponse();
+    res.statusCode = 200;
+    auditMiddleware(req, res, jest.fn());
+    res.json({ data: { id: '22222222-2222-4222-8222-222222222222', status: 'PENDING_APPROVAL' } });
+    res.emit('finish');
+    expect(auditLogService.createSafely).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: req.auth.userId,
+        actorRole: 'VENDOR',
+        action: 'ASSET_SUBMIT',
+        entityType: 'ASSET',
+        entityId: '22222222-2222-4222-8222-222222222222'
+      })
+    );
+  });
+
+  it('does not record a rejected request as a successful business action when opted in', () => {
+    process.env.NODE_ENV = 'test';
+    process.env.AUDIT_LOG_IN_TESTS_ENABLED = 'true';
+    const res = createResponse();
+    res.statusCode = 403;
+    auditMiddleware(createRequest(), res, jest.fn());
+    res.json({ success: false, message: 'Forbidden' });
+    res.emit('finish');
+    expect(auditLogService.createSafely).not.toHaveBeenCalled();
   });
 
   it('marks a replayed idempotent mutation without recording it as a new business action', () => {

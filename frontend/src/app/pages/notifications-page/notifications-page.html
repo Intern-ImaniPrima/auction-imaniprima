@@ -1,97 +1,167 @@
-<div class="page">
-  <header class="page-header">
+<div class="notifications-page">
+  <header class="notifications-header">
     <div>
-      <p class="page-kicker">Activity</p>
-      <h1 class="page-title">Notifications & Timeline</h1>
-      <p class="page-subtitle">Jejak aktivitas wallet, payment, auction order, dan direct rental.</p>
+      <p class="eyebrow">Aktivitas akun</p>
+      <h1>Pusat Notifikasi</h1>
+      <p>Pembaruan penting tentang pesanan, pembayaran, dan aktivitas marketplace.</p>
     </div>
-    <div class="button-row">
-      <button type="button" class="btn secondary" [disabled]="loading()" (click)="load()">
-        <svg lucideRefreshCw size="17"></svg>
-        Refresh
+    <div class="header-actions">
+      <button
+        type="button"
+        class="refresh-button"
+        title="Muat ulang notifikasi"
+        aria-label="Muat ulang notifikasi"
+        [disabled]="loading()"
+        (click)="load()"
+      >
+        <svg lucideRefreshCw size="18"></svg>
       </button>
-      <button type="button" class="btn primary" [disabled]="unreadCount() === 0 || actionBusy()" (click)="markAllRead()">
+      <button
+        type="button"
+        class="mark-all-button"
+        [disabled]="unreadCount() === 0 || actionBusy()"
+        (click)="markAllRead()"
+      >
         <svg lucideCheckCheck size="17"></svg>
-        Mark all read
+        Tandai semua dibaca
       </button>
     </div>
   </header>
 
   @if (notice()) {
-    <div class="alert ok">{{ notice() }}</div>
+    <div class="notification-alert success" role="status">{{ notice() }}</div>
   }
   @if (error()) {
-    <div class="alert stop">{{ error() }}</div>
+    <div class="notification-alert error" role="alert">{{ error() }}</div>
   }
 
-  <section class="grid three">
-    <article class="panel metric blue">
-      <span>Total notifications</span>
-      <strong>{{ notifications().length }}</strong>
-    </article>
-    <article class="panel metric orange">
-      <span>Unread</span>
-      <strong>{{ unreadCount() }}</strong>
-    </article>
-    <article class="panel metric green">
-      <span>Read</span>
-      <strong>{{ readCount() }}</strong>
-    </article>
+  <section class="inbox-overview" aria-label="Ringkasan notifikasi">
+    <div class="inbox-copy">
+      <span class="overview-icon"><svg lucideBellRing size="22"></svg></span>
+      <div>
+        @if (unreadCount() > 0) {
+          <strong>{{ unreadCount() }} pembaruan belum dibaca</strong>
+          <p>Buka detail untuk menindaklanjuti aktivitas yang memerlukan perhatian.</p>
+        } @else {
+          <strong>Semua sudah terbaca</strong>
+          <p>Pembaruan baru akan langsung muncul di halaman ini.</p>
+        }
+      </div>
+    </div>
+    <span class="notification-total">{{ notifications().length }} total</span>
   </section>
 
-  <section class="panel">
-    <div class="panel-header">
-      <h2 class="panel-title">Notification Center</h2>
-      <svg lucideBellRing size="18"></svg>
-    </div>
-    <div class="panel-body">
-      <div class="filter-row">
-        <button type="button" class="btn" [class.primary]="readFilter() === 'ALL'" [class.secondary]="readFilter() !== 'ALL'" (click)="setFilter('ALL')">
-          All
-        </button>
-        <button type="button" class="btn" [class.primary]="readFilter() === 'UNREAD'" [class.secondary]="readFilter() !== 'UNREAD'" (click)="setFilter('UNREAD')">
-          Unread
-        </button>
-        <button type="button" class="btn" [class.primary]="readFilter() === 'READ'" [class.secondary]="readFilter() !== 'READ'" (click)="setFilter('READ')">
-          Read
-        </button>
-      </div>
+  <nav class="inbox-tabs" aria-label="Filter notifikasi">
+    <button type="button" [class.active]="readFilter() === 'ALL'" (click)="setFilter('ALL')">
+      Semua
+      <span>{{ notifications().length }}</span>
+    </button>
+    <button type="button" [class.active]="readFilter() === 'UNREAD'" (click)="setFilter('UNREAD')">
+      Belum dibaca
+      <span>{{ unreadCount() }}</span>
+    </button>
+    <button type="button" [class.active]="readFilter() === 'READ'" (click)="setFilter('READ')">
+      Sudah dibaca
+      <span>{{ readCount() }}</span>
+    </button>
+  </nav>
 
+  <section class="notification-inbox" aria-labelledby="notification-list-title">
+    <header>
+      <h2 id="notification-list-title">Aktivitas terbaru</h2>
+      <span>{{ filteredNotifications().length }} notifikasi</span>
+    </header>
+
+    @if (loading()) {
+      <div class="notification-skeletons" aria-label="Memuat notifikasi">
+        @for (item of [1, 2, 3]; track item) {
+          <div class="notification-skeleton">
+            <span></span>
+            <div><i></i><i></i><i></i></div>
+          </div>
+        }
+      </div>
+    } @else {
       <div class="notification-list">
         @for (notification of filteredNotifications(); track notification.id) {
-          <article class="notification-item" [class.unread]="!notification.readAt">
-            <div class="notification-marker">
-              <svg lucideCircle size="12"></svg>
-            </div>
+          <article
+            class="notification-item"
+            [class.unread]="!notification.readAt"
+            [attr.data-kind]="notificationKind(notification)"
+          >
+            <span class="notification-icon">
+              @switch (notificationKind(notification)) {
+                @case ('wallet') {
+                  <svg lucideWalletCards size="21"></svg>
+                }
+                @case ('rental') {
+                  <svg lucideCalendarCheck2 size="21"></svg>
+                }
+                @case ('auction') {
+                  <svg lucideGavel size="21"></svg>
+                }
+                @case ('verification') {
+                  <svg lucideShieldCheck size="21"></svg>
+                }
+                @default {
+                  <svg lucideBellRing size="21"></svg>
+                }
+              }
+            </span>
+
             <div class="notification-content">
               <div class="notification-heading">
                 <div>
-                  <strong>{{ notification.title }}</strong>
-                  <span class="muted">{{ notification.createdAt | date: 'dd MMM yyyy HH:mm' }}</span>
+                  <div class="notification-title">
+                    <strong>{{ notification.title }}</strong>
+                    @if (!notification.readAt) {
+                      <span class="unread-dot" title="Belum dibaca"></span>
+                    }
+                  </div>
+                  <span class="notification-time">
+                    {{ notification.createdAt | date: 'dd MMM yyyy, HH:mm' }}
+                  </span>
                 </div>
-                <span class="status" [class.ok]="statusClass(notification) === 'ok'" [class.wait]="statusClass(notification) === 'wait'" [class.stop]="statusClass(notification) === 'stop'">
-                  {{ typeLabel(notification.type) }}
-                </span>
+                <span class="notification-category">{{ typeLabel(notification.type) }}</span>
               </div>
+
               <p>{{ notification.message }}</p>
-              <div class="notification-actions">
-                <a class="btn secondary" [routerLink]="referenceLink(notification)">Open context</a>
-                <button type="button" class="btn secondary" [disabled]="!!notification.readAt || actionBusy()" (click)="markRead(notification)">
-                  <svg lucideCheck size="16"></svg>
-                  Mark read
+
+              <footer class="notification-actions">
+                <button
+                  type="button"
+                  class="open-button"
+                  [disabled]="actionBusy()"
+                  (click)="openNotification(notification)"
+                >
+                  Buka detail
+                  <svg lucideArrowRight size="17"></svg>
                 </button>
-              </div>
+                @if (!notification.readAt) {
+                  <button
+                    type="button"
+                    class="read-button"
+                    [attr.aria-label]="'Tandai dibaca: ' + notification.title"
+                    title="Tandai dibaca"
+                    [disabled]="actionBusy()"
+                    (click)="markRead(notification)"
+                  >
+                    <svg lucideCheck size="17"></svg>
+                  </button>
+                }
+              </footer>
             </div>
           </article>
         }
 
         @if (filteredNotifications().length === 0) {
-          <div class="empty-state">
-            <strong>No notifications</strong>
-            <span class="muted">Current filter has no activity yet.</span>
+          <div class="empty-inbox">
+            <span><svg lucideBellRing size="27"></svg></span>
+            <h3>Tidak ada notifikasi di sini</h3>
+            <p>Pilih filter lain atau kembali lagi saat ada aktivitas baru.</p>
           </div>
         }
       </div>
-    </div>
+    }
   </section>
 </div>

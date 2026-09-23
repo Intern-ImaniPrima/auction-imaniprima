@@ -9,13 +9,15 @@ import { SessionService } from '../../core/session.service';
   selector: 'app-access-denied-page',
   imports: [RouterLink, LucideArrowLeft, LucideShieldAlert, LucideUserRound],
   templateUrl: './access-denied-page.html',
-  styleUrl: './access-denied-page.scss'
+  styleUrl: './access-denied-page.scss',
 })
 export class AccessDeniedPage {
   private readonly route = inject(ActivatedRoute);
   readonly session = inject(SessionService);
 
-  readonly requiredRoles = computed(() => this.parseRoles(this.route.snapshot.queryParamMap.get('required')));
+  readonly requiredRoles = computed(() =>
+    this.parseRoles(this.route.snapshot.queryParamMap.get('required')),
+  );
   readonly suggestedRoute = computed(() => {
     if (!this.session.isActiveSession()) return '/auth';
     if (this.session.hasRole('ADMIN')) return '/admin';

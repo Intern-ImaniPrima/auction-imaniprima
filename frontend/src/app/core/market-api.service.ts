@@ -84,6 +84,10 @@ export class MarketApiService {
     return this.api.get<PageResult<Auction>>(`/auctions/me?${params.toString()}`);
   }
 
+  getAuction(id: string): Observable<Auction> {
+    return this.api.get<Auction>(`/auctions/${id}`);
+  }
+
   createAuction(payload: CreateAuctionPayload): Observable<Auction> {
     return this.api.post<Auction>('/auctions', payload);
   }

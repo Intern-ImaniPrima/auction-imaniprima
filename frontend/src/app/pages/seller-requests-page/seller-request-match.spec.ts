@@ -33,12 +33,12 @@ function request(overrides: Partial<ServiceRequest> = {}): ServiceRequest {
             id: 'type-1',
             code: 'NUMBER',
             name: 'Number',
-            valueType: 'NUMBER'
-          }
-        }
-      }
+            valueType: 'NUMBER',
+          },
+        },
+      },
     ],
-    ...overrides
+    ...overrides,
   };
 }
 
@@ -58,10 +58,10 @@ function asset(overrides: Partial<Asset> = {}): Asset {
         assetId: 'asset-1',
         categoryAttributeId: attributeId,
         value: 25,
-        normalizedNumber: 25
-      }
+        normalizedNumber: 25,
+      },
     ],
-    ...overrides
+    ...overrides,
   };
 }
 
@@ -73,7 +73,7 @@ function availability(overrides: Partial<Availability> = {}): Availability {
     startAt: '2026-08-10T00:00:00.000Z',
     endAt: '2026-08-10T10:00:00.000Z',
     currency: 'IDR',
-    ...overrides
+    ...overrides,
   };
 }
 
@@ -94,12 +94,12 @@ describe('evaluateSellerAssetMatch', () => {
             assetId: 'asset-1',
             categoryAttributeId: attributeId,
             value: 10,
-            normalizedNumber: 10
-          }
-        ]
+            normalizedNumber: 10,
+          },
+        ],
       }),
       request(),
-      [availability({ status: 'RESERVED' })]
+      [availability({ status: 'RESERVED' })],
     );
 
     expect(result.eligible).toBeFalse();
@@ -109,9 +109,11 @@ describe('evaluateSellerAssetMatch', () => {
   });
 
   it('uses the technical request type when an older request has no category', () => {
-    const result = evaluateSellerAssetMatch(asset({ categoryId: null }), request({ categoryId: null }), [
-      availability()
-    ]);
+    const result = evaluateSellerAssetMatch(
+      asset({ categoryId: null }),
+      request({ categoryId: null }),
+      [availability()],
+    );
 
     expect(result.categoryMatches).toBeTrue();
     expect(result.eligible).toBeTrue();

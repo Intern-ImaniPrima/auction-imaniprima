@@ -78,6 +78,11 @@ describe('API contract', () => {
     expect(API_CAPABILITIES.payments.realPaymentGateway).toBe(false);
     expect(API_CAPABILITIES.payments.immutableReceipts).toBe(true);
     expect(API_CAPABILITIES.identity.buyerAndSellerUseSeparateAccounts).toBe(true);
+    expect(API_CAPABILITIES.accountEmailDelivery.transactionalOutbox).toBe(true);
+    expect(API_CAPABILITIES.accountEmailDelivery.tokenAtRestEncryption).toBe('AES_256_GCM');
+    expect(API_CAPABILITIES.accountEmailDelivery.failedEventAdminRetry).toBe(false);
+    expect(API_CAPABILITIES.accountEmailDelivery.failedEventRecovery).toBe('REQUEST_FRESH_LINK');
+    expect(API_CAPABILITIES.accountEmailDelivery.recipientEmailMaskedForAdmin).toBe(true);
     expect(API_CAPABILITIES.realtimeNotifications.transactionalOutbox).toBe(true);
     expect(API_CAPABILITIES.realtimeNotifications.deliveryGuarantee).toBe('AT_LEAST_ONCE');
     expect(API_CAPABILITIES.realtimeNotifications.failedEventAdminRetry).toBe(true);
@@ -85,13 +90,16 @@ describe('API contract', () => {
     expect(API_CAPABILITIES.realtimeNotifications.configurableBacklogThresholds).toBe(true);
   });
 
-  it('requires idempotency for every money mutation', () => {
+  it('requires idempotency for every protected mutation', () => {
     const requiredEndpoints = [
+      'POST /api/v1/admin/dashboard/operations/storage/cleanup',
       'POST /api/v1/payments',
       'POST /api/v1/payments/mark-as-paid',
       'POST /api/v1/wallet/top-ups'
     ];
-    const idempotentEndpoints = API_ENDPOINTS.filter((endpoint) => endpoint.idempotencyRequired).map(endpointKey);
+    const idempotentEndpoints = API_ENDPOINTS.filter((endpoint) => endpoint.idempotencyRequired).map(
+      endpointKey
+    );
 
     expect(idempotentEndpoints.sort()).toEqual(requiredEndpoints.sort());
   });
@@ -105,9 +113,7 @@ describe('API contract', () => {
     expect(document.openapi).toBe('3.1.0');
     expect(operations).toHaveLength(API_ENDPOINTS.length);
     expect(operations.every(Boolean)).toBe(true);
-    expect(
-      document.paths['/payments/receipts/{targetType}/{targetId}'].get.parameters
-    ).toEqual([
+    expect(document.paths['/payments/receipts/{targetType}/{targetId}'].get.parameters).toEqual([
       expect.objectContaining({
         name: 'targetType',
         schema: {

@@ -28,7 +28,10 @@ function canonicalize(value) {
 }
 
 function createRequestHash(payload) {
-  return crypto.createHash('sha256').update(JSON.stringify(canonicalize(payload))).digest('hex');
+  return crypto
+    .createHash('sha256')
+    .update(JSON.stringify(canonicalize(payload)))
+    .digest('hex');
 }
 
 function toJsonValue(value) {
@@ -49,6 +52,63 @@ async function findExistingRecord(userId, operation, key) {
   return prisma.idempotencyRecord.findUnique({
     where: recordWhere(userId, operation, key)
   });
+}
+
+function resolveExistingRecord(existingRecord, requestHash) {
+  if (existingRecord.requestHash !== requestHash) {
+    throw new HttpError(409, 'Idempotency key was already used with a different request');
+  }
+
+  if (existingRecord.responseBody === null || existingRecord.responseBody === undefined) {
+    throw new HttpError(409, 'The original idempotent request is still processing');
+  }
+
+  return {
+    data: existingRecord.responseBody,
+    replayed: true
+  };
+}
+
+async function claim({ userId, operation, key, payload }) {
+  const requestHash = createRequestHash(payload);
+
+  try {
+    const record = await prisma.idempotencyRecord.create({
+      data: {
+        userId,
+        operation,
+        key,
+        requestHash
+      }
+    });
+
+    return {
+      recordId: record.id,
+      replayed: false
+    };
+  } catch (error) {
+    if (error?.code !== 'P2002') {
+      throw error;
+    }
+
+    const existingRecord = await findExistingRecord(userId, operation, key);
+    if (!existingRecord) {
+      throw error;
+    }
+
+    return resolveExistingRecord(existingRecord, requestHash);
+  }
+}
+
+async function complete(recordId, data) {
+  await prisma.idempotencyRecord.update({
+    where: { id: recordId },
+    data: {
+      responseBody: toJsonValue(data)
+    }
+  });
+
+  return data;
 }
 
 async function execute({ userId, operation, key, payload, handler }) {
@@ -94,22 +154,13 @@ async function execute({ userId, operation, key, payload, handler }) {
       throw error;
     }
 
-    if (existingRecord.requestHash !== requestHash) {
-      throw new HttpError(409, 'Idempotency key was already used with a different request');
-    }
-
-    if (existingRecord.responseBody === null || existingRecord.responseBody === undefined) {
-      throw new HttpError(409, 'The original idempotent request is still processing');
-    }
-
-    return {
-      data: existingRecord.responseBody,
-      replayed: true
-    };
+    return resolveExistingRecord(existingRecord, requestHash);
   }
 }
 
 module.exports = {
+  claim,
+  complete,
   createRequestHash,
   execute
 };

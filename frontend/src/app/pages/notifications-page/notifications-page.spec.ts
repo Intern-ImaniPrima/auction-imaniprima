@@ -1,0 +1,123 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { of, throwError } from 'rxjs';
+
+import { Notification, User } from '../../core/models';
+import { NotificationApiService } from '../../core/notification-api.service';
+import { NotificationRealtimeService } from '../../core/notification-realtime.service';
+import { SessionService } from '../../core/session.service';
+import { WorkspaceStoreService } from '../../core/workspace-store.service';
+import { NotificationsPage } from './notifications-page';
+
+const BUYER: User = {
+  id: 'buyer-1',
+  name: 'Buyer Satu',
+  email: 'buyer@example.test',
+  verificationStatus: 'VERIFIED',
+  status: 'ACTIVE',
+  roles: ['BUYER'],
+};
+
+const RENTAL_NOTIFICATION: Notification = {
+  id: 'notification-1',
+  userId: BUYER.id,
+  type: 'PAYMENT_SUCCEEDED',
+  title: 'Pembayaran berhasil',
+  message: 'Pembayaran rental berhasil.',
+  referenceType: 'RENTAL_ORDER',
+  referenceId: 'rental-1',
+  readAt: null,
+  createdAt: '2026-07-27T08:00:00.000Z',
+};
+
+function pageResult(items: Notification[]) {
+  return {
+    items,
+    meta: { page: 1, limit: 50, total: items.length, totalPages: items.length ? 1 : 0 },
+  };
+}
+
+async function render(
+  markReadResult = of({
+    ...RENTAL_NOTIFICATION,
+    readAt: '2026-07-27T08:05:00.000Z',
+  }),
+) {
+  const notificationApi = jasmine.createSpyObj<NotificationApiService>('NotificationApiService', [
+    'listMyNotifications',
+    'markRead',
+    'markAllRead',
+  ]);
+  notificationApi.listMyNotifications.and.returnValue(of(pageResult([RENTAL_NOTIFICATION])));
+  notificationApi.markRead.and.returnValue(markReadResult);
+
+  const realtime = {
+    latestNotification: signal<Notification | null>(null),
+    latestReadNotification: signal<Notification | null>(null),
+    latestReadAll: signal<{ readAt: string; updatedCount: number } | null>(null),
+    refreshUnreadCount: jasmine.createSpy('refreshUnreadCount'),
+  };
+  const session = {
+    mode: signal<'api'>('api'),
+    user: signal(BUYER),
+  };
+
+  await TestBed.configureTestingModule({
+    imports: [NotificationsPage],
+    providers: [
+      provideRouter([]),
+      { provide: NotificationApiService, useValue: notificationApi },
+      { provide: NotificationRealtimeService, useValue: realtime },
+      { provide: SessionService, useValue: session },
+      { provide: WorkspaceStoreService, useValue: {} },
+    ],
+  }).compileComponents();
+
+  const router = TestBed.inject(Router);
+  const navigateByUrl = spyOn(router, 'navigateByUrl').and.resolveTo(true);
+  const fixture = TestBed.createComponent(NotificationsPage);
+  fixture.detectChanges();
+
+  return { fixture, navigateByUrl, notificationApi, realtime };
+}
+
+describe('NotificationsPage', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('marks an unread notification before opening the referenced rental detail', async () => {
+    const { fixture, navigateByUrl, notificationApi, realtime } = await render();
+    const component = fixture.componentInstance;
+
+    component.openNotification(RENTAL_NOTIFICATION);
+
+    expect(notificationApi.markRead).toHaveBeenCalledOnceWith(RENTAL_NOTIFICATION.id);
+    expect(component.apiNotifications()[0].readAt).toBe('2026-07-27T08:05:00.000Z');
+    expect(realtime.refreshUnreadCount).toHaveBeenCalled();
+    expect(navigateByUrl).toHaveBeenCalledOnceWith('/orders/rentals/rental-1');
+  });
+
+  it('opens an already-read notification without calling the read endpoint again', async () => {
+    const { fixture, navigateByUrl, notificationApi } = await render();
+    const notification = {
+      ...RENTAL_NOTIFICATION,
+      readAt: '2026-07-27T08:05:00.000Z',
+    };
+
+    fixture.componentInstance.openNotification(notification);
+
+    expect(notificationApi.markRead).not.toHaveBeenCalled();
+    expect(navigateByUrl).toHaveBeenCalledOnceWith('/orders/rentals/rental-1');
+  });
+
+  it('keeps the user in the notification center when marking as read fails', async () => {
+    const { fixture, navigateByUrl } = await render(throwError(() => new Error('API unavailable')));
+    const component = fixture.componentInstance;
+
+    component.openNotification(RENTAL_NOTIFICATION);
+
+    expect(navigateByUrl).not.toHaveBeenCalled();
+    expect(component.error()).toBe('Notifikasi tidak dapat ditandai sudah dibaca.');
+    expect(component.actionBusy()).toBeFalse();
+  });
+});

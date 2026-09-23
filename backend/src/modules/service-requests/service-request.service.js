@@ -1,4 +1,6 @@
 const prisma = require('../../config/prisma');
+const { AUCTION_STATUSES, AUCTION_TYPES } = require('../../constants/auctions');
+const { BID_STATUSES } = require('../../constants/bids');
 const { ATTRIBUTE_VALUE_TYPES, CATEGORY_STATUSES } = require('../../constants/marketplace');
 const ROLES = require('../../constants/roles');
 const {
@@ -7,6 +9,7 @@ const {
 } = require('../../constants/service-requests');
 const { normalizeAndValidateNumericAttributeValue } = require('../../utils/category-attribute-rules');
 const HttpError = require('../../utils/http-error');
+const { withAuctionLock } = require('../../utils/transaction-lock');
 const { isAdmin } = require('../assets/asset.service');
 const {
   assertBuyerEligible,
@@ -14,6 +17,8 @@ const {
   resolveMarketplaceCurrency
 } = require('../marketplace-config/marketplace-policy.service');
 const { serializeServiceRequest, serviceRequestInclude } = require('./service-request.serializer');
+
+const CANCELLABLE_REVERSE_AUCTION_STATUSES = [AUCTION_STATUSES.SCHEDULED, AUCTION_STATUSES.OPEN];
 
 function canViewPublicRequest(auth, serviceRequest) {
   return auth.roles.includes(ROLES.VENDOR) && PUBLIC_SERVICE_REQUEST_STATUSES.includes(serviceRequest.status);
@@ -55,7 +60,8 @@ function buildServiceRequestData(payload) {
   if (payload.title !== undefined) data.title = payload.title;
   if (payload.description !== undefined) data.description = payload.description || null;
   if (payload.originLocation !== undefined) data.originLocation = payload.originLocation || null;
-  if (payload.destinationLocation !== undefined) data.destinationLocation = payload.destinationLocation || null;
+  if (payload.destinationLocation !== undefined)
+    data.destinationLocation = payload.destinationLocation || null;
   if (payload.startAt !== undefined) data.startAt = payload.startAt;
   if (payload.endAt !== undefined) data.endAt = payload.endAt;
   if (payload.maxBudget !== undefined) data.maxBudget = payload.maxBudget;
@@ -112,16 +118,6 @@ function normalizeBoolean(value) {
   throw new HttpError(400, 'Boolean attribute value must be true or false');
 }
 
-function normalizeNumber(value) {
-  const numberValue = Number(value);
-
-  if (!Number.isFinite(numberValue)) {
-    throw new HttpError(400, 'Numeric attribute value must be a valid number');
-  }
-
-  return numberValue;
-}
-
 function normalizeJobRequestAttributeValue(categoryAttribute, value) {
   const valueType = categoryAttribute.attributeType.valueType;
   const data = {
@@ -146,7 +142,10 @@ function normalizeJobRequestAttributeValue(categoryAttribute, value) {
     const options = categoryAttribute.options?.values;
 
     if (Array.isArray(options) && !options.includes(value)) {
-      throw new HttpError(400, `Attribute value for "${categoryAttribute.label}" is not one of the allowed options`);
+      throw new HttpError(
+        400,
+        `Attribute value for "${categoryAttribute.label}" is not one of the allowed options`
+      );
     }
 
     data.normalizedText = normalizeText(value);
@@ -188,9 +187,15 @@ async function getActiveCategoryWithAttributes(categoryId) {
   return category;
 }
 
-function validateAndNormalizeRequestedAttributeValues(category, requestedAttributeValues = [], existingAttributeValues = []) {
+function validateAndNormalizeRequestedAttributeValues(
+  category,
+  requestedAttributeValues = [],
+  existingAttributeValues = []
+) {
   const categoryAttributesById = new Map(category.attributes.map((attribute) => [attribute.id, attribute]));
-  const existingValueIds = new Set(existingAttributeValues.map((attributeValue) => attributeValue.categoryAttributeId));
+  const existingValueIds = new Set(
+    existingAttributeValues.map((attributeValue) => attributeValue.categoryAttributeId)
+  );
   const submittedValueIds = new Set();
   const normalizedValues = [];
 
@@ -508,7 +513,8 @@ async function update(id, auth, user, payload) {
 
   const nextStartAt = payload.startAt || existingServiceRequest.startAt;
   const nextEndAt = payload.endAt || existingServiceRequest.endAt;
-  const nextMaxBudget = payload.maxBudget !== undefined ? payload.maxBudget : existingServiceRequest.maxBudget;
+  const nextMaxBudget =
+    payload.maxBudget !== undefined ? payload.maxBudget : existingServiceRequest.maxBudget;
   const nextCurrency = payload.currency || existingServiceRequest.currency;
 
   if (nextEndAt <= nextStartAt) {
@@ -533,7 +539,10 @@ async function update(id, auth, user, payload) {
     await resolveMarketplaceCurrency(nextCurrency, marketplaceConfig);
   }
 
-  const attributeValueUpdate = await prepareRequestedAttributeValuesForUpdate(existingServiceRequest, payload);
+  const attributeValueUpdate = await prepareRequestedAttributeValuesForUpdate(
+    existingServiceRequest,
+    payload
+  );
 
   const serviceRequest = await prisma.$transaction(async (tx) => {
     await updateServiceRequestIfUnchanged(
@@ -613,6 +622,96 @@ async function open(id, auth, user) {
   return serializeServiceRequest(serviceRequest);
 }
 
+async function findCancellableReverseAuction(serviceRequestId, client = prisma) {
+  return client.auction.findFirst({
+    where: {
+      serviceRequestId,
+      auctionType: AUCTION_TYPES.REVERSE,
+      status: {
+        in: CANCELLABLE_REVERSE_AUCTION_STATUSES
+      }
+    },
+    select: {
+      id: true
+    }
+  });
+}
+
+async function cancelActiveReverseAuctionRequest(existingServiceRequest, auth, auctionId) {
+  return withAuctionLock(prisma, auctionId, async (tx) => {
+    const lockedServiceRequest = await tx.serviceRequest.findUnique({
+      where: {
+        id: existingServiceRequest.id
+      },
+      include: serviceRequestInclude
+    });
+
+    if (!lockedServiceRequest) {
+      throw new HttpError(404, 'Service request not found');
+    }
+
+    assertCanManageServiceRequest(auth, lockedServiceRequest);
+
+    if (lockedServiceRequest.status !== SERVICE_REQUEST_STATUSES.ON_AUCTION) {
+      throw new HttpError(409, 'Service request cannot be cancelled from its current status');
+    }
+
+    const activeAuction = await findCancellableReverseAuction(lockedServiceRequest.id, tx);
+
+    if (!activeAuction || activeAuction.id !== auctionId) {
+      throw new HttpError(409, 'Active reverse auction is no longer available for cancellation');
+    }
+
+    const cancelledAt = new Date();
+
+    await updateServiceRequestIfUnchanged(
+      tx,
+      lockedServiceRequest,
+      {
+        status: SERVICE_REQUEST_STATUSES.CANCELLED,
+        cancelledAt
+      },
+      'Service request changed while being cancelled. Please retry'
+    );
+
+    const auctionUpdate = await tx.auction.updateMany({
+      where: {
+        id: activeAuction.id,
+        serviceRequestId: lockedServiceRequest.id,
+        auctionType: AUCTION_TYPES.REVERSE,
+        status: {
+          in: CANCELLABLE_REVERSE_AUCTION_STATUSES
+        }
+      },
+      data: {
+        status: AUCTION_STATUSES.CANCELLED,
+        cancelledAt
+      }
+    });
+
+    if (auctionUpdate.count !== 1) {
+      throw new HttpError(409, 'Active reverse auction is no longer available for cancellation');
+    }
+
+    await tx.bid.updateMany({
+      where: {
+        auctionId: activeAuction.id,
+        status: BID_STATUSES.ACTIVE
+      },
+      data: {
+        status: BID_STATUSES.REJECTED
+      }
+    });
+
+    return tx.serviceRequest.findUnique({
+      where: {
+        id: lockedServiceRequest.id
+      },
+      include: serviceRequestInclude
+    });
+  });
+}
+
 async function cancel(id, auth) {
   const existingServiceRequest = await prisma.serviceRequest.findUnique({
     where: {
@@ -627,8 +726,30 @@ async function cancel(id, auth) {
 
   assertCanManageServiceRequest(auth, existingServiceRequest);
 
-  if (![SERVICE_REQUEST_STATUSES.DRAFT, SERVICE_REQUEST_STATUSES.OPEN].includes(existingServiceRequest.status)) {
+  if (
+    ![
+      SERVICE_REQUEST_STATUSES.DRAFT,
+      SERVICE_REQUEST_STATUSES.OPEN,
+      SERVICE_REQUEST_STATUSES.ON_AUCTION
+    ].includes(existingServiceRequest.status)
+  ) {
     throw new HttpError(409, 'Service request cannot be cancelled from its current status');
+  }
+
+  if (existingServiceRequest.status === SERVICE_REQUEST_STATUSES.ON_AUCTION) {
+    const activeAuction = await findCancellableReverseAuction(existingServiceRequest.id);
+
+    if (!activeAuction) {
+      throw new HttpError(409, 'Active reverse auction is no longer available for cancellation');
+    }
+
+    const cancelledServiceRequest = await cancelActiveReverseAuctionRequest(
+      existingServiceRequest,
+      auth,
+      activeAuction.id
+    );
+
+    return serializeServiceRequest(cancelledServiceRequest);
   }
 
   const serviceRequest = await prisma.$transaction(async (tx) => {

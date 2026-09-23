@@ -6,9 +6,7 @@ jest.mock('../../../config/prisma', () => ({
 }));
 
 const prisma = require('../../../config/prisma');
-const {
-  cleanupAuthEmailOutboxEvents
-} = require('../auth-email-outbox-cleanup.service');
+const { cleanupAuthEmailOutboxEvents } = require('../auth-email-outbox-cleanup.service');
 
 describe('Auth email outbox cleanup service', () => {
   beforeEach(() => {
@@ -18,10 +16,7 @@ describe('Auth email outbox cleanup service', () => {
   it('deletes a bounded batch of old sent and failed events', async () => {
     const now = new Date('2026-07-29T09:00:00.000Z');
     const cutoff = new Date('2026-07-22T09:00:00.000Z');
-    prisma.authEmailOutboxEvent.findMany.mockResolvedValue([
-      { id: 'event-1' },
-      { id: 'event-2' }
-    ]);
+    prisma.authEmailOutboxEvent.findMany.mockResolvedValue([{ id: 'event-1' }, { id: 'event-2' }]);
     prisma.authEmailOutboxEvent.deleteMany.mockResolvedValue({
       count: 2
     });

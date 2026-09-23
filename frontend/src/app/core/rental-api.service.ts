@@ -4,6 +4,22 @@ import { Observable } from 'rxjs';
 import { ApiClientService } from './api-client.service';
 import { Asset, AssetType, Availability, PageResult, RentalOrder } from './models';
 
+export interface CatalogAttributeFilter {
+  categoryAttributeId: string;
+  value?: unknown;
+  text?: string;
+  number?: number;
+  min?: number;
+  max?: number;
+  boolean?: boolean;
+}
+
+export interface CatalogAssetFilters {
+  categoryId?: string;
+  attributeFilters?: CatalogAttributeFilter[];
+  limit?: number;
+}
+
 export interface AvailableSlotFilters {
   assetType?: AssetType;
   location?: string;
@@ -14,8 +30,15 @@ export interface AvailableSlotFilters {
   limit?: number;
 }
 
+export interface CreateRentalPayload {
+  availabilityId: string;
+  startAt: string;
+  endAt: string;
+  notes?: string;
+}
+
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class RentalApiService {
   private readonly api = inject(ApiClientService);
@@ -28,9 +51,23 @@ export class RentalApiService {
     return this.api.get<Asset>(`/assets/${id}`);
   }
 
+  listCatalogAssets(filters: CatalogAssetFilters = {}): Observable<PageResult<Asset>> {
+    const params = new URLSearchParams({
+      limit: String(filters.limit || 100),
+      status: 'ACTIVE',
+    });
+
+    if (filters.categoryId) params.set('categoryId', filters.categoryId);
+    if (filters.attributeFilters?.length) {
+      params.set('attributeFilters', JSON.stringify(filters.attributeFilters));
+    }
+
+    return this.api.get<PageResult<Asset>>(`/assets?${params.toString()}`);
+  }
+
   listAssetAvailabilities(assetId: string): Observable<PageResult<Availability>> {
     return this.api.get<PageResult<Availability>>(
-      `/assets/${assetId}/availabilities?status=AVAILABLE&limit=100`
+      `/assets/${assetId}/availabilities?status=AVAILABLE&limit=100`,
     );
   }
 
@@ -54,11 +91,8 @@ export class RentalApiService {
     return this.api.get<PageResult<Availability>>(`/rentals/available-slots?${params.toString()}`);
   }
 
-  create(availabilityId: string, notes?: string): Observable<RentalOrder> {
-    return this.api.post<RentalOrder>('/rentals', {
-      availabilityId,
-      notes
-    });
+  create(payload: CreateRentalPayload): Observable<RentalOrder> {
+    return this.api.post<RentalOrder>('/rentals', payload);
   }
 
   cancel(id: string): Observable<RentalOrder> {

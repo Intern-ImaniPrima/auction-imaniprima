@@ -1,0 +1,166 @@
+rules:
+  - id: no-dynamic-code-execution
+    message: Dynamic code execution can turn untrusted input into arbitrary JavaScript execution.
+    languages:
+      - javascript
+      - typescript
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-95
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: window.eval(...)
+      - pattern: new Function(...)
+
+  - id: no-weak-cryptographic-hash
+    message: MD5 and SHA-1 are not acceptable for security-sensitive hashing.
+    languages:
+      - javascript
+      - typescript
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-328
+    pattern-either:
+      - pattern: $CRYPTO.createHash("md5")
+      - pattern: $CRYPTO.createHash("sha1")
+
+  - id: no-jwt-decode-for-authentication
+    message: jwt.decode() does not verify the token signature; use jwt.verify() for authentication.
+    languages:
+      - javascript
+      - typescript
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-347
+    pattern-either:
+      - patterns:
+          - pattern-inside: |
+              const $JWT = require("jsonwebtoken");
+              ...
+          - pattern: $JWT.decode(...)
+      - patterns:
+          - pattern-inside: |
+              import $JWT from "jsonwebtoken";
+              ...
+          - pattern: $JWT.decode(...)
+
+  - id: no-jwt-expiration-bypass
+    message: JWT verification must not bypass expiration checks.
+    languages:
+      - javascript
+      - typescript
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-613
+    pattern: "$JWT.verify(..., { ..., ignoreExpiration: true, ... })"
+
+  - id: no-prisma-unsafe-raw-query
+    message: Use Prisma tagged-template raw queries instead of $queryRawUnsafe or $executeRawUnsafe.
+    languages:
+      - javascript
+      - typescript
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-89
+    pattern-regex: >-
+      \.\$(?:queryRawUnsafe|executeRawUnsafe)\s*\(
+
+  - id: no-disabled-tls-verification
+    message: TLS certificate verification must remain enabled.
+    languages:
+      - javascript
+      - typescript
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-295
+    pattern-regex: >-
+      (?m)\brejectUnauthorized\s*:\s*false\b|NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*["']0["']
+
+  - id: no-request-data-in-shell-command
+    message: Request-controlled data must not flow into shell execution.
+    languages:
+      - javascript
+      - typescript
+    severity: ERROR
+    mode: taint
+    metadata:
+      category: security
+      cwe: CWE-78
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.body
+          - pattern: $REQ.query
+          - pattern: $REQ.params
+    pattern-sinks:
+      - pattern: $CHILD_PROCESS.exec(...)
+      - pattern: $CHILD_PROCESS.execSync(...)
+      - patterns:
+          - pattern: $EXEC(...)
+          - metavariable-regex:
+              metavariable: $EXEC
+              regex: ^(exec|execSync)$
+
+  - id: no-request-controlled-redirect
+    message: Validate redirect destinations against an allowlist before redirecting.
+    languages:
+      - javascript
+      - typescript
+    severity: ERROR
+    mode: taint
+    metadata:
+      category: security
+      cwe: CWE-601
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.body
+          - pattern: $REQ.query
+          - pattern: $REQ.params
+    pattern-sinks:
+      - pattern: $RES.redirect(...)
+
+  - id: no-prisma-request-body-mass-assignment
+    message: Map validated fields explicitly before passing data to Prisma mutations.
+    languages:
+      - javascript
+      - typescript
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-915
+    pattern-either:
+      - pattern: "$DB.$MODEL.create({ ..., data: $REQ.body, ... })"
+      - pattern: "$DB.$MODEL.update({ ..., data: $REQ.body, ... })"
+      - pattern: "$DB.$MODEL.upsert({ ..., create: $REQ.body, ... })"
+      - pattern: "$DB.$MODEL.upsert({ ..., update: $REQ.body, ... })"
+
+  - id: no-wildcard-cors-origin
+    message: Configure an explicit CORS origin allowlist instead of accepting every origin.
+    languages:
+      - javascript
+      - typescript
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-942
+    pattern: 'cors({ ..., origin: "*", ... })'
+
+  - id: no-angular-sanitizer-bypass
+    message: Angular sanitizer bypass APIs require a dedicated security review and must not be used directly.
+    languages:
+      - typescript
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: CWE-79
+    pattern-either:
+      - pattern: $SANITIZER.bypassSecurityTrustHtml(...)
+      - pattern: $SANITIZER.bypassSecurityTrustScript(...)
+      - pattern: $SANITIZER.bypassSecurityTrustStyle(...)
+      - pattern: $SANITIZER.bypassSecurityTrustUrl(...)
+      - pattern: $SANITIZER.bypassSecurityTrustResourceUrl(...)

@@ -94,13 +94,10 @@ describe('Payment routes', () => {
       replayed: false
     });
 
-    const response = await request(app)
-      .post('/api/v1/payments')
-      .set('Idempotency-Key', idempotencyKey)
-      .send({
-        targetType: PAYMENT_TARGET_TYPES.AUCTION_ORDER,
-        targetId: orderId
-      });
+    const response = await request(app).post('/api/v1/payments').set('Idempotency-Key', idempotencyKey).send({
+      targetType: PAYMENT_TARGET_TYPES.AUCTION_ORDER,
+      targetId: orderId
+    });
 
     expect(response.status).toBe(201);
     expect(response.body.message).toBe('Payment completed successfully');
@@ -135,13 +132,10 @@ describe('Payment routes', () => {
   });
 
   it('rejects invalid payment target id', async () => {
-    const response = await request(app)
-      .post('/api/v1/payments')
-      .set('Idempotency-Key', idempotencyKey)
-      .send({
-        targetType: PAYMENT_TARGET_TYPES.AUCTION_ORDER,
-        targetId: 'not-a-uuid'
-      });
+    const response = await request(app).post('/api/v1/payments').set('Idempotency-Key', idempotencyKey).send({
+      targetType: PAYMENT_TARGET_TYPES.AUCTION_ORDER,
+      targetId: 'not-a-uuid'
+    });
 
     expect(response.status).toBe(400);
     expect(response.body.message).toBe('Validation failed');
@@ -302,14 +296,10 @@ describe('Payment routes', () => {
     expect(response.status).toBe(200);
     expect(response.body.message).toBe('Payment receipt retrieved successfully');
     expect(response.body.data).toEqual(receipt);
-    expect(paymentService.getReceipt).toHaveBeenCalledWith(
-      PAYMENT_TARGET_TYPES.AUCTION_ORDER,
-      orderId,
-      {
-        userId: mockAuthState.userId,
-        roles: mockAuthState.roles
-      }
-    );
+    expect(paymentService.getReceipt).toHaveBeenCalledWith(PAYMENT_TARGET_TYPES.AUCTION_ORDER, orderId, {
+      userId: mockAuthState.userId,
+      roles: mockAuthState.roles
+    });
   });
 
   it('rejects invalid payment receipt target parameters', async () => {

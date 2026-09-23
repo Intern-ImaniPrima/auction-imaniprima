@@ -1,4 +1,10 @@
-import { Asset, Availability, ListingAttributeValue, RequestedAttributeValue, ServiceRequest } from '../../core/models';
+import {
+  Asset,
+  Availability,
+  ListingAttributeValue,
+  RequestedAttributeValue,
+  ServiceRequest,
+} from '../../core/models';
 
 export interface SellerAssetMatch {
   asset: Asset;
@@ -16,7 +22,7 @@ function comparableText(value: unknown): string {
 
 function attributeMatches(
   listingValue: ListingAttributeValue,
-  requestedValue: RequestedAttributeValue
+  requestedValue: RequestedAttributeValue,
 ): boolean {
   const valueType = requestedValue.categoryAttribute?.attributeType?.valueType;
 
@@ -32,7 +38,9 @@ function attributeMatches(
 
   const available = comparableText(listingValue.normalizedText ?? listingValue.value);
   const required = comparableText(requestedValue.normalizedText ?? requestedValue.value);
-  return Boolean(available && required && (available.includes(required) || required.includes(available)));
+  return Boolean(
+    available && required && (available.includes(required) || required.includes(available)),
+  );
 }
 
 function coversRequestedSchedule(availability: Availability, request: ServiceRequest): boolean {
@@ -52,7 +60,7 @@ function coversRequestedSchedule(availability: Availability, request: ServiceReq
 export function evaluateSellerAssetMatch(
   asset: Asset,
   request: ServiceRequest,
-  availabilities: Availability[]
+  availabilities: Availability[],
 ): SellerAssetMatch {
   const issues: string[] = [];
   const categoryMatches = request.categoryId
@@ -64,7 +72,7 @@ export function evaluateSellerAssetMatch(
   }
 
   const listingValues = new Map(
-    (asset.attributeValues || []).map((value) => [value.categoryAttributeId, value])
+    (asset.attributeValues || []).map((value) => [value.categoryAttributeId, value]),
   );
   const unmatchedAttributes = (request.requestedAttributeValues || []).filter((requestedValue) => {
     const listingValue = listingValues.get(requestedValue.categoryAttributeId);
@@ -74,13 +82,13 @@ export function evaluateSellerAssetMatch(
 
   if (!specificationsMatch) {
     const labels = unmatchedAttributes.map(
-      (value) => value.categoryAttribute?.label || 'atribut wajib'
+      (value) => value.categoryAttribute?.label || 'atribut wajib',
     );
     issues.push(`Spesifikasi belum cocok: ${labels.join(', ')}.`);
   }
 
   const scheduleMatches = availabilities.some((availability) =>
-    coversRequestedSchedule(availability, request)
+    coversRequestedSchedule(availability, request),
   );
 
   if (!scheduleMatches) {
@@ -93,6 +101,6 @@ export function evaluateSellerAssetMatch(
     specificationsMatch,
     scheduleMatches,
     eligible: categoryMatches && specificationsMatch && scheduleMatches,
-    issues
+    issues,
   };
 }

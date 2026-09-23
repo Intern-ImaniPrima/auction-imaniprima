@@ -15,7 +15,12 @@ describe('API metadata routes', () => {
         primaryMechanisms: expect.objectContaining({
           directBooking: expect.objectContaining({ status: 'SUPPORTED' }),
           reverseAuction: expect.objectContaining({ status: 'SUPPORTED' })
-        })
+        }),
+        links: {
+          contract: '/api/v1/meta/contract',
+          openapi: '/api/v1/meta/openapi.json',
+          swaggerUi: '/api/v1/meta/docs'
+        }
       })
     );
   });
@@ -40,5 +45,26 @@ describe('API metadata routes', () => {
         'x-roles': ['BUYER', 'ADMIN']
       })
     );
+  });
+
+  it('serves interactive Swagger UI with local assets and scoped security headers', async () => {
+    const response = await request(app).get('/api/v1/meta/docs');
+
+    expect(response.status).toBe(200);
+    expect(response.headers['content-type']).toMatch(/^text\/html/);
+    expect(response.headers['content-security-policy']).toContain("script-src 'self'");
+    expect(response.headers['x-robots-tag']).toBe('noindex, nofollow');
+    expect(response.text).toContain('<title>Imani Prima Marketplace API</title>');
+    expect(response.text).toContain('<base href="/api/v1/meta/docs/">');
+    expect(response.text).toContain('./swagger-ui-bundle.js');
+  });
+
+  it('serves the local Swagger initialization script without a CDN dependency', async () => {
+    const response = await request(app).get('/api/v1/meta/docs/swagger-ui-init.js');
+
+    expect(response.status).toBe(200);
+    expect(response.headers['content-type']).toMatch(/^application\/javascript/);
+    expect(response.text).toContain('Imani Prima Marketplace API');
+    expect(response.text).toContain('persistAuthorization');
   });
 });

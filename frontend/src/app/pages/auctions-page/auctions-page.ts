@@ -1,6 +1,7 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import {
   LucideCircleStop,
   LucideGavel,
@@ -8,7 +9,7 @@ import {
   LucidePlus,
   LucideRefreshCw,
   LucideSend,
-  LucideX
+  LucideX,
 } from '@lucide/angular';
 import { forkJoin } from 'rxjs';
 
@@ -23,16 +24,17 @@ import { WorkspaceStoreService } from '../../core/workspace-store.service';
     DatePipe,
     DecimalPipe,
     ReactiveFormsModule,
+    RouterLink,
     LucideCircleStop,
     LucideGavel,
     LucidePlay,
     LucidePlus,
     LucideRefreshCw,
     LucideSend,
-    LucideX
+    LucideX,
   ],
   templateUrl: './auctions-page.html',
-  styleUrl: './auctions-page.scss'
+  styleUrl: './auctions-page.scss',
 })
 export class AuctionsPage implements OnInit {
   private readonly fb = inject(FormBuilder);
@@ -49,21 +51,40 @@ export class AuctionsPage implements OnInit {
   readonly error = signal<string | null>(null);
   readonly canCreateForwardAuction = computed(() => this.session.hasRole('VENDOR'));
   readonly canCreateBuyerDemand = computed(() => this.session.hasRole('BUYER'));
-  readonly canSubmitMarketBid = computed(() => this.session.hasRole('BUYER') || this.session.hasRole('VENDOR'));
+  readonly canSubmitMarketBid = computed(
+    () => this.session.hasRole('BUYER') || this.session.hasRole('VENDOR'),
+  );
 
-  readonly availableSlots = computed(() => this.store.availabilities().filter((slot) => slot.status === 'AVAILABLE'));
-  readonly auctions = computed(() => (this.session.mode() === 'demo' ? this.store.auctions() : this.apiAuctions()));
+  readonly availableSlots = computed(() =>
+    this.store.availabilities().filter((slot) => slot.status === 'AVAILABLE'),
+  );
+  readonly auctions = computed(() =>
+    this.session.mode() === 'demo' ? this.store.auctions() : this.apiAuctions(),
+  );
   readonly serviceRequests = computed(() =>
-    this.session.mode() === 'demo' ? this.visibleDemoServiceRequests() : this.apiServiceRequests()
+    this.session.mode() === 'demo' ? this.visibleDemoServiceRequests() : this.apiServiceRequests(),
   );
-  readonly bids = computed(() => (this.session.mode() === 'demo' ? this.store.bids() : this.apiBids()));
+  readonly bids = computed(() =>
+    this.session.mode() === 'demo' ? this.store.bids() : this.apiBids(),
+  );
   readonly openServiceRequests = computed(() =>
-    this.serviceRequests().filter((request) => request.status === 'OPEN' && request.buyerId === this.session.user().id)
+    this.serviceRequests().filter(
+      (request) => request.status === 'OPEN' && request.buyerId === this.session.user().id,
+    ),
   );
-  readonly reverseAuctions = computed(() => this.auctions().filter((auction) => auction.auctionType === 'REVERSE'));
-  readonly forwardAuctions = computed(() => this.auctions().filter((auction) => auction.auctionType === 'FORWARD'));
+  readonly reverseAuctions = computed(() =>
+    this.auctions().filter((auction) => auction.auctionType === 'REVERSE'),
+  );
+  readonly forwardAuctions = computed(() =>
+    this.auctions().filter((auction) => auction.auctionType === 'FORWARD'),
+  );
   readonly openBidAuctions = computed(() =>
-    this.auctions().filter((auction) => auction.status === 'OPEN' && auction.creatorId !== this.session.user().id && this.canBidOnAuction(auction))
+    this.auctions().filter(
+      (auction) =>
+        auction.status === 'OPEN' &&
+        auction.creatorId !== this.session.user().id &&
+        this.canBidOnAuction(auction),
+    ),
   );
 
   readonly forwardForm = this.fb.nonNullable.group({
@@ -75,7 +96,7 @@ export class AuctionsPage implements OnInit {
     endAt: ['2026-07-05T14:00', [Validators.required]],
     startingPrice: [450000, [Validators.required, Validators.min(1)]],
     bidStepAmount: [25000, [Validators.required, Validators.min(1)]],
-    currency: ['IDR', [Validators.required]]
+    currency: ['IDR', [Validators.required]],
   });
 
   readonly serviceRequestForm = this.fb.nonNullable.group({
@@ -87,7 +108,7 @@ export class AuctionsPage implements OnInit {
     startAt: ['2026-07-08T09:00', [Validators.required]],
     endAt: ['2026-07-09T17:00', [Validators.required]],
     maxBudget: [500000, [Validators.required, Validators.min(1)]],
-    currency: ['IDR', [Validators.required]]
+    currency: ['IDR', [Validators.required]],
   });
 
   readonly reverseAuctionForm = this.fb.nonNullable.group({
@@ -98,14 +119,14 @@ export class AuctionsPage implements OnInit {
     endAt: ['2026-07-09T15:00', [Validators.required]],
     startingPrice: [500000, [Validators.required, Validators.min(1)]],
     bidStepAmount: [10000, [Validators.required, Validators.min(1)]],
-    currency: ['IDR', [Validators.required]]
+    currency: ['IDR', [Validators.required]],
   });
 
   readonly bidForm = this.fb.nonNullable.group({
     auctionId: ['auc-002', [Validators.required]],
     amount: [420000, [Validators.required, Validators.min(1)]],
     currency: ['IDR', [Validators.required]],
-    notes: ['Vendor bid for reverse auction']
+    notes: ['Vendor bid for reverse auction'],
   });
 
   ngOnInit(): void {
@@ -125,8 +146,10 @@ export class AuctionsPage implements OnInit {
     this.loading.set(true);
     forkJoin({
       auctions: this.marketApi.listAuctions(),
-      serviceRequests: this.session.hasRole('BUYER') ? this.marketApi.listMyServiceRequests() : this.marketApi.listServiceRequests(),
-      bids: this.marketApi.listMyBids()
+      serviceRequests: this.session.hasRole('BUYER')
+        ? this.marketApi.listMyServiceRequests()
+        : this.marketApi.listServiceRequests(),
+      bids: this.marketApi.listMyBids(),
     }).subscribe({
       next: ({ auctions, serviceRequests, bids }) => {
         this.apiAuctions.set(auctions.items);
@@ -138,7 +161,7 @@ export class AuctionsPage implements OnInit {
       error: () => {
         this.error.set('Market data could not be loaded from API.');
         this.loading.set(false);
-      }
+      },
     });
   }
 
@@ -156,7 +179,7 @@ export class AuctionsPage implements OnInit {
       this.store.createAuction(this.session.user(), {
         ...value,
         startAt: new Date(value.startAt).toISOString(),
-        endAt: new Date(value.endAt).toISOString()
+        endAt: new Date(value.endAt).toISOString(),
       });
       this.notice.set('Demo forward auction created.');
       return;
@@ -167,18 +190,23 @@ export class AuctionsPage implements OnInit {
       .createAuction({
         ...value,
         startAt: new Date(value.startAt).toISOString(),
-        endAt: new Date(value.endAt).toISOString()
+        endAt: new Date(value.endAt).toISOString(),
       })
       .subscribe({
         next: (auction) => {
-          this.apiAuctions.update((items) => [auction, ...items.filter((item) => item.id !== auction.id)]);
+          this.apiAuctions.update((items) => [
+            auction,
+            ...items.filter((item) => item.id !== auction.id),
+          ]);
           this.notice.set('Forward auction created.');
           this.actionBusy.set(false);
         },
         error: () => {
-          this.error.set('Forward auction creation failed. Check vendor role, availability ID, and schedule.');
+          this.error.set(
+            'Forward auction creation failed. Check vendor role, availability ID, and schedule.',
+          );
           this.actionBusy.set(false);
-        }
+        },
       });
   }
 
@@ -193,7 +221,7 @@ export class AuctionsPage implements OnInit {
       ...value,
       startAt: new Date(value.startAt).toISOString(),
       endAt: new Date(value.endAt).toISOString(),
-      status: 'OPEN' as const
+      status: 'OPEN' as const,
     };
     this.notice.set(null);
     this.error.set(null);
@@ -209,7 +237,7 @@ export class AuctionsPage implements OnInit {
       this.reverseAuctionForm.patchValue({
         title: `Reverse Auction ${request.title}`,
         startingPrice: request.maxBudget || 1,
-        currency: request.currency
+        currency: request.currency,
       });
       this.notice.set('Demo service request opened.');
       return;
@@ -218,12 +246,15 @@ export class AuctionsPage implements OnInit {
     this.actionBusy.set(true);
     this.marketApi.createServiceRequest(payload).subscribe({
       next: (request) => {
-        this.apiServiceRequests.update((items) => [request, ...items.filter((item) => item.id !== request.id)]);
+        this.apiServiceRequests.update((items) => [
+          request,
+          ...items.filter((item) => item.id !== request.id),
+        ]);
         this.reverseAuctionForm.controls.serviceRequestId.setValue(request.id);
         this.reverseAuctionForm.patchValue({
           title: `Reverse Auction ${request.title}`,
           startingPrice: request.maxBudget || 1,
-          currency: request.currency
+          currency: request.currency,
         });
         this.notice.set('Service request opened.');
         this.actionBusy.set(false);
@@ -231,7 +262,7 @@ export class AuctionsPage implements OnInit {
       error: () => {
         this.error.set('Service request creation failed. Check buyer role and request dates.');
         this.actionBusy.set(false);
-      }
+      },
     });
   }
 
@@ -246,7 +277,7 @@ export class AuctionsPage implements OnInit {
       ...value,
       auctionType: 'REVERSE' as const,
       startAt: new Date(value.startAt).toISOString(),
-      endAt: new Date(value.endAt).toISOString()
+      endAt: new Date(value.endAt).toISOString(),
     };
     this.notice.set(null);
     this.error.set(null);
@@ -254,7 +285,9 @@ export class AuctionsPage implements OnInit {
     if (this.session.mode() === 'demo') {
       const auction = this.store.createReverseAuction(this.session.user(), payload);
       if (!auction) {
-        this.error.set('Demo reverse auction creation failed. Use an open service request owned by buyer.');
+        this.error.set(
+          'Demo reverse auction creation failed. Use an open service request owned by buyer.',
+        );
         return;
       }
 
@@ -266,23 +299,37 @@ export class AuctionsPage implements OnInit {
     this.actionBusy.set(true);
     this.marketApi.createAuction(payload).subscribe({
       next: (auction) => {
-        this.apiAuctions.update((items) => [auction, ...items.filter((item) => item.id !== auction.id)]);
+        this.apiAuctions.update((items) => [
+          auction,
+          ...items.filter((item) => item.id !== auction.id),
+        ]);
         this.bidForm.controls.auctionId.setValue(auction.id);
         this.notice.set('Reverse auction drafted.');
         this.actionBusy.set(false);
       },
       error: () => {
-        this.error.set('Reverse auction creation failed. Check service request status and schedule.');
+        this.error.set(
+          'Reverse auction creation failed. Check service request status and schedule.',
+        );
         this.actionBusy.set(false);
-      }
+      },
     });
   }
 
   createBid(): void {
-    const selectedAuction = this.auctions().find((auction) => auction.id === this.bidForm.controls.auctionId.value);
+    const selectedAuction = this.auctions().find(
+      (auction) => auction.id === this.bidForm.controls.auctionId.value,
+    );
 
-    if (!this.canSubmitMarketBid() || this.bidForm.invalid || !selectedAuction || !this.canBidOnAuction(selectedAuction)) {
-      this.error.set('Bid tidak sesuai role. Buyer bid di forward auction, Vendor bid di reverse auction.');
+    if (
+      !this.canSubmitMarketBid() ||
+      this.bidForm.invalid ||
+      !selectedAuction ||
+      !this.canBidOnAuction(selectedAuction)
+    ) {
+      this.error.set(
+        'Bid tidak sesuai role. Buyer bid di forward auction, Vendor bid di reverse auction.',
+      );
       return;
     }
 
@@ -312,7 +359,7 @@ export class AuctionsPage implements OnInit {
       error: () => {
         this.error.set('Bid submission failed. Check role, auction window, and bid amount.');
         this.actionBusy.set(false);
-      }
+      },
     });
   }
 
@@ -345,14 +392,16 @@ export class AuctionsPage implements OnInit {
     this.actionBusy.set(true);
     this.marketApi.withdrawBid(bid.id).subscribe({
       next: (updatedBid) => {
-        this.apiBids.update((items) => items.map((item) => (item.id === updatedBid.id ? updatedBid : item)));
+        this.apiBids.update((items) =>
+          items.map((item) => (item.id === updatedBid.id ? updatedBid : item)),
+        );
         this.notice.set('Bid withdrawn.');
         this.actionBusy.set(false);
       },
       error: () => {
         this.error.set('Bid withdrawal failed.');
         this.actionBusy.set(false);
-      }
+      },
     });
   }
 
@@ -366,7 +415,11 @@ export class AuctionsPage implements OnInit {
 
   sourceLabel(auction: Auction): string {
     if (auction.auctionType === 'REVERSE') {
-      return auction.serviceRequest?.title || this.serviceRequests().find((request) => request.id === auction.serviceRequestId)?.title || 'Service request';
+      return (
+        auction.serviceRequest?.title ||
+        this.serviceRequests().find((request) => request.id === auction.serviceRequestId)?.title ||
+        'Service request'
+      );
     }
 
     if (!auction.availabilityId) {
@@ -381,12 +434,20 @@ export class AuctionsPage implements OnInit {
     return `${this.assetName(slot.assetId)} · ${new Date(slot.startAt).toLocaleDateString('id-ID')}`;
   }
 
+  shortReference(reference: string): string {
+    return reference.length > 12 ? reference.slice(-8).toUpperCase() : reference.toUpperCase();
+  }
+
   bestBid(auction: Auction): Bid | null {
     if (this.session.mode() === 'demo') {
       return this.store.bestBid(auction.id);
     }
 
-    return this.bidsForAuction(auction.id).find((bid) => bid.status === 'ACTIVE' || bid.status === 'WINNING') || null;
+    return (
+      this.bidsForAuction(auction.id).find(
+        (bid) => bid.status === 'ACTIVE' || bid.status === 'WINNING',
+      ) || null
+    );
   }
 
   bidsForAuction(auctionId: string): Bid[] {
@@ -420,7 +481,12 @@ export class AuctionsPage implements OnInit {
       return 'ok';
     }
 
-    if (status === 'CANCELLED' || status === 'CLOSED' || status === 'REJECTED' || status === 'WITHDRAWN') {
+    if (
+      status === 'CANCELLED' ||
+      status === 'CLOSED' ||
+      status === 'REJECTED' ||
+      status === 'WITHDRAWN'
+    ) {
       return 'stop';
     }
 
@@ -449,7 +515,9 @@ export class AuctionsPage implements OnInit {
 
     request.subscribe({
       next: (auction) => {
-        this.apiAuctions.update((items) => items.map((item) => (item.id === auction.id ? auction : item)));
+        this.apiAuctions.update((items) =>
+          items.map((item) => (item.id === auction.id ? auction : item)),
+        );
         this.notice.set(`Auction ${action} completed.`);
         this.actionBusy.set(false);
         this.load();
@@ -457,7 +525,7 @@ export class AuctionsPage implements OnInit {
       error: () => {
         this.error.set(`Auction ${action} failed.`);
         this.actionBusy.set(false);
-      }
+      },
     });
   }
 
@@ -468,7 +536,9 @@ export class AuctionsPage implements OnInit {
       return this.store.serviceRequests().filter((request) => request.buyerId === user.id);
     }
 
-    return this.store.serviceRequests().filter((request) => request.status === 'OPEN' || request.status === 'ON_AUCTION');
+    return this.store
+      .serviceRequests()
+      .filter((request) => request.status === 'OPEN' || request.status === 'ON_AUCTION');
   }
 
   private syncDemoSelections(): void {
@@ -481,18 +551,23 @@ export class AuctionsPage implements OnInit {
       this.reverseAuctionForm.controls.serviceRequestId.setValue(openRequest.id);
     }
 
-    const bidAuction = auctions.find((auction) => auction.status === 'OPEN' && auction.creatorId !== this.session.user().id);
+    const bidAuction = auctions.find(
+      (auction) => auction.status === 'OPEN' && auction.creatorId !== this.session.user().id,
+    );
     if (bidAuction) {
       const bestBid = this.bestBid(bidAuction);
       const nextAmount =
         bidAuction.auctionType === 'REVERSE'
-          ? Math.max(1, (bestBid?.amount || bidAuction.startingPrice) - (bidAuction.bidStepAmount || 1))
+          ? Math.max(
+              1,
+              (bestBid?.amount || bidAuction.startingPrice) - (bidAuction.bidStepAmount || 1),
+            )
           : (bestBid?.amount || bidAuction.startingPrice) + (bidAuction.bidStepAmount || 1);
 
       this.bidForm.patchValue({
         auctionId: bidAuction.id,
         amount: nextAmount,
-        currency: bidAuction.currency
+        currency: bidAuction.currency,
       });
     }
   }

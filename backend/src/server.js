@@ -2,24 +2,44 @@ const app = require('./app');
 const env = require('./config/env');
 const prisma = require('./config/prisma');
 const { startAuctionAutoCloseScheduler } = require('./modules/auctions/auction-scheduler.service');
-const {
-  startAuthEmailOutboxCleanupScheduler
-} = require('./modules/auth/auth-email-outbox-cleanup.service');
-const {
-  startAuthEmailOutboxPublisher
-} = require('./modules/auth/auth-email-outbox.service');
+const { startListingMediaCleanupScheduler } = require('./modules/assets/listing-media-cleanup.service');
+const { startAuthEmailOutboxCleanupScheduler } = require('./modules/auth/auth-email-outbox-cleanup.service');
+const { startAuthEmailOutboxPublisher } = require('./modules/auth/auth-email-outbox.service');
 const { startIdempotencyCleanupScheduler } = require('./modules/idempotency/idempotency-cleanup.service');
-const { startNotificationOutboxCleanupScheduler } = require('./modules/notifications/notification-outbox-cleanup.service');
+const {
+  startFulfillmentEvidenceCleanupScheduler
+} = require('./modules/fulfillment-evidence/fulfillment-evidence-cleanup.service');
+const {
+  startNotificationOutboxCleanupScheduler
+} = require('./modules/notifications/notification-outbox-cleanup.service');
 const { startNotificationOutboxPublisher } = require('./modules/notifications/notification-outbox.service');
 const { startOrderPaymentExpiryScheduler } = require('./modules/orders/order-expiration.service');
 const { startRentalPaymentExpiryScheduler } = require('./modules/rentals/rental-expiration.service');
+const storageCleanupRunService = require('./modules/storage-cleanup/storage-cleanup-run.service');
+const {
+  startVerificationDocumentCleanupScheduler
+} = require('./modules/verifications/verification-document-cleanup.service');
 const authEmailService = require('./modules/auth/auth-email.service');
 const { closeRealtime, createHttpServer, initializeRealtime } = require('./realtime/socket');
 const logger = require('./utils/logger');
 
 const server = createHttpServer(app);
 initializeRealtime(server);
+void storageCleanupRunService
+  .recoverExpiredRuns()
+  .then((result) => {
+    if (result.recovered > 0) {
+      logger.warn('storage_cleanup_expired_runs_recovered', result);
+    }
+  })
+  .catch((error) => {
+    logger.error('storage_cleanup_expired_run_recovery_failed', {
+      error: logger.serializeError(error)
+    });
+  });
 const stopAuctionAutoCloseScheduler = startAuctionAutoCloseScheduler();
+const stopListingMediaCleanupScheduler = startListingMediaCleanupScheduler();
+const stopFulfillmentEvidenceCleanupScheduler = startFulfillmentEvidenceCleanupScheduler();
 const stopAuthEmailOutboxCleanupScheduler = startAuthEmailOutboxCleanupScheduler();
 const stopAuthEmailOutboxPublisher = startAuthEmailOutboxPublisher();
 const stopIdempotencyCleanupScheduler = startIdempotencyCleanupScheduler();
@@ -27,6 +47,7 @@ const stopNotificationOutboxCleanupScheduler = startNotificationOutboxCleanupSch
 const stopNotificationOutboxPublisher = startNotificationOutboxPublisher();
 const stopOrderPaymentExpiryScheduler = startOrderPaymentExpiryScheduler();
 const stopRentalPaymentExpiryScheduler = startRentalPaymentExpiryScheduler();
+const stopVerificationDocumentCleanupScheduler = startVerificationDocumentCleanupScheduler();
 let shuttingDown = false;
 
 server.listen(env.port, () => {
@@ -75,6 +96,8 @@ async function shutdown(signal, { exitCode = 0, error = null } = {}) {
   });
 
   stopAuctionAutoCloseScheduler();
+  stopListingMediaCleanupScheduler();
+  stopFulfillmentEvidenceCleanupScheduler();
   stopAuthEmailOutboxCleanupScheduler();
   stopAuthEmailOutboxPublisher();
   stopIdempotencyCleanupScheduler();
@@ -82,6 +105,7 @@ async function shutdown(signal, { exitCode = 0, error = null } = {}) {
   stopNotificationOutboxPublisher();
   stopOrderPaymentExpiryScheduler();
   stopRentalPaymentExpiryScheduler();
+  stopVerificationDocumentCleanupScheduler();
 
   const forceTimeout = setTimeout(() => {
     logger.error('server_shutdown_timeout', {
@@ -116,9 +140,11 @@ async function shutdown(signal, { exitCode = 0, error = null } = {}) {
 process.on('SIGINT', () => void shutdown('SIGINT'));
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('uncaughtException', (error) => void shutdown('UNCAUGHT_EXCEPTION', { exitCode: 1, error }));
-process.on('unhandledRejection', (error) =>
-  void shutdown('UNHANDLED_REJECTION', {
-    exitCode: 1,
-    error: error instanceof Error ? error : new Error(String(error))
-  })
+process.on(
+  'unhandledRejection',
+  (error) =>
+    void shutdown('UNHANDLED_REJECTION', {
+      exitCode: 1,
+      error: error instanceof Error ? error : new Error(String(error))
+    })
 );

@@ -14,8 +14,12 @@ build/
 playwright-report/
 test-results/
 blob-report/
+figma-captures/
+**/figma-captures/
 uploads/
 **/uploads/
+.storage-migration/
+**/.storage-migration/
 
 npm-debug.log*
 yarn-debug.log*
@@ -37,3 +41,4 @@ docs/
 *.doc
 *.xlsx
 *.xls
+*.zip

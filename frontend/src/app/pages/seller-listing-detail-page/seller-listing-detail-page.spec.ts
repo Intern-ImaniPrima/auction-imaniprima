@@ -1,16 +1,11 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { of, throwError } from 'rxjs';
 
-import {
-  Asset,
-  Availability,
-  Category,
-  Notification,
-  User,
-} from '../../core/models';
+import { Asset, AssetMedia, Availability, Category, Notification, User } from '../../core/models';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
+import { toDatetimeLocalValue } from '../../core/rental-booking';
 import { SellerApiService } from '../../core/seller-api.service';
 import { SessionService } from '../../core/session.service';
 import { SellerListingDetailPage } from './seller-listing-detail-page';
@@ -28,6 +23,7 @@ const CATEGORY: Category = {
   id: 'category-1',
   name: 'Sewa Venue',
   slug: 'venue-rental',
+  durationUnit: 'day',
   status: 'ACTIVE',
   attributes: [
     {
@@ -35,12 +31,27 @@ const CATEGORY: Category = {
       label: 'Kapasitas Ruangan',
       isRequired: true,
       isFilterable: true,
+      isActive: true,
       sortOrder: 0,
       attributeType: {
         id: 'type-1',
         code: 'NUMERIC_SPEC',
         name: 'Numeric Spec',
         valueType: 'NUMBER',
+      },
+    },
+    {
+      id: 'attribute-legacy',
+      label: 'Kode Fasilitas Lama',
+      isRequired: true,
+      isFilterable: false,
+      isActive: false,
+      sortOrder: 1,
+      attributeType: {
+        id: 'type-legacy',
+        code: 'TEXT_SPEC',
+        name: 'Text Spec',
+        valueType: 'TEXT',
       },
     },
   ],
@@ -67,6 +78,13 @@ const ASSET: Asset = {
       value: 30,
       categoryAttribute: CATEGORY.attributes?.[0],
     },
+    {
+      id: 'value-legacy',
+      assetId: 'asset-1',
+      categoryAttributeId: 'attribute-legacy',
+      value: 'FAC-OLD-17',
+      categoryAttribute: CATEGORY.attributes?.[1],
+    },
   ],
 };
 
@@ -89,6 +107,26 @@ const RESERVED_SLOT: Availability = {
   endAt: '2099-08-12T10:00:00.000Z',
 };
 
+const LISTING_MEDIA: AssetMedia = {
+  id: 'media-1',
+  assetId: ASSET.id,
+  url: '/uploads/listings/meeting-room.png',
+  originalName: 'meeting-room.png',
+  mimeType: 'image/png',
+  sizeBytes: 9,
+  sortOrder: 0,
+  createdAt: '2026-08-03T01:00:00.000Z',
+};
+
+const SECOND_LISTING_MEDIA: AssetMedia = {
+  ...LISTING_MEDIA,
+  id: 'media-2',
+  url: '/uploads/listings/meeting-room-detail.png',
+  originalName: 'meeting-room-detail.png',
+  sortOrder: 1,
+  createdAt: '2026-08-03T01:05:00.000Z',
+};
+
 function pageResult<T>(items: T[]) {
   return {
     items,
@@ -96,7 +134,7 @@ function pageResult<T>(items: T[]) {
   };
 }
 
-async function render(queryTab: string | null = null) {
+async function render(queryTab: string | null = null, setup = false) {
   const api = jasmine.createSpyObj<SellerApiService>('SellerApiService', [
     'getListing',
     'listCategories',
@@ -108,6 +146,9 @@ async function render(queryTab: string | null = null) {
     'createAvailability',
     'updateAvailability',
     'cancelAvailability',
+    'uploadListingImage',
+    'reorderListingImages',
+    'removeListingImage',
   ]);
   api.getListing.and.returnValue(of(ASSET));
   api.listCategories.and.returnValue(of(pageResult([CATEGORY])));
@@ -126,6 +167,21 @@ async function render(queryTab: string | null = null) {
   api.updateAvailability.and.callFake((_assetId, _availabilityId, payload) =>
     of({ ...AVAILABLE_SLOT, ...payload }),
   );
+  api.submitListing.and.returnValue(
+    of({ ...ASSET, status: 'PENDING_APPROVAL', submittedAt: '2026-07-27T04:00:00.000Z' }),
+  );
+  api.uploadListingImage.and.returnValue(of({ ...ASSET, status: 'DRAFT', media: [LISTING_MEDIA] }));
+  api.reorderListingImages.and.callFake((_id, mediaIds) => {
+    const byId = new Map(
+      [LISTING_MEDIA, SECOND_LISTING_MEDIA].map((media) => [media.id, media] as const),
+    );
+    return of({
+      ...ASSET,
+      status: 'DRAFT',
+      media: mediaIds.map((id, sortOrder) => ({ ...byId.get(id)!, sortOrder })),
+    });
+  });
+  api.removeListingImage.and.returnValue(of({ ...ASSET, status: 'DRAFT', media: [] }));
 
   await TestBed.configureTestingModule({
     imports: [SellerListingDetailPage],
@@ -136,7 +192,9 @@ async function render(queryTab: string | null = null) {
         useValue: {
           snapshot: {
             paramMap: { get: () => ASSET.id },
-            queryParamMap: { get: () => queryTab },
+            queryParamMap: {
+              get: (key: string) => (key === 'setup' ? (setup ? '1' : null) : queryTab),
+            },
           },
         },
       },
@@ -166,6 +224,90 @@ async function render(queryTab: string | null = null) {
 describe('SellerListingDetailPage', () => {
   afterEach(() => TestBed.resetTestingModule());
 
+  it('guides a draft using saved media, priced schedules and explicit review', async () => {
+    const { fixture, api } = await render(null, true);
+    const component = fixture.componentInstance;
+    component.asset.set({ ...ASSET, status: 'DRAFT' });
+    component.availabilities.set([]);
+    fixture.detectChanges();
+    expect(component.showSetupGuide()).toBeTrue();
+    expect(component.setupStep()).toBe(1);
+    component.asset.set({ ...ASSET, status: 'DRAFT', media: [LISTING_MEDIA] });
+    expect(component.setupStep()).toBe(2);
+    component.availabilities.set([AVAILABLE_SLOT]);
+    expect(component.setupStep()).toBe(3);
+    component.confirmSetupReview();
+    expect(component.setupStep()).toBe(4);
+    component.asset.update((asset) => ({ ...asset!, description: 'Deskripsi yang diperbarui.' }));
+    expect(component.setupStep()).toBe(3);
+    component.confirmSetupReview();
+    component.goToSetupStep();
+    expect(component.showSubmitConfirmation()).toBeTrue();
+    expect(api.submitListing).not.toHaveBeenCalled();
+    api.submitListing.and.returnValue(throwError(() => new Error('Submission failed')));
+    component.submitListing();
+    expect(component.setupSubmitted()).toBeFalse();
+    expect(component.showSubmitConfirmation()).toBeTrue();
+    api.submitListing.and.returnValue(of({ ...ASSET, status: 'PENDING_APPROVAL' }));
+    component.submitListing();
+    expect(component.setupCompletedCount()).toBe(4);
+    expect(component.setupHint()).toContain('antrean Administrator');
+  });
+
+  it('excludes unavailable, expired and unpriced schedules from setup readiness', async () => {
+    const { fixture } = await render(null, true);
+    const component = fixture.componentInstance;
+    component.asset.set({ ...ASSET, status: 'DRAFT', media: [LISTING_MEDIA] });
+    for (const slot of [
+      { ...AVAILABLE_SLOT, status: 'BLOCKED' as const },
+      { ...AVAILABLE_SLOT, status: 'CANCELLED' as const },
+      RESERVED_SLOT,
+      { ...AVAILABLE_SLOT, endAt: '2020-01-01T00:00:00Z' },
+      { ...AVAILABLE_SLOT, priceAmount: 0 },
+      { ...AVAILABLE_SLOT, priceAmount: null },
+    ]) {
+      component.availabilities.set([slot]);
+      expect(component.setupStep()).toBe(2);
+      expect(component.readiness().at(-1)?.complete).toBeFalse();
+    }
+  });
+
+  it('resumes saved progress and keeps setup while switching tabs or dismissing it', async () => {
+    const { fixture } = await render('availability', true);
+    const component = fixture.componentInstance;
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    component.asset.set({ ...ASSET, status: 'DRAFT', media: [LISTING_MEDIA] });
+    expect(component.activeTab()).toBe('AVAILABILITY');
+    expect(component.setupStep()).toBe(3);
+    component.setTab('OVERVIEW');
+    expect(navigate).toHaveBeenCalledWith(
+      [],
+      jasmine.objectContaining({ queryParamsHandling: 'merge' }),
+    );
+    component.toggleSetup(false);
+    expect(component.showSetupGuide()).toBeFalse();
+    expect(navigate).toHaveBeenCalledWith(
+      [],
+      jasmine.objectContaining({ queryParams: { setup: null } }),
+    );
+    component.toggleSetup(true);
+    expect(component.setupStep()).toBe(3);
+  });
+
+  it('handles approval-disabled completion and hides the guide on ordinary visits or archived listings', async () => {
+    const { fixture, api } = await render();
+    const component = fixture.componentInstance;
+    expect(component.showSetupGuide()).toBeFalse();
+    component.setupMode.set(true);
+    component.asset.set({ ...ASSET, status: 'DRAFT' });
+    api.submitListing.and.returnValue(of(ASSET));
+    component.submitListing();
+    expect(component.setupCompletedCount()).toBe(4);
+    expect(component.setupHint()).toContain('Listing sudah aktif');
+    component.asset.set({ ...ASSET, status: 'ARCHIVED' });
+    expect(component.showSetupGuide()).toBeFalse();
+  });
+
   it('loads the listing and saves category-driven edits', async () => {
     const { fixture, api } = await render();
     const component = fixture.componentInstance;
@@ -173,6 +315,11 @@ describe('SellerListingDetailPage', () => {
     expect(component.asset()?.name).toBe(ASSET.name);
     expect(component.readinessCount()).toBe(4);
     expect(fixture.nativeElement.textContent).toContain('Spesifikasi layanan');
+    expect(fixture.nativeElement.textContent).toContain('Kode Fasilitas Lama');
+    expect(fixture.nativeElement.textContent).toContain('Historis');
+    expect(component.activeCategoryAttributes(CATEGORY).map((attribute) => attribute.id)).toEqual([
+      'attribute-1',
+    ]);
 
     component.startEditing();
     component.listingForm.controls.name.setValue('Ruang Rapat Sudirman');
@@ -215,5 +362,152 @@ describe('SellerListingDetailPage', () => {
     );
     expect(component.availabilities()[0].priceAmount).toBe(825000);
     expect(component.notice()).toBe('Perubahan jadwal berhasil disimpan.');
+  });
+
+  it('blocks overlapping schedules before calling the API', async () => {
+    const { fixture, api } = await render('availability');
+    const component = fixture.componentInstance;
+    component.openCreateSchedule();
+    component.scheduleForm.patchValue({
+      startAt: toDatetimeLocalValue('2099-08-12T03:00:00.000Z'),
+      endAt: toDatetimeLocalValue('2099-08-12T05:00:00.000Z'),
+      priceAmount: 500000,
+      status: 'AVAILABLE',
+    });
+    fixture.detectChanges();
+
+    expect(component.schedulePlanResult().error).toBe('OVERLAPPING_SCHEDULE');
+    expect(component.scheduleValidationMessage()).toContain('Bertabrakan dengan jadwal dipesan');
+    expect(component.canSaveAvailability()).toBeFalse();
+
+    component.saveAvailability();
+
+    expect(api.createAvailability).not.toHaveBeenCalled();
+  });
+
+  it('previews billable units and creates a valid schedule from the normalized plan', async () => {
+    const { fixture, api } = await render('availability');
+    const component = fixture.componentInstance;
+    const startAt = '2099-08-15T02:00:00.000Z';
+    const endAt = '2099-08-16T03:00:00.000Z';
+    api.createAvailability.and.returnValue(
+      of({
+        id: 'availability-new',
+        assetId: ASSET.id,
+        status: 'AVAILABLE',
+        startAt,
+        endAt,
+        priceAmount: 500000,
+        currency: 'IDR',
+        notes: 'Slot akhir pekan.',
+      }),
+    );
+    component.openCreateSchedule();
+    component.scheduleForm.patchValue({
+      startAt: toDatetimeLocalValue(startAt),
+      endAt: toDatetimeLocalValue(endAt),
+      priceAmount: 500000,
+      currency: 'IDR',
+      status: 'AVAILABLE',
+      notes: 'Slot akhir pekan.',
+    });
+    fixture.detectChanges();
+
+    expect(component.schedulePlanResult().plan).toEqual(
+      jasmine.objectContaining({
+        durationHours: 25,
+        billableUnits: 2,
+        estimatedTotalAmount: 1000000,
+      }),
+    );
+    expect(component.canSaveAvailability()).toBeTrue();
+    expect(fixture.nativeElement.textContent).toContain('Estimasi nilai slot');
+
+    component.saveAvailability();
+
+    expect(api.createAvailability).toHaveBeenCalledOnceWith(ASSET.id, {
+      startAt,
+      endAt,
+      priceAmount: 500000,
+      currency: 'IDR',
+      status: 'AVAILABLE',
+      notes: 'Slot akhir pekan.',
+    });
+  });
+
+  it('uploads and removes listing media from the seller workspace', async () => {
+    const { fixture, api } = await render();
+    const component = fixture.componentInstance;
+    const file = new File(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00])],
+      'meeting-room.png',
+      { type: 'image/png' },
+    );
+    const input = { files: [file], value: 'selected' };
+
+    component.uploadListingImage({ target: input } as unknown as Event);
+    fixture.detectChanges();
+
+    expect(api.uploadListingImage).toHaveBeenCalledWith(ASSET.id, file);
+    expect(component.media()).toEqual([LISTING_MEDIA]);
+    expect(component.asset()?.status).toBe('DRAFT');
+
+    component.removeListingImage(LISTING_MEDIA);
+    fixture.detectChanges();
+
+    expect(api.removeListingImage).toHaveBeenCalledWith(ASSET.id, LISTING_MEDIA.id);
+    expect(component.media()).toEqual([]);
+  });
+
+  it('selects a cover image and persists the complete gallery order', async () => {
+    const { fixture, api } = await render();
+    const component = fixture.componentInstance;
+    component.asset.set({ ...ASSET, media: [LISTING_MEDIA, SECOND_LISTING_MEDIA] });
+
+    component.makeListingImageCover(SECOND_LISTING_MEDIA);
+    fixture.detectChanges();
+
+    expect(api.reorderListingImages).toHaveBeenCalledOnceWith(ASSET.id, [
+      SECOND_LISTING_MEDIA.id,
+      LISTING_MEDIA.id,
+    ]);
+    expect(component.media().map((media) => media.id)).toEqual([
+      SECOND_LISTING_MEDIA.id,
+      LISTING_MEDIA.id,
+    ]);
+    expect(component.asset()?.status).toBe('DRAFT');
+    expect(component.notice()).toContain('kembali menjadi draft');
+  });
+
+  it('shows review guidance and confirms a rejected listing before resubmission', async () => {
+    const { fixture, api } = await render();
+    const component = fixture.componentInstance;
+    component.asset.set({
+      ...ASSET,
+      status: 'REJECTED',
+      reviewNote: 'Tambahkan foto area masuk dan perjelas cakupan layanan.',
+    });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Catatan dari Admin');
+    expect(fixture.nativeElement.textContent).toContain('Perbaiki informasi');
+
+    component.openSubmitConfirmation();
+    fixture.detectChanges();
+
+    expect(component.showSubmitConfirmation()).toBeTrue();
+    expect(component.incompleteReadiness().map((item) => item.label)).toEqual([
+      'Foto sampul tersedia',
+    ]);
+    expect(fixture.nativeElement.textContent).toContain('Kirim ulang listing?');
+    expect(fixture.nativeElement.textContent).toContain('1 bagian masih belum lengkap.');
+
+    component.submitListing();
+    fixture.detectChanges();
+
+    expect(api.submitListing).toHaveBeenCalledOnceWith(ASSET.id);
+    expect(component.asset()?.status).toBe('PENDING_APPROVAL');
+    expect(component.showSubmitConfirmation()).toBeFalse();
+    expect(component.notice()).toBe('Listing berhasil dikirim untuk ditinjau Administrator.');
   });
 });

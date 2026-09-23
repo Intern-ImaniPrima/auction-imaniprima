@@ -1,0 +1,310 @@
+<div class="access-page" [class.guest-layout]="isGuestLayout()">
+  <aside class="access-aside" aria-label="Imani Marketplace">
+    <img
+      class="brand-photo"
+      src="/images/marketplace/courier-service.jpg"
+      alt="Operasional layanan logistik di Imani Marketplace"
+      fetchpriority="high"
+    />
+    <div class="brand-overlay" aria-hidden="true"></div>
+
+    <div class="brand-content">
+      <a class="brand-lockup" routerLink="/auth" aria-label="Kembali ke Imani Marketplace">
+        <img
+          src="/images/brand/imani-prima-logo.png"
+          alt="PT Imani Prima"
+          width="250"
+          height="83"
+        />
+        <span>Marketplace</span>
+      </a>
+
+      <div class="aside-message">
+        <p>Keamanan akun</p>
+        <strong>Akses aman untuk setiap transaksi.</strong>
+        <div class="security-points" aria-label="Perlindungan akses akun">
+          <span><svg lucideShieldCheck size="19"></svg> Verifikasi kepemilikan akun</span>
+          <span><svg lucideKeyRound size="19"></svg> Token sekali pakai</span>
+        </div>
+      </div>
+
+      <footer class="brand-footer">
+        <div
+          class="backend-state"
+          [class.offline]="api.apiStatus() === 'offline'"
+          aria-live="polite"
+        >
+          <svg lucideServer size="16"></svg>
+          <span>
+            @if (api.apiStatus() === 'online') {
+              Sistem siap digunakan
+            } @else if (api.apiStatus() === 'offline') {
+              Sistem tidak dapat dijangkau
+            } @else {
+              Memeriksa koneksi sistem
+            }
+          </span>
+        </div>
+        <span>PT Imani Prima</span>
+      </footer>
+    </div>
+  </aside>
+
+  <main class="access-main">
+    <section class="access-workspace" aria-labelledby="access-title">
+      <a class="back-link" [routerLink]="backRoute()">
+        <svg lucideArrowLeft size="17"></svg>
+        <span>{{ backLabel() }}</span>
+      </a>
+
+      <div class="access-heading">
+        <p class="access-kicker">
+          @if (operation() === 'forgot-password') {
+            <svg lucideKeyRound size="17"></svg>
+          } @else if (operation() === 'reset-password') {
+            <svg lucideLockKeyhole size="17"></svg>
+          } @else {
+            <svg lucideMailCheck size="17"></svg>
+          }
+          {{ kicker() }}
+        </p>
+        <h1 id="access-title">{{ title() }}</h1>
+        <p>{{ description() }}</p>
+      </div>
+
+      @if (error()) {
+        <div class="form-alert error" role="alert">{{ error() }}</div>
+      }
+
+      @if (completed()) {
+        <div class="completion-state" role="status">
+          <span class="completion-icon"><svg lucideCircleCheck size="24"></svg></span>
+          <div>
+            <strong>Proses berhasil</strong>
+            <p>{{ successMessage() }}</p>
+          </div>
+        </div>
+
+        @if (devActionUrl()) {
+          <div class="dev-preview">
+            <div>
+              <strong>Tautan pengujian lokal</strong>
+              <p>
+                Backend development menampilkan tautan ini sebagai pengganti layanan email.
+                @if (devExpiresAt()) {
+                  Berlaku sampai {{ devExpiresAt() | date: 'dd MMM yyyy, HH:mm' }}.
+                }
+              </p>
+            </div>
+            <a class="primary-button" [routerLink]="devActionUrl()">
+              <span>Buka tautan uji</span>
+              <svg lucideArrowRight size="18"></svg>
+            </a>
+          </div>
+        }
+
+        <div class="completion-actions">
+          @if (operation() === 'forgot-password' || (isEmailVerification() && !hasToken())) {
+            <button type="button" class="text-button" (click)="startOver()">Kirim ulang</button>
+          }
+
+          @if (operation() === 'reset-password') {
+            <a class="primary-button" routerLink="/auth">
+              <span>Masuk dengan password baru</span>
+              <svg lucideArrowRight size="18"></svg>
+            </a>
+          } @else if (isEmailVerification() && hasToken()) {
+            <a class="primary-button" [routerLink]="backRoute()">
+              <span>{{ session.isActiveSession() ? 'Buka workspace' : 'Kembali ke login' }}</span>
+              <svg lucideArrowRight size="18"></svg>
+            </a>
+          }
+        </div>
+      } @else if (operation() === 'forgot-password') {
+        <form class="access-form" [formGroup]="emailForm" (ngSubmit)="submitForgotPassword()">
+          <div class="field-control">
+            <label for="access-email">Email akun</label>
+            <span class="input-wrap">
+              <svg lucideMail size="18"></svg>
+              <input
+                id="access-email"
+                type="email"
+                formControlName="email"
+                autocomplete="email"
+                placeholder="nama@perusahaan.com"
+                [attr.aria-invalid]="
+                  emailForm.controls.email.touched && emailForm.controls.email.invalid
+                "
+                [attr.aria-describedby]="
+                  emailForm.controls.email.touched && emailForm.controls.email.invalid
+                    ? 'access-email-error'
+                    : null
+                "
+              />
+            </span>
+            @if (emailForm.controls.email.touched && emailForm.controls.email.invalid) {
+              <small id="access-email-error">Masukkan alamat email yang valid.</small>
+            }
+          </div>
+
+          <button type="submit" class="primary-button full" [disabled]="busy()">
+            <span>{{ busy() ? 'Mengirim...' : 'Kirim tautan reset' }}</span>
+            <svg lucideArrowRight size="18"></svg>
+          </button>
+        </form>
+      } @else if (operation() === 'reset-password') {
+        @if (!hasToken()) {
+          <div class="missing-token">
+            <strong>Tautan reset tidak lengkap</strong>
+            <p>Minta tautan baru melalui halaman pemulihan akun.</p>
+            <a class="primary-button" routerLink="/auth/forgot-password">
+              <span>Minta tautan baru</span>
+              <svg lucideArrowRight size="18"></svg>
+            </a>
+          </div>
+        } @else {
+          <form class="access-form" [formGroup]="passwordForm" (ngSubmit)="submitResetPassword()">
+            <div class="field-control">
+              <label for="new-password">Password baru</label>
+              <span class="input-wrap">
+                <svg lucideLockKeyhole size="18"></svg>
+                <input
+                  id="new-password"
+                  [type]="passwordVisible() ? 'text' : 'password'"
+                  formControlName="password"
+                  autocomplete="new-password"
+                  placeholder="8 sampai 72 karakter"
+                  [attr.aria-invalid]="
+                    passwordForm.controls.password.touched && passwordForm.controls.password.invalid
+                  "
+                  [attr.aria-describedby]="
+                    passwordForm.controls.password.touched && passwordForm.controls.password.invalid
+                      ? 'new-password-error'
+                      : null
+                  "
+                />
+                <button
+                  type="button"
+                  class="password-toggle"
+                  [attr.aria-label]="
+                    passwordVisible() ? 'Sembunyikan password baru' : 'Tampilkan password baru'
+                  "
+                  [attr.aria-pressed]="passwordVisible()"
+                  (click)="togglePasswordVisibility()"
+                >
+                  @if (passwordVisible()) {
+                    <svg lucideEyeOff size="19"></svg>
+                  } @else {
+                    <svg lucideEye size="19"></svg>
+                  }
+                </button>
+              </span>
+              @if (
+                passwordForm.controls.password.touched && passwordForm.controls.password.invalid
+              ) {
+                <small id="new-password-error">Password harus berisi 8 sampai 72 karakter.</small>
+              }
+            </div>
+
+            <div class="field-control">
+              <label for="confirm-password">Konfirmasi password</label>
+              <span class="input-wrap">
+                <svg lucideLockKeyhole size="18"></svg>
+                <input
+                  id="confirm-password"
+                  [type]="confirmPasswordVisible() ? 'text' : 'password'"
+                  formControlName="confirmPassword"
+                  autocomplete="new-password"
+                  placeholder="Ketik ulang password baru"
+                  [attr.aria-invalid]="
+                    passwordForm.controls.confirmPassword.touched && passwordsDoNotMatch()
+                  "
+                  [attr.aria-describedby]="
+                    passwordForm.controls.confirmPassword.touched && passwordsDoNotMatch()
+                      ? 'confirm-password-error'
+                      : null
+                  "
+                />
+                <button
+                  type="button"
+                  class="password-toggle"
+                  [attr.aria-label]="
+                    confirmPasswordVisible()
+                      ? 'Sembunyikan konfirmasi password'
+                      : 'Tampilkan konfirmasi password'
+                  "
+                  [attr.aria-pressed]="confirmPasswordVisible()"
+                  (click)="toggleConfirmPasswordVisibility()"
+                >
+                  @if (confirmPasswordVisible()) {
+                    <svg lucideEyeOff size="19"></svg>
+                  } @else {
+                    <svg lucideEye size="19"></svg>
+                  }
+                </button>
+              </span>
+              @if (passwordForm.controls.confirmPassword.touched && passwordsDoNotMatch()) {
+                <small id="confirm-password-error">Konfirmasi password belum sama.</small>
+              }
+            </div>
+
+            <button type="submit" class="primary-button full" [disabled]="busy()">
+              <span>{{ busy() ? 'Memperbarui...' : 'Perbarui password' }}</span>
+              <svg lucideArrowRight size="18"></svg>
+            </button>
+          </form>
+        }
+      } @else if (hasToken()) {
+        <div class="confirmation-copy">
+          <strong>Konfirmasi alamat email</strong>
+          <p>
+            Setelah dikonfirmasi, token tidak dapat digunakan kembali. Tindakan ini tidak mengubah
+            status KYC atau KYB.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="primary-button full"
+          [disabled]="busy()"
+          (click)="confirmEmail()"
+        >
+          <span>{{ busy() ? 'Memverifikasi...' : 'Verifikasi email' }}</span>
+          <svg lucideArrowRight size="18"></svg>
+        </button>
+      } @else {
+        <form class="access-form" [formGroup]="emailForm" (ngSubmit)="submitEmailRequest()">
+          <div class="field-control">
+            <label for="verification-email">Email akun</label>
+            <span class="input-wrap">
+              <svg lucideMail size="18"></svg>
+              <input
+                id="verification-email"
+                type="email"
+                formControlName="email"
+                autocomplete="email"
+                placeholder="nama@perusahaan.com"
+                [readOnly]="session.mode() === 'api'"
+                [attr.aria-invalid]="
+                  emailForm.controls.email.touched && emailForm.controls.email.invalid
+                "
+                [attr.aria-describedby]="
+                  emailForm.controls.email.touched && emailForm.controls.email.invalid
+                    ? 'verification-email-error'
+                    : null
+                "
+              />
+            </span>
+            @if (emailForm.controls.email.touched && emailForm.controls.email.invalid) {
+              <small id="verification-email-error">Masukkan alamat email yang valid.</small>
+            }
+          </div>
+
+          <button type="submit" class="primary-button full" [disabled]="busy()">
+            <span>{{ busy() ? 'Mengirim...' : 'Kirim tautan verifikasi' }}</span>
+            <svg lucideArrowRight size="18"></svg>
+          </button>
+        </form>
+      }
+    </section>
+  </main>
+</div>

@@ -1,4 +1,5 @@
 const { successResponse } = require('../../utils/api-response');
+const { sendStorageDownload } = require('../../utils/storage-download');
 const verificationService = require('./verification.service');
 
 async function submit(req, res, next) {
@@ -72,7 +73,7 @@ async function getDocument(req, res, next) {
   try {
     const document = await verificationService.getDocument(req.params.id, req.auth);
 
-    return res.download(document.absolutePath, document.downloadName);
+    return sendStorageDownload(res, document);
   } catch (error) {
     return next(error);
   }

@@ -1,29 +1,43 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   LucideArrowRight,
   LucideBoxes,
   LucideCalendarDays,
-  LucideCheckCircle2,
   LucideChevronLeft,
-  LucideClock3,
+  LucideChevronRight,
   LucideFileText,
   LucideMapPin,
-  LucideShieldCheck,
   LucideTruck,
   LucideUsers,
   LucideWarehouse,
 } from '@lucide/angular';
 import { forkJoin } from 'rxjs';
 
-import { Asset, AssetType, Availability, ListingAttributeValue } from '../../core/models';
-import { listingImageUrl } from '../../core/listing-media';
+import {
+  Asset,
+  AssetMedia,
+  AssetType,
+  Availability,
+  ListingAttributeValue,
+} from '../../core/models';
+import {
+  listingImageUrl,
+  listingMediaThumbnailUrl,
+  listingMediaUrl,
+} from '../../core/listing-media';
+import {
+  calculateRentalBookingEstimate,
+  rentalDurationUnitLabel,
+  toDatetimeLocalValue,
+} from '../../core/rental-booking';
+import type { RentalBookingEstimateError } from '../../core/rental-booking';
 import { RentalApiService } from '../../core/rental-api.service';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
-import { RentalFlowSteps } from '../../shared/rental-flow-steps/rental-flow-steps';
 
 @Component({
   selector: 'app-rental-detail-page',
@@ -35,16 +49,13 @@ import { RentalFlowSteps } from '../../shared/rental-flow-steps/rental-flow-step
     LucideArrowRight,
     LucideBoxes,
     LucideCalendarDays,
-    LucideCheckCircle2,
     LucideChevronLeft,
-    LucideClock3,
+    LucideChevronRight,
     LucideFileText,
     LucideMapPin,
-    LucideShieldCheck,
     LucideTruck,
     LucideUsers,
     LucideWarehouse,
-    RentalFlowSteps,
   ],
   templateUrl: './rental-detail-page.html',
   styleUrl: './rental-detail-page.scss',
@@ -60,18 +71,92 @@ export class RentalDetailPage implements OnInit {
   readonly asset = signal<Asset | null>(null);
   readonly slots = signal<Availability[]>([]);
   readonly selectedSlotId = signal<string | null>(null);
+  readonly selectedMediaIndex = signal(0);
+  readonly brokenImageIds = signal<Set<string>>(new Set());
   readonly loading = signal(true);
   readonly booking = signal(false);
   readonly error = signal<string | null>(null);
-  readonly listingImageUrl = listingImageUrl;
 
   readonly form = this.fb.nonNullable.group({
+    startAt: ['', Validators.required],
+    endAt: ['', Validators.required],
     notes: ['', [Validators.minLength(2), Validators.maxLength(1000)]],
+  });
+
+  private readonly bookingStartValue = toSignal(this.form.controls.startAt.valueChanges, {
+    initialValue: this.form.controls.startAt.value,
+  });
+  private readonly bookingEndValue = toSignal(this.form.controls.endAt.valueChanges, {
+    initialValue: this.form.controls.endAt.value,
   });
 
   readonly selectedSlot = computed(
     () => this.slots().find((slot) => slot.id === this.selectedSlotId()) || null,
   );
+  readonly startingPriceSlot = computed(
+    () =>
+      [...this.slots()]
+        .filter((slot) => Number(slot.priceAmount) > 0)
+        .sort((left, right) => Number(left.priceAmount) - Number(right.priceAmount))[0] || null,
+  );
+  readonly bookingEstimateResult = computed(() => {
+    const slot = this.selectedSlot();
+    const asset = this.asset();
+
+    if (!slot || !asset) {
+      return { estimate: null, error: 'INVALID_RANGE' as RentalBookingEstimateError };
+    }
+
+    return calculateRentalBookingEstimate(
+      slot,
+      this.bookingStartValue(),
+      this.bookingEndValue(),
+      asset.category?.durationUnit,
+      !asset.category,
+    );
+  });
+  readonly bookingEstimate = computed(() => this.bookingEstimateResult().estimate);
+  readonly bookingRangeError = computed(() => {
+    const error = this.bookingEstimateResult().error;
+    if (!this.selectedSlot() || !error) return null;
+
+    const messages: Record<RentalBookingEstimateError, string> = {
+      INVALID_RANGE: 'Waktu selesai harus setelah waktu mulai.',
+      OUTSIDE_AVAILABILITY: 'Rentang booking harus berada di dalam jadwal seller.',
+      INVALID_PRICE: 'Tarif jadwal ini belum dapat digunakan.',
+      UNSUPPORTED_DURATION_UNIT: 'Satuan tarif kategori belum mendukung booking sebagian.',
+    };
+
+    return messages[error];
+  });
+  readonly bookingMin = computed(() => {
+    const slot = this.selectedSlot();
+    return slot ? toDatetimeLocalValue(this.earliestBookableStart(slot)) : '';
+  });
+  readonly bookingMax = computed(() => {
+    const slot = this.selectedSlot();
+    return slot ? toDatetimeLocalValue(this.latestBookableEnd(slot)) : '';
+  });
+  readonly galleryMedia = computed(() =>
+    [...(this.asset()?.media || [])].sort(
+      (left, right) =>
+        left.sortOrder - right.sortOrder || left.createdAt.localeCompare(right.createdAt),
+    ),
+  );
+  readonly selectedMedia = computed(
+    () => this.galleryMedia()[this.selectedMediaIndex()] ?? this.galleryMedia()[0] ?? null,
+  );
+  readonly displayImageUrl = computed(() => {
+    const asset = this.asset();
+    const media = this.selectedMedia();
+    const imageKey = media?.id || (asset ? `asset:${asset.id}` : null);
+
+    if (!asset || !imageKey || this.brokenImageIds().has(imageKey)) {
+      return null;
+    }
+
+    return media ? listingMediaUrl(media) : listingImageUrl(asset);
+  });
 
   ngOnInit(): void {
     const assetId = this.route.snapshot.paramMap.get('assetId');
@@ -88,13 +173,44 @@ export class RentalDetailPage implements OnInit {
   selectSlot(id: string): void {
     this.error.set(null);
     this.selectedSlotId.set(id);
+    this.applySlotRange(this.slots().find((slot) => slot.id === id) || null);
+  }
+
+  selectMedia(index: number): void {
+    if (index < 0 || index >= this.galleryMedia().length) return;
+
+    this.selectedMediaIndex.set(index);
+  }
+
+  previousMedia(): void {
+    this.selectMedia(this.selectedMediaIndex() - 1);
+  }
+
+  nextMedia(): void {
+    this.selectMedia(this.selectedMediaIndex() + 1);
+  }
+
+  thumbnailImage(media: AssetMedia): string | null {
+    return this.brokenImageIds().has(media.id) ? null : listingMediaThumbnailUrl(media);
+  }
+
+  markSelectedImageBroken(): void {
+    const asset = this.asset();
+    const imageKey = this.selectedMedia()?.id || (asset ? `asset:${asset.id}` : null);
+
+    if (imageKey) this.markImageBroken(imageKey);
+  }
+
+  markThumbnailBroken(media: AssetMedia): void {
+    this.markImageBroken(media.id);
   }
 
   createBooking(): void {
     const selectedSlot = this.selectedSlot();
+    const estimate = this.bookingEstimate();
 
-    if (!selectedSlot) {
-      this.error.set('Pilih jadwal yang tersedia terlebih dahulu.');
+    if (!selectedSlot || !estimate) {
+      this.error.set('Pilih jadwal dan rentang waktu yang valid terlebih dahulu.');
       return;
     }
 
@@ -115,6 +231,8 @@ export class RentalDetailPage implements OnInit {
     if (this.session.mode() === 'demo') {
       const rental = this.store.createRental(this.session.user(), {
         availabilityId: selectedSlot.id,
+        startAt: estimate.startAt,
+        endAt: estimate.endAt,
         notes: notes || undefined,
       });
 
@@ -128,15 +246,23 @@ export class RentalDetailPage implements OnInit {
       return;
     }
 
-    this.rentalApi.create(selectedSlot.id, notes || undefined).subscribe({
-      next: (rental) => this.router.navigate(['/checkout/rentals', rental.id]),
-      error: (error) => {
-        this.error.set(
-          error?.error?.message || 'Pemesanan belum berhasil. Periksa kembali jadwal yang dipilih.',
-        );
-        this.booking.set(false);
-      },
-    });
+    this.rentalApi
+      .create({
+        availabilityId: selectedSlot.id,
+        startAt: estimate.startAt,
+        endAt: estimate.endAt,
+        notes: notes || undefined,
+      })
+      .subscribe({
+        next: (rental) => this.router.navigate(['/checkout/rentals', rental.id]),
+        error: (error) => {
+          this.error.set(
+            error?.error?.message ||
+              'Pemesanan belum berhasil. Periksa kembali jadwal yang dipilih.',
+          );
+          this.booking.set(false);
+        },
+      });
   }
 
   assetTypeLabel(type: AssetType): string {
@@ -156,6 +282,20 @@ export class RentalDetailPage implements OnInit {
     return Math.max(
       1,
       Math.round((new Date(slot.endAt).getTime() - new Date(slot.startAt).getTime()) / 3_600_000),
+    );
+  }
+
+  durationUnitLabel(value?: string | null): string {
+    return rentalDurationUnitLabel(value);
+  }
+
+  selectedDurationHours(): number {
+    const estimate = this.bookingEstimate();
+    if (!estimate) return 0;
+
+    return Math.max(
+      0,
+      (new Date(estimate.endAt).getTime() - new Date(estimate.startAt).getTime()) / 3_600_000,
     );
   }
 
@@ -206,11 +346,53 @@ export class RentalDetailPage implements OnInit {
   private setLoadedData(asset: Asset | null, slots: Availability[]): void {
     const activeSlots = slots
       .filter((slot) => new Date(slot.endAt).getTime() > Date.now())
+      .filter(
+        (slot) =>
+          this.earliestBookableStart(slot).getTime() < this.latestBookableEnd(slot).getTime(),
+      )
       .sort((left, right) => new Date(left.startAt).getTime() - new Date(right.startAt).getTime());
 
     this.asset.set(asset);
+    this.selectedMediaIndex.set(0);
+    this.brokenImageIds.set(new Set());
     this.slots.set(activeSlots);
     this.selectedSlotId.set(activeSlots[0]?.id || null);
+    this.applySlotRange(activeSlots[0] || null);
     this.loading.set(false);
+  }
+
+  private applySlotRange(slot: Availability | null): void {
+    this.form.patchValue({
+      startAt: slot ? toDatetimeLocalValue(this.earliestBookableStart(slot)) : '',
+      endAt: slot ? toDatetimeLocalValue(this.latestBookableEnd(slot)) : '',
+    });
+  }
+
+  private earliestBookableStart(slot: Availability): Date {
+    const slotStart = new Date(slot.startAt).getTime();
+    const minimumStart = Date.now() + 60 * 1000;
+    return this.roundUpToBookingStep(new Date(Math.max(slotStart, minimumStart)));
+  }
+
+  private latestBookableEnd(slot: Availability): Date {
+    return this.roundDownToBookingStep(new Date(slot.endAt));
+  }
+
+  private roundUpToBookingStep(value: Date): Date {
+    const stepMilliseconds = 30 * 60 * 1000;
+    return new Date(Math.ceil(value.getTime() / stepMilliseconds) * stepMilliseconds);
+  }
+
+  private roundDownToBookingStep(value: Date): Date {
+    const stepMilliseconds = 30 * 60 * 1000;
+    return new Date(Math.floor(value.getTime() / stepMilliseconds) * stepMilliseconds);
+  }
+
+  private markImageBroken(imageKey: string): void {
+    this.brokenImageIds.update((ids) => {
+      const updated = new Set(ids);
+      updated.add(imageKey);
+      return updated;
+    });
   }
 }

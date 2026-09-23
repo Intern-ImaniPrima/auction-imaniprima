@@ -130,7 +130,9 @@ describe('Bid routes', () => {
       }
     });
 
-    const response = await request(app).get(`/api/v1/bids?auctionId=${auctionId}&status=${BID_STATUSES.ACTIVE}&page=2&limit=5`);
+    const response = await request(app).get(
+      `/api/v1/bids?auctionId=${auctionId}&status=${BID_STATUSES.ACTIVE}&page=2&limit=5`
+    );
 
     expect(response.status).toBe(200);
     expect(response.body.message).toBe('Bids retrieved successfully');

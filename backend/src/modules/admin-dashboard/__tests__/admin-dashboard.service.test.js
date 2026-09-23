@@ -68,7 +68,12 @@ jest.mock('../../notifications/notification-outbox-admin.service', () => ({
   getMetrics: jest.fn()
 }));
 
+jest.mock('../../auth/auth-email-outbox-admin.service', () => ({
+  getMetrics: jest.fn()
+}));
+
 const prisma = require('../../../config/prisma');
+const authEmailOutboxAdminService = require('../../auth/auth-email-outbox-admin.service');
 const notificationOutboxAdminService = require('../../notifications/notification-outbox-admin.service');
 const adminDashboardService = require('../admin-dashboard.service');
 
@@ -95,6 +100,26 @@ function createAuditLog(overrides = {}) {
 describe('Admin dashboard service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    authEmailOutboxAdminService.getMetrics.mockResolvedValue({
+      total: 8,
+      byStatus: {
+        PENDING: 1,
+        PROCESSING: 0,
+        SENT: 7,
+        FAILED: 0
+      },
+      byPurpose: {
+        EMAIL_VERIFICATION: 5,
+        PASSWORD_RESET: 3
+      },
+      duePending: 1,
+      expiredPending: 0,
+      oldestPendingAt: new Date('2026-07-13T00:45:00.000Z'),
+      oldestProcessingLockedAt: null,
+      oldestFailedAt: null,
+      lastSentAt: new Date('2026-07-13T00:50:00.000Z'),
+      generatedAt: new Date('2026-07-13T01:00:00.000Z')
+    });
     notificationOutboxAdminService.getMetrics.mockResolvedValue({
       total: 12,
       byStatus: {
@@ -315,6 +340,34 @@ describe('Admin dashboard service', () => {
     });
     expect(result.actionQueue.pendingAssetApprovals).toBe(2);
     expect(result.actionQueue.total).toBe(8);
+    expect(result.operations.authEmailOutbox).toEqual({
+      status: 'HEALTHY',
+      total: 8,
+      byStatus: {
+        PENDING: 1,
+        PROCESSING: 0,
+        SENT: 7,
+        FAILED: 0
+      },
+      byPurpose: {
+        EMAIL_VERIFICATION: 5,
+        PASSWORD_RESET: 3
+      },
+      duePending: 1,
+      expiredPending: 0,
+      oldestPendingAt: new Date('2026-07-13T00:45:00.000Z'),
+      oldestProcessingLockedAt: null,
+      oldestFailedAt: null,
+      lastSentAt: new Date('2026-07-13T00:50:00.000Z'),
+      generatedAt: new Date('2026-07-13T01:00:00.000Z'),
+      failedEventRecovery: 'REQUEST_FRESH_LINK',
+      thresholds: {
+        duePendingWarning: 25,
+        expiredPendingWarning: 1,
+        failedCritical: 1
+      },
+      alerts: []
+    });
     expect(result.operations.notificationOutbox).toEqual({
       status: 'HEALTHY',
       total: 12,
@@ -335,6 +388,7 @@ describe('Admin dashboard service', () => {
       },
       alerts: []
     });
+    expect(authEmailOutboxAdminService.getMetrics).toHaveBeenCalledWith(expect.any(Date));
     expect(notificationOutboxAdminService.getMetrics).toHaveBeenCalledWith(expect.any(Date));
     expect(result.recentActivity[0].action).toBe('AUCTION_AUTO_CLOSE');
   });
@@ -393,6 +447,86 @@ describe('Admin dashboard service', () => {
         code: 'NOTIFICATION_OUTBOX_FAILED_EVENTS',
         severity: 'CRITICAL',
         message: 'Notification outbox has failed events that require admin retry',
+        count: 1,
+        threshold: 1
+      }
+    ]);
+  });
+
+  it('warns when auth emails expire or the deliverable backlog reaches its threshold', async () => {
+    authEmailOutboxAdminService.getMetrics.mockResolvedValue({
+      total: 32,
+      byStatus: {
+        PENDING: 26,
+        PROCESSING: 0,
+        SENT: 6,
+        FAILED: 0
+      },
+      byPurpose: {
+        EMAIL_VERIFICATION: 20,
+        PASSWORD_RESET: 12
+      },
+      duePending: 25,
+      expiredPending: 1,
+      oldestPendingAt: new Date('2026-07-13T00:00:00.000Z'),
+      oldestProcessingLockedAt: null,
+      oldestFailedAt: null,
+      lastSentAt: new Date('2026-07-13T00:30:00.000Z'),
+      generatedAt: new Date('2026-07-13T01:00:00.000Z')
+    });
+
+    const result = await adminDashboardService.getSummary();
+
+    expect(result.operations.authEmailOutbox.status).toBe('WARNING');
+    expect(result.operations.authEmailOutbox.alerts).toEqual([
+      {
+        code: 'AUTH_EMAIL_OUTBOX_EXPIRED_EVENTS',
+        severity: 'WARNING',
+        message: 'Auth email outbox contains links that expired before delivery',
+        count: 1,
+        threshold: 1
+      },
+      {
+        code: 'AUTH_EMAIL_OUTBOX_PENDING_BACKLOG',
+        severity: 'WARNING',
+        message: 'Auth email outbox deliverable backlog reached the warning threshold',
+        count: 25,
+        threshold: 25
+      }
+    ]);
+  });
+
+  it('reports critical auth email delivery failures without offering token replay', async () => {
+    authEmailOutboxAdminService.getMetrics.mockResolvedValue({
+      total: 1,
+      byStatus: {
+        PENDING: 0,
+        PROCESSING: 0,
+        SENT: 0,
+        FAILED: 1
+      },
+      byPurpose: {
+        EMAIL_VERIFICATION: 0,
+        PASSWORD_RESET: 1
+      },
+      duePending: 0,
+      expiredPending: 0,
+      oldestPendingAt: null,
+      oldestProcessingLockedAt: null,
+      oldestFailedAt: new Date('2026-07-13T00:00:00.000Z'),
+      lastSentAt: null,
+      generatedAt: new Date('2026-07-13T01:00:00.000Z')
+    });
+
+    const result = await adminDashboardService.getSummary();
+
+    expect(result.operations.authEmailOutbox.status).toBe('CRITICAL');
+    expect(result.operations.authEmailOutbox.failedEventRecovery).toBe('REQUEST_FRESH_LINK');
+    expect(result.operations.authEmailOutbox.alerts).toEqual([
+      {
+        code: 'AUTH_EMAIL_OUTBOX_FAILED_EVENTS',
+        severity: 'CRITICAL',
+        message: 'Auth email outbox has failed deliveries; users must request fresh links',
         count: 1,
         threshold: 1
       }

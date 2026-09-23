@@ -65,7 +65,12 @@ function requiresBuyerKyc(config, transactionAmount) {
   return thresholdAmount !== null && amount !== null && amount >= thresholdAmount;
 }
 
-async function assertBuyerEligible(user, transactionAmount = null, transactionCurrency = null, config = null) {
+async function assertBuyerEligible(
+  user,
+  transactionAmount = null,
+  transactionCurrency = null,
+  config = null
+) {
   assertBuyerRole(user);
 
   const resolvedConfig = config || (await marketplaceConfigService.ensureConfig());
@@ -89,10 +94,7 @@ async function assertSellerEligible(user) {
 
   const config = await marketplaceConfigService.ensureConfig();
 
-  if (
-    config.sellerKybRequired &&
-    user.verificationStatus !== USER_VERIFICATION_STATUSES.VERIFIED
-  ) {
+  if (config.sellerKybRequired && user.verificationStatus !== USER_VERIFICATION_STATUSES.VERIFIED) {
     throw new HttpError(403, 'Seller account must be verified before managing marketplace supply');
   }
 

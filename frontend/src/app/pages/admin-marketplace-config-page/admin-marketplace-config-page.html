@@ -1,0 +1,953 @@
+<section class="marketplace-config-page">
+  <header class="workspace-header">
+    <div>
+      <p class="eyebrow">Administrasi marketplace</p>
+      <h1>Konfigurasi marketplace</h1>
+      <p>
+        Kebijakan transaksi, struktur kategori, dan atribut yang digunakan oleh seluruh vertikal.
+      </p>
+    </div>
+
+    <button
+      class="secondary-button"
+      type="button"
+      [disabled]="loading() || !!actionBusy()"
+      (click)="load(true)"
+    >
+      <svg lucideRefreshCw size="18"></svg>
+      Muat ulang
+    </button>
+  </header>
+
+  @if (notice()) {
+    <div class="feedback success" role="status">
+      <svg lucideCheck size="19"></svg>
+      <span>{{ notice() }}</span>
+    </div>
+  }
+
+  @if (error()) {
+    <div class="feedback error" role="alert">
+      <svg lucideAlertTriangle size="19"></svg>
+      <span>{{ error() }}</span>
+    </div>
+  }
+
+  <nav class="workspace-tabs" aria-label="Bagian konfigurasi" role="tablist">
+    <button
+      type="button"
+      role="tab"
+      [class.active]="activeSection() === 'POLICIES'"
+      [attr.aria-selected]="activeSection() === 'POLICIES'"
+      (click)="setSection('POLICIES')"
+    >
+      <svg lucideShieldCheck size="19"></svg>
+      <span>Kebijakan</span>
+    </button>
+    <button
+      type="button"
+      role="tab"
+      [class.active]="activeSection() === 'CATEGORIES'"
+      [attr.aria-selected]="activeSection() === 'CATEGORIES'"
+      (click)="setSection('CATEGORIES')"
+    >
+      <svg lucideTags size="19"></svg>
+      <span>Kategori & atribut</span>
+    </button>
+    <button
+      type="button"
+      role="tab"
+      [class.active]="activeSection() === 'ATTRIBUTE_TYPES'"
+      [attr.aria-selected]="activeSection() === 'ATTRIBUTE_TYPES'"
+      (click)="setSection('ATTRIBUTE_TYPES')"
+    >
+      <svg lucideListFilter size="19"></svg>
+      <span>Pustaka tipe</span>
+    </button>
+  </nav>
+
+  @if (loading()) {
+    <div class="loading-state" role="status">
+      <svg lucideRefreshCw class="spin" size="22"></svg>
+      <span>Memuat konfigurasi marketplace...</span>
+    </div>
+  } @else if (activeSection() === 'POLICIES') {
+    @if (configDraft(); as draft) {
+      <section class="policy-workspace" aria-labelledby="policy-heading">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">Aturan global</p>
+            <h2 id="policy-heading">Kebijakan transaksi</h2>
+          </div>
+          <span class="change-state" [class.changed]="configDirty()">
+            {{ configDirty() ? 'Ada perubahan' : 'Tersimpan' }}
+          </span>
+        </div>
+
+        <div class="policy-profile" aria-label="Profil kebijakan aktif">
+          <div class="policy-profile-main">
+            <span>Profil instalasi</span>
+            <strong>{{
+              draft.marketplaceMode === 'MULTI_SELLER' ? 'Multi seller' : 'Single seller'
+            }}</strong>
+            <small>
+              {{ draft.defaultCurrency || 'IDR' }} |
+              {{ paymentModeLabel(draft.paymentSimulationMode) }}
+            </small>
+          </div>
+
+          <dl>
+            <div>
+              <dt>Listing seller</dt>
+              <dd [attr.data-state]="draft.listingApprovalRequired ? 'ON' : 'OFF'">
+                <i aria-hidden="true"></i>
+                {{ draft.listingApprovalRequired ? 'Review wajib' : 'Otomatis aktif' }}
+              </dd>
+            </div>
+            <div>
+              <dt>Verifikasi seller</dt>
+              <dd [attr.data-state]="draft.sellerKybRequired ? 'ON' : 'OFF'">
+                <i aria-hidden="true"></i>
+                {{ draft.sellerKybRequired ? 'KYB wajib' : 'Opsional' }}
+              </dd>
+            </div>
+            <div>
+              <dt>Verifikasi buyer</dt>
+              <dd
+                [attr.data-state]="
+                  draft.buyerKycRequired || draft.buyerKycThresholdAmount ? 'ON' : 'OFF'
+                "
+              >
+                <i aria-hidden="true"></i>
+                {{
+                  draft.buyerKycRequired
+                    ? 'KYC wajib'
+                    : draft.buyerKycThresholdAmount
+                      ? 'Berdasarkan nominal'
+                      : 'Opsional'
+                }}
+              </dd>
+            </div>
+            <div>
+              <dt>Pembayaran</dt>
+              <dd data-state="ON">
+                <i aria-hidden="true"></i>
+                {{ paymentModeLabel(draft.paymentSimulationMode) }}
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <div class="policy-section">
+          <div class="policy-section-title">
+            <svg lucideStore size="21"></svg>
+            <div>
+              <h3>Model operasional</h3>
+              <p>Struktur seller dan cara pembayaran yang berlaku pada instalasi ini.</p>
+            </div>
+          </div>
+
+          <div class="policy-fields">
+            <fieldset class="field-group">
+              <legend>Model marketplace</legend>
+              <div class="segmented-control">
+                <button
+                  type="button"
+                  [class.active]="draft.marketplaceMode === 'MULTI_SELLER'"
+                  (click)="setMarketplaceMode('MULTI_SELLER')"
+                >
+                  Multi seller
+                </button>
+                <button
+                  type="button"
+                  [class.active]="draft.marketplaceMode === 'SINGLE_SELLER'"
+                  (click)="setMarketplaceMode('SINGLE_SELLER')"
+                >
+                  Single seller
+                </button>
+              </div>
+            </fieldset>
+
+            <fieldset class="field-group">
+              <legend>Mode pembayaran simulasi</legend>
+              <div class="segmented-control">
+                <button
+                  type="button"
+                  [class.active]="draft.paymentSimulationMode === 'WALLET'"
+                  (click)="setPaymentMode('WALLET')"
+                >
+                  Wallet
+                </button>
+                <button
+                  type="button"
+                  [class.active]="draft.paymentSimulationMode === 'MARK_AS_PAID'"
+                  (click)="setPaymentMode('MARK_AS_PAID')"
+                >
+                  Tandai dibayar
+                </button>
+              </div>
+            </fieldset>
+
+            <label class="text-field">
+              <span>Mata uang default</span>
+              <input
+                type="text"
+                inputmode="text"
+                maxlength="3"
+                autocomplete="off"
+                [value]="draft.defaultCurrency"
+                (input)="setCurrency($event)"
+              />
+              <small>Hanya dapat diubah sebelum data bernilai uang tersimpan.</small>
+            </label>
+          </div>
+        </div>
+
+        <div class="policy-section">
+          <div class="policy-section-title">
+            <svg lucideShieldCheck size="21"></svg>
+            <div>
+              <h3>Persetujuan dan verifikasi</h3>
+              <p>Gerbang kelayakan sebelum pengguna atau listing bertransaksi.</p>
+            </div>
+          </div>
+
+          <div class="verification-fields">
+            <div class="toggle-list">
+              <label class="toggle-row">
+                <span>
+                  <strong>Persetujuan listing oleh Admin</strong>
+                  <small>Listing seller masuk antrean review sebelum tampil di marketplace.</small>
+                </span>
+                <input
+                  type="checkbox"
+                  [checked]="draft.listingApprovalRequired"
+                  (change)="setPolicyBoolean('listingApprovalRequired', $event)"
+                />
+                <i aria-hidden="true"></i>
+              </label>
+
+              <label class="toggle-row">
+                <span>
+                  <strong>KYB wajib untuk seller</strong>
+                  <small>Seller harus terverifikasi sebelum mengelola listing dan supply.</small>
+                </span>
+                <input
+                  type="checkbox"
+                  [checked]="draft.sellerKybRequired"
+                  (change)="setPolicyBoolean('sellerKybRequired', $event)"
+                />
+                <i aria-hidden="true"></i>
+              </label>
+
+              <label class="toggle-row">
+                <span>
+                  <strong>KYC wajib untuk seluruh buyer</strong>
+                  <small>Semua transaksi buyer memerlukan akun berstatus terverifikasi.</small>
+                </span>
+                <input
+                  type="checkbox"
+                  [checked]="draft.buyerKycRequired"
+                  (change)="setPolicyBoolean('buyerKycRequired', $event)"
+                />
+                <i aria-hidden="true"></i>
+              </label>
+            </div>
+
+            <div class="threshold-field">
+              <div class="threshold-icon">
+                <svg lucideCircleDollarSign size="22"></svg>
+              </div>
+              <label>
+                <span>Batas nominal KYC buyer</span>
+                <small>
+                  Jika KYC global tidak wajib, verifikasi tetap diwajibkan mulai nominal ini.
+                </small>
+              </label>
+              <div class="money-input">
+                <span>{{ draft.defaultCurrency || 'IDR' }}</span>
+                <input
+                  aria-label="Batas nominal KYC buyer"
+                  type="number"
+                  min="1"
+                  step="100000"
+                  placeholder="Tanpa batas"
+                  [value]="draft.buyerKycThresholdAmount ?? ''"
+                  (input)="setKycThreshold($event)"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <footer class="policy-actions">
+          <button
+            class="secondary-button"
+            type="button"
+            [disabled]="!configDirty() || !!actionBusy()"
+            (click)="resetConfigDraft()"
+          >
+            <svg lucideRotateCcw size="18"></svg>
+            Batalkan perubahan
+          </button>
+          <button
+            class="primary-button"
+            type="button"
+            [disabled]="!configDirty() || !!actionBusy()"
+            (click)="saveConfig()"
+          >
+            <svg lucideSave size="18"></svg>
+            {{ actionBusy() === 'config' ? 'Menyimpan...' : 'Simpan kebijakan' }}
+          </button>
+        </footer>
+      </section>
+    }
+  } @else if (activeSection() === 'CATEGORIES') {
+    <section class="category-section" aria-labelledby="category-heading">
+      <div class="section-heading">
+        <div>
+          <p class="section-kicker">Struktur generik</p>
+          <h2 id="category-heading">Kategori & atribut</h2>
+        </div>
+        <button class="primary-button" type="button" (click)="openCreateCategory()">
+          <svg lucidePlus size="18"></svg>
+          Kategori baru
+        </button>
+      </div>
+
+      <div class="category-summary" aria-label="Ringkasan struktur kategori">
+        <div class="category-summary-primary">
+          <span>Struktur aktif</span>
+          <p>
+            <strong>{{ activeCategoryCount() }}</strong> kategori marketplace
+          </p>
+          <small>Dapat digunakan seller untuk membuat listing baru.</small>
+        </div>
+        <dl>
+          <div>
+            <dt>Diarsipkan</dt>
+            <dd>{{ archivedCategoryCount() }}</dd>
+          </div>
+          <div>
+            <dt>Slot atribut aktif</dt>
+            <dd>{{ totalAttributeCount() }}</dd>
+          </div>
+          <div>
+            <dt>Tipe tersedia</dt>
+            <dd>{{ attributeTypes().length }}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="category-tools">
+        <label class="search-field">
+          <span>Cari kategori</span>
+          <div>
+            <svg lucideSearch size="18"></svg>
+            <input
+              type="search"
+              placeholder="Nama, slug, atau deskripsi"
+              [value]="categorySearch()"
+              (input)="setCategorySearch($event)"
+            />
+          </div>
+        </label>
+
+        <div class="status-filters" role="tablist" aria-label="Status kategori">
+          @for (filter of ['ALL', 'ACTIVE', 'ARCHIVED']; track filter) {
+            <button
+              type="button"
+              role="tab"
+              [class.active]="categoryFilter() === filter"
+              [attr.aria-selected]="categoryFilter() === filter"
+              (click)="setCategoryFilter($any(filter))"
+            >
+              {{ filter === 'ALL' ? 'Semua' : filter === 'ACTIVE' ? 'Aktif' : 'Arsip' }}
+              <strong>{{ categoryFilterCount($any(filter)) }}</strong>
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="category-workspace">
+        <aside class="category-index" aria-label="Daftar kategori">
+          @if (filteredCategories().length === 0) {
+            <div class="empty-state">
+              <svg lucideTags size="24"></svg>
+              <strong>Kategori tidak ditemukan</strong>
+              <span>Ubah pencarian atau filter status.</span>
+            </div>
+          } @else {
+            @for (category of filteredCategories(); track category.id) {
+              <button
+                class="category-item"
+                type="button"
+                [class.selected]="selectedCategory().id === category.id"
+                (click)="selectCategory(category)"
+              >
+                <span class="category-item-main">
+                  <strong>{{ category.name }}</strong>
+                  <small>{{ category.slug }}</small>
+                </span>
+                <span class="category-item-meta">
+                  <i [class.archived]="category.status === 'ARCHIVED'">
+                    {{ category.status === 'ACTIVE' ? 'Aktif' : 'Arsip' }}
+                  </i>
+                  <small>{{ activeAttributeCount(category) }} atribut aktif</small>
+                </span>
+                <svg lucideChevronRight size="18"></svg>
+              </button>
+            }
+          }
+        </aside>
+
+        <article class="category-detail">
+          @if (selectedCategory(); as category) {
+            <header class="category-detail-header">
+              <div>
+                <div class="detail-title-row">
+                  <h3>{{ category.name }}</h3>
+                  <span class="status-badge" [class.archived]="category.status === 'ARCHIVED'">
+                    {{ category.status === 'ACTIVE' ? 'Aktif' : 'Diarsipkan' }}
+                  </span>
+                </div>
+                <p>{{ category.description || 'Belum ada deskripsi kategori.' }}</p>
+              </div>
+
+              <div class="icon-actions">
+                <button
+                  type="button"
+                  title="Edit kategori"
+                  aria-label="Edit kategori"
+                  (click)="openEditCategory()"
+                >
+                  <svg lucidePencil size="18"></svg>
+                </button>
+                @if (category.status === 'ACTIVE') {
+                  <button
+                    class="warning"
+                    type="button"
+                    title="Arsipkan kategori"
+                    aria-label="Arsipkan kategori"
+                    (click)="requestCategoryStatus('ARCHIVED')"
+                  >
+                    <svg lucideArchive size="18"></svg>
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    title="Aktifkan kategori"
+                    aria-label="Aktifkan kategori"
+                    (click)="requestCategoryStatus('ACTIVE')"
+                  >
+                    <svg lucideRotateCcw size="18"></svg>
+                  </button>
+                }
+              </div>
+            </header>
+
+            <dl class="category-facts">
+              <div>
+                <dt>Slug</dt>
+                <dd>{{ category.slug }}</dd>
+              </div>
+              <div>
+                <dt>Satuan durasi</dt>
+                <dd>{{ durationUnitLabel(category.durationUnit) }}</dd>
+              </div>
+              <div>
+                <dt>Jumlah atribut</dt>
+                <dd>
+                  {{ activeAttributeCount(category) }} aktif dari
+                  {{ category.attributes?.length || 0 }}
+                </dd>
+              </div>
+            </dl>
+
+            <section class="attribute-section" aria-labelledby="attribute-heading">
+              <div class="attribute-section-header">
+                <div>
+                  <h4 id="attribute-heading">Slot atribut kategori</h4>
+                  <p>Field yang diisi seller dan dapat digunakan buyer sebagai filter.</p>
+                </div>
+                <button
+                  class="secondary-button"
+                  type="button"
+                  [disabled]="category.status === 'ARCHIVED'"
+                  (click)="openCreateAttribute()"
+                >
+                  <svg lucidePlus size="18"></svg>
+                  Tambah atribut
+                </button>
+              </div>
+
+              @if (sortedSelectedAttributes().length === 0) {
+                <div class="empty-state attribute-empty">
+                  <svg lucideListFilter size="24"></svg>
+                  <strong>Belum ada atribut</strong>
+                  <span>Kategori ini belum memiliki slot atribut khusus.</span>
+                </div>
+              } @else {
+                <div class="attribute-list">
+                  @for (attribute of sortedSelectedAttributes(); track attribute.id) {
+                    <article class="attribute-row" [class.inactive]="!isAttributeActive(attribute)">
+                      <div class="sort-order">{{ attribute.sortOrder + 1 }}</div>
+                      <div class="attribute-copy">
+                        <div>
+                          <strong>{{ attribute.label }}</strong>
+                          <span>
+                            {{
+                              attribute.attributeType
+                                ? valueTypeLabel(attribute.attributeType.valueType)
+                                : 'Tipe tidak tersedia'
+                            }}
+                          </span>
+                        </div>
+                        <small>{{ attribute.attributeType?.code || 'Tanpa kode tipe' }}</small>
+                        @if (attributeOptions(attribute).length) {
+                          <div class="option-list">
+                            @for (option of attributeOptions(attribute); track option) {
+                              <span>{{ option }}</span>
+                            }
+                          </div>
+                        }
+                      </div>
+                      <div class="attribute-flags">
+                        @if (!isAttributeActive(attribute)) {
+                          <span class="inactive-flag">Nonaktif</span>
+                        }
+                        @if (attribute.isRequired) {
+                          <span>Wajib</span>
+                        }
+                        @if (attribute.isFilterable) {
+                          <span>Filter</span>
+                        }
+                        @if (attributeUsageTotal(attribute) > 0) {
+                          <span>{{ attributeUsageTotal(attribute) }} pemakaian</span>
+                        }
+                      </div>
+                      @if (category.status === 'ACTIVE') {
+                        <div class="icon-actions compact">
+                          @if (isAttributeActive(attribute)) {
+                            <button
+                              type="button"
+                              title="Edit atribut"
+                              [attr.aria-label]="'Edit atribut ' + attribute.label"
+                              (click)="openEditAttribute(attribute)"
+                            >
+                              <svg lucidePencil size="17"></svg>
+                            </button>
+                            <button
+                              class="warning"
+                              type="button"
+                              title="Nonaktifkan atribut"
+                              [attr.aria-label]="'Nonaktifkan atribut ' + attribute.label"
+                              (click)="requestAttributeStatus(attribute, false)"
+                            >
+                              <svg lucideArchive size="17"></svg>
+                            </button>
+                          } @else {
+                            <button
+                              type="button"
+                              title="Aktifkan atribut"
+                              [attr.aria-label]="'Aktifkan atribut ' + attribute.label"
+                              (click)="requestAttributeStatus(attribute, true)"
+                            >
+                              <svg lucideRotateCcw size="17"></svg>
+                            </button>
+                          }
+                        </div>
+                      }
+                    </article>
+                  }
+                </div>
+              }
+            </section>
+          } @else {
+            <div class="empty-state detail-empty">
+              <svg lucideTags size="26"></svg>
+              <strong>Pilih kategori</strong>
+              <span>Detail kategori akan tampil di area ini.</span>
+            </div>
+          }
+        </article>
+      </div>
+    </section>
+  } @else {
+    <section class="type-library" aria-labelledby="type-heading">
+      <div class="section-heading">
+        <div>
+          <p class="section-kicker">Developer controlled</p>
+          <h2 id="type-heading">Pustaka tipe atribut</h2>
+        </div>
+        <span class="library-count">{{ attributeTypes().length }} tipe aktif</span>
+      </div>
+
+      <div class="library-intro">
+        <svg lucideSettings2 size="22"></svg>
+        <p>
+          Gunakan registry ini saat menyusun slot kategori. Definisi teknis tetap dikendalikan dari
+          codebase agar format dan validasi data konsisten di seluruh vertikal.
+        </p>
+      </div>
+
+      <div class="type-registry" role="list" aria-label="Tipe atribut yang tersedia">
+        <div class="type-registry-header" aria-hidden="true">
+          <span></span>
+          <span>Tipe atribut</span>
+          <span>Jenis nilai</span>
+          <span>Kegunaan</span>
+        </div>
+        @for (type of attributeTypes(); track type.id; let index = $index) {
+          <article class="type-item" role="listitem">
+            <span class="type-sequence">{{ index + 1 }}</span>
+            <div class="type-identity">
+              <h3>{{ attributeTypeName(type) }}</h3>
+              <code>{{ type.code }}</code>
+            </div>
+            <span class="type-value">{{ valueTypeLabel(type.valueType) }}</span>
+            <p>{{ attributeTypeDescription(type) }}</p>
+          </article>
+        }
+      </div>
+    </section>
+  }
+</section>
+
+@if (categoryEditorMode(); as editorMode) {
+  <div class="dialog-backdrop">
+    <section
+      class="dialog"
+      role="dialog"
+      aria-modal="true"
+      [attr.aria-labelledby]="
+        editorMode === 'CREATE' ? 'create-category-title' : 'edit-category-title'
+      "
+    >
+      <header>
+        <div>
+          <p>{{ editorMode === 'CREATE' ? 'Kategori baru' : 'Ubah kategori' }}</p>
+          <h2 [id]="editorMode === 'CREATE' ? 'create-category-title' : 'edit-category-title'">
+            {{ editorMode === 'CREATE' ? 'Tambahkan kategori marketplace' : categoryDraft().name }}
+          </h2>
+        </div>
+        <button type="button" aria-label="Tutup form kategori" (click)="closeCategoryEditor()">
+          <svg lucideX size="20"></svg>
+        </button>
+      </header>
+
+      <div class="dialog-body form-stack">
+        <label class="text-field">
+          <span>Nama kategori</span>
+          <input
+            type="text"
+            maxlength="120"
+            autocomplete="off"
+            [value]="categoryDraft().name"
+            (input)="updateCategoryDraft('name', $event)"
+          />
+        </label>
+
+        <label class="text-field">
+          <span>Slug</span>
+          <input
+            type="text"
+            maxlength="140"
+            autocomplete="off"
+            placeholder="Dibuat otomatis jika kosong"
+            [value]="categoryDraft().slug"
+            (input)="updateCategoryDraft('slug', $event)"
+          />
+        </label>
+
+        <label class="text-field">
+          <span>Deskripsi</span>
+          <textarea
+            rows="3"
+            maxlength="1000"
+            [value]="categoryDraft().description"
+            (input)="updateCategoryDraft('description', $event)"
+          ></textarea>
+        </label>
+
+        <label class="text-field">
+          <span>Satuan durasi</span>
+          <select
+            [value]="categoryDraft().durationUnit"
+            (change)="updateCategoryDraft('durationUnit', $event)"
+          >
+            <option value="minute">Menit</option>
+            <option value="hour">Jam</option>
+            <option value="day">Hari</option>
+            <option value="night">Malam</option>
+            <option value="week">Minggu</option>
+            <option value="month">Bulan</option>
+            <option value="service">Layanan</option>
+          </select>
+        </label>
+
+        @if (categoryFormError()) {
+          <p class="form-error" role="alert">{{ categoryFormError() }}</p>
+        }
+      </div>
+
+      <footer>
+        <button class="secondary-button" type="button" (click)="closeCategoryEditor()">
+          Batal
+        </button>
+        <button
+          class="primary-button"
+          type="button"
+          [disabled]="!!actionBusy()"
+          (click)="saveCategory()"
+        >
+          <svg lucideSave size="18"></svg>
+          {{ actionBusy() === 'category' ? 'Menyimpan...' : 'Simpan kategori' }}
+        </button>
+      </footer>
+    </section>
+  </div>
+}
+
+@if (attributeEditorOpen()) {
+  <div class="dialog-backdrop">
+    <section
+      class="dialog wide"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="attribute-editor-title"
+    >
+      <header>
+        <div>
+          <p>{{ editingAttribute() ? 'Ubah slot atribut' : 'Slot atribut baru' }}</p>
+          <h2 id="attribute-editor-title">
+            {{ editingAttribute()?.label || selectedCategory().name }}
+          </h2>
+        </div>
+        <button type="button" aria-label="Tutup form atribut" (click)="closeAttributeEditor()">
+          <svg lucideX size="20"></svg>
+        </button>
+      </header>
+
+      <div class="dialog-body form-stack">
+        <div class="form-columns">
+          <label class="text-field">
+            <span>Tipe atribut</span>
+            <select
+              [disabled]="!!editingAttribute()"
+              [value]="attributeDraft().attributeTypeId"
+              (change)="updateAttributeText('attributeTypeId', $event)"
+            >
+              @for (type of attributeTypes(); track type.id) {
+                <option [value]="type.id">
+                  {{ type.name }} · {{ valueTypeLabel(type.valueType) }}
+                </option>
+              }
+            </select>
+          </label>
+
+          <label class="text-field">
+            <span>Label untuk pengguna</span>
+            <input
+              type="text"
+              maxlength="140"
+              autocomplete="off"
+              [value]="attributeDraft().label"
+              (input)="updateAttributeText('label', $event)"
+            />
+          </label>
+        </div>
+
+        <div class="form-columns">
+          <label class="check-field">
+            <input
+              type="checkbox"
+              [checked]="attributeDraft().isRequired"
+              (change)="updateAttributeBoolean('isRequired', $event)"
+            />
+            <span>
+              <strong>Wajib diisi</strong>
+              <small>Seller tidak dapat mengirim listing tanpa nilai atribut.</small>
+            </span>
+          </label>
+
+          <label class="check-field">
+            <input
+              type="checkbox"
+              [checked]="attributeDraft().isFilterable"
+              (change)="updateAttributeBoolean('isFilterable', $event)"
+            />
+            <span>
+              <strong>Dapat difilter</strong>
+              <small>Buyer dapat memakai atribut pada pencarian katalog.</small>
+            </span>
+          </label>
+        </div>
+
+        <label class="text-field narrow-field">
+          <span>Urutan tampil</span>
+          <input
+            type="number"
+            min="0"
+            step="1"
+            [value]="attributeDraft().sortOrder"
+            (input)="updateAttributeSortOrder($event)"
+          />
+        </label>
+
+        @if (selectedAttributeType()?.valueType === 'SINGLE_SELECT') {
+          <label class="text-field">
+            <span>Pilihan nilai</span>
+            <textarea
+              rows="3"
+              placeholder="Pisahkan pilihan dengan koma"
+              [value]="attributeDraft().optionsText"
+              (input)="updateAttributeText('optionsText', $event)"
+            ></textarea>
+            <small>Contoh: STANDARD, SECURE, PRIORITY</small>
+          </label>
+        }
+
+        @if (selectedAttributeType()?.valueType === 'NUMBER') {
+          <div class="form-columns">
+            <label class="text-field">
+              <span>Nilai minimum</span>
+              <input
+                type="number"
+                [value]="attributeDraft().minimum"
+                (input)="updateAttributeText('minimum', $event)"
+              />
+            </label>
+            <label class="text-field">
+              <span>Nilai maksimum</span>
+              <input
+                type="number"
+                [value]="attributeDraft().maximum"
+                (input)="updateAttributeText('maximum', $event)"
+              />
+            </label>
+          </div>
+        }
+
+        @if (attributeFormError()) {
+          <p class="form-error" role="alert">{{ attributeFormError() }}</p>
+        }
+      </div>
+
+      <footer>
+        <button class="secondary-button" type="button" (click)="closeAttributeEditor()">
+          Batal
+        </button>
+        <button
+          class="primary-button"
+          type="button"
+          [disabled]="!!actionBusy()"
+          (click)="saveAttribute()"
+        >
+          <svg lucideSave size="18"></svg>
+          {{ actionBusy() === 'attribute' ? 'Menyimpan...' : 'Simpan atribut' }}
+        </button>
+      </footer>
+    </section>
+  </div>
+}
+
+@if (pendingCategoryStatus(); as targetStatus) {
+  <div class="dialog-backdrop">
+    <section
+      class="dialog confirmation-dialog"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="category-status-title"
+    >
+      <div class="confirmation-icon warning">
+        @if (targetStatus === 'ARCHIVED') {
+          <svg lucideArchive size="24"></svg>
+        } @else {
+          <svg lucideRotateCcw size="24"></svg>
+        }
+      </div>
+      <h2 id="category-status-title">
+        {{ targetStatus === 'ARCHIVED' ? 'Arsipkan kategori?' : 'Aktifkan kategori?' }}
+      </h2>
+      <p>
+        @if (targetStatus === 'ARCHIVED') {
+          Kategori {{ selectedCategory().name }} tidak lagi tersedia untuk listing baru. Data lama
+          tetap tersimpan.
+        } @else {
+          Kategori {{ selectedCategory().name }} akan kembali tersedia bagi seller dan buyer.
+        }
+      </p>
+      <footer>
+        <button class="secondary-button" type="button" (click)="cancelCategoryStatus()">
+          Batal
+        </button>
+        <button
+          class="primary-button"
+          [class.warning-button]="targetStatus === 'ARCHIVED'"
+          type="button"
+          [disabled]="!!actionBusy()"
+          (click)="confirmCategoryStatus()"
+        >
+          {{ targetStatus === 'ARCHIVED' ? 'Konfirmasi arsipkan' : 'Konfirmasi aktifkan' }}
+        </button>
+      </footer>
+    </section>
+  </div>
+}
+
+@if (pendingStatusAttribute(); as attribute) {
+  @if (pendingAttributeStatus(); as pendingStatus) {
+    <div class="dialog-backdrop">
+      <section
+        class="dialog confirmation-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="attribute-status-title"
+      >
+        <div class="confirmation-icon warning">
+          @if (pendingStatus.targetActive) {
+            <svg lucideRotateCcw size="24"></svg>
+          } @else {
+            <svg lucideArchive size="24"></svg>
+          }
+        </div>
+        <h2 id="attribute-status-title">
+          {{
+            pendingStatus.targetActive
+              ? 'Aktifkan atribut ' + attribute.label + '?'
+              : 'Nonaktifkan atribut ' + attribute.label + '?'
+          }}
+        </h2>
+        <p>
+          @if (pendingStatus.targetActive) {
+            Atribut akan kembali tersedia untuk listing, job request, dan filter baru.
+          } @else {
+            Atribut tidak lagi tersedia untuk input baru. Data pada listing dan job request lama
+            tetap tersimpan.
+          }
+        </p>
+        <footer>
+          <button class="secondary-button" type="button" (click)="cancelAttributeStatus()">
+            Batal
+          </button>
+          <button
+            class="primary-button"
+            [class.warning-button]="!pendingStatus.targetActive"
+            type="button"
+            [disabled]="!!actionBusy()"
+            (click)="confirmAttributeStatus()"
+          >
+            {{
+              actionBusy() === 'attribute-status'
+                ? 'Menyimpan...'
+                : pendingStatus.targetActive
+                  ? 'Konfirmasi aktifkan'
+                  : 'Konfirmasi nonaktifkan'
+            }}
+          </button>
+        </footer>
+      </section>
+    </div>
+  }
+}

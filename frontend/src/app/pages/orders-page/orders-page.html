@@ -1,229 +1,326 @@
-<div class="page">
-  <header class="page-header">
+<div class="orders-page" [class.seller-view]="session.hasRole('VENDOR')">
+  <header class="orders-header">
     <div>
-      <p class="page-kicker">Operations</p>
-      <h1 class="page-title">Orders & Fulfillment</h1>
-      <p class="page-subtitle">
-        Pantau auction orders dan direct rentals dari payment sampai completion.
+      <p class="eyebrow">
+        {{ session.hasRole('VENDOR') ? 'PESANAN / PEMENUHAN SELLER' : 'TRANSAKSI' }}
       </p>
+      <h1>{{ pageTitle() }}</h1>
+      <p>{{ pageSubtitle() }}</p>
     </div>
-    <button type="button" class="btn secondary" [disabled]="loading()" (click)="load()">
-      <svg lucideRefreshCw size="17"></svg>
-      Refresh
+    <button
+      type="button"
+      class="refresh-button"
+      title="Muat ulang pesanan"
+      aria-label="Muat ulang pesanan"
+      [disabled]="loading()"
+      (click)="load()"
+    >
+      <svg lucideRefreshCw size="19"></svg>
     </button>
   </header>
 
   @if (notice()) {
-    <div class="alert ok">{{ notice() }}</div>
+    <div class="notice ok" role="status">{{ notice() }}</div>
   }
   @if (error()) {
-    <div class="alert stop">{{ error() }}</div>
+    <div class="notice error" role="alert">{{ error() }}</div>
   }
 
-  <section class="grid three">
-    <article class="panel metric orange">
-      <span>Pending payment</span>
-      <strong>{{ pendingPayment() }}</strong>
-    </article>
-    <article class="panel metric blue">
-      <span>Confirmed</span>
-      <strong>{{ confirmed() }}</strong>
-    </article>
-    <article class="panel metric green">
-      <span>Completed</span>
-      <strong>{{ completed() }}</strong>
-    </article>
-  </section>
-
-  <section class="grid two">
-    <article class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Lifecycle</h2>
-        <svg lucideClipboardList size="18"></svg>
+  @if (session.hasRole('VENDOR')) {
+    <section class="seller-order-brief" aria-label="Alur pemenuhan seller">
+      <div>
+        <span>ALUR PEMENUHAN</span>
+        <strong>{{ overview().total }} pesanan dari buyer</strong>
+        <p>
+          {{ overview().actionRequired }} perlu tindakan dan {{ overview().inProgress }} sedang
+          berjalan.
+        </p>
       </div>
-      <div class="panel-body lifecycle">
-        <div>
-          <span class="status wait">PENDING_PAYMENT</span
-          ><strong>Buyer needs to pay from wallet</strong>
-        </div>
-        <div><span class="status ok">CONFIRMED</span><strong>Service can be fulfilled</strong></div>
-        <div><span class="status ok">COMPLETED</span><strong>Work has been finished</strong></div>
-        <div>
-          <span class="status stop">CANCELLED</span><strong>Pending work was cancelled</strong>
-        </div>
+      <ol aria-label="Tahap pemenuhan pesanan">
+        <li><b>1</b><span>Buyer membayar</span></li>
+        <li><b>2</b><span>Seller memenuhi</span></li>
+        <li><b>3</b><span>Pesanan selesai</span></li>
+      </ol>
+    </section>
+  } @else {
+    <section class="orders-overview" aria-label="Ringkasan pesanan">
+      <div class="overview-copy">
+        <span>Ringkasan transaksi</span>
+        <strong>{{ overview().total }} pesanan tercatat</strong>
+        <small>Pembayaran pada prototype menggunakan wallet simulasi.</small>
       </div>
-    </article>
+      <dl class="overview-metrics">
+        <div class="attention">
+          <dt>Perlu tindakan</dt>
+          <dd>{{ overview().actionRequired }}</dd>
+        </div>
+        <div>
+          <dt>Sedang berjalan</dt>
+          <dd>{{ overview().inProgress }}</dd>
+        </div>
+        <div>
+          <dt>Selesai</dt>
+          <dd>{{ overview().completed }}</dd>
+        </div>
+      </dl>
+    </section>
+  }
 
-    <article class="panel metric red">
-      <span>Cancelled</span>
-      <strong>{{ cancelled() }}</strong>
-    </article>
-  </section>
-
-  <section class="panel">
-    <div class="panel-header">
-      <h2 class="panel-title">Auction Orders</h2>
+  <section class="order-controls" aria-label="Penyaring pesanan">
+    <div class="status-tabs" role="tablist" aria-label="Status pesanan">
+      @for (filter of filterOptions; track filter.value) {
+        <button
+          type="button"
+          role="tab"
+          [class.active]="activeFilter() === filter.value"
+          [attr.aria-selected]="activeFilter() === filter.value"
+          (click)="setFilter(filter.value)"
+        >
+          <span>{{ filter.label }}</span>
+          <strong>{{ filterCount(filter.value) }}</strong>
+        </button>
+      }
     </div>
-    <div class="table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Order</th>
-            <th>Source</th>
-            <th>Role</th>
-            <th>Status</th>
-            <th>Amount</th>
-            <th>Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (order of orders(); track order.id) {
-            <tr>
-              <td>
-                <strong>{{ order.id }}</strong>
-                <div class="muted">
-                  {{ order.orderType }} · {{ order.createdAt | date: 'dd MMM HH:mm' }}
-                </div>
-              </td>
-              <td>{{ orderSource(order) }}</td>
-              <td>{{ roleLabel(order.buyerId, order.vendorId) }}</td>
-              <td>
-                <span
-                  class="status"
-                  [class.ok]="statusClass(order.status) === 'ok'"
-                  [class.wait]="statusClass(order.status) === 'wait'"
-                  [class.stop]="statusClass(order.status) === 'stop'"
+
+    <div class="search-controls">
+      <label class="search-field">
+        <svg lucideSearch size="18"></svg>
+        <input
+          type="search"
+          aria-label="Cari pesanan"
+          placeholder="Cari pesanan atau mitra"
+          [ngModel]="searchTerm()"
+          (ngModelChange)="searchTerm.set($event)"
+        />
+      </label>
+      <select
+        aria-label="Jenis pesanan"
+        [ngModel]="kindFilter()"
+        (ngModelChange)="kindFilter.set($event)"
+      >
+        <option value="ALL">Semua jenis</option>
+        <option value="RENTAL">Sewa langsung</option>
+        <option value="AUCTION">Lelang balik</option>
+      </select>
+    </div>
+  </section>
+
+  <div class="results-summary" aria-live="polite">
+    <p>
+      Menampilkan <strong>{{ filteredItems().length }}</strong> dari
+      <strong>{{ items().length }}</strong> pesanan
+    </p>
+    @if (session.hasRole('VENDOR') && !hasActiveFilters()) {
+      <span>Pesanan yang perlu tindakan ditampilkan lebih dulu.</span>
+    }
+    @if (hasActiveFilters()) {
+      <button type="button" (click)="clearFilters()">
+        <svg lucideX size="16"></svg>
+        Hapus penyaring
+      </button>
+    }
+  </div>
+
+  @if (loading()) {
+    <section class="order-list loading-list" aria-label="Memuat pesanan" aria-busy="true">
+      @for (placeholder of [1, 2, 3]; track placeholder) {
+        <div class="order-skeleton">
+          <span></span>
+          <div><i></i><i></i><i></i></div>
+        </div>
+      }
+    </section>
+  } @else if (filteredItems().length) {
+    <section class="order-list" aria-label="Daftar pesanan">
+      @for (item of filteredItems(); track item.key; let index = $index) {
+        <article
+          class="order-card"
+          [attr.data-status]="item.status"
+          [attr.aria-labelledby]="'order-title-' + index"
+        >
+          <header class="card-topline">
+            <div class="order-kind">
+              <span class="type-icon">
+                @if (item.kind === 'AUCTION') {
+                  <svg lucideGavel size="18"></svg>
+                } @else {
+                  <svg lucideCalendarDays size="18"></svg>
+                }
+              </span>
+              <span>{{ item.typeLabel }}</span>
+              <code>#{{ shortReference(item.id) }}</code>
+            </div>
+            <span class="order-status" [attr.data-status]="item.status">
+              {{ statusLabel(item.status) }}
+            </span>
+          </header>
+
+          <div class="order-card-body">
+            <div class="order-visual" [class.has-image]="itemImageUrl(item)">
+              @if (itemImageUrl(item); as imageUrl) {
+                <img [src]="imageUrl" [alt]="item.title" (error)="markItemImageBroken(item)" />
+              } @else if (item.kind === 'AUCTION') {
+                <svg lucideGavel size="28"></svg>
+              } @else {
+                <svg lucideCalendarDays size="28"></svg>
+              }
+            </div>
+
+            <div class="order-primary-info">
+              <h2 [id]="'order-title-' + index">{{ item.title }}</h2>
+              <p class="counterparty">
+                <svg lucideUserRound size="16"></svg>
+                <span>{{ item.counterpartyRole }}:</span>
+                <strong>{{ item.counterpartyName }}</strong>
+                @if (item.counterpartyVerified) {
+                  <small><svg lucideCheckCircle2 size="14"></svg>Terverifikasi</small>
+                }
+              </p>
+              <div class="schedule-line">
+                <svg lucideCalendarDays size="16"></svg>
+                @if (item.startAt && item.endAt) {
+                  <span>
+                    {{ item.startAt | date: 'dd MMM y, HH.mm' }} -
+                    {{ item.endAt | date: 'dd MMM y, HH.mm' }} WIB
+                  </span>
+                } @else {
+                  <span>Jadwal belum ditentukan</span>
+                }
+              </div>
+            </div>
+
+            <div class="order-price">
+              <span>Total transaksi</span>
+              <strong>
+                {{ currencyPrefix(item.currency) }} {{ item.amount | number: '1.0-0' }}
+              </strong>
+              <small>Dibuat {{ item.createdAt | date: 'dd MMM y, HH.mm' }} WIB</small>
+            </div>
+          </div>
+
+          <div class="status-context" [attr.data-status]="item.status">
+            <span class="context-icon">
+              @if (item.status === 'PENDING_PAYMENT') {
+                <svg lucideCreditCard size="18"></svg>
+              } @else if (item.status === 'COMPLETED') {
+                <svg lucideCheckCircle2 size="18"></svg>
+              } @else if (item.status === 'CANCELLED') {
+                <svg lucideBan size="18"></svg>
+              } @else {
+                <svg lucideClock3 size="18"></svg>
+              }
+            </span>
+            <p>{{ actionHint(item) }}</p>
+            @if (item.status === 'PENDING_PAYMENT' && item.paymentExpiresAt) {
+              <strong class="payment-deadline">
+                Bayar sebelum {{ item.paymentExpiresAt | date: 'dd MMM, HH.mm' }} WIB
+              </strong>
+            }
+          </div>
+
+          @if (session.hasRole('VENDOR') && item.status !== 'CANCELLED') {
+            <ol class="fulfillment-progress" aria-label="Tahap pemenuhan pesanan">
+              @for (
+                step of [
+                  { number: 1, label: 'Buyer membayar' },
+                  { number: 2, label: 'Penuhi layanan' },
+                  { number: 3, label: 'Selesai' },
+                ];
+                track step.number
+              ) {
+                <li
+                  [class.complete]="sellerFulfillmentPosition(item) > step.number"
+                  [class.active]="sellerFulfillmentPosition(item) === step.number"
                 >
-                  {{ order.status }}
-                </span>
-              </td>
-              <td>{{ order.currency }} {{ order.amount | number: '1.0-0' }}</td>
-              <td>
-                <div class="table-actions">
-                  @if (canPayBuyer(order.buyerId, order.status)) {
-                    <a [routerLink]="['/orders', order.id]" class="btn primary">
-                      <svg lucideCreditCard size="16"></svg>
-                      Pay
-                    </a>
+                  <span>
+                    @if (sellerFulfillmentPosition(item) > step.number) {
+                      <svg lucideCheckCircle2 size="16"></svg>
+                    } @else {
+                      {{ step.number }}
+                    }
+                  </span>
+                  <b>{{ step.label }}</b>
+                </li>
+              }
+            </ol>
+          }
+
+          <footer class="order-card-footer">
+            <span class="order-reference">Nomor pesanan: #{{ shortReference(item.id) }}</span>
+            <div class="card-actions">
+              @if (canCancel(item)) {
+                <button
+                  type="button"
+                  class="icon-action danger"
+                  [disabled]="actionBusy() !== null"
+                  (click)="requestConfirmation(item, 'CANCEL')"
+                >
+                  <svg lucideBan size="17"></svg>
+                  <span>Batalkan</span>
+                </button>
+              }
+
+              @if (receiptRoute(item); as receipt) {
+                <a [routerLink]="receipt" class="receipt-link">
+                  <svg lucideReceiptText size="17"></svg>
+                  Bukti transaksi
+                </a>
+              }
+
+              @if (detailRoute(item); as route) {
+                <a [routerLink]="route" class="detail-link" [class.primary]="canPay(item)">
+                  @if (canPay(item)) {
+                    <svg lucideCreditCard size="17"></svg>
+                    Bayar sekarang
+                  } @else if (session.hasRole('VENDOR')) {
+                    {{ sellerDetailActionLabel(item) }}
+                    <svg lucideArrowRight size="17"></svg>
                   } @else {
-                    <a [routerLink]="['/orders', order.id]" class="btn secondary"> Detail </a>
+                    Lihat detail
+                    <svg lucideArrowRight size="17"></svg>
                   }
-                  <button
-                    type="button"
-                    class="btn secondary"
-                    [disabled]="!canCompleteOrder(order) || actionBusy()"
-                    (click)="openOrderCompletion(order)"
-                  >
-                    <svg lucideCheckCircle2 size="16"></svg>
-                    Complete
-                  </button>
-                  <button
-                    type="button"
-                    class="btn danger"
-                    [disabled]="order.status !== 'PENDING_PAYMENT' || actionBusy()"
-                    (click)="cancelOrder(order)"
-                  >
-                    <svg lucideBan size="16"></svg>
-                    Cancel
-                  </button>
-                </div>
-              </td>
-            </tr>
-          }
-          @if (orders().length === 0) {
-            <tr>
-              <td colspan="6" class="muted">No auction orders available.</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="panel">
-    <div class="panel-header">
-      <h2 class="panel-title">Direct Rental Orders</h2>
-    </div>
-    <div class="table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Rental</th>
-            <th>Asset</th>
-            <th>Role</th>
-            <th>Status</th>
-            <th>Amount</th>
-            <th>Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (rental of rentals(); track rental.id) {
-            <tr>
-              <td>
-                <strong>{{ rental.id }}</strong>
-                <div class="muted">{{ rental.createdAt | date: 'dd MMM HH:mm' }}</div>
-              </td>
-              <td>{{ rentalSource(rental) }}</td>
-              <td>{{ roleLabel(rental.buyerId, rental.vendorId) }}</td>
-              <td>
-                <span
-                  class="status"
-                  [class.ok]="statusClass(rental.status) === 'ok'"
-                  [class.wait]="statusClass(rental.status) === 'wait'"
-                  [class.stop]="statusClass(rental.status) === 'stop'"
-                >
-                  {{ rental.status }}
-                </span>
-              </td>
-              <td>{{ rental.currency }} {{ rental.priceAmount | number: '1.0-0' }}</td>
-              <td>
-                <div class="table-actions">
-                  @if (canPayBuyer(rental.buyerId, rental.status)) {
-                    <a [routerLink]="['/checkout/rentals', rental.id]" class="btn primary">
-                      <svg lucideCreditCard size="16"></svg>
-                      Pay
-                    </a>
-                  }
-                  <button
-                    type="button"
-                    class="btn secondary"
-                    [disabled]="!canCompleteRental(rental) || actionBusy()"
-                    (click)="openRentalCompletion(rental)"
-                  >
-                    <svg lucideCheckCircle2 size="16"></svg>
-                    Complete
-                  </button>
-                  <button
-                    type="button"
-                    class="btn danger"
-                    [disabled]="rental.status !== 'PENDING_PAYMENT' || actionBusy()"
-                    (click)="cancelRental(rental)"
-                  >
-                    <svg lucideBan size="16"></svg>
-                    Cancel
-                  </button>
-                </div>
-              </td>
-            </tr>
-          }
-          @if (rentals().length === 0) {
-            <tr>
-              <td colspan="6" class="muted">No direct rental orders available.</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  </section>
+                </a>
+              }
+            </div>
+          </footer>
+        </article>
+      }
+    </section>
+  } @else if (items().length) {
+    <section class="orders-state empty-state">
+      <span><svg lucideSearch size="25"></svg></span>
+      <h2>Tidak ada pesanan yang cocok</h2>
+      <p>Ubah kata pencarian, status, atau jenis pesanan.</p>
+      <button type="button" (click)="clearFilters()">
+        <svg lucideX size="16"></svg>
+        Hapus penyaring
+      </button>
+    </section>
+  } @else {
+    <section class="orders-state empty-state">
+      <span><svg lucideReceiptText size="25"></svg></span>
+      <h2>Belum ada pesanan</h2>
+      <p>
+        {{
+          session.hasRole('VENDOR')
+            ? 'Pesanan akan muncul setelah buyer membuat booking atau memilih bid Anda.'
+            : 'Pesanan akan muncul setelah Anda melakukan booking atau memilih seller.'
+        }}
+      </p>
+    </section>
+  }
 </div>
 
-@if (completionTarget(); as target) {
-  <app-admin-order-action-dialog
-    action="COMPLETE"
-    [subject]="target.subject"
-    [busy]="actionBusy()"
-    [reasonRequired]="false"
-    (confirmed)="confirmCompletion($event)"
-    (dismissed)="dismissCompletion()"
-  />
+@if (confirmation(); as pendingAction) {
+  @if (confirmationItem(); as item) {
+    <app-admin-order-action-dialog
+      [action]="pendingAction.action"
+      [subject]="item.title"
+      [busy]="actionBusy() !== null"
+      [reasonRequired]="session.hasRole('ADMIN')"
+      [completionNoteRequired]="true"
+      (confirmed)="confirmAction($event)"
+      (dismissed)="cancelConfirmation()"
+    />
+  }
 }

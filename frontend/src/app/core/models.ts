@@ -20,6 +20,7 @@ export type RentalOrderStatus = 'PENDING_PAYMENT' | 'CONFIRMED' | 'CANCELLED' | 
 export type ServiceRequestStatus = 'DRAFT' | 'OPEN' | 'ON_AUCTION' | 'CLOSED' | 'CANCELLED';
 export type PaymentTargetType = 'AUCTION_ORDER' | 'RENTAL_ORDER';
 export type PaymentStatus = 'PENDING' | 'SUCCEEDED' | 'FAILED';
+export type RentalDurationUnit = 'hour' | 'day' | 'night' | 'week' | 'booking';
 export type WalletTransactionType = 'TOP_UP' | 'PAYMENT' | 'REFUND';
 export type WalletTransactionStatus = 'SUCCEEDED' | 'FAILED';
 export type VerificationRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -37,7 +38,8 @@ export type NotificationType =
   | 'VERIFICATION_APPROVED'
   | 'VERIFICATION_REJECTED'
   | 'LISTING_APPROVED'
-  | 'LISTING_REJECTED';
+  | 'LISTING_REJECTED'
+  | 'FULFILLMENT_EVIDENCE_ADDED';
 export type NotificationReadFilter = 'ALL' | 'READ' | 'UNREAD';
 export type DocumentType =
   'PERSONAL_ID' | 'COMPANY_LEGAL_DOCUMENT' | 'TAX_DOCUMENT' | 'BUSINESS_LICENSE' | 'OTHER';
@@ -227,6 +229,7 @@ export interface AvailabilityAsset {
   capacityValue?: number | null;
   capacityUnit?: string | null;
   metadata?: Record<string, unknown> | null;
+  category?: Category | null;
   media?: AssetMedia[];
   owner?: Pick<User, 'id' | 'name' | 'email' | 'verificationStatus'> | null;
 }
@@ -425,6 +428,20 @@ export interface OrderSpecificationSnapshot {
   availability?: SpecificationSnapshotAvailability | null;
 }
 
+export interface FulfillmentEvidence {
+  id: string;
+  targetType: PaymentTargetType;
+  orderId?: string | null;
+  rentalOrderId?: string | null;
+  uploaderId: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  note?: string | null;
+  createdAt: string;
+  uploader?: Pick<User, 'id' | 'name' | 'email'> | null;
+}
+
 export interface Order {
   id: string;
   orderType: OrderType;
@@ -435,6 +452,11 @@ export interface Order {
   assetId?: string | null;
   availabilityId?: string | null;
   serviceRequestId?: string | null;
+  bookingStartAt?: string | null;
+  bookingEndAt?: string | null;
+  unitPriceAmount?: number | null;
+  durationUnit?: string | null;
+  billableUnits?: number | null;
   amount: number;
   currency: string;
   status: OrderStatus;
@@ -468,6 +490,7 @@ export interface Order {
   } | null;
   serviceRequest?: ServiceRequestSummary | null;
   timeline?: OrderTimelineEvent[];
+  fulfillmentEvidence?: FulfillmentEvidence[];
 }
 
 export interface OrderTimelineEvent {
@@ -493,6 +516,11 @@ export interface RentalOrder {
   vendorId: string;
   assetId: string;
   availabilityId: string;
+  bookingStartAt?: string | null;
+  bookingEndAt?: string | null;
+  unitPriceAmount?: number | null;
+  durationUnit?: string | null;
+  billableUnits?: number | null;
   priceAmount: number;
   currency: string;
   status: RentalOrderStatus;
@@ -509,6 +537,7 @@ export interface RentalOrder {
   asset?: AvailabilityAsset | null;
   availability?: Availability | null;
   timeline?: OrderTimelineEvent[];
+  fulfillmentEvidence?: FulfillmentEvidence[];
 }
 
 export interface Wallet {
@@ -622,7 +651,49 @@ export interface PageResult<T> {
   };
 }
 
-export type StorageCleanupNamespace = 'LISTINGS' | 'VERIFICATIONS';
+export interface AdminDashboardSummary {
+  orders: {
+    auctionOrdersByStatus: Partial<Record<OrderStatus, number>>;
+    rentalOrdersByStatus: Partial<Record<RentalOrderStatus, number>>;
+  };
+  actionQueue?: {
+    pendingVerifications: number;
+    pendingAssetApprovals: number;
+    openAuctions: number;
+    pendingAuctionOrders: number;
+    pendingRentalOrders: number;
+    pendingServiceRequests: number;
+    total: number;
+  };
+}
+
+export interface AuditLog {
+  id: string;
+  actorId?: string | null;
+  actorRole?: RoleName | null;
+  action: string;
+  entityType: string;
+  entityId?: string | null;
+  statusCode: number;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  metadata?: Record<string, unknown> | null;
+  createdAt: string;
+  actor?: Pick<User, 'id' | 'name' | 'email' | 'verificationStatus'> | null;
+}
+
+export interface AuditLogListOptions {
+  action?: string;
+  actorId?: string;
+  entityType?: string;
+  entityId?: string;
+  from?: string;
+  to?: string;
+  page?: number;
+  limit?: number;
+}
+
+export type StorageCleanupNamespace = 'FULFILLMENT_EVIDENCE' | 'LISTINGS' | 'VERIFICATIONS';
 export type StorageCleanupMode = 'DELETE' | 'DRY_RUN';
 export type StorageCleanupTrigger = 'ADMIN' | 'SCHEDULED';
 export type StorageCleanupRunStatus = 'RUNNING' | 'SUCCEEDED' | 'PARTIAL' | 'FAILED';
@@ -689,7 +760,7 @@ export interface StorageCleanupHistoryOptions {
 }
 
 export interface StorageNamespaceDiagnostics {
-  namespace: 'listings' | 'verifications';
+  namespace: 'fulfillment-evidence' | 'listings' | 'verifications';
   minimumOrphanAgeHours: number;
   inventory: {
     available: boolean;
@@ -723,7 +794,7 @@ export interface StorageOperationalAlert {
   code: string;
   severity: StorageAlertSeverity;
   message: string;
-  namespace?: 'listings' | 'verifications';
+  namespace?: 'fulfillment-evidence' | 'listings' | 'verifications';
   count: number;
 }
 
@@ -746,6 +817,7 @@ export interface StorageDiagnostics {
     eligibleOrphanObjects: number | null;
   };
   namespaces: {
+    'fulfillment-evidence': StorageNamespaceDiagnostics;
     listings: StorageNamespaceDiagnostics;
     verifications: StorageNamespaceDiagnostics;
   };

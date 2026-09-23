@@ -119,6 +119,17 @@ describe('Category routes', () => {
     expect(categoryService.create).not.toHaveBeenCalled();
   });
 
+  it('rejects a category pricing unit that the booking engine cannot calculate', async () => {
+    const response = await request(app).post('/api/v1/categories').send({
+      name: 'Unsupported Pricing Category',
+      durationUnit: 'event'
+    });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('Validation failed');
+    expect(categoryService.create).not.toHaveBeenCalled();
+  });
+
   it('lists categories with parsed query values', async () => {
     categoryService.list.mockResolvedValue({
       items: [createCategory()],
@@ -149,15 +160,17 @@ describe('Category routes', () => {
   it('creates a category attribute', async () => {
     categoryService.createAttribute.mockResolvedValue(createCategoryAttribute());
 
-    const response = await request(app).post(`/api/v1/categories/${categoryId}/attributes`).send({
-      attributeTypeId,
-      label: 'Room Capacity',
-      isRequired: true,
-      isFilterable: true,
-      validation: {
-        min: 1
-      }
-    });
+    const response = await request(app)
+      .post(`/api/v1/categories/${categoryId}/attributes`)
+      .send({
+        attributeTypeId,
+        label: 'Room Capacity',
+        isRequired: true,
+        isFilterable: true,
+        validation: {
+          min: 1
+        }
+      });
 
     expect(response.status).toBe(201);
     expect(response.body.message).toBe('Category attribute created successfully');
@@ -183,9 +196,11 @@ describe('Category routes', () => {
       })
     );
 
-    const response = await request(app).patch(`/api/v1/categories/${categoryId}/attributes/${attributeId}`).send({
-      isActive: false
-    });
+    const response = await request(app)
+      .patch(`/api/v1/categories/${categoryId}/attributes/${attributeId}`)
+      .send({
+        isActive: false
+      });
 
     expect(response.status).toBe(200);
     expect(categoryService.updateAttribute).toHaveBeenCalledWith(

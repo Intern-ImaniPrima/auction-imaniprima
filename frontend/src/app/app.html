@@ -2,18 +2,104 @@
   <main class="guest-shell">
     <router-outlet></router-outlet>
   </main>
+} @else if (isBuyerMarketplace()) {
+  <div class="buyer-shell">
+    <header class="marketplace-header">
+      <div class="marketplace-header-inner">
+        <a class="marketplace-brand" routerLink="/rentals" aria-label="Imani Marketplace">
+          <img
+            class="marketplace-brand-logo"
+            src="/images/brand/imani-prima-logo.png"
+            alt="Imani Prima"
+          />
+        </a>
+
+        <nav class="marketplace-nav" aria-label="Navigasi marketplace">
+          <a
+            routerLink="/rentals"
+            routerLinkActive="active"
+            [class.active]="router.url.startsWith('/checkout/rentals/')"
+          >
+            Sewa Langsung
+          </a>
+          <a routerLink="/buyer/requests" routerLinkActive="active">Lelang Balik</a>
+          <a routerLink="/orders" routerLinkActive="active">Pesanan</a>
+          <a routerLink="/finance" routerLinkActive="active">Wallet</a>
+        </nav>
+
+        <div class="marketplace-actions">
+          <a routerLink="/finance" class="wallet-summary" title="Buka wallet">
+            <svg lucideWalletCards size="20"></svg>
+            <span class="wallet-summary-copy">
+              <span>Saldo simulasi</span>
+              <strong>{{ buyerWalletLabel() }}</strong>
+            </span>
+          </a>
+          <a routerLink="/notifications" class="marketplace-icon-button" title="Notifikasi">
+            <svg lucideBell size="19"></svg>
+            @if (unreadNotifications() > 0) {
+              <span class="marketplace-notification-badge">{{ unreadNotifications() }}</span>
+            }
+          </a>
+          <a
+            class="marketplace-identity"
+            [routerLink]="
+              session.mode() === 'api' && !session.user().emailVerifiedAt
+                ? '/account/email-verification'
+                : '/verifications'
+            "
+            title="Buka status akun"
+          >
+            <span class="marketplace-avatar">{{ buyerInitials() }}</span>
+            <span class="marketplace-identity-copy">
+              <strong>{{ session.user().name }}</strong>
+              <small>Buyer</small>
+            </span>
+          </a>
+          <button
+            type="button"
+            class="marketplace-icon-button marketplace-logout"
+            title="Keluar"
+            aria-label="Keluar"
+            (click)="resetSession()"
+          >
+            <svg lucideLogOut size="18"></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <section class="marketplace-status-strip" aria-label="Konteks sistem marketplace">
+      <div class="marketplace-status-strip-inner">
+        <span class="simulation-context">
+          <span class="context-dot"></span>
+          Pembayaran hanya simulasi - tidak ada transaksi bank nyata
+        </span>
+        <span
+          class="backend-context"
+          [class.offline]="session.mode() === 'api' && api.apiStatus() === 'offline'"
+          [class.checking]="session.mode() === 'api' && api.apiStatus() === 'unknown'"
+        >
+          <span class="context-dot"></span>
+          {{ buyerSystemContextLabel() }}
+        </span>
+      </div>
+    </section>
+
+    <main class="buyer-workspace">
+      <section class="buyer-content">
+        <router-outlet></router-outlet>
+      </section>
+    </main>
+  </div>
 } @else {
-  <div class="app-shell">
+  <div class="app-shell" [class.seller-shell]="session.hasRole('VENDOR')">
     <aside class="sidebar">
       <a class="brand" [routerLink]="session.homeRoute()" aria-label="Imani Prima Marketplace">
-        <span class="brand-mark">IP</span>
-        <span class="brand-copy">
-          <strong>Imani Marketplace</strong>
-          <small>Sewa & layanan</small>
-        </span>
+        <img class="brand-logo" src="/images/brand/imani-prima-logo.png" alt="Imani Prima" />
       </a>
 
-      <nav class="nav-list" aria-label="Navigasi utama">
+      <nav class="nav-list" aria-label="Navigasi utama" (click)="revealActiveNav()">
         @if (session.hasRole('BUYER')) {
           <span class="nav-section">Marketplace</span>
           <a
@@ -64,20 +150,42 @@
             <svg lucideLayoutDashboard size="18"></svg>
             <span>Ringkasan</span>
           </a>
-          <a routerLink="/admin" routerLinkActive="active">
+          <a
+            routerLink="/admin"
+            routerLinkActive="active"
+            [routerLinkActiveOptions]="{ exact: true }"
+          >
             <svg lucideShieldCheck size="18"></svg>
             <span>Operasional</span>
+          </a>
+          <a routerLink="/admin/configuration" routerLinkActive="active">
+            <svg lucideSettings2 size="18"></svg>
+            <span>Konfigurasi</span>
+          </a>
+          <a routerLink="/admin/verifications" routerLinkActive="active">
+            <svg lucideShieldCheck size="18"></svg>
+            <span>Verifikasi Akun</span>
+          </a>
+          <a routerLink="/admin/listings" routerLinkActive="active">
+            <svg lucideBoxes size="18"></svg>
+            <span>Review Listing</span>
           </a>
         }
 
         <span class="nav-section">Akun</span>
+        @if (session.mode() === 'api' && !session.user().emailVerifiedAt) {
+          <a routerLink="/account/email-verification" routerLinkActive="active">
+            <svg lucideMailCheck size="18"></svg>
+            <span>Verifikasi Email</span>
+          </a>
+        }
         @if (!session.hasRole('ADMIN')) {
           <a routerLink="/verifications" routerLinkActive="active">
             <svg lucideShieldCheck size="18"></svg>
             <span>Verifikasi</span>
           </a>
         }
-        <a routerLink="/notifications" routerLinkActive="active">
+        <a class="account-notification-link" routerLink="/notifications" routerLinkActive="active">
           <svg lucideBell size="18"></svg>
           <span>Notifikasi</span>
           @if (unreadNotifications() > 0) {

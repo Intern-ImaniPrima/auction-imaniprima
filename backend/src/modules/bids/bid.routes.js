@@ -10,7 +10,12 @@ const router = express.Router();
 
 router.use(authenticate);
 
-router.post('/', authorizeRoles(ROLES.BUYER, ROLES.VENDOR), validateBody(createBidSchema), bidController.create);
+router.post(
+  '/',
+  authorizeRoles(ROLES.BUYER, ROLES.VENDOR),
+  validateBody(createBidSchema),
+  bidController.create
+);
 router.get('/me', validateQuery(listBidQuerySchema), bidController.listMine);
 router.get('/', validateQuery(listBidQuerySchema), bidController.list);
 router.get('/:id', validateParams(bidIdParamsSchema), bidController.getById);

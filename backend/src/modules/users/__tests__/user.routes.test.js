@@ -291,9 +291,11 @@ describe('User routes', () => {
       })
     );
 
-    const response = await request(app).patch(`/api/v1/users/${userId}/roles`).send({
-      roles: [ROLES.BUYER, ROLES.VENDOR]
-    });
+    const response = await request(app)
+      .patch(`/api/v1/users/${userId}/roles`)
+      .send({
+        roles: [ROLES.BUYER, ROLES.VENDOR]
+      });
 
     expect(response.status).toBe(200);
     expect(response.body.message).toBe('User roles updated successfully');
@@ -312,9 +314,11 @@ describe('User routes', () => {
   it('rejects duplicate role update payloads', async () => {
     mockAuthState.roles = [ROLES.ADMIN];
 
-    const response = await request(app).patch(`/api/v1/users/${userId}/roles`).send({
-      roles: [ROLES.BUYER, ROLES.BUYER]
-    });
+    const response = await request(app)
+      .patch(`/api/v1/users/${userId}/roles`)
+      .send({
+        roles: [ROLES.BUYER, ROLES.BUYER]
+      });
 
     expect(response.status).toBe(400);
     expect(response.body.message).toBe('Validation failed');

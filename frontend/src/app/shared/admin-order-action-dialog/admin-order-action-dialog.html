@@ -57,6 +57,7 @@
           [attr.maxlength]="noteMaxLength()"
           [value]="note()"
           [attr.aria-invalid]="noteTouched() && noteError() ? true : null"
+          [attr.aria-describedby]="noteTouched() && noteError() ? 'order-action-note-error' : null"
           [placeholder]="
             action() === 'CANCEL'
               ? 'Jelaskan alasan transaksi perlu dibatalkan'
@@ -67,7 +68,7 @@
         ></textarea>
         <div class="field-meta">
           @if (noteTouched() && noteError(); as validationMessage) {
-            <span class="field-error">{{ validationMessage }}</span>
+            <span id="order-action-note-error" class="field-error">{{ validationMessage }}</span>
           } @else {
             <span>Minimal 10 karakter {{ noteRequired() ? '' : 'bila diisi' }}</span>
           }

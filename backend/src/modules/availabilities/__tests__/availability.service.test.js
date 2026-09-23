@@ -198,6 +198,7 @@ describe('Availability service', () => {
       availabilityService.create(assetId, vendorAuth, createUser(), {
         startAt: new Date('2026-07-02T02:00:00.000Z'),
         endAt: new Date('2026-07-02T04:00:00.000Z'),
+        priceAmount: 100000,
         currency: 'IDR'
       })
     ).rejects.toMatchObject({
@@ -217,6 +218,7 @@ describe('Availability service', () => {
       availabilityService.create(assetId, vendorAuth, createUser(), {
         startAt: new Date('2026-07-02T01:00:00.000Z'),
         endAt: new Date('2026-07-02T03:00:00.000Z'),
+        priceAmount: 100000,
         currency: 'IDR'
       })
     ).rejects.toMatchObject({
@@ -236,9 +238,46 @@ describe('Availability service', () => {
       availabilityService.create(assetId, vendorAuth, createUser(), {
         startAt: new Date('2026-07-02T01:00:00.000Z'),
         endAt: new Date('2026-07-02T03:00:00.000Z'),
+        priceAmount: 100000,
         currency: 'IDR'
       })
     ).rejects.toBe(databaseError);
+  });
+
+  it('requires a positive price for available schedules', async () => {
+    prisma.asset.findUnique.mockResolvedValue(createAsset());
+
+    await expect(
+      availabilityService.create(assetId, vendorAuth, createUser(), {
+        startAt: new Date('2026-07-02T01:00:00.000Z'),
+        endAt: new Date('2026-07-02T03:00:00.000Z'),
+        priceAmount: 0,
+        currency: 'IDR'
+      })
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message: 'Available availability price must be greater than zero'
+    });
+
+    expect(prisma.assetAvailability.findFirst).not.toHaveBeenCalled();
+    expect(prisma.assetAvailability.create).not.toHaveBeenCalled();
+  });
+
+  it('allows blocked schedules without a price', async () => {
+    prisma.asset.findUnique.mockResolvedValue(createAsset());
+    prisma.assetAvailability.findFirst.mockResolvedValue(null);
+    prisma.assetAvailability.create.mockResolvedValue(
+      createAvailability({ status: AVAILABILITY_STATUSES.BLOCKED, priceAmount: null })
+    );
+
+    const result = await availabilityService.create(assetId, vendorAuth, createUser(), {
+      startAt: new Date('2026-07-02T01:00:00.000Z'),
+      endAt: new Date('2026-07-02T03:00:00.000Z'),
+      status: AVAILABILITY_STATUSES.BLOCKED,
+      currency: 'IDR'
+    });
+
+    expect(result.status).toBe(AVAILABILITY_STATUSES.BLOCKED);
   });
 
   it('lists public availabilities as available only for non-owners', async () => {
@@ -311,6 +350,29 @@ describe('Availability service', () => {
       }
     });
     expect(result.startAt).toEqual(nextStartAt);
+  });
+
+  it('rejects activating a schedule that has no usable price', async () => {
+    prisma.assetAvailability.findUnique.mockResolvedValue({
+      ...createAvailability({
+        status: AVAILABILITY_STATUSES.BLOCKED,
+        priceAmount: null
+      }),
+      asset: createAsset(),
+      rentalOrders: [],
+      orders: []
+    });
+
+    await expect(
+      availabilityService.update(assetId, availabilityId, vendorAuth, createUser(), {
+        status: AVAILABILITY_STATUSES.AVAILABLE
+      })
+    ).rejects.toMatchObject({
+      statusCode: 400,
+      message: 'Available availability price must be greater than zero'
+    });
+
+    expect(prisma.assetAvailability.updateMany).not.toHaveBeenCalled();
   });
 
   it('cancels availability for asset owners', async () => {

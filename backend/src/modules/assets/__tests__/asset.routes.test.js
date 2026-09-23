@@ -43,15 +43,23 @@ jest.mock('../asset.service', () => ({
   update: jest.fn()
 }));
 
+jest.mock('../asset-media.service', () => ({
+  remove: jest.fn(),
+  reorder: jest.fn(),
+  upload: jest.fn()
+}));
+
 const request = require('supertest');
 
 const app = require('../../../app');
 const { ASSET_STATUSES, ASSET_TYPES } = require('../../../constants/assets');
 const assetService = require('../asset.service');
+const assetMediaService = require('../asset-media.service');
 
 const assetId = '22222222-2222-4222-8222-222222222222';
 const categoryId = '33333333-3333-4333-8333-333333333333';
 const categoryAttributeId = '44444444-4444-4444-8444-444444444444';
+const mediaId = '55555555-5555-4555-8555-555555555555';
 
 function createAsset(overrides = {}) {
   return {
@@ -134,7 +142,9 @@ describe('Asset routes', () => {
       }
     });
 
-    const response = await request(app).get(`/api/v1/assets?assetType=${ASSET_TYPES.COURIER_SERVICE}&page=2&limit=5`);
+    const response = await request(app).get(
+      `/api/v1/assets?assetType=${ASSET_TYPES.COURIER_SERVICE}&page=2&limit=5`
+    );
 
     expect(response.status).toBe(200);
     expect(response.body.data.meta.page).toBe(2);
@@ -205,6 +215,76 @@ describe('Asset routes', () => {
     expect(response.status).toBe(403);
     expect(response.body.message).toBe('Insufficient role permission');
     expect(assetService.listMine).not.toHaveBeenCalled();
+  });
+
+  it('uploads a validated image to a vendor listing', async () => {
+    assetMediaService.upload.mockResolvedValue(
+      createAsset({
+        media: [{ id: mediaId, url: '/uploads/listings/image.png' }]
+      })
+    );
+
+    const response = await request(app)
+      .post(`/api/v1/assets/${assetId}/media`)
+      .attach('image', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]), {
+        filename: 'listing.png',
+        contentType: 'image/png'
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.message).toBe('Listing image uploaded successfully');
+    expect(assetMediaService.upload).toHaveBeenCalledWith(
+      assetId,
+      expect.objectContaining({ userId: mockAuthState.userId }),
+      expect.objectContaining({ id: mockAuthState.userId }),
+      expect.objectContaining({ originalname: 'listing.png', mimetype: 'image/png' })
+    );
+  });
+
+  it('removes media from a vendor listing', async () => {
+    assetMediaService.remove.mockResolvedValue(createAsset({ media: [] }));
+
+    const response = await request(app).delete(`/api/v1/assets/${assetId}/media/${mediaId}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Listing image removed successfully');
+    expect(assetMediaService.remove).toHaveBeenCalledWith(
+      assetId,
+      mediaId,
+      expect.objectContaining({ userId: mockAuthState.userId }),
+      expect.objectContaining({ id: mockAuthState.userId })
+    );
+  });
+
+  it('reorders media from a vendor listing', async () => {
+    assetMediaService.reorder.mockResolvedValue(
+      createAsset({
+        media: [{ id: mediaId, sortOrder: 0, url: '/uploads/listings/image.png' }]
+      })
+    );
+
+    const response = await request(app)
+      .patch(`/api/v1/assets/${assetId}/media/order`)
+      .send({ mediaIds: [mediaId] });
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Listing images reordered successfully');
+    expect(assetMediaService.reorder).toHaveBeenCalledWith(
+      assetId,
+      [mediaId],
+      expect.objectContaining({ userId: mockAuthState.userId }),
+      expect.objectContaining({ id: mockAuthState.userId })
+    );
+  });
+
+  it('rejects duplicate IDs in a listing media order', async () => {
+    const response = await request(app)
+      .patch(`/api/v1/assets/${assetId}/media/order`)
+      .send({ mediaIds: [mediaId, mediaId] });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe('Validation failed');
+    expect(assetMediaService.reorder).not.toHaveBeenCalled();
   });
 
   it('archives an asset', async () => {

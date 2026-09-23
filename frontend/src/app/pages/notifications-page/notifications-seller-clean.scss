@@ -1,0 +1,3 @@
+@use '../../shared/styles/seller-account-clean' as sellerAccount;
+
+@include sellerAccount.notifications;

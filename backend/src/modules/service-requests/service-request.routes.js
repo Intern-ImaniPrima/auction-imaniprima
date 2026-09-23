@@ -15,11 +15,31 @@ const router = express.Router();
 
 router.use(authenticate);
 
-router.post('/', authorizeRoles(ROLES.BUYER), validateBody(createServiceRequestSchema), serviceRequestController.create);
-router.get('/me', authorizeRoles(ROLES.BUYER), validateQuery(listServiceRequestQuerySchema), serviceRequestController.listMine);
-router.get('/', authorizeRoles(ROLES.VENDOR, ROLES.ADMIN), validateQuery(listServiceRequestQuerySchema), serviceRequestController.list);
+router.post(
+  '/',
+  authorizeRoles(ROLES.BUYER),
+  validateBody(createServiceRequestSchema),
+  serviceRequestController.create
+);
+router.get(
+  '/me',
+  authorizeRoles(ROLES.BUYER),
+  validateQuery(listServiceRequestQuerySchema),
+  serviceRequestController.listMine
+);
+router.get(
+  '/',
+  authorizeRoles(ROLES.VENDOR, ROLES.ADMIN),
+  validateQuery(listServiceRequestQuerySchema),
+  serviceRequestController.list
+);
 router.get('/:id', validateParams(serviceRequestIdParamsSchema), serviceRequestController.getById);
-router.patch('/:id', validateParams(serviceRequestIdParamsSchema), validateBody(updateServiceRequestSchema), serviceRequestController.update);
+router.patch(
+  '/:id',
+  validateParams(serviceRequestIdParamsSchema),
+  validateBody(updateServiceRequestSchema),
+  serviceRequestController.update
+);
 router.patch('/:id/open', validateParams(serviceRequestIdParamsSchema), serviceRequestController.open);
 router.patch('/:id/cancel', validateParams(serviceRequestIdParamsSchema), serviceRequestController.cancel);
 

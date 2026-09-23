@@ -96,7 +96,12 @@ async function createAttribute(req, res, next) {
 
 async function updateAttribute(req, res, next) {
   try {
-    const data = await categoryService.updateAttribute(req.params.categoryId, req.params.attributeId, req.auth, req.body);
+    const data = await categoryService.updateAttribute(
+      req.params.categoryId,
+      req.params.attributeId,
+      req.auth,
+      req.body
+    );
 
     return successResponse(res, {
       message: 'Category attribute updated successfully',
@@ -109,7 +114,11 @@ async function updateAttribute(req, res, next) {
 
 async function removeAttribute(req, res, next) {
   try {
-    const data = await categoryService.removeAttribute(req.params.categoryId, req.params.attributeId, req.auth);
+    const data = await categoryService.removeAttribute(
+      req.params.categoryId,
+      req.params.attributeId,
+      req.auth
+    );
 
     return successResponse(res, {
       message: 'Category attribute removed successfully',

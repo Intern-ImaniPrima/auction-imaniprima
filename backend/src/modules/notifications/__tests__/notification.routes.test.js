@@ -208,14 +208,10 @@ describe('Notification routes', () => {
       attempts: 0
     });
 
-    const response = await request(app).post(
-      `/api/v1/notifications/outbox/events/${outboxEventId}/retry`
-    );
+    const response = await request(app).post(`/api/v1/notifications/outbox/events/${outboxEventId}/retry`);
 
     expect(response.status).toBe(200);
-    expect(response.body.message).toBe(
-      'Notification outbox event queued for retry successfully'
-    );
+    expect(response.body.message).toBe('Notification outbox event queued for retry successfully');
     expect(notificationOutboxAdminService.retryFailedEvent).toHaveBeenCalledWith(outboxEventId, {
       userId: mockAuthState.userId,
       roles: mockAuthState.roles

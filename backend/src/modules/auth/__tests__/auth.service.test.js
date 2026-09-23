@@ -335,9 +335,7 @@ describe('Auth service', () => {
 
   it('returns a generic response when email verification cannot be queued', async () => {
     prisma.user.findUnique.mockResolvedValue(createUser());
-    authEmailOutboxService.enqueueEmailVerification.mockRejectedValue(
-      new Error('Database unavailable')
-    );
+    authEmailOutboxService.enqueueEmailVerification.mockRejectedValue(new Error('Database unavailable'));
 
     const result = await authService.requestEmailVerification({
       email: 'test@example.com'
@@ -455,9 +453,7 @@ describe('Auth service', () => {
 
   it('returns a generic response when password reset cannot be queued', async () => {
     prisma.user.findUnique.mockResolvedValue(createUser());
-    authEmailOutboxService.enqueuePasswordReset.mockRejectedValue(
-      new Error('Database unavailable')
-    );
+    authEmailOutboxService.enqueuePasswordReset.mockRejectedValue(new Error('Database unavailable'));
 
     const result = await authService.forgotPassword({
       email: 'test@example.com'

@@ -208,7 +208,9 @@ describe('Rental payment expiration service', () => {
   });
 
   it('rejects invalid batch options before querying', async () => {
-    await expect(expirePendingRentals({ batchSize: 0 })).rejects.toThrow('batchSize must be a positive integer');
+    await expect(expirePendingRentals({ batchSize: 0 })).rejects.toThrow(
+      'batchSize must be a positive integer'
+    );
     expect(prisma.rentalOrder.findMany).not.toHaveBeenCalled();
   });
 

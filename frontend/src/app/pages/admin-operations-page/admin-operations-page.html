@@ -1,4 +1,4 @@
-<div class="page">
+<div class="page admin-operations-page">
   <header class="page-header">
     <div>
       <p class="page-kicker">Admin</p>
@@ -10,7 +10,7 @@
     <button
       type="button"
       class="btn secondary"
-      [disabled]="loading() || storageLoading()"
+      [disabled]="loading() || auditLoading() || storageLoading()"
       (click)="refreshActiveSection()"
     >
       <svg lucideRefreshCw size="17"></svg>
@@ -26,108 +26,155 @@
       <div class="alert stop">{{ error() }}</div>
     }
 
-    <section class="grid three">
-      <article class="panel metric blue">
-        <span>Lelang aktif</span>
-        <strong>{{ openAuctions() }}</strong>
-      </article>
-      <article class="panel metric orange">
-        <span>Perlu diproses</span>
-        <strong>{{ pendingFulfillment() }}</strong>
-      </article>
-      <article class="panel metric green">
-        <span>Pembayaran berhasil</span>
-        <strong>IDR {{ successfulPaymentAmount() | number: '1.0-0' }}</strong>
-      </article>
-      <article class="panel metric blue">
-        <span>Top up wallet</span>
-        <strong>IDR {{ topUpAmount() | number: '1.0-0' }}</strong>
-      </article>
-      <a class="panel metric orange metric-link" routerLink="/admin/verifications">
-        <span>Verifikasi tertunda</span>
-        <strong>{{ pendingVerifications() }}</strong>
-      </a>
-      <article class="panel metric red">
-        <span>Aktivitas belum dibaca</span>
-        <strong>{{ unreadNotifications() }}</strong>
-      </article>
-    </section>
+    @if (activeSection() === 'overview') {
+      <section class="operations-brief" aria-label="Briefing operasional admin">
+        <div class="operations-priority">
+          <p>Antrean hari ini</p>
+          <div class="operations-priority-heading">
+            <strong>{{ priorityWorkCount() }}</strong>
+            <span>item membutuhkan tindak lanjut</span>
+          </div>
+          <p class="operations-priority-copy">
+            Selesaikan keputusan akun dan supply lebih dahulu, kemudian lanjutkan transaksi yang
+            masih tertahan.
+          </p>
+
+          <div class="operations-priority-links">
+            <a routerLink="/admin/verifications">
+              <span><svg lucideShieldCheck size="17"></svg> Verifikasi akun</span>
+              <strong>{{ pendingVerifications() }}</strong>
+            </a>
+            <a routerLink="/admin/listings">
+              <span><svg lucideBoxes size="17"></svg> Review listing</span>
+              <strong>{{ pendingListings() }}</strong>
+            </a>
+            <button type="button" (click)="setSection('orders')">
+              <span><svg lucideGavel size="17"></svg> Transaksi diproses</span>
+              <strong>{{ pendingFulfillment() }}</strong>
+            </button>
+          </div>
+        </div>
+
+        <div class="operations-pulse">
+          <header>
+            <div>
+              <p>Aliran marketplace</p>
+              <h2>Kondisi operasional terbaru</h2>
+            </div>
+            <span><i aria-hidden="true"></i> Data terbaru</span>
+          </header>
+
+          <dl>
+            <div>
+              <dt>Lelang aktif</dt>
+              <dd>{{ openAuctions() }}</dd>
+            </div>
+            <div>
+              <dt>Notifikasi baru</dt>
+              <dd>{{ unreadNotifications() }}</dd>
+            </div>
+            <div class="operations-money">
+              <dt>Pembayaran simulasi berhasil</dt>
+              <dd>Rp{{ successfulPaymentAmount() | number: '1.0-0' }}</dd>
+            </div>
+            <div class="operations-money">
+              <dt>Top up wallet simulasi</dt>
+              <dd>Rp{{ topUpAmount() | number: '1.0-0' }}</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+    }
   }
 
-  <section class="panel">
-    <div class="panel-body section-tabs">
+  <nav class="operations-navigation" aria-label="Area operasional">
+    <div class="operations-navigation-copy">
+      <strong>Area kerja</strong>
+      <span>Pilih data yang ingin ditinjau</span>
+    </div>
+    <div class="section-tabs" role="tablist">
       <button
         type="button"
         class="btn"
         [class.primary]="activeSection() === 'overview'"
         [class.secondary]="activeSection() !== 'overview'"
+        [attr.aria-selected]="activeSection() === 'overview'"
+        role="tab"
         (click)="setSection('overview')"
       >
         <svg lucideActivity size="16"></svg>
-        Overview
+        Ringkasan
       </button>
       <button
         type="button"
         class="btn"
         [class.primary]="activeSection() === 'orders'"
         [class.secondary]="activeSection() !== 'orders'"
+        [attr.aria-selected]="activeSection() === 'orders'"
+        role="tab"
         (click)="setSection('orders')"
       >
         <svg lucideGavel size="16"></svg>
-        Market
+        Marketplace
       </button>
       <button
         type="button"
         class="btn"
         [class.primary]="activeSection() === 'finance'"
         [class.secondary]="activeSection() !== 'finance'"
+        [attr.aria-selected]="activeSection() === 'finance'"
+        role="tab"
         (click)="setSection('finance')"
       >
         <svg lucideWalletCards size="16"></svg>
-        Finance
+        Keuangan
       </button>
       <button
         type="button"
         class="btn"
         [class.primary]="activeSection() === 'activity'"
         [class.secondary]="activeSection() !== 'activity'"
+        [attr.aria-selected]="activeSection() === 'activity'"
+        role="tab"
         (click)="setSection('activity')"
       >
-        <svg lucideBellRing size="16"></svg>
-        Activity
+        <svg lucideActivity size="16"></svg>
+        Aktivitas
       </button>
       <button
         type="button"
         class="btn"
         [class.primary]="activeSection() === 'storage'"
         [class.secondary]="activeSection() !== 'storage'"
+        [attr.aria-selected]="activeSection() === 'storage'"
+        role="tab"
         (click)="setSection('storage')"
       >
         <svg lucideHardDrive size="16"></svg>
-        Storage
+        Penyimpanan
       </button>
     </div>
-  </section>
+  </nav>
 
   @if (activeSection() === 'overview') {
-    <section class="grid two">
-      <article class="panel">
+    <section class="grid two operations-overview-grid operations-overview-primary">
+      <article class="panel operations-queue-panel">
         <div class="panel-header">
-          <h2 class="panel-title">Operational Queue</h2>
+          <h2 class="panel-title">Antrean Operasional</h2>
           <svg lucideShieldCheck size="18"></svg>
         </div>
         <div class="panel-body queue-list">
           <div>
-            <span>Service requests</span><strong>{{ openServiceRequests() }}</strong>
+            <span>Permintaan layanan</span><strong>{{ openServiceRequests() }}</strong>
           </div>
           <div>
-            <span>Auction bids</span><strong>{{ bids().length }}</strong>
+            <span>Penawaran lelang</span><strong>{{ bids().length }}</strong>
           </div>
           <div>
-            <span>Auction orders</span><strong>{{ orders().length }}</strong>
+            <span>Pesanan lelang</span><strong>{{ orders().length }}</strong>
           </div>
           <div>
-            <span>Direct rentals</span><strong>{{ rentals().length }}</strong>
+            <span>Sewa langsung</span><strong>{{ rentals().length }}</strong>
           </div>
           <div>
             <span>Listing menunggu review</span>
@@ -136,34 +183,40 @@
         </div>
       </article>
 
-      <article class="panel">
+      <article class="panel operations-bids-panel">
         <div class="panel-header">
-          <h2 class="panel-title">Recent Bids</h2>
+          <h2 class="panel-title">Penawaran Terbaru</h2>
           <svg lucideGavel size="18"></svg>
         </div>
         <div class="table-wrap">
-          <table class="data-table compact">
+          <table class="data-table compact overview-table">
             <thead>
               <tr>
-                <th>Bid</th>
-                <th>Bidder</th>
-                <th>Amount</th>
+                <th>Lelang</th>
+                <th>Penawar</th>
+                <th>Nominal</th>
                 <th>Status</th>
               </tr>
             </thead>
             <tbody>
               @for (bid of recentBids(); track bid.id) {
                 <tr>
-                  <td>{{ bid.auction?.title || bid.auctionId }}</td>
-                  <td>{{ displayUser(bid.bidderId, bid.bidder?.name) }}</td>
-                  <td>{{ bid.currency }} {{ bid.amount | number: '1.0-0' }}</td>
-                  <td>
+                  <td data-label="Lelang">
+                    <strong>{{ bid.auction?.title || bid.auctionId }}</strong>
+                  </td>
+                  <td data-label="Penawar">
+                    <span>{{ displayUser(bid.bidderId, bid.bidder?.name) }}</span>
+                  </td>
+                  <td data-label="Nominal">
+                    <span>{{ bid.currency }} {{ bid.amount | number: '1.0-0' }}</span>
+                  </td>
+                  <td data-label="Status">
                     <span
                       class="status"
                       [class.ok]="statusClass(bid.status) === 'ok'"
                       [class.wait]="statusClass(bid.status) === 'wait'"
                       [class.stop]="statusClass(bid.status) === 'stop'"
-                      >{{ bid.status }}</span
+                      >{{ statusLabel(bid.status) }}</span
                     >
                   </td>
                 </tr>
@@ -174,8 +227,8 @@
       </article>
     </section>
 
-    <section class="grid two">
-      <article class="panel">
+    <section class="grid two operations-overview-grid operations-overview-secondary">
+      <article class="panel operations-verification-panel">
         <div class="panel-header">
           <div>
             <h2 class="panel-title">Antrean Verifikasi</h2>
@@ -184,11 +237,11 @@
           <a class="btn secondary" routerLink="/admin/verifications"> Buka antrean </a>
         </div>
         <div class="table-wrap">
-          <table class="data-table compact">
+          <table class="data-table compact overview-table">
             <thead>
               <tr>
-                <th>User</th>
-                <th>Document</th>
+                <th>Pengguna</th>
+                <th>Dokumen</th>
                 <th>Status</th>
                 <th>Masuk antrean</th>
               </tr>
@@ -196,29 +249,33 @@
             <tbody>
               @for (verification of pendingVerificationPreview(); track verification.id) {
                 <tr>
-                  <td>
+                  <td data-label="Pengguna">
                     <strong>{{ displayUser(verification.userId, verification.user?.name) }}</strong>
                     <div class="muted">{{ verification.companyName || verification.id }}</div>
                   </td>
-                  <td>
-                    {{ verification.documentType }}
+                  <td data-label="Dokumen">
+                    <strong>{{ documentTypeLabel(verification.documentType) }}</strong>
                     <div class="muted">{{ verification.createdAt | date: 'dd MMM HH:mm' }}</div>
                   </td>
-                  <td>
+                  <td data-label="Status">
                     <span
                       class="status"
                       [class.ok]="statusClass(verification.status) === 'ok'"
                       [class.wait]="statusClass(verification.status) === 'wait'"
                       [class.stop]="statusClass(verification.status) === 'stop'"
-                      >{{ verification.status }}</span
+                      >{{ statusLabel(verification.status) }}</span
                     >
                   </td>
-                  <td>{{ verification.createdAt | date: 'dd MMM yyyy, HH:mm' }}</td>
+                  <td data-label="Masuk antrean">
+                    <span>{{ verification.createdAt | date: 'dd MMM yyyy, HH:mm' }}</span>
+                  </td>
                 </tr>
               }
               @if (pendingVerificationPreview().length === 0) {
                 <tr>
-                  <td colspan="4" class="muted">Tidak ada pengajuan yang menunggu review.</td>
+                  <td colspan="4" class="muted overview-empty">
+                    Tidak ada pengajuan yang menunggu review.
+                  </td>
                 </tr>
               }
             </tbody>
@@ -226,39 +283,41 @@
         </div>
       </article>
 
-      <article class="panel">
+      <article class="panel operations-auction-panel">
         <div class="panel-header">
-          <h2 class="panel-title">Auction Control</h2>
+          <h2 class="panel-title">Kontrol Lelang</h2>
           <svg lucideGavel size="18"></svg>
         </div>
         <div class="table-wrap">
-          <table class="data-table compact">
+          <table class="data-table compact overview-table">
             <thead>
               <tr>
-                <th>Auction</th>
-                <th>Type</th>
+                <th>Lelang</th>
+                <th>Jenis</th>
                 <th>Status</th>
-                <th>Action</th>
+                <th>Tindakan</th>
               </tr>
             </thead>
             <tbody>
               @for (auction of auctions(); track auction.id) {
                 <tr>
-                  <td>
+                  <td data-label="Lelang">
                     <strong>{{ auction.title }}</strong>
                     <div class="muted">{{ auction.endAt | date: 'dd MMM HH:mm' }}</div>
                   </td>
-                  <td>{{ auction.auctionType }}</td>
-                  <td>
+                  <td data-label="Jenis">
+                    <span>{{ auctionTypeLabel(auction.auctionType) }}</span>
+                  </td>
+                  <td data-label="Status">
                     <span
                       class="status"
                       [class.ok]="statusClass(auction.status) === 'ok'"
                       [class.wait]="statusClass(auction.status) === 'wait'"
                       [class.stop]="statusClass(auction.status) === 'stop'"
-                      >{{ auction.status }}</span
+                      >{{ statusLabel(auction.status) }}</span
                     >
                   </td>
-                  <td>
+                  <td data-label="Tindakan">
                     <div class="table-actions">
                       <button
                         type="button"
@@ -269,7 +328,7 @@
                         (click)="closeAuction(auction)"
                       >
                         <svg lucideGavel size="16"></svg>
-                        Close
+                        Tutup
                       </button>
                     </div>
                   </td>
@@ -277,7 +336,7 @@
               }
               @if (auctions().length === 0) {
                 <tr>
-                  <td colspan="4" class="muted">No auctions available.</td>
+                  <td colspan="4" class="muted overview-empty">Belum ada lelang.</td>
                 </tr>
               }
             </tbody>
@@ -288,256 +347,925 @@
   }
 
   @if (activeSection() === 'orders') {
-    <section class="grid two">
-      <article class="panel">
-        <div class="panel-header"><h2 class="panel-title">Auction Orders</h2></div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Order</th>
-                <th>Buyer</th>
-                <th>Vendor</th>
-                <th>Amount</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (order of orders(); track order.id) {
-                <tr>
-                  <td>
-                    {{ order.auction?.title || order.id }}
-                    <div class="muted">{{ order.orderType }}</div>
-                  </td>
-                  <td>{{ displayUser(order.buyerId, order.buyer?.name) }}</td>
-                  <td>{{ displayUser(order.vendorId, order.vendor?.name) }}</td>
-                  <td>{{ order.currency }} {{ order.amount | number: '1.0-0' }}</td>
-                  <td>
-                    <span
-                      class="status"
-                      [class.ok]="statusClass(order.status) === 'ok'"
-                      [class.wait]="statusClass(order.status) === 'wait'"
-                      [class.stop]="statusClass(order.status) === 'stop'"
-                      >{{ order.status }}</span
-                    >
-                  </td>
-                  <td>
-                    <div class="table-actions">
-                      <button
-                        type="button"
-                        class="btn secondary"
-                        [disabled]="
-                          !canCompleteOrder(order) || isBusy('order-complete-' + order.id)
-                        "
-                        (click)="requestOrderAction('COMPLETE', order)"
-                      >
-                        <svg lucideCheckCircle2 size="16"></svg>
-                        Complete
-                      </button>
-                      <button
-                        type="button"
-                        class="btn danger"
-                        [disabled]="!canCancelOrder(order) || isBusy('order-cancel-' + order.id)"
-                        (click)="requestOrderAction('CANCEL', order)"
-                      >
-                        <svg lucideBan size="16"></svg>
-                        Cancel
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              }
-              @if (orders().length === 0) {
-                <tr>
-                  <td colspan="6" class="muted">No auction orders available.</td>
-                </tr>
-              }
-            </tbody>
-          </table>
+    <section class="market-workspace" [attr.aria-busy]="marketLoading()">
+      <header class="market-intro">
+        <div class="market-intro-copy">
+          <p>Pengawasan transaksi</p>
+          <h2>Jaga pembayaran dan pemenuhan tetap bergerak</h2>
+          <span>
+            Telusuri transaksi Sewa Langsung dan Lelang Balik, lalu buka detail sebelum mengambil
+            tindakan administratif.
+          </span>
         </div>
-      </article>
 
-      <article class="panel">
-        <div class="panel-header"><h2 class="panel-title">Direct Rentals</h2></div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Rental</th>
-                <th>Buyer</th>
-                <th>Vendor</th>
-                <th>Amount</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (rental of rentals(); track rental.id) {
-                <tr>
-                  <td>
-                    {{ rental.asset?.name || rental.id }}
-                    <div class="muted">{{ rental.createdAt | date: 'dd MMM HH:mm' }}</div>
-                  </td>
-                  <td>{{ displayUser(rental.buyerId, rental.buyer?.name) }}</td>
-                  <td>{{ displayUser(rental.vendorId, rental.vendor?.name) }}</td>
-                  <td>{{ rental.currency }} {{ rental.priceAmount | number: '1.0-0' }}</td>
-                  <td>
-                    <span
-                      class="status"
-                      [class.ok]="statusClass(rental.status) === 'ok'"
-                      [class.wait]="statusClass(rental.status) === 'wait'"
-                      [class.stop]="statusClass(rental.status) === 'stop'"
-                      >{{ rental.status }}</span
-                    >
-                  </td>
-                  <td>
-                    <div class="table-actions">
-                      <button
-                        type="button"
-                        class="btn secondary"
-                        [disabled]="
-                          !canCompleteRental(rental) || isBusy('rental-complete-' + rental.id)
-                        "
-                        (click)="requestRentalAction('COMPLETE', rental)"
-                      >
-                        <svg lucideCheckCircle2 size="16"></svg>
-                        Complete
-                      </button>
-                      <button
-                        type="button"
-                        class="btn danger"
-                        [disabled]="
-                          !canCancelRental(rental) || isBusy('rental-cancel-' + rental.id)
-                        "
-                        (click)="requestRentalAction('CANCEL', rental)"
-                      >
-                        <svg lucideBan size="16"></svg>
-                        Cancel
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              }
-              @if (rentals().length === 0) {
-                <tr>
-                  <td colspan="6" class="muted">No direct rentals available.</td>
-                </tr>
-              }
-            </tbody>
-          </table>
+        <div class="market-priority" aria-label="Ringkasan status transaksi">
+          <button
+            type="button"
+            [class.is-active]="marketStatusFilter() === 'PENDING_PAYMENT'"
+            (click)="selectMarketStatus('PENDING_PAYMENT')"
+          >
+            <span>Menunggu pembayaran</span>
+            <strong>{{ marketPendingPaymentCount() }}</strong>
+            <small>Perlu dipantau</small>
+          </button>
+          <button
+            type="button"
+            [class.is-active]="marketStatusFilter() === 'CONFIRMED'"
+            (click)="selectMarketStatus('CONFIRMED')"
+          >
+            <span>Dalam pemenuhan</span>
+            <strong>{{ marketConfirmedCount() }}</strong>
+            <small>Perlu ditinjau</small>
+          </button>
+          <button
+            type="button"
+            [class.is-active]="marketStatusFilter() === ''"
+            (click)="selectMarketStatus('')"
+          >
+            <span>Seluruh transaksi</span>
+            <strong>{{ marketAllCount() }}</strong>
+            <small>Semua status</small>
+          </button>
         </div>
-      </article>
+      </header>
+
+      <div class="market-toolbar">
+        <div class="market-search-field">
+          <label for="market-search">Cari transaksi</label>
+          <div class="market-search-control">
+            <svg lucideSearch size="18"></svg>
+            <input
+              id="market-search"
+              type="search"
+              placeholder="Nama, email, judul, atau ID"
+              [value]="marketSearchInput()"
+              (input)="updateMarketSearchInput($event)"
+              (keyup.enter)="applyMarketFilters()"
+            />
+          </div>
+        </div>
+
+        <label class="market-filter-field" for="market-type">
+          <span>Jenis transaksi</span>
+          <select
+            id="market-type"
+            [value]="marketTypeFilter()"
+            (change)="updateMarketTypeFilter($event)"
+          >
+            <option value="ALL">Semua transaksi</option>
+            <option value="AUCTION">Lelang Balik</option>
+            <option value="RENTAL">Sewa Langsung</option>
+          </select>
+        </label>
+
+        <label class="market-filter-field" for="market-status">
+          <span>Status</span>
+          <select
+            id="market-status"
+            [value]="marketStatusFilter()"
+            (change)="updateMarketStatusFilter($event)"
+          >
+            <option value="">Semua status</option>
+            <option value="PENDING_PAYMENT">Menunggu pembayaran</option>
+            <option value="CONFIRMED">Dikonfirmasi</option>
+            <option value="COMPLETED">Selesai</option>
+            <option value="CANCELLED">Dibatalkan</option>
+          </select>
+        </label>
+
+        <div class="market-filter-actions">
+          <button
+            type="button"
+            class="btn primary"
+            [disabled]="marketLoading()"
+            (click)="applyMarketFilters()"
+          >
+            <svg lucideSearch size="17"></svg>
+            Cari
+          </button>
+          <button
+            type="button"
+            class="btn secondary"
+            [disabled]="marketLoading() || !marketCanReset()"
+            (click)="resetMarketFilters()"
+          >
+            <svg lucideX size="17"></svg>
+            Reset
+          </button>
+        </div>
+
+        <div class="market-result-summary" aria-live="polite">
+          <strong>{{ marketTotalResults() }}</strong>
+          <span>transaksi ditemukan</span>
+        </div>
+      </div>
+
+      @if (marketError()) {
+        <div class="alert stop market-error" role="alert">
+          <svg lucideTriangleAlert size="20"></svg>
+          <span>{{ marketError() }}</span>
+          <button type="button" class="btn secondary" (click)="loadMarket()">
+            <svg lucideRefreshCw size="16"></svg>
+            Coba lagi
+          </button>
+        </div>
+      }
+
+      @if (marketLoading() && !marketLoaded()) {
+        <div class="market-loading">
+          <svg lucideRefreshCw class="spin" size="22"></svg>
+          <span>Memuat transaksi...</span>
+        </div>
+      } @else {
+        <div class="market-results" [class.is-loading]="marketLoading()">
+          @if (showAuctionOrders()) {
+            <article class="panel market-panel">
+              <div class="panel-header market-panel-header">
+                <div>
+                  <p class="page-kicker">Lelang Balik</p>
+                  <h2 class="panel-title">Pesanan hasil penawaran seller</h2>
+                </div>
+                <span class="market-count">{{ orderMeta().total }} transaksi</span>
+              </div>
+
+              @if (orders().length > 0) {
+                <div class="table-wrap">
+                  <table class="data-table market-table">
+                    <thead>
+                      <tr>
+                        <th>Transaksi</th>
+                        <th>Buyer</th>
+                        <th>Seller</th>
+                        <th>Nilai</th>
+                        <th>Status</th>
+                        <th>Tindakan</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (order of orders(); track order.id) {
+                        <tr>
+                          <td data-label="Transaksi">
+                            <strong>{{ order.auction?.title || order.id }}</strong>
+                            <div class="muted">
+                              {{ order.createdAt | date: 'dd MMM yyyy, HH:mm' }}
+                            </div>
+                          </td>
+                          <td data-label="Buyer">
+                            {{ displayUser(order.buyerId, order.buyer?.name) }}
+                          </td>
+                          <td data-label="Seller">
+                            {{ displayUser(order.vendorId, order.vendor?.name) }}
+                          </td>
+                          <td data-label="Nilai">
+                            {{ order.currency }} {{ order.amount | number: '1.0-0' }}
+                          </td>
+                          <td data-label="Status">
+                            <div class="market-status-cell">
+                              <span
+                                class="status"
+                                [class.ok]="statusClass(order.status) === 'ok'"
+                                [class.wait]="statusClass(order.status) === 'wait'"
+                                [class.stop]="statusClass(order.status) === 'stop'"
+                                >{{ orderStatusLabel(order.status) }}</span
+                              >
+                              <small>{{ marketStatusHint(order.status) }}</small>
+                            </div>
+                          </td>
+                          <td data-label="Tindakan">
+                            <div class="table-actions">
+                              <a class="btn secondary" [routerLink]="['/orders', order.id]">
+                                <svg lucideEye size="16"></svg>
+                                Tinjau
+                              </a>
+                              @if (canCompleteOrder(order)) {
+                                <button
+                                  type="button"
+                                  class="btn secondary"
+                                  [disabled]="isBusy('order-complete-' + order.id)"
+                                  (click)="requestMarketOrderAction('COMPLETE', 'AUCTION', order)"
+                                >
+                                  <svg lucideCheckCircle2 size="16"></svg>
+                                  Selesaikan
+                                </button>
+                              }
+                              @if (canCancelOrder(order)) {
+                                <button
+                                  type="button"
+                                  class="btn danger"
+                                  [disabled]="isBusy('order-cancel-' + order.id)"
+                                  (click)="requestMarketOrderAction('CANCEL', 'AUCTION', order)"
+                                >
+                                  <svg lucideBan size="16"></svg>
+                                  Batalkan
+                                </button>
+                              }
+                            </div>
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+                <div class="history-pagination market-pagination">
+                  <span>
+                    {{ marketPageStart(orderMeta()) }}-{{ marketPageEnd(orderMeta()) }} dari
+                    {{ orderMeta().total }}
+                  </span>
+                  <div>
+                    <button
+                      type="button"
+                      class="btn secondary"
+                      [disabled]="orderMeta().page <= 1 || marketLoading()"
+                      (click)="previousOrderPage()"
+                    >
+                      <svg lucideChevronLeft size="17"></svg>
+                      Sebelumnya
+                    </button>
+                    <span>Halaman {{ orderMeta().page }} dari {{ orderMeta().totalPages }}</span>
+                    <button
+                      type="button"
+                      class="btn secondary"
+                      [disabled]="orderMeta().page >= orderMeta().totalPages || marketLoading()"
+                      (click)="nextOrderPage()"
+                    >
+                      Berikutnya
+                      <svg lucideChevronRight size="17"></svg>
+                    </button>
+                  </div>
+                </div>
+              } @else {
+                <div class="market-empty">
+                  <svg lucideGavel size="24"></svg>
+                  <strong>Tidak ada pesanan Lelang Balik</strong>
+                  <span>{{
+                    marketHasFilters()
+                      ? 'Tidak ada hasil yang cocok dengan filter.'
+                      : 'Pesanan akan tampil setelah pemenang dipilih.'
+                  }}</span>
+                </div>
+              }
+            </article>
+          }
+
+          @if (showRentalOrders()) {
+            <article class="panel market-panel">
+              <div class="panel-header market-panel-header">
+                <div>
+                  <p class="page-kicker">Sewa Langsung</p>
+                  <h2 class="panel-title">Pesanan dari ketersediaan listing</h2>
+                </div>
+                <span class="market-count">{{ rentalMeta().total }} transaksi</span>
+              </div>
+
+              @if (rentals().length > 0) {
+                <div class="table-wrap">
+                  <table class="data-table market-table">
+                    <thead>
+                      <tr>
+                        <th>Transaksi</th>
+                        <th>Buyer</th>
+                        <th>Seller</th>
+                        <th>Nilai</th>
+                        <th>Status</th>
+                        <th>Tindakan</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (rental of rentals(); track rental.id) {
+                        <tr>
+                          <td data-label="Transaksi">
+                            <strong>{{ rental.asset?.name || rental.id }}</strong>
+                            <div class="muted">
+                              {{ rental.createdAt | date: 'dd MMM yyyy, HH:mm' }}
+                            </div>
+                          </td>
+                          <td data-label="Buyer">
+                            {{ displayUser(rental.buyerId, rental.buyer?.name) }}
+                          </td>
+                          <td data-label="Seller">
+                            {{ displayUser(rental.vendorId, rental.vendor?.name) }}
+                          </td>
+                          <td data-label="Nilai">
+                            {{ rental.currency }} {{ rental.priceAmount | number: '1.0-0' }}
+                          </td>
+                          <td data-label="Status">
+                            <div class="market-status-cell">
+                              <span
+                                class="status"
+                                [class.ok]="statusClass(rental.status) === 'ok'"
+                                [class.wait]="statusClass(rental.status) === 'wait'"
+                                [class.stop]="statusClass(rental.status) === 'stop'"
+                                >{{ orderStatusLabel(rental.status) }}</span
+                              >
+                              <small>{{ marketStatusHint(rental.status) }}</small>
+                            </div>
+                          </td>
+                          <td data-label="Tindakan">
+                            <div class="table-actions">
+                              <a
+                                class="btn secondary"
+                                [routerLink]="['/orders/rentals', rental.id]"
+                              >
+                                <svg lucideEye size="16"></svg>
+                                Tinjau
+                              </a>
+                              @if (canCompleteRental(rental)) {
+                                <button
+                                  type="button"
+                                  class="btn secondary"
+                                  [disabled]="isBusy('rental-complete-' + rental.id)"
+                                  (click)="requestMarketOrderAction('COMPLETE', 'RENTAL', rental)"
+                                >
+                                  <svg lucideCheckCircle2 size="16"></svg>
+                                  Selesaikan
+                                </button>
+                              }
+                              @if (canCancelRental(rental)) {
+                                <button
+                                  type="button"
+                                  class="btn danger"
+                                  [disabled]="isBusy('rental-cancel-' + rental.id)"
+                                  (click)="requestMarketOrderAction('CANCEL', 'RENTAL', rental)"
+                                >
+                                  <svg lucideBan size="16"></svg>
+                                  Batalkan
+                                </button>
+                              }
+                            </div>
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+                <div class="history-pagination market-pagination">
+                  <span>
+                    {{ marketPageStart(rentalMeta()) }}-{{ marketPageEnd(rentalMeta()) }} dari
+                    {{ rentalMeta().total }}
+                  </span>
+                  <div>
+                    <button
+                      type="button"
+                      class="btn secondary"
+                      [disabled]="rentalMeta().page <= 1 || marketLoading()"
+                      (click)="previousRentalPage()"
+                    >
+                      <svg lucideChevronLeft size="17"></svg>
+                      Sebelumnya
+                    </button>
+                    <span>Halaman {{ rentalMeta().page }} dari {{ rentalMeta().totalPages }}</span>
+                    <button
+                      type="button"
+                      class="btn secondary"
+                      [disabled]="rentalMeta().page >= rentalMeta().totalPages || marketLoading()"
+                      (click)="nextRentalPage()"
+                    >
+                      Berikutnya
+                      <svg lucideChevronRight size="17"></svg>
+                    </button>
+                  </div>
+                </div>
+              } @else {
+                <div class="market-empty">
+                  <svg lucideClock3 size="24"></svg>
+                  <strong>Tidak ada pesanan Sewa Langsung</strong>
+                  <span>{{
+                    marketHasFilters()
+                      ? 'Tidak ada hasil yang cocok dengan filter.'
+                      : 'Pesanan akan tampil setelah Buyer memilih jadwal.'
+                  }}</span>
+                </div>
+              }
+            </article>
+          }
+        </div>
+      }
     </section>
   }
 
   @if (activeSection() === 'finance') {
-    <section class="grid two">
-      <article class="panel">
-        <div class="panel-header">
-          <h2 class="panel-title">Payments</h2>
-          <svg lucideCreditCard size="18"></svg>
+    <section class="finance-workspace">
+      <header class="finance-intro">
+        <div>
+          <p class="page-kicker">Rekonsiliasi internal</p>
+          <h2>Arus pembayaran marketplace</h2>
+          <span>
+            Cocokkan pembayaran transaksi dengan mutasi wallet dan bukti yang diterbitkan sistem.
+          </span>
         </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Target</th>
-                <th>Payer</th>
-                <th>Amount</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (payment of payments(); track payment.id) {
-                <tr>
-                  <td>{{ payment.targetType }}</td>
-                  <td>{{ payment.payerId }}</td>
-                  <td>{{ payment.currency }} {{ payment.amount | number: '1.0-0' }}</td>
-                  <td>
-                    <span
-                      class="status"
-                      [class.ok]="statusClass(payment.status) === 'ok'"
-                      [class.wait]="statusClass(payment.status) === 'wait'"
-                      [class.stop]="statusClass(payment.status) === 'stop'"
-                      >{{ payment.status }}</span
-                    >
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
+        <div class="finance-simulation-notice">
+          <svg lucideCreditCard size="20"></svg>
+          <div>
+            <strong>Lingkungan pembayaran simulasi</strong>
+            <span>Tidak ada dana bank atau payment gateway nyata yang diproses.</span>
+          </div>
         </div>
+      </header>
+
+      <div class="finance-summary" aria-label="Ringkasan keuangan simulasi">
+        <div class="finance-summary-primary">
+          <span>Pembayaran berhasil</span>
+          <strong>Rp{{ successfulPaymentAmount() | number: '1.0-0' }}</strong>
+          <small>{{ successfulPaymentCount() }} transaksi tercatat</small>
+        </div>
+        <div>
+          <span>Menunggu pencatatan</span>
+          <strong>Rp{{ pendingPaymentAmount() | number: '1.0-0' }}</strong>
+          <small>{{ pendingPaymentCount() }} transaksi</small>
+        </div>
+        <div>
+          <span>Top up wallet</span>
+          <strong>Rp{{ topUpAmount() | number: '1.0-0' }}</strong>
+          <small>Saldo simulasi masuk</small>
+        </div>
+        <div>
+          <span>Pembayaran wallet</span>
+          <strong>Rp{{ walletPaymentAmount() | number: '1.0-0' }}</strong>
+          <small>Saldo simulasi terpakai</small>
+        </div>
+      </div>
+
+      <article class="panel settlement-panel" [attr.aria-busy]="settlementLoading()">
+        <div class="panel-header settlement-header">
+          <div>
+            <p class="page-kicker">Antrean konfirmasi</p>
+            <h2 class="panel-title">Transaksi menunggu pembayaran</h2>
+            <p class="panel-caption">
+              Konfirmasi hanya dapat dilakukan untuk transaksi yang masih aktif dan belum memiliki
+              catatan payment.
+            </p>
+          </div>
+          <div class="settlement-mode" [class.is-enabled]="markAsPaidEnabled()">
+            <span>Mode pembayaran</span>
+            <strong>{{ markAsPaidEnabled() ? 'Mark-as-paid aktif' : 'Wallet aktif' }}</strong>
+          </div>
+        </div>
+
+        @if (!markAsPaidEnabled() && settlementLoaded()) {
+          <div class="settlement-mode-guidance">
+            <svg lucideCreditCard size="20"></svg>
+            <div>
+              <strong>Konfirmasi manual sedang dinonaktifkan</strong>
+              <span>
+                Ubah mode pembayaran menjadi Mark-as-paid pada konfigurasi marketplace bila alur ini
+                akan digunakan.
+              </span>
+            </div>
+            <a class="btn secondary" routerLink="/admin/configuration">Buka konfigurasi</a>
+          </div>
+        }
+
+        @if (settlementError()) {
+          <div class="alert stop settlement-feedback">
+            <span>{{ settlementError() }}</span>
+            <button
+              type="button"
+              class="btn secondary small"
+              [disabled]="settlementLoading()"
+              (click)="loadFinanceSettlementQueue(true)"
+            >
+              Coba lagi
+            </button>
+          </div>
+        }
+
+        @if (settlementLoading()) {
+          <div class="settlement-loading">
+            <svg lucideRefreshCw size="21"></svg>
+            <span>Memeriksa transaksi yang masih dapat dibayar...</span>
+          </div>
+        } @else if (settlementTargets().length > 0) {
+          <div class="settlement-list">
+            @for (target of settlementTargets(); track target.targetType + target.targetId) {
+              <article
+                class="settlement-row"
+                [class.is-ineligible]="!canMarkSettlementPaid(target)"
+              >
+                <div class="settlement-subject">
+                  <span>{{ target.kindLabel }}</span>
+                  <strong>{{ target.subject }}</strong>
+                  <small>{{ target.buyerLabel }} · {{ shortIdentifier(target.targetId) }}</small>
+                </div>
+                <div class="settlement-deadline">
+                  <span>Batas pembayaran</span>
+                  <strong>
+                    {{
+                      target.paymentExpiresAt
+                        ? (target.paymentExpiresAt | date: 'dd MMM yyyy, HH:mm')
+                        : 'Tidak dibatasi'
+                    }}
+                  </strong>
+                  <small>{{ settlementEligibilityLabel(target) }}</small>
+                </div>
+                <div class="settlement-amount">
+                  <span>Nilai transaksi</span>
+                  <strong>{{ target.currency }} {{ target.amount | number: '1.0-0' }}</strong>
+                </div>
+                <button
+                  type="button"
+                  class="btn settlement-action"
+                  [disabled]="!canMarkSettlementPaid(target)"
+                  (click)="requestMarkSettlementPaid(target)"
+                >
+                  <svg lucideCheckCircle2 size="17"></svg>
+                  Tandai lunas
+                </button>
+              </article>
+            }
+          </div>
+        } @else if (settlementLoaded() && !settlementError()) {
+          <div class="finance-empty settlement-empty">
+            <svg lucideCheckCircle2 size="25"></svg>
+            <strong>Tidak ada transaksi yang menunggu</strong>
+            <span>Semua transaksi aktif sudah dibayar atau tidak lagi eligible.</span>
+          </div>
+        }
       </article>
 
-      <article class="panel">
-        <div class="panel-header"><h2 class="panel-title">Wallet Ledger</h2></div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>User</th>
-                <th>Type</th>
-                <th>Amount</th>
-                <th>Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (transaction of recentWalletTransactions(); track transaction.id) {
-                <tr>
-                  <td>{{ displayUser(transaction.userId, transaction.user?.name) }}</td>
-                  <td>{{ transaction.type }}</td>
-                  <td>{{ transaction.currency }} {{ transaction.amount | number: '1.0-0' }}</td>
-                  <td>
-                    {{ transaction.currency }} {{ transaction.balanceAfter | number: '1.0-0' }}
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
+      <article class="panel finance-ledger-panel">
+        <div class="panel-header finance-panel-header">
+          <div>
+            <p class="page-kicker">Register pembayaran</p>
+            <h2 class="panel-title">Pembayaran transaksi</h2>
+            <p class="panel-caption">{{ payments().length }} catatan terbaru dari backend</p>
+          </div>
+          @if (failedPaymentCount() > 0) {
+            <span class="finance-attention">{{ failedPaymentCount() }} pembayaran gagal</span>
+          } @else {
+            <span class="finance-clear"><i aria-hidden="true"></i> Tidak ada kegagalan</span>
+          }
         </div>
+
+        @if (payments().length > 0) {
+          <div class="table-wrap">
+            <table class="data-table finance-table payment-table">
+              <thead>
+                <tr>
+                  <th>Waktu</th>
+                  <th>Transaksi</th>
+                  <th>Pembayar</th>
+                  <th>Metode</th>
+                  <th>Nominal</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (payment of payments(); track payment.id) {
+                  <tr>
+                    <td data-label="Waktu">
+                      <strong>{{
+                        payment.paidAt || payment.createdAt | date: 'dd MMM yyyy'
+                      }}</strong>
+                      <span>{{ payment.paidAt || payment.createdAt | date: 'HH:mm' }}</span>
+                    </td>
+                    <td data-label="Transaksi">
+                      <strong>{{ paymentSubject(payment) }}</strong>
+                      <span>{{ paymentReference(payment) }}</span>
+                    </td>
+                    <td data-label="Pembayar">
+                      <strong>{{ paymentPayerName(payment) }}</strong>
+                      <span>{{ paymentPayerDetail(payment) }}</span>
+                    </td>
+                    <td data-label="Metode">
+                      <strong>{{ paymentSimulationModeLabel(payment.simulationMode) }}</strong>
+                      <span>{{ paymentTargetLabel(payment.targetType) }}</span>
+                    </td>
+                    <td data-label="Nominal" class="finance-amount">
+                      {{ payment.currency }} {{ payment.amount | number: '1.0-0' }}
+                    </td>
+                    <td data-label="Status">
+                      <div class="finance-status-cell">
+                        <span
+                          class="status"
+                          [class.ok]="statusClass(payment.status) === 'ok'"
+                          [class.wait]="statusClass(payment.status) === 'wait'"
+                          [class.stop]="statusClass(payment.status) === 'stop'"
+                          >{{ statusLabel(payment.status) }}</span
+                        >
+                        <small>{{ paymentStatusHint(payment.status) }}</small>
+                      </div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="finance-empty">
+            <svg lucideCreditCard size="25"></svg>
+            <strong>Belum ada pembayaran</strong>
+            <span>Catatan akan muncul setelah Buyer memulai pembayaran simulasi.</span>
+          </div>
+        }
+      </article>
+
+      <article class="panel finance-ledger-panel">
+        <div class="panel-header finance-panel-header">
+          <div>
+            <p class="page-kicker">Buku mutasi</p>
+            <h2 class="panel-title">Aktivitas wallet terbaru</h2>
+            <p class="panel-caption">Saldo sebelum dan sesudah setiap mutasi simulasi</p>
+          </div>
+          <svg lucideWalletCards size="20"></svg>
+        </div>
+
+        @if (recentWalletTransactions().length > 0) {
+          <div class="table-wrap">
+            <table class="data-table finance-table wallet-ledger-table">
+              <thead>
+                <tr>
+                  <th>Waktu</th>
+                  <th>Pengguna</th>
+                  <th>Keterangan</th>
+                  <th>Jenis</th>
+                  <th>Mutasi</th>
+                  <th>Saldo akhir</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (transaction of recentWalletTransactions(); track transaction.id) {
+                  <tr>
+                    <td data-label="Waktu">
+                      <strong>{{ transaction.createdAt | date: 'dd MMM yyyy' }}</strong>
+                      <span>{{ transaction.createdAt | date: 'HH:mm' }}</span>
+                    </td>
+                    <td data-label="Pengguna">
+                      <strong>{{ displayUser(transaction.userId, transaction.user?.name) }}</strong>
+                      <span>{{
+                        transaction.user?.email || shortIdentifier(transaction.userId)
+                      }}</span>
+                    </td>
+                    <td data-label="Keterangan">
+                      <strong>{{ transaction.description || 'Mutasi wallet simulasi' }}</strong>
+                      <span>{{
+                        walletReference(transaction.referenceType, transaction.referenceId)
+                      }}</span>
+                    </td>
+                    <td data-label="Jenis">
+                      {{ walletTransactionTypeLabel(transaction.type) }}
+                    </td>
+                    <td
+                      data-label="Mutasi"
+                      class="wallet-movement"
+                      [class.is-debit]="transaction.type === 'PAYMENT'"
+                    >
+                      {{ walletAmountPrefix(transaction.type) }}{{ transaction.currency }}
+                      {{ transaction.amount | number: '1.0-0' }}
+                    </td>
+                    <td data-label="Saldo akhir" class="finance-amount">
+                      {{ transaction.currency }} {{ transaction.balanceAfter | number: '1.0-0' }}
+                    </td>
+                    <td data-label="Status">
+                      <span
+                        class="status"
+                        [class.ok]="statusClass(transaction.status) === 'ok'"
+                        [class.stop]="statusClass(transaction.status) === 'stop'"
+                        >{{ statusLabel(transaction.status) }}</span
+                      >
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="finance-empty">
+            <svg lucideWalletCards size="25"></svg>
+            <strong>Belum ada mutasi wallet</strong>
+            <span>Top up dan pembayaran wallet simulasi akan tercatat di sini.</span>
+          </div>
+        }
       </article>
     </section>
   }
 
   @if (activeSection() === 'activity') {
-    <section class="panel">
-      <div class="panel-header">
-        <h2 class="panel-title">Notification Activity</h2>
-        <svg lucideBellRing size="18"></svg>
-      </div>
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>User</th>
-              <th>Type</th>
-              <th>Message</th>
-              <th>Read</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (notification of recentNotifications(); track notification.id) {
-              <tr>
-                <td>{{ notification.createdAt | date: 'dd MMM HH:mm' }}</td>
-                <td>{{ displayUser(notification.userId, notification.user?.name) }}</td>
-                <td>{{ notification.type }}</td>
-                <td>{{ notification.message }}</td>
-                <td>
-                  <span
-                    class="status"
-                    [class.ok]="notification.readAt"
-                    [class.wait]="!notification.readAt"
-                    >{{ notification.readAt ? 'READ' : 'UNREAD' }}</span
-                  >
-                </td>
-              </tr>
+    @if (!isAdmin() || session.mode() !== 'api') {
+      <section class="panel audit-unavailable">
+        <svg lucideShieldCheck size="28"></svg>
+        <div>
+          <h2>Audit trail tersedia pada sesi API Admin</h2>
+          <p>
+            Mode demo tidak membuat catatan aktivitas backend. Login ke backend sebagai Admin untuk
+            memeriksa perubahan data dan tindakan pengguna.
+          </p>
+        </div>
+      </section>
+    } @else {
+      <section class="activity-workspace">
+        <header class="activity-intro">
+          <div>
+            <p class="page-kicker">Tata kelola</p>
+            <h2>Riwayat aktivitas sistem</h2>
+            <p>Telusuri keputusan dan perubahan penting di seluruh alur marketplace.</p>
+          </div>
+          <div class="activity-pulse" aria-label="Ringkasan aktivitas yang ditampilkan">
+            <div>
+              <span>Total riwayat</span>
+              <strong>{{ auditMeta().total | number }}</strong>
+            </div>
+            <div>
+              <span>Berhasil di halaman ini</span>
+              <strong>{{ auditVisibleSuccessCount() }}</strong>
+            </div>
+            <div [class.has-issue]="auditVisibleIssueCount() > 0">
+              <span>Perlu diperiksa</span>
+              <strong>{{ auditVisibleIssueCount() }}</strong>
+            </div>
+          </div>
+        </header>
+
+        <article class="panel audit-workspace">
+          <header class="audit-header">
+            <div>
+              <h3>Temukan aktivitas</h3>
+              <p>Saring berdasarkan kejadian, objek, pelaku, atau rentang waktu.</p>
+            </div>
+            @if (auditActiveFilterCount() > 0) {
+              <span class="audit-filter-count">{{ auditActiveFilterCount() }} filter aktif</span>
             }
-          </tbody>
-        </table>
-      </div>
-    </section>
+          </header>
+
+          <form class="audit-filters" (submit)="applyAuditFilters(); $event.preventDefault()">
+            <label>
+              <span>Objek aktivitas</span>
+              <select
+                [value]="auditEntityTypeFilter()"
+                (change)="updateAuditEntityTypeFilter($event)"
+              >
+                <option value="">Semua objek</option>
+                @for (entityType of auditEntityTypes; track entityType) {
+                  <option [value]="entityType">{{ auditEntityLabel(entityType) }}</option>
+                }
+              </select>
+            </label>
+            <label>
+              <span>Dari tanggal</span>
+              <input type="date" [value]="auditFromDate()" (input)="updateAuditFromDate($event)" />
+            </label>
+            <label>
+              <span>Sampai tanggal</span>
+              <input type="date" [value]="auditToDate()" (input)="updateAuditToDate($event)" />
+            </label>
+            <details class="audit-advanced-filters">
+              <summary>Filter lanjutan</summary>
+              <div>
+                <label>
+                  <span>Kode aktivitas</span>
+                  <input
+                    type="text"
+                    maxlength="120"
+                    placeholder="Contoh: ORDER_COMPLETE"
+                    [value]="auditActionFilter()"
+                    (input)="updateAuditActionFilter($event)"
+                  />
+                </label>
+                <label>
+                  <span>ID pelaku</span>
+                  <input
+                    type="text"
+                    placeholder="UUID pengguna"
+                    [value]="auditActorIdFilter()"
+                    (input)="updateAuditActorIdFilter($event)"
+                  />
+                </label>
+                <label>
+                  <span>ID objek</span>
+                  <input
+                    type="text"
+                    maxlength="120"
+                    placeholder="ID pesanan, listing, atau request"
+                    [value]="auditEntityIdFilter()"
+                    (input)="updateAuditEntityIdFilter($event)"
+                  />
+                </label>
+              </div>
+            </details>
+            <div class="audit-filter-actions">
+              <button type="submit" class="btn primary" [disabled]="auditLoading()">
+                <svg lucideSearch size="17"></svg>
+                Terapkan filter
+              </button>
+              <button
+                type="button"
+                class="btn secondary"
+                [disabled]="auditLoading() || auditActiveFilterCount() === 0"
+                (click)="resetAuditFilters()"
+              >
+                <svg lucideX size="17"></svg>
+                Reset
+              </button>
+            </div>
+          </form>
+
+          @if (auditError()) {
+            <div class="alert stop audit-feedback">{{ auditError() }}</div>
+          }
+
+          <div class="table-wrap">
+            <table class="data-table audit-table">
+              <thead>
+                <tr>
+                  <th>Aktivitas</th>
+                  <th>Pelaku</th>
+                  <th>Objek</th>
+                  <th>Waktu</th>
+                  <th>Hasil</th>
+                  <th><span class="sr-only">Tindakan</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (auditLog of auditLogs(); track auditLog.id) {
+                  <tr [class.audit-row-issue]="auditLog.statusCode >= 400">
+                    <td data-label="Aktivitas">
+                      <strong>{{ auditActivityTitle(auditLog.action) }}</strong>
+                      <code>{{ auditLog.action }}</code>
+                    </td>
+                    <td data-label="Pelaku">
+                      <strong>{{ auditActorLabel(auditLog) }}</strong>
+                      <span class="audit-secondary">{{ auditRoleLabel(auditLog.actorRole) }}</span>
+                    </td>
+                    <td data-label="Objek">
+                      <strong>{{ auditEntityLabel(auditLog.entityType) }}</strong>
+                      <code>{{ shortIdentifier(auditLog.entityId) }}</code>
+                    </td>
+                    <td class="audit-time" data-label="Waktu">
+                      <strong>{{ auditLog.createdAt | date: 'dd MMM yyyy' }}</strong>
+                      <span>{{ auditLog.createdAt | date: 'HH:mm:ss' }}</span>
+                    </td>
+                    <td data-label="Hasil">
+                      <div class="audit-result-cell">
+                        <span
+                          class="status"
+                          [class.ok]="auditStatusClass(auditLog.statusCode) === 'ok'"
+                          [class.wait]="auditStatusClass(auditLog.statusCode) === 'wait'"
+                          [class.stop]="auditStatusClass(auditLog.statusCode) === 'stop'"
+                        >
+                          {{ auditResultLabel(auditLog.statusCode) }} {{ auditLog.statusCode }}
+                        </span>
+                        <small>{{ auditActivitySummary(auditLog) }}</small>
+                      </div>
+                    </td>
+                    <td class="audit-detail-cell" data-label="Tindakan">
+                      <button
+                        type="button"
+                        class="btn secondary audit-inspect"
+                        [attr.aria-label]="'Periksa aktivitas ' + auditLog.action"
+                        (click)="openAuditDetail(auditLog)"
+                      >
+                        <svg lucideEye size="17"></svg>
+                        Periksa
+                      </button>
+                    </td>
+                  </tr>
+                }
+                @if (auditLogs().length === 0 && !auditLoading()) {
+                  <tr>
+                    <td colspan="6" class="history-empty">
+                      <div class="audit-empty-state">
+                        <svg lucideActivity size="24"></svg>
+                        <strong>Tidak ada aktivitas yang ditemukan</strong>
+                        <span>Ubah filter atau rentang tanggal untuk memperluas pencarian.</span>
+                      </div>
+                    </td>
+                  </tr>
+                }
+                @if (auditLoading()) {
+                  <tr>
+                    <td colspan="6" class="history-empty">Memuat riwayat aktivitas...</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <footer class="history-pagination audit-pagination">
+            <span>
+              Halaman {{ auditMeta().page }} dari {{ auditMeta().totalPages || 1 }} ·
+              {{ auditMeta().total }} aktivitas
+            </span>
+            <div>
+              <button
+                type="button"
+                class="btn secondary"
+                [disabled]="auditMeta().page <= 1 || auditLoading()"
+                (click)="previousAuditPage()"
+              >
+                Sebelumnya
+              </button>
+              <button
+                type="button"
+                class="btn secondary"
+                [disabled]="auditMeta().page >= auditMeta().totalPages || auditLoading()"
+                (click)="nextAuditPage()"
+              >
+                Berikutnya
+              </button>
+            </div>
+          </footer>
+        </article>
+      </section>
+    }
   }
 
   @if (activeSection() === 'storage') {
@@ -565,36 +1293,46 @@
         Membaca inventaris dan referensi storage...
       </section>
     } @else if (storageDiagnostics(); as diagnostics) {
-      <section
-        class="storage-health"
-        [class.warning]="diagnostics.status === 'WARNING'"
-        [class.critical]="diagnostics.status === 'CRITICAL'"
-      >
-        <div class="storage-health-main">
-          @if (diagnostics.status === 'HEALTHY') {
-            <svg lucideCheckCircle2 size="24"></svg>
-          } @else {
-            <svg lucideTriangleAlert size="24"></svg>
-          }
-          <div>
-            <span>Kesehatan storage</span>
-            <strong>{{ storageStatusLabel(diagnostics.status) }}</strong>
-          </div>
+      <header class="storage-intro">
+        <div class="storage-intro-copy">
+          <p class="page-kicker">Operasional berkas</p>
+          <h2>Integritas penyimpanan</h2>
+          <p>
+            Periksa file marketplace, temukan referensi bermasalah, lalu tinjau cleanup per area.
+          </p>
         </div>
-        <dl>
-          <div>
-            <dt>Provider</dt>
-            <dd>{{ diagnostics.provider.name }} · {{ diagnostics.provider.status }}</dd>
+        <div
+          class="storage-health"
+          [class.warning]="diagnostics.status === 'WARNING'"
+          [class.critical]="diagnostics.status === 'CRITICAL'"
+          role="status"
+        >
+          <div class="storage-health-main">
+            @if (diagnostics.status === 'HEALTHY') {
+              <svg lucideCheckCircle2 size="24"></svg>
+            } @else {
+              <svg lucideTriangleAlert size="24"></svg>
+            }
+            <div>
+              <span>Kesehatan storage</span>
+              <strong>{{ storageStatusLabel(diagnostics.status) }}</strong>
+            </div>
           </div>
-          <div>
-            <dt>Diperiksa</dt>
-            <dd>{{ diagnostics.generatedAt | date: 'dd MMM yyyy, HH:mm:ss' }}</dd>
-          </div>
-        </dl>
-      </section>
+          <dl>
+            <div>
+              <dt>Provider</dt>
+              <dd>{{ diagnostics.provider.name }} | {{ diagnostics.provider.status }}</dd>
+            </div>
+            <div>
+              <dt>Diperiksa</dt>
+              <dd>{{ diagnostics.generatedAt | date: 'dd MMM yyyy, HH:mm:ss' }}</dd>
+            </div>
+          </dl>
+        </div>
+      </header>
 
       <section class="storage-summary" aria-label="Ringkasan storage">
-        <div>
+        <div class="storage-summary-primary">
           <span>Objek tersimpan</span>
           <strong>{{ displayCount(diagnostics.totals.storedObjects) }}</strong>
           <small>{{ formatBytes(diagnostics.totals.storedBytes) }}</small>
@@ -604,7 +1342,12 @@
           <strong>{{ displayCount(diagnostics.totals.managedReferences) }}</strong>
           <small>{{ diagnostics.totals.externalReferences }} referensi eksternal</small>
         </div>
-        <div>
+        <div
+          [class.has-issue]="
+            (diagnostics.totals.missingReferences ?? 0) > 0 ||
+            diagnostics.totals.invalidReferences > 0
+          "
+        >
           <span>Referensi hilang</span>
           <strong>{{ displayCount(diagnostics.totals.missingReferences) }}</strong>
           <small>{{ diagnostics.totals.invalidReferences }} tidak valid</small>
@@ -648,10 +1391,10 @@
         </section>
       }
 
-      <section class="panel storage-namespace-bar">
+      <section class="storage-namespace-bar">
         <div>
-          <p>Area penyimpanan</p>
-          <h2>Pilih namespace yang akan diperiksa</h2>
+          <h2>Periksa per area</h2>
+          <p>Pilih jenis berkas untuk melihat inventaris, referensi, dan riwayat cleanup.</p>
         </div>
         <div class="namespace-tabs" role="tablist" aria-label="Namespace storage">
           <button
@@ -673,6 +1416,16 @@
           >
             <svg lucideDatabase size="17"></svg>
             Dokumen verifikasi
+          </button>
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="selectedStorageNamespace() === 'FULFILLMENT_EVIDENCE'"
+            [class.active]="selectedStorageNamespace() === 'FULFILLMENT_EVIDENCE'"
+            (click)="setStorageNamespace('FULFILLMENT_EVIDENCE')"
+          >
+            <svg lucidePaperclip size="17"></svg>
+            Bukti pemenuhan
           </button>
         </div>
       </section>
@@ -946,13 +1699,13 @@
             <tbody>
               @for (run of storageRuns(); track run.id) {
                 <tr>
-                  <td>
+                  <td data-label="Waktu">
                     <strong>{{ run.startedAt | date: 'dd MMM yyyy' }}</strong>
                     <div class="muted">{{ run.startedAt | date: 'HH:mm:ss' }}</div>
                   </td>
-                  <td>{{ storageModeLabel(run.mode) }}</td>
-                  <td>{{ storageTriggerLabel(run.trigger) }}</td>
-                  <td>
+                  <td data-label="Mode">{{ storageModeLabel(run.mode) }}</td>
+                  <td data-label="Pemicu">{{ storageTriggerLabel(run.trigger) }}</td>
+                  <td data-label="Status">
                     <span
                       class="status"
                       [class.ok]="statusClass(run.status) === 'ok'"
@@ -965,7 +1718,7 @@
                       <div class="failure-code">{{ run.failureCode }}</div>
                     }
                   </td>
-                  <td>
+                  <td data-label="Hasil">
                     @if (run.result) {
                       @if (run.mode === 'DRY_RUN') {
                         <strong>{{ run.result.planned }} direncanakan</strong>
@@ -982,15 +1735,24 @@
                       <span class="muted">Belum tersedia</span>
                     }
                   </td>
-                  <td>
-                    {{ run.actor?.name || (run.trigger === 'SCHEDULED' ? 'Scheduler' : 'Admin') }}
+                  <td data-label="Dijalankan oleh">
+                    {{ run.actor?.name || (run.trigger === 'SCHEDULED' ? 'Penjadwal' : 'Admin') }}
                     @if (run.actor?.email) {
                       <div class="muted">{{ run.actor?.email }}</div>
                     }
                   </td>
                 </tr>
               }
-              @if (storageRuns().length === 0 && !storageHistoryLoading()) {
+              @if (storageHistoryError()) {
+                <tr>
+                  <td colspan="6" class="history-empty" role="alert">
+                    {{ storageHistoryError() }}
+                  </td>
+                </tr>
+              }
+              @if (
+                storageRuns().length === 0 && !storageHistoryLoading() && !storageHistoryError()
+              ) {
                 <tr>
                   <td colspan="6" class="history-empty">Belum ada riwayat dengan filter ini.</td>
                 </tr>
@@ -1006,7 +1768,7 @@
         <footer class="history-pagination">
           <span>
             Halaman {{ storageHistoryMeta().page }} dari
-            {{ storageHistoryMeta().totalPages || 1 }} · {{ storageHistoryMeta().total }} run
+            {{ storageHistoryMeta().totalPages || 1 }} · {{ storageHistoryMeta().total }} proses
           </span>
           <div>
             <button
@@ -1034,6 +1796,231 @@
     }
   }
 </div>
+
+@if (selectedAuditLog(); as auditLog) {
+  <div class="dialog-backdrop" (click)="closeAuditDetail()">
+    <section
+      class="audit-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="audit-dialog-title"
+      (click)="$event.stopPropagation()"
+    >
+      <header>
+        <div>
+          <p class="page-kicker">Detail aktivitas</p>
+          <h2 id="audit-dialog-title">{{ auditActivityTitle(auditLog.action) }}</h2>
+          <code>{{ auditLog.id }}</code>
+        </div>
+        <button
+          type="button"
+          aria-label="Tutup detail audit"
+          [disabled]="auditDetailLoading()"
+          (click)="closeAuditDetail()"
+        >
+          <svg lucideX size="20"></svg>
+        </button>
+      </header>
+
+      <div class="audit-dialog-body">
+        @if (auditDetailLoading()) {
+          <div class="audit-detail-loading" aria-live="polite">
+            <svg lucideRefreshCw class="spin" size="17"></svg>
+            Memperbarui detail dari backend...
+          </div>
+        }
+        @if (auditDetailError()) {
+          <div class="alert stop">{{ auditDetailError() }}</div>
+        }
+
+        <dl class="audit-detail-summary">
+          <div>
+            <dt>Waktu</dt>
+            <dd>{{ auditLog.createdAt | date: 'dd MMM yyyy, HH:mm:ss' }}</dd>
+          </div>
+          <div>
+            <dt>Aktor</dt>
+            <dd>{{ auditActorLabel(auditLog) }}</dd>
+          </div>
+          <div>
+            <dt>Peran</dt>
+            <dd>{{ auditRoleLabel(auditLog.actorRole) }}</dd>
+          </div>
+          <div>
+            <dt>Entitas</dt>
+            <dd>{{ auditEntityLabel(auditLog.entityType) }} / {{ auditLog.entityId || '-' }}</dd>
+          </div>
+          <div>
+            <dt>Respons</dt>
+            <dd>
+              <span
+                class="status"
+                [class.ok]="auditStatusClass(auditLog.statusCode) === 'ok'"
+                [class.wait]="auditStatusClass(auditLog.statusCode) === 'wait'"
+                [class.stop]="auditStatusClass(auditLog.statusCode) === 'stop'"
+              >
+                {{ auditResultLabel(auditLog.statusCode) }} {{ auditLog.statusCode }}
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt>Alamat IP</dt>
+            <dd>{{ auditLog.ipAddress || '-' }}</dd>
+          </div>
+        </dl>
+
+        <details class="audit-technical-details">
+          <summary>Rincian teknis</summary>
+          <section class="audit-request-context">
+            <h3>Konteks request</h3>
+            <dl>
+              <div>
+                <dt>Metode</dt>
+                <dd>{{ auditMetadataValue(auditLog, 'method') }}</dd>
+              </div>
+              <div>
+                <dt>Path API</dt>
+                <dd>{{ auditMetadataValue(auditLog, 'path') }}</dd>
+              </div>
+              <div>
+                <dt>ID request</dt>
+                <dd>{{ auditMetadataValue(auditLog, 'requestId') }}</dd>
+              </div>
+              <div>
+                <dt>Pesan</dt>
+                <dd>{{ auditMetadataValue(auditLog, 'responseMessage') }}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="audit-metadata">
+            <div>
+              <h3>Metadata tersanitasi</h3>
+              <span>Nilai sensitif disamarkan oleh backend.</span>
+            </div>
+            <pre>{{ formatAuditMetadata(auditLog.metadata) }}</pre>
+          </section>
+        </details>
+      </div>
+
+      <footer>
+        <button
+          type="button"
+          class="btn secondary"
+          [disabled]="auditDetailLoading()"
+          (click)="closeAuditDetail()"
+        >
+          Tutup
+        </button>
+      </footer>
+    </section>
+  </div>
+}
+
+@if (marketOrderAction(); as orderAction) {
+  <app-admin-order-action-dialog
+    [action]="orderAction.action"
+    [subject]="orderAction.subject"
+    [busy]="actionBusy() !== null"
+    [reasonRequired]="true"
+    (confirmed)="confirmMarketOrderAction($event)"
+    (dismissed)="dismissMarketOrderAction()"
+  />
+}
+
+@if (selectedSettlement(); as settlement) {
+  <div class="payment-dialog-backdrop" (click)="dismissMarkAsPaid()">
+    <section
+      class="payment-confirmation-dialog"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="payment-confirmation-title"
+      aria-describedby="payment-confirmation-description"
+      (click)="$event.stopPropagation()"
+    >
+      <header>
+        <div class="payment-confirmation-icon"><svg lucideCheckCircle2 size="25"></svg></div>
+        <button
+          type="button"
+          aria-label="Tutup konfirmasi pembayaran"
+          [disabled]="actionBusy() === 'payment-mark-paid-' + settlement.targetId"
+          (click)="dismissMarkAsPaid()"
+        >
+          <svg lucideX size="20"></svg>
+        </button>
+      </header>
+      <div class="payment-confirmation-body">
+        <p>Konfirmasi pembayaran simulasi</p>
+        <h2 id="payment-confirmation-title">Tandai transaksi ini sebagai lunas?</h2>
+        <p id="payment-confirmation-description">
+          Tindakan ini akan membuat bukti pembayaran, mengonfirmasi pesanan, mencatat audit trail,
+          dan mengirim notifikasi kepada Buyer serta Seller.
+        </p>
+
+        <dl>
+          <div>
+            <dt>Transaksi</dt>
+            <dd>{{ settlement.subject }}</dd>
+          </div>
+          <div>
+            <dt>Buyer</dt>
+            <dd>{{ settlement.buyerLabel }}</dd>
+          </div>
+          <div>
+            <dt>Nominal</dt>
+            <dd>{{ settlement.currency }} {{ settlement.amount | number: '1.0-0' }}</dd>
+          </div>
+        </dl>
+
+        <label class="payment-note-field">
+          <span>Catatan internal <small>Opsional</small></span>
+          <textarea
+            rows="4"
+            maxlength="1000"
+            placeholder="Contoh: pembayaran simulasi telah diverifikasi oleh Admin"
+            [value]="markAsPaidNote()"
+            [attr.aria-invalid]="markAsPaidNoteTouched() && markAsPaidNoteError() ? true : null"
+            (input)="updateMarkAsPaidNote($event)"
+          ></textarea>
+          <small>{{ markAsPaidNote().length }}/1.000 karakter</small>
+        </label>
+        @if (markAsPaidNoteTouched() && markAsPaidNoteError()) {
+          <p class="payment-note-error" role="alert">{{ markAsPaidNoteError() }}</p>
+        }
+
+        <div class="payment-simulation-warning">
+          <svg lucideCreditCard size="18"></svg>
+          Tidak ada perpindahan dana bank. Status ini hanya berlaku di lingkungan simulasi.
+        </div>
+      </div>
+      <footer>
+        <button
+          type="button"
+          class="btn secondary"
+          [disabled]="actionBusy() === 'payment-mark-paid-' + settlement.targetId"
+          (click)="dismissMarkAsPaid()"
+        >
+          Batal
+        </button>
+        <button
+          type="button"
+          class="btn payment-confirm-button"
+          [disabled]="
+            actionBusy() === 'payment-mark-paid-' + settlement.targetId || markAsPaidNoteError()
+          "
+          (click)="confirmMarkAsPaid()"
+        >
+          <svg lucideCheckCircle2 size="17"></svg>
+          {{
+            actionBusy() === 'payment-mark-paid-' + settlement.targetId
+              ? 'Memproses...'
+              : 'Konfirmasi lunas'
+          }}
+        </button>
+      </footer>
+    </section>
+  </div>
+}
 
 @if (cleanupConfirmationOpen()) {
   <div class="dialog-backdrop" (click)="closeCleanupConfirmation()">
@@ -1104,15 +2091,4 @@
       </footer>
     </section>
   </div>
-}
-
-@if (marketOrderAction(); as orderAction) {
-  <app-admin-order-action-dialog
-    [action]="orderAction.action"
-    [subject]="orderAction.subject"
-    [busy]="actionBusy() !== null"
-    [reasonRequired]="true"
-    (confirmed)="confirmMarketOrderAction($event)"
-    (dismissed)="dismissMarketOrderAction()"
-  />
 }

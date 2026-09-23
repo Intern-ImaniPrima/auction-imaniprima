@@ -7,6 +7,7 @@ const { API_PREFIX, routeMounts } = require('./contracts/route-mounts');
 const auditMiddleware = require('./middlewares/audit.middleware');
 const notFoundMiddleware = require('./middlewares/not-found.middleware');
 const errorMiddleware = require('./middlewares/error.middleware');
+const { listingMediaDelivery } = require('./middlewares/listing-media-delivery.middleware');
 const { authRateLimiter, mutationRateLimiter } = require('./middlewares/rate-limit.middleware');
 const { requestContextMiddleware } = require('./middlewares/request-context.middleware');
 const requestLoggerMiddleware = require('./middlewares/request-logger.middleware');
@@ -33,6 +34,7 @@ if (env.rateLimitEnabled && env.nodeEnv !== 'test') {
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.get('/uploads/listings/*', listingMediaDelivery);
 app.use(auditMiddleware);
 
 for (const { basePath, router } of routeMounts) {

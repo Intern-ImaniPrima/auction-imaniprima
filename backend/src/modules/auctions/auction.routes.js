@@ -16,11 +16,21 @@ const router = express.Router();
 
 router.use(authenticate);
 
-router.post('/', authorizeRoles(ROLES.BUYER, ROLES.VENDOR), validateBody(createAuctionSchema), auctionController.create);
+router.post(
+  '/',
+  authorizeRoles(ROLES.BUYER, ROLES.VENDOR),
+  validateBody(createAuctionSchema),
+  auctionController.create
+);
 router.get('/', validateQuery(listAuctionQuerySchema), auctionController.list);
 router.get('/me', validateQuery(listAuctionQuerySchema), auctionController.listMine);
 router.get('/:id', validateParams(auctionIdParamsSchema), auctionController.getById);
-router.patch('/:id', validateParams(auctionIdParamsSchema), validateBody(updateAuctionSchema), auctionController.update);
+router.patch(
+  '/:id',
+  validateParams(auctionIdParamsSchema),
+  validateBody(updateAuctionSchema),
+  auctionController.update
+);
 router.patch('/:id/publish', validateParams(auctionIdParamsSchema), auctionController.publish);
 router.patch('/:id/cancel', validateParams(auctionIdParamsSchema), auctionController.cancel);
 router.patch(

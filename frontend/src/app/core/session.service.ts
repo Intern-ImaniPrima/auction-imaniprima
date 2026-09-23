@@ -2,7 +2,7 @@ import { Injectable, effect, inject, signal } from '@angular/core';
 import { Observable, catchError, map, of, tap } from 'rxjs';
 
 import { ApiClientService } from './api-client.service';
-import { AuthData, RoleName, User } from './models';
+import { AuthData, RoleName, User, VerificationStatus } from './models';
 
 export type SessionMode = 'guest' | 'demo' | 'api';
 
@@ -12,7 +12,7 @@ const GUEST_USER: User = {
   email: '-',
   verificationStatus: 'UNVERIFIED',
   status: 'ACTIVE',
-  roles: []
+  roles: [],
 };
 
 const DEMO_USERS: Record<RoleName, User> = {
@@ -22,7 +22,7 @@ const DEMO_USERS: Record<RoleName, User> = {
     email: 'buyer.demo@imaniprima.local',
     verificationStatus: 'VERIFIED',
     status: 'ACTIVE',
-    roles: ['BUYER']
+    roles: ['BUYER'],
   },
   VENDOR: {
     id: 'demo-vendor',
@@ -30,7 +30,7 @@ const DEMO_USERS: Record<RoleName, User> = {
     email: 'vendor.demo@imaniprima.local',
     verificationStatus: 'VERIFIED',
     status: 'ACTIVE',
-    roles: ['VENDOR']
+    roles: ['VENDOR'],
   },
   ADMIN: {
     id: 'demo-admin',
@@ -38,8 +38,8 @@ const DEMO_USERS: Record<RoleName, User> = {
     email: 'admin.demo@imaniprima.local',
     verificationStatus: 'VERIFIED',
     status: 'ACTIVE',
-    roles: ['ADMIN']
-  }
+    roles: ['ADMIN'],
+  },
 };
 
 const ACCESS_TOKEN_KEY = 'auction_access_token';
@@ -48,14 +48,16 @@ const SESSION_USER_KEY = 'auction_session_user';
 const SESSION_MODE_KEY = 'auction_session_mode';
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class SessionService {
   private readonly api = inject(ApiClientService);
   private readonly storedUser = this.readStoredUser();
   private readonly hasStoredToken = Boolean(this.api.getAccessToken());
 
-  readonly user = signal<User>(this.hasStoredToken && this.storedUser ? this.storedUser : GUEST_USER);
+  readonly user = signal<User>(
+    this.hasStoredToken && this.storedUser ? this.storedUser : GUEST_USER,
+  );
   readonly mode = signal<SessionMode>(this.hasStoredToken && this.storedUser ? 'api' : 'guest');
 
   constructor() {
@@ -78,13 +80,35 @@ export class SessionService {
   }
 
   login(email: string, password: string): Observable<AuthData> {
-    return this.api.post<AuthData>('/auth/login', { email, password }).pipe(tap((data) => this.setApiSession(data)));
+    return this.api
+      .post<AuthData>('/auth/login', { email, password })
+      .pipe(tap((data) => this.setApiSession(data)));
   }
 
-  register(name: string, email: string, password: string, role: 'BUYER' | 'VENDOR'): Observable<AuthData> {
+  register(
+    name: string,
+    email: string,
+    password: string,
+    role: 'BUYER' | 'VENDOR',
+  ): Observable<AuthData> {
     return this.api
       .post<AuthData>('/auth/register', { name, email, password, role })
       .pipe(tap((data) => this.setApiSession(data)));
+  }
+
+  refreshCurrentUser(): Observable<User> {
+    if (this.mode() !== 'api') {
+      return of(this.user());
+    }
+
+    return this.api.get<User>('/users/me').pipe(tap((user) => this.storeCurrentUser(user)));
+  }
+
+  updateVerificationStatus(status: VerificationStatus): void {
+    this.storeCurrentUser({
+      ...this.user(),
+      verificationStatus: status,
+    });
   }
 
   useDemo(role: RoleName): void {
@@ -100,7 +124,7 @@ export class SessionService {
       return this.api.post<{ revoked: boolean }>('/auth/logout', { refreshToken }).pipe(
         catchError(() => of({ revoked: false })),
         tap(() => this.setGuestSession()),
-        map(() => undefined)
+        map(() => undefined),
       );
     }
 
@@ -126,10 +150,17 @@ export class SessionService {
   private setApiSession(data: AuthData): void {
     this.api.setAccessToken(data.tokens.accessToken);
     localStorage.setItem(REFRESH_TOKEN_KEY, data.tokens.refreshToken);
-    localStorage.setItem(SESSION_USER_KEY, JSON.stringify(data.user));
     localStorage.setItem(SESSION_MODE_KEY, 'api');
     this.mode.set('api');
-    this.user.set(data.user);
+    this.storeCurrentUser(data.user);
+  }
+
+  private storeCurrentUser(user: User): void {
+    this.user.set(user);
+
+    if (this.mode() === 'api') {
+      localStorage.setItem(SESSION_USER_KEY, JSON.stringify(user));
+    }
   }
 
   private setDemoSession(role: RoleName): void {

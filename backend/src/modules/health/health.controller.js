@@ -42,17 +42,17 @@ async function readiness(req, res, next) {
 
 async function databaseHealth(req, res, next) {
   try {
-    const result = await healthService.getReadiness();
-    const database = result.data.checks.database;
+    const database = await healthService.checkDatabase();
+    const timestamp = new Date().toISOString();
 
-    if (!result.ready) {
+    if (database.status !== 'ok') {
       return res.status(503).json({
         success: false,
         message: 'Database connection is unavailable',
         data: {
           database: 'postgresql',
           ...database,
-          timestamp: result.data.timestamp
+          timestamp
         },
         requestId: req.id || null
       });
@@ -64,7 +64,7 @@ async function databaseHealth(req, res, next) {
         database: 'postgresql',
         status: 'ok',
         latencyMs: database.latencyMs,
-        timestamp: result.data.timestamp
+        timestamp
       }
     });
   } catch (error) {

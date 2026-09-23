@@ -9,7 +9,7 @@ import {
   Availability,
   AvailabilityStatus,
   Category,
-  PageResult
+  PageResult,
 } from './models';
 
 export interface SellerListingFilters {
@@ -57,7 +57,7 @@ export interface UpdateAvailabilityPayload {
 }
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class SellerApiService {
   private readonly api = inject(ApiClientService);
@@ -96,6 +96,20 @@ export class SellerApiService {
     return this.api.patch<Asset>(`/assets/${id}/archive`);
   }
 
+  uploadListingImage(id: string, file: File): Observable<Asset> {
+    const body = new FormData();
+    body.append('image', file);
+    return this.api.post<Asset>(`/assets/${id}/media`, body);
+  }
+
+  removeListingImage(id: string, mediaId: string): Observable<Asset> {
+    return this.api.delete<Asset>(`/assets/${id}/media/${mediaId}`);
+  }
+
+  reorderListingImages(id: string, mediaIds: string[]): Observable<Asset> {
+    return this.api.patch<Asset>(`/assets/${id}/media/order`, { mediaIds });
+  }
+
   listCategories(): Observable<PageResult<Category>> {
     return this.api.get<PageResult<Category>>('/categories?includeAttributes=true&limit=100');
   }
@@ -104,24 +118,27 @@ export class SellerApiService {
     return this.api.get<PageResult<Availability>>(`/assets/${assetId}/availabilities?limit=100`);
   }
 
-  createAvailability(assetId: string, payload: CreateAvailabilityPayload): Observable<Availability> {
+  createAvailability(
+    assetId: string,
+    payload: CreateAvailabilityPayload,
+  ): Observable<Availability> {
     return this.api.post<Availability>(`/assets/${assetId}/availabilities`, payload);
   }
 
   updateAvailability(
     assetId: string,
     availabilityId: string,
-    payload: UpdateAvailabilityPayload
+    payload: UpdateAvailabilityPayload,
   ): Observable<Availability> {
     return this.api.patch<Availability>(
       `/assets/${assetId}/availabilities/${availabilityId}`,
-      payload
+      payload,
     );
   }
 
   cancelAvailability(assetId: string, availabilityId: string): Observable<Availability> {
     return this.api.patch<Availability>(
-      `/assets/${assetId}/availabilities/${availabilityId}/cancel`
+      `/assets/${assetId}/availabilities/${availabilityId}/cancel`,
     );
   }
 }

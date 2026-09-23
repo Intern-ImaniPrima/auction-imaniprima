@@ -18,8 +18,8 @@ jest.mock('../../../config/prisma', () => ({
 }));
 
 jest.mock('../../../utils/file-storage', () => ({
+  createStoredFileDownload: jest.fn(),
   deleteStoredFile: jest.fn(),
-  resolveStoredFile: jest.fn(),
   saveVerificationDocument: jest.fn()
 }));
 
@@ -84,9 +84,10 @@ describe('Verification service', () => {
       size: 12,
       storageUrl: 'storage://verifications/document.pdf'
     });
-    fileStorage.resolveStoredFile.mockReturnValue({
+    fileStorage.createStoredFileDownload.mockResolvedValue({
+      mode: 'local',
       absolutePath: 'D:\\uploads\\verifications\\document.pdf',
-      relativePath: 'verifications/document.pdf'
+      downloadName: `${VERIFICATION_DOCUMENT_TYPES.COMPANY_LEGAL_DOCUMENT.toLowerCase()}-${verificationId}.pdf`
     });
   });
 
@@ -367,23 +368,35 @@ describe('Verification service', () => {
   });
 
   it('returns stored verification document for owner', async () => {
-    prisma.verificationRequest.findUnique.mockResolvedValue(createVerificationRequest({
-      documentUrl: 'storage://verifications/document.pdf'
-    }));
+    prisma.verificationRequest.findUnique.mockResolvedValue(
+      createVerificationRequest({
+        documentUrl: 'storage://verifications/document.pdf'
+      })
+    );
 
     const result = await verificationService.getDocument(verificationId, {
       userId,
       roles: ['BUYER']
     });
 
-    expect(fileStorage.resolveStoredFile).toHaveBeenCalledWith('storage://verifications/document.pdf');
-    expect(result.downloadName).toBe(`${VERIFICATION_DOCUMENT_TYPES.COMPANY_LEGAL_DOCUMENT.toLowerCase()}-${verificationId}.pdf`);
+    expect(fileStorage.createStoredFileDownload).toHaveBeenCalledWith(
+      'storage://verifications/document.pdf',
+      {
+        disposition: 'attachment',
+        downloadName: `${VERIFICATION_DOCUMENT_TYPES.COMPANY_LEGAL_DOCUMENT.toLowerCase()}-${verificationId}.pdf`
+      }
+    );
+    expect(result.downloadName).toBe(
+      `${VERIFICATION_DOCUMENT_TYPES.COMPANY_LEGAL_DOCUMENT.toLowerCase()}-${verificationId}.pdf`
+    );
   });
 
   it('blocks verification document access for unrelated users', async () => {
-    prisma.verificationRequest.findUnique.mockResolvedValue(createVerificationRequest({
-      userId: '44444444-4444-4444-8444-444444444444'
-    }));
+    prisma.verificationRequest.findUnique.mockResolvedValue(
+      createVerificationRequest({
+        userId: '44444444-4444-4444-8444-444444444444'
+      })
+    );
 
     await expect(
       verificationService.getDocument(verificationId, {

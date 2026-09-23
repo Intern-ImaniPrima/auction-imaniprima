@@ -220,7 +220,11 @@ async function refresh(payload) {
   try {
     decoded = verifyRefreshToken(payload.refreshToken);
   } catch (error) {
-    if (error.statusCode !== 401 && error.name !== 'JsonWebTokenError' && error.name !== 'TokenExpiredError') {
+    if (
+      error.statusCode !== 401 &&
+      error.name !== 'JsonWebTokenError' &&
+      error.name !== 'TokenExpiredError'
+    ) {
       throw error;
     }
 

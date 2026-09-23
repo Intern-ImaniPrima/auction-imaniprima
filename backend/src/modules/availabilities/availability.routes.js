@@ -25,13 +25,22 @@ router.post(
   validateBody(createAvailabilitySchema),
   availabilityController.create
 );
-router.get('/', validateParams(assetAvailabilityParamsSchema), validateQuery(listAvailabilityQuerySchema), availabilityController.list);
+router.get(
+  '/',
+  validateParams(assetAvailabilityParamsSchema),
+  validateQuery(listAvailabilityQuerySchema),
+  availabilityController.list
+);
 router.patch(
   '/:availabilityId',
   validateParams(availabilityIdParamsSchema),
   validateBody(updateAvailabilitySchema),
   availabilityController.update
 );
-router.patch('/:availabilityId/cancel', validateParams(availabilityIdParamsSchema), availabilityController.cancel);
+router.patch(
+  '/:availabilityId/cancel',
+  validateParams(availabilityIdParamsSchema),
+  availabilityController.cancel
+);
 
 module.exports = router;

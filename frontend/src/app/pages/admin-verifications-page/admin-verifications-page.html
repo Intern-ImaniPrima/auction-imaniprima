@@ -1,0 +1,538 @@
+<div class="admin-verification-page admin-review-page">
+  <header class="workspace-header">
+    <div>
+      <p class="eyebrow">Administrasi / Verifikasi akun</p>
+      <h1>Review verifikasi</h1>
+      <p>Periksa identitas buyer dan legalitas seller sebelum mengaktifkan status terverifikasi.</p>
+    </div>
+    <button type="button" class="refresh-button" [disabled]="loading()" (click)="load(true)">
+      <svg lucideRefreshCw size="18"></svg>
+      <span>{{ loading() ? 'Memuat' : 'Perbarui' }}</span>
+    </button>
+  </header>
+
+  @if (notice()) {
+    <div class="feedback success" role="status">
+      <svg lucideCheckCircle2 size="19"></svg>
+      <span>{{ notice() }}</span>
+    </div>
+  }
+  @if (error()) {
+    <div class="feedback error" role="alert">
+      <svg lucideXCircle size="19"></svg>
+      <span>{{ error() }}</span>
+    </div>
+  }
+
+  <section class="review-brief" aria-label="Ringkasan verifikasi">
+    <div class="brief-focus">
+      <span class="brief-icon"><svg lucideShieldCheck size="22"></svg></span>
+      <div>
+        <span class="brief-label">Prioritas verifikasi</span>
+        <div class="brief-headline">
+          <strong>{{ counts().PENDING }}</strong>
+          <h2>pengajuan menunggu keputusan</h2>
+        </div>
+        <p>Pastikan identitas, status akun, dan dokumen pendukung konsisten sebelum disetujui.</p>
+      </div>
+    </div>
+    <dl class="brief-stats">
+      <div>
+        <dt>Disetujui</dt>
+        <dd>{{ counts().APPROVED }}</dd>
+        <small>akun telah terverifikasi</small>
+      </div>
+      <div>
+        <dt>Ditolak</dt>
+        <dd>{{ counts().REJECTED }}</dd>
+        <small>memerlukan pengajuan ulang</small>
+      </div>
+      <div>
+        <dt>Seluruh pengajuan</dt>
+        <dd>{{ counts().ALL }}</dd>
+        <small>tercatat dalam riwayat</small>
+      </div>
+    </dl>
+  </section>
+
+  <section class="workspace-tools" aria-label="Pencarian dan filter verifikasi">
+    <label class="search-field">
+      <span>Cari pengajuan</span>
+      <div>
+        <svg lucideSearch size="18"></svg>
+        <input
+          type="search"
+          placeholder="Nama, email, perusahaan, atau nomor dokumen"
+          [value]="searchQuery()"
+          (input)="setSearch($event)"
+        />
+      </div>
+    </label>
+
+    <div class="filter-field">
+      <span>Filter status</span>
+      <div class="status-filters" role="tablist" aria-label="Status pengajuan">
+        @for (filter of filters; track filter.value) {
+          <button
+            type="button"
+            role="tab"
+            [class.active]="activeFilter() === filter.value"
+            [attr.aria-selected]="activeFilter() === filter.value"
+            (click)="setFilter(filter.value)"
+          >
+            <span>{{ filter.label }}</span>
+            <strong>{{ filterCount(filter.value) }}</strong>
+          </button>
+        }
+      </div>
+    </div>
+  </section>
+
+  <section class="review-workspace">
+    <aside class="request-queue review-queue" aria-label="Antrean pengajuan verifikasi">
+      <header>
+        <div>
+          <span>Antrean verifikasi</span>
+          <strong>{{ filteredRequests().length }} pengajuan</strong>
+        </div>
+        @if (activeFilter() === 'PENDING' && counts().PENDING > 0) {
+          <span class="queue-priority">
+            <svg lucideClock3 size="15"></svg>
+            Paling baru
+          </span>
+        }
+      </header>
+
+      @if (loading()) {
+        <div class="queue-loading" role="status">
+          <span></span>
+          <span></span>
+          <span></span>
+          <p>Memuat antrean verifikasi...</p>
+        </div>
+      } @else if (filteredRequests().length > 0) {
+        <div class="queue-items">
+          @for (request of filteredRequests(); track request.id) {
+            <button
+              type="button"
+              class="queue-item"
+              [class.active]="isSelected(request)"
+              [attr.aria-pressed]="isSelected(request)"
+              (click)="selectRequest(request)"
+            >
+              <span
+                class="applicant-icon queue-icon"
+                [class.business]="verificationKind(request) === 'KYB'"
+              >
+                @if (verificationKind(request) === 'KYB') {
+                  <svg lucideBuilding2 size="19"></svg>
+                } @else {
+                  <svg lucideUserRound size="19"></svg>
+                }
+              </span>
+              <span class="queue-copy">
+                <span class="queue-name">{{ applicantName(request) }}</span>
+                <span class="queue-kind">
+                  {{ verificationKind(request) }} {{ verificationSubjectLabel(request) }}
+                  <span aria-hidden="true">|</span>
+                  {{ documentTypeLabel(request.documentType) }}
+                </span>
+                <span>{{
+                  request.user?.email || request.documentNumber || shortReference(request.id)
+                }}</span>
+                <span class="queue-time">{{ request.createdAt | date: 'dd MMM yyyy, HH:mm' }}</span>
+              </span>
+              <span class="queue-signals">
+                <span
+                  class="request-status"
+                  [class.approved]="request.status === 'APPROVED'"
+                  [class.rejected]="request.status === 'REJECTED'"
+                >
+                  {{ statusLabel(request.status) }}
+                </span>
+                <small [class.ready]="verificationIssueCount(request) === 0">
+                  @if (verificationIssueCount(request) === 0) {
+                    4/4 kontrol
+                  } @else {
+                    {{ verificationIssueCount(request) }} perlu perhatian
+                  }
+                </small>
+              </span>
+            </button>
+          }
+        </div>
+      } @else {
+        <div class="queue-empty">
+          <span><svg lucideShieldCheck size="25"></svg></span>
+          <strong>Tidak ada pengajuan</strong>
+          <p>
+            {{
+              searchQuery()
+                ? 'Tidak ada hasil yang cocok dengan pencarian.'
+                : 'Antrean untuk status ini masih kosong.'
+            }}
+          </p>
+        </div>
+      }
+    </aside>
+
+    <article class="review-detail">
+      @if (selectedRequest(); as request) {
+        <header class="detail-header">
+          <div>
+            <div class="detail-labels">
+              <span class="verification-kind">
+                {{ verificationKind(request) }} {{ verificationSubjectLabel(request) }}
+              </span>
+              <span
+                class="request-status"
+                [class.approved]="request.status === 'APPROVED'"
+                [class.rejected]="request.status === 'REJECTED'"
+              >
+                {{ statusLabel(request.status) }}
+              </span>
+            </div>
+            <h2>{{ applicantName(request) }}</h2>
+            <p>Pengajuan {{ request.createdAt | date: 'dd MMMM yyyy, HH:mm' }}</p>
+          </div>
+          <span class="detail-id">ID #{{ shortReference(request.id) }}</span>
+        </header>
+
+        <section class="review-checklist" aria-label="Checklist verifikasi akun">
+          <header>
+            <div>
+              <span>Checklist verifikasi</span>
+              <h3>Empat titik kontrol sebelum akun diverifikasi</h3>
+            </div>
+            <strong>{{ verificationReadyCount(request) }}/4 siap</strong>
+          </header>
+          <div class="checklist-items">
+            <div [class.complete]="accountReviewReady(request)">
+              <span class="check-marker">
+                @if (accountReviewReady(request)) {
+                  <svg lucideCheckCircle2 size="18"></svg>
+                } @else {
+                  <svg lucideClock3 size="18"></svg>
+                }
+              </span>
+              <div>
+                <strong>Akun</strong>
+                <small>{{
+                  accountReviewReady(request) ? 'Data akun aktif' : 'Perlu diperiksa'
+                }}</small>
+              </div>
+            </div>
+            <div [class.complete]="applicantReviewReady(request)">
+              <span class="check-marker">
+                @if (applicantReviewReady(request)) {
+                  <svg lucideCheckCircle2 size="18"></svg>
+                } @else {
+                  <svg lucideClock3 size="18"></svg>
+                }
+              </span>
+              <div>
+                <strong>Pemohon</strong>
+                <small>{{
+                  applicantReviewReady(request)
+                    ? verificationKind(request) + ' teridentifikasi'
+                    : 'Identitas belum lengkap'
+                }}</small>
+              </div>
+            </div>
+            <div [class.complete]="documentIdentityReady(request)">
+              <span class="check-marker">
+                @if (documentIdentityReady(request)) {
+                  <svg lucideCheckCircle2 size="18"></svg>
+                } @else {
+                  <svg lucideClock3 size="18"></svg>
+                }
+              </span>
+              <div>
+                <strong>Nomor dokumen</strong>
+                <small>{{
+                  documentIdentityReady(request) ? 'Tercatat' : 'Belum dicantumkan'
+                }}</small>
+              </div>
+            </div>
+            <div [class.complete]="documentFileReady(request)">
+              <span class="check-marker">
+                @if (documentFileReady(request)) {
+                  <svg lucideCheckCircle2 size="18"></svg>
+                } @else {
+                  <svg lucideClock3 size="18"></svg>
+                }
+              </span>
+              <div>
+                <strong>File dokumen</strong>
+                <small>{{
+                  documentFileReady(request) ? 'Siap diperiksa' : 'File belum lengkap'
+                }}</small>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="detail-body">
+          <section class="applicant-section">
+            <h3>Data pemohon</h3>
+            <dl class="information-grid">
+              <div>
+                <dt>Nama akun</dt>
+                <dd>{{ request.user?.name || '-' }}</dd>
+              </div>
+              <div>
+                <dt>Email</dt>
+                <dd>{{ request.user?.email || '-' }}</dd>
+              </div>
+              <div>
+                <dt>Perusahaan</dt>
+                <dd>
+                  {{
+                    verificationKind(request) === 'KYB'
+                      ? request.companyName || 'Tidak dicantumkan'
+                      : 'Tidak berlaku untuk KYC'
+                  }}
+                </dd>
+              </div>
+              <div>
+                <dt>Status akun</dt>
+                <dd>{{ accountStatusLabel(request.user?.status) }}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="document-section">
+            <div class="section-heading">
+              <div>
+                <h3>Dokumen verifikasi</h3>
+                <p>{{ documentTypeLabel(request.documentType) }}</p>
+              </div>
+              <div class="document-actions">
+                <button
+                  type="button"
+                  class="preview-button"
+                  [disabled]="previewBusyId() !== null"
+                  (click)="previewDocument(request)"
+                >
+                  <svg lucideEye size="17"></svg>
+                  <span>{{
+                    previewBusyId() === request.id ? 'Membuka' : 'Pratinjau dokumen'
+                  }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="download-button"
+                  [disabled]="downloadBusyId() !== null"
+                  (click)="downloadDocument(request)"
+                >
+                  <svg lucideDownload size="17"></svg>
+                  <span>{{ downloadBusyId() === request.id ? 'Mengunduh' : 'Unduh dokumen' }}</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="document-file">
+              <span><svg lucideFileText size="23"></svg></span>
+              <div>
+                <strong>{{ request.documentOriginalName || 'Dokumen verifikasi' }}</strong>
+                <p>
+                  {{ request.documentMimeType || 'Tipe file tidak tersedia' }} |
+                  {{ fileSize(request.documentSizeBytes) }}
+                </p>
+              </div>
+            </div>
+
+            <dl class="document-metadata">
+              <div>
+                <dt>Jenis dokumen</dt>
+                <dd>{{ documentTypeLabel(request.documentType) }}</dd>
+              </div>
+              <div>
+                <dt>Nomor dokumen</dt>
+                <dd>{{ request.documentNumber || 'Tidak dicantumkan' }}</dd>
+              </div>
+            </dl>
+
+            <div class="submitted-note">
+              <span>Catatan pemohon</span>
+              <p>{{ request.submittedNote || 'Tidak ada catatan tambahan.' }}</p>
+            </div>
+          </section>
+
+          @if (request.status === 'PENDING') {
+            <section class="decision-section">
+              <div>
+                <h3>Keputusan review</h3>
+                <p>Catatan wajib diisi ketika pengajuan ditolak.</p>
+              </div>
+
+              <div class="decision-readiness" [class.ready]="verificationIssueCount(request) === 0">
+                @if (verificationIssueCount(request) === 0) {
+                  <svg lucideCheckCircle2 size="20"></svg>
+                  <div>
+                    <strong>Seluruh kontrol awal sudah tersedia</strong>
+                    <p>
+                      Admin tetap perlu mencocokkan identitas dengan isi dokumen sebelum menyetujui.
+                    </p>
+                  </div>
+                } @else {
+                  <svg lucideClock3 size="20"></svg>
+                  <div>
+                    <strong>{{ verificationIssueCount(request) }} kontrol perlu perhatian</strong>
+                    <p>
+                      Periksa kembali data akun dan dokumen, lalu berikan catatan yang dapat
+                      ditindaklanjuti pemohon.
+                    </p>
+                  </div>
+                }
+              </div>
+
+              <label for="review-note">
+                <span>Catatan untuk pemohon</span>
+                <textarea
+                  id="review-note"
+                  rows="4"
+                  maxlength="1000"
+                  placeholder="Tuliskan hasil pemeriksaan atau bagian yang perlu diperbaiki"
+                  [value]="reviewNote()"
+                  (input)="updateReviewNote($event)"
+                ></textarea>
+                <small [class.invalid]="reviewError()">
+                  {{ reviewError() || reviewNoteLength() + '/1000 karakter' }}
+                </small>
+              </label>
+
+              @if (!pendingDecision()) {
+                <div class="decision-actions">
+                  <button
+                    type="button"
+                    class="reject-button"
+                    [disabled]="reviewBusy()"
+                    (click)="beginDecision('REJECT')"
+                  >
+                    <svg lucideXCircle size="18"></svg>
+                    Tolak
+                  </button>
+                  <button
+                    type="button"
+                    class="approve-button"
+                    [disabled]="reviewBusy()"
+                    (click)="beginDecision('APPROVE')"
+                  >
+                    <svg lucideCheckCircle2 size="18"></svg>
+                    Setujui
+                  </button>
+                </div>
+              } @else {
+                <div
+                  class="decision-confirmation"
+                  [class.reject]="pendingDecision() === 'REJECT'"
+                  role="alert"
+                >
+                  <div>
+                    <strong>
+                      {{
+                        pendingDecision() === 'APPROVE'
+                          ? 'Setujui pengajuan ini?'
+                          : 'Tolak pengajuan ini?'
+                      }}
+                    </strong>
+                    <p>
+                      {{
+                        pendingDecision() === 'APPROVE'
+                          ? 'Status akun pemohon akan menjadi terverifikasi.'
+                          : 'Pemohon akan menerima catatan dan dapat mengajukan perbaikan.'
+                      }}
+                    </p>
+                  </div>
+                  <div>
+                    <button type="button" class="cancel-button" (click)="cancelDecision()">
+                      Kembali
+                    </button>
+                    <button
+                      type="button"
+                      class="confirm-button"
+                      [class.reject]="pendingDecision() === 'REJECT'"
+                      [disabled]="reviewBusy()"
+                      (click)="confirmDecision()"
+                    >
+                      {{
+                        reviewBusy()
+                          ? 'Menyimpan'
+                          : pendingDecision() === 'APPROVE'
+                            ? 'Konfirmasi setujui'
+                            : 'Konfirmasi tolak'
+                      }}
+                    </button>
+                  </div>
+                </div>
+              }
+            </section>
+          } @else {
+            <section class="review-result">
+              <div class="result-heading">
+                @if (request.status === 'APPROVED') {
+                  <span class="result-icon approved"><svg lucideCheckCircle2 size="20"></svg></span>
+                } @else {
+                  <span class="result-icon rejected"><svg lucideXCircle size="20"></svg></span>
+                }
+                <div>
+                  <h3>Hasil review</h3>
+                  <p>
+                    {{ request.reviewer?.name || 'Administrator' }} |
+                    {{ request.reviewedAt | date: 'dd MMMM yyyy, HH:mm' }}
+                  </p>
+                </div>
+              </div>
+              <blockquote>
+                {{ request.reviewNote || 'Tidak ada catatan review.' }}
+              </blockquote>
+            </section>
+          }
+        </div>
+      } @else {
+        <div class="detail-empty">
+          <span><svg lucideFileText size="29"></svg></span>
+          <h2>Pilih pengajuan</h2>
+          <p>Detail pemohon, dokumen, dan keputusan review akan tampil di area ini.</p>
+        </div>
+      }
+    </article>
+  </section>
+
+  @if (documentPreview(); as preview) {
+    <div class="document-preview-backdrop" (click)="closeDocumentPreview()">
+      <section
+        class="document-preview-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="document-preview-title"
+        (click)="$event.stopPropagation()"
+      >
+        <header>
+          <div>
+            <p>Pratinjau dokumen terautentikasi</p>
+            <h2 id="document-preview-title">{{ preview.name }}</h2>
+            <span>{{ preview.mimeType }}</span>
+          </div>
+          <button
+            type="button"
+            class="preview-close-button"
+            aria-label="Tutup pratinjau dokumen"
+            (click)="closeDocumentPreview()"
+          >
+            <svg lucideX size="20"></svg>
+          </button>
+        </header>
+
+        <div class="document-preview-canvas" [class.image-preview]="isImagePreview(preview)">
+          @if (isImagePreview(preview)) {
+            <img [src]="preview.objectUrl" [alt]="'Pratinjau ' + preview.name" />
+          } @else {
+            <iframe [src]="preview.safeUrl" [title]="'Pratinjau ' + preview.name"></iframe>
+          }
+        </div>
+      </section>
+    </div>
+  }
+</div>

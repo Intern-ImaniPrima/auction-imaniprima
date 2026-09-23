@@ -1,0 +1,639 @@
+<div class="admin-listings-page admin-review-page">
+  <header class="workspace-header">
+    <div>
+      <p class="eyebrow">Administrasi / Review listing</p>
+      <h1>Review listing</h1>
+      <p>Periksa informasi layanan, kategori, atribut, dan media sebelum listing ditayangkan.</p>
+    </div>
+    <button type="button" class="refresh-button" [disabled]="loading()" (click)="load(true)">
+      <svg lucideRefreshCw size="18"></svg>
+      <span>{{ loading() ? 'Memuat' : 'Perbarui' }}</span>
+    </button>
+  </header>
+
+  @if (notice()) {
+    <div class="feedback success" role="status">
+      <svg lucideCheckCircle2 size="19"></svg>
+      <span>{{ notice() }}</span>
+    </div>
+  }
+  @if (error()) {
+    <div class="feedback error" role="alert">
+      <svg lucideXCircle size="19"></svg>
+      <span>{{ error() }}</span>
+    </div>
+  }
+
+  <section class="review-brief" aria-label="Ringkasan review listing">
+    <div class="brief-focus">
+      <span class="brief-icon"><svg lucideClock3 size="22"></svg></span>
+      <div>
+        <span class="brief-label">Prioritas antrean</span>
+        <div class="brief-headline">
+          <strong>{{ counts().PENDING_APPROVAL }}</strong>
+          <h2>listing menunggu keputusan</h2>
+        </div>
+        <p>Periksa seller, informasi layanan, atribut kategori, dan media sebelum tayang.</p>
+      </div>
+    </div>
+    <dl class="brief-stats">
+      <div>
+        <dt>Aktif</dt>
+        <dd>{{ counts().ACTIVE }}</dd>
+        <small>dapat ditemukan buyer</small>
+      </div>
+      <div>
+        <dt>Ditolak</dt>
+        <dd>{{ counts().REJECTED }}</dd>
+        <small>menunggu perbaikan seller</small>
+      </div>
+      <div>
+        <dt>Seluruh listing</dt>
+        <dd>{{ counts().ALL }}</dd>
+        <small>tercatat di marketplace</small>
+      </div>
+    </dl>
+  </section>
+
+  <section class="workspace-tools" aria-label="Pencarian dan filter listing">
+    <label class="search-field">
+      <span>Cari listing</span>
+      <div>
+        <svg lucideSearch size="18"></svg>
+        <input
+          type="search"
+          placeholder="Nama listing, seller, kategori, atau lokasi"
+          [value]="searchQuery()"
+          (input)="setSearch($event)"
+        />
+      </div>
+    </label>
+
+    <div class="filter-field">
+      <span>Filter status</span>
+      <div class="status-filters" role="tablist" aria-label="Status listing">
+        @for (filter of filters; track filter.value) {
+          <button
+            type="button"
+            role="tab"
+            [class.active]="activeFilter() === filter.value"
+            [attr.aria-selected]="activeFilter() === filter.value"
+            (click)="setFilter(filter.value)"
+          >
+            <span>{{ filter.label }}</span>
+            <strong>{{ filterCount(filter.value) }}</strong>
+          </button>
+        }
+      </div>
+    </div>
+  </section>
+
+  <section class="review-workspace">
+    <aside class="listing-queue review-queue" aria-label="Antrean listing">
+      <header>
+        <div>
+          <span>Antrean review</span>
+          <strong>{{ filteredAssets().length }} listing</strong>
+        </div>
+        @if (activeFilter() === 'PENDING_APPROVAL' && counts().PENDING_APPROVAL > 0) {
+          <span class="queue-priority">
+            <svg lucideClock3 size="15"></svg>
+            Paling baru
+          </span>
+        }
+      </header>
+
+      @if (loading()) {
+        <div class="queue-loading" role="status">
+          <span></span>
+          <span></span>
+          <span></span>
+          <p>Memuat antrean listing...</p>
+        </div>
+      } @else if (filteredAssets().length > 0) {
+        <div class="queue-items">
+          @for (asset of filteredAssets(); track asset.id) {
+            <button
+              type="button"
+              class="queue-item"
+              [class.active]="isSelected(asset)"
+              [attr.aria-pressed]="isSelected(asset)"
+              (click)="selectAsset(asset)"
+            >
+              <span class="listing-icon queue-icon"><svg lucideWarehouse size="19"></svg></span>
+              <span class="queue-copy">
+                <span class="queue-name">{{ asset.name }}</span>
+                <span>{{ asset.owner?.name || asset.ownerId }}</span>
+                <span>{{ asset.category?.name || assetTypeLabel(asset.assetType) }}</span>
+                <span class="queue-time">
+                  {{ asset.submittedAt || asset.createdAt | date: 'dd MMM yyyy, HH:mm' }}
+                </span>
+              </span>
+              <span class="queue-signals">
+                <span
+                  class="listing-status"
+                  [class.active-status]="asset.status === 'ACTIVE'"
+                  [class.rejected]="asset.status === 'REJECTED'"
+                  [class.neutral]="
+                    asset.status !== 'PENDING_APPROVAL' &&
+                    asset.status !== 'ACTIVE' &&
+                    asset.status !== 'REJECTED'
+                  "
+                >
+                  {{ statusLabel(asset.status) }}
+                </span>
+                <small [class.ready]="listingReviewIssueCount(asset) === 0">
+                  @if (listingReviewIssueCount(asset) === 0) {
+                    4/4 kontrol
+                  } @else {
+                    {{ listingReviewIssueCount(asset) }} perlu perhatian
+                  }
+                </small>
+              </span>
+            </button>
+          }
+        </div>
+      } @else {
+        <div class="queue-empty">
+          <span><svg lucideWarehouse size="25"></svg></span>
+          <strong>Tidak ada listing</strong>
+          <p>
+            {{
+              searchQuery()
+                ? 'Tidak ada hasil yang cocok dengan pencarian.'
+                : 'Antrean untuk status ini masih kosong.'
+            }}
+          </p>
+        </div>
+      }
+    </aside>
+
+    <article class="listing-detail review-detail">
+      @if (selectedAsset(); as asset) {
+        <header class="detail-header">
+          <div>
+            <div class="detail-labels">
+              <span class="category-label">
+                {{ asset.category?.name || assetTypeLabel(asset.assetType) }}
+              </span>
+              <span
+                class="listing-status"
+                [class.active-status]="asset.status === 'ACTIVE'"
+                [class.rejected]="asset.status === 'REJECTED'"
+                [class.neutral]="
+                  asset.status !== 'PENDING_APPROVAL' &&
+                  asset.status !== 'ACTIVE' &&
+                  asset.status !== 'REJECTED'
+                "
+              >
+                {{ statusLabel(asset.status) }}
+              </span>
+            </div>
+            <h2>{{ asset.name }}</h2>
+            <p>Diajukan {{ asset.submittedAt || asset.createdAt | date: 'dd MMMM yyyy, HH:mm' }}</p>
+          </div>
+          <span class="detail-id">ID #{{ shortReference(asset.id) }}</span>
+        </header>
+
+        <section class="review-checklist" aria-label="Checklist penerbitan listing">
+          <header>
+            <div>
+              <span>Checklist penerbitan</span>
+              <h3>Empat titik kontrol sebelum listing tayang</h3>
+            </div>
+            <strong>{{ listingReadyCount(asset) }}/4 siap</strong>
+          </header>
+          <div class="checklist-items">
+            <div [class.complete]="sellerReviewReady(asset)">
+              <span class="check-marker">
+                @if (sellerReviewReady(asset)) {
+                  <svg lucideCheckCircle2 size="18"></svg>
+                } @else {
+                  <svg lucideClock3 size="18"></svg>
+                }
+              </span>
+              <div>
+                <strong>Seller</strong>
+                <small>{{ sellerReviewReady(asset) ? 'Terverifikasi' : 'Perlu diperiksa' }}</small>
+              </div>
+            </div>
+            <div [class.complete]="listingInformationReady(asset)">
+              <span class="check-marker">
+                @if (listingInformationReady(asset)) {
+                  <svg lucideCheckCircle2 size="18"></svg>
+                } @else {
+                  <svg lucideClock3 size="18"></svg>
+                }
+              </span>
+              <div>
+                <strong>Informasi</strong>
+                <small>{{
+                  listingInformationReady(asset) ? 'Data utama lengkap' : 'Ada data kosong'
+                }}</small>
+              </div>
+            </div>
+            <div [class.complete]="listingAttributesReady(asset)">
+              <span class="check-marker">
+                @if (listingAttributesReady(asset)) {
+                  <svg lucideCheckCircle2 size="18"></svg>
+                } @else {
+                  <svg lucideClock3 size="18"></svg>
+                }
+              </span>
+              <div>
+                <strong>Atribut</strong>
+                <small>{{
+                  listingAttributesReady(asset) ? 'Atribut wajib terisi' : 'Belum lengkap'
+                }}</small>
+              </div>
+            </div>
+            <div [class.complete]="listingMediaReady(asset)">
+              <span class="check-marker">
+                @if (listingMediaReady(asset)) {
+                  <svg lucideCheckCircle2 size="18"></svg>
+                } @else {
+                  <svg lucideClock3 size="18"></svg>
+                }
+              </span>
+              <div>
+                <strong>Media</strong>
+                <small>{{
+                  listingMediaReady(asset) ? 'Dapat ditampilkan' : 'Belum tersedia'
+                }}</small>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="detail-body">
+          <section class="listing-media">
+            <div class="media-stage">
+              @if (displayImage(asset); as image) {
+                <img [src]="image" [alt]="asset.name" (error)="markImageBroken(asset)" />
+                <button
+                  type="button"
+                  class="media-expand-button"
+                  aria-label="Perbesar foto listing"
+                  title="Perbesar foto listing"
+                  (click)="openMediaPreview(asset)"
+                >
+                  <svg lucideMaximize2 size="19"></svg>
+                </button>
+              } @else {
+                <div class="media-placeholder">
+                  <span><svg lucideFileText size="28"></svg></span>
+                  <strong>Media belum tersedia</strong>
+                  <p>Listing ini tidak menyertakan gambar yang dapat ditampilkan.</p>
+                </div>
+              }
+
+              @if (listingMedia(asset).length > 1) {
+                <div class="media-navigation">
+                  <button
+                    type="button"
+                    title="Foto sebelumnya"
+                    [disabled]="selectedMediaIndex() === 0"
+                    (click)="previousMedia()"
+                  >
+                    <svg lucideChevronLeft size="19"></svg>
+                  </button>
+                  <button
+                    type="button"
+                    title="Foto berikutnya"
+                    [disabled]="selectedMediaIndex() === listingMedia(asset).length - 1"
+                    (click)="nextMedia()"
+                  >
+                    <svg lucideChevronRight size="19"></svg>
+                  </button>
+                </div>
+              }
+            </div>
+
+            @if (listingMedia(asset).length > 0) {
+              <footer class="media-gallery">
+                <div class="gallery-summary">
+                  <strong>
+                    Foto {{ selectedMediaIndex() + 1 }} dari {{ listingMedia(asset).length }}
+                  </strong>
+                  <span>{{
+                    selectedMediaIndex() === 0 ? 'Sampul listing' : 'Galeri listing'
+                  }}</span>
+                </div>
+                <div class="media-thumbnails" aria-label="Galeri foto listing">
+                  @for (media of listingMedia(asset); track media.id; let index = $index) {
+                    <button
+                      type="button"
+                      class="media-thumbnail"
+                      [class.active]="selectedMediaIndex() === index"
+                      [attr.aria-label]="'Tampilkan foto ' + (index + 1)"
+                      [attr.aria-pressed]="selectedMediaIndex() === index"
+                      (click)="selectMedia(index)"
+                    >
+                      @if (thumbnailImage(media); as thumbnail) {
+                        <img
+                          [src]="thumbnail"
+                          [alt]="asset.name + ' thumbnail ' + (index + 1)"
+                          (error)="markMediaBroken(media)"
+                        />
+                      } @else {
+                        <svg lucideFileText size="18"></svg>
+                      }
+                      <span>{{ index + 1 }}</span>
+                    </button>
+                  }
+                </div>
+              </footer>
+            }
+          </section>
+
+          <section class="seller-section">
+            <div class="section-heading">
+              <div>
+                <h3>Informasi seller</h3>
+                <p>Pemilik listing dan status akunnya.</p>
+              </div>
+              @if (asset.owner?.verificationStatus === 'VERIFIED') {
+                <span class="verified-badge">
+                  <svg lucideBadgeCheck size="16"></svg>
+                  Seller terverifikasi
+                </span>
+              }
+            </div>
+
+            <div class="seller-identity">
+              <span><svg lucideUserRound size="20"></svg></span>
+              <div>
+                <strong>{{ asset.owner?.name || asset.ownerId }}</strong>
+                <p>{{ asset.owner?.email || 'Email tidak tersedia' }}</p>
+              </div>
+              <small>{{ accountStatusLabel(asset.owner?.status) }}</small>
+            </div>
+          </section>
+
+          <section class="listing-information">
+            <h3>Informasi listing</h3>
+            <p class="listing-description">
+              {{ asset.description || 'Seller belum menambahkan deskripsi listing.' }}
+            </p>
+
+            <dl class="information-grid">
+              <div>
+                <dt>{{ asset.category ? 'Kategori' : 'Jenis layanan' }}</dt>
+                <dd>{{ asset.category?.name || assetTypeLabel(asset.assetType) }}</dd>
+              </div>
+              <div>
+                <dt>Lokasi utama</dt>
+                <dd>
+                  <svg lucideMapPin size="15"></svg>
+                  {{ asset.baseLocation }}
+                </dd>
+              </div>
+              <div>
+                <dt>Area layanan</dt>
+                <dd>{{ asset.serviceArea || 'Tidak dicantumkan' }}</dd>
+              </div>
+              @if (asset.capacityValue !== null && asset.capacityValue !== undefined) {
+                <div>
+                  <dt>Kapasitas</dt>
+                  <dd>{{ capacityLabel(asset) }}</dd>
+                </div>
+              }
+              <div>
+                <dt>Satuan durasi</dt>
+                <dd>{{ durationUnitLabel(asset.category?.durationUnit) }}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="attributes-section">
+            <div class="section-heading">
+              <div>
+                <h3>Atribut kategori</h3>
+                <p>Spesifikasi yang diisi seller berdasarkan konfigurasi kategori.</p>
+              </div>
+              <span class="attribute-count">{{ listingAttributes(asset).length }} atribut</span>
+            </div>
+
+            @if (listingAttributes(asset).length > 0) {
+              <dl class="attribute-list">
+                @for (attribute of listingAttributes(asset); track attribute.id) {
+                  <div>
+                    <dt>
+                      {{ attribute.categoryAttribute?.label || 'Atribut listing' }}
+                      @if (attribute.categoryAttribute?.isRequired) {
+                        <span>Wajib</span>
+                      }
+                      @if (attribute.categoryAttribute?.isActive === false) {
+                        <span class="historical-attribute-badge">Historis</span>
+                      }
+                    </dt>
+                    <dd>{{ attributeValueLabel(attribute) }}</dd>
+                    <small>
+                      {{ attribute.categoryAttribute?.attributeType?.name || 'Tipe umum' }}
+                    </small>
+                  </div>
+                }
+              </dl>
+            } @else {
+              <div class="attributes-empty">
+                <svg lucideFileText size="21"></svg>
+                <span>Listing ini belum memiliki atribut kategori.</span>
+              </div>
+            }
+          </section>
+
+          @if (asset.status === 'PENDING_APPROVAL') {
+            <section class="decision-section">
+              <div>
+                <h3>Keputusan review</h3>
+                <p>Catatan wajib diisi ketika listing ditolak.</p>
+              </div>
+
+              <div class="decision-readiness" [class.ready]="listingReviewIssueCount(asset) === 0">
+                @if (listingReviewIssueCount(asset) === 0) {
+                  <svg lucideCheckCircle2 size="20"></svg>
+                  <div>
+                    <strong>Seluruh kontrol awal sudah lolos</strong>
+                    <p>Listing siap diputuskan berdasarkan hasil pemeriksaan Admin.</p>
+                  </div>
+                } @else {
+                  <svg lucideClock3 size="20"></svg>
+                  <div>
+                    <strong>{{ listingReviewIssueCount(asset) }} kontrol perlu perhatian</strong>
+                    <p>
+                      Periksa kembali indikator di atas dan tuliskan catatan yang dapat
+                      ditindaklanjuti Seller.
+                    </p>
+                  </div>
+                }
+              </div>
+
+              <label for="listing-review-note">
+                <span>Catatan untuk seller</span>
+                <textarea
+                  id="listing-review-note"
+                  rows="4"
+                  maxlength="1000"
+                  placeholder="Tuliskan hasil pemeriksaan atau informasi yang perlu diperbaiki"
+                  [value]="reviewNote()"
+                  (input)="updateReviewNote($event)"
+                ></textarea>
+                <small [class.invalid]="reviewError()">
+                  {{ reviewError() || reviewNoteLength() + '/1000 karakter' }}
+                </small>
+              </label>
+
+              @if (!pendingDecision()) {
+                <div class="decision-actions">
+                  <button
+                    type="button"
+                    class="reject-button"
+                    [disabled]="reviewBusy()"
+                    (click)="beginDecision('REJECT')"
+                  >
+                    <svg lucideXCircle size="18"></svg>
+                    Tolak
+                  </button>
+                  <button
+                    type="button"
+                    class="approve-button"
+                    [disabled]="reviewBusy()"
+                    (click)="beginDecision('APPROVE')"
+                  >
+                    <svg lucideCheckCircle2 size="18"></svg>
+                    Setujui listing
+                  </button>
+                </div>
+              } @else {
+                <div
+                  class="decision-confirmation"
+                  [class.reject]="pendingDecision() === 'REJECT'"
+                  role="alert"
+                >
+                  <div>
+                    <strong>
+                      {{
+                        pendingDecision() === 'APPROVE'
+                          ? 'Tayangkan listing ini?'
+                          : 'Tolak listing ini?'
+                      }}
+                    </strong>
+                    <p>
+                      {{
+                        pendingDecision() === 'APPROVE'
+                          ? 'Listing akan aktif dan dapat ditemukan buyer.'
+                          : 'Seller menerima catatan dan dapat mengirim ulang setelah diperbaiki.'
+                      }}
+                    </p>
+                  </div>
+                  <div>
+                    <button type="button" class="cancel-button" (click)="cancelDecision()">
+                      Kembali
+                    </button>
+                    <button
+                      type="button"
+                      class="confirm-button"
+                      [class.reject]="pendingDecision() === 'REJECT'"
+                      [disabled]="reviewBusy()"
+                      (click)="confirmDecision()"
+                    >
+                      {{
+                        reviewBusy()
+                          ? 'Menyimpan'
+                          : pendingDecision() === 'APPROVE'
+                            ? 'Konfirmasi tayangkan'
+                            : 'Konfirmasi tolak'
+                      }}
+                    </button>
+                  </div>
+                </div>
+              }
+            </section>
+          } @else if (asset.reviewedAt) {
+            <section class="review-result">
+              <div class="result-heading">
+                @if (asset.status === 'ACTIVE') {
+                  <span class="result-icon approved"><svg lucideCheckCircle2 size="20"></svg></span>
+                } @else {
+                  <span class="result-icon rejected"><svg lucideXCircle size="20"></svg></span>
+                }
+                <div>
+                  <h3>Hasil review</h3>
+                  <p>
+                    {{ asset.reviewer?.name || 'Administrator' }} |
+                    {{ asset.reviewedAt | date: 'dd MMMM yyyy, HH:mm' }}
+                  </p>
+                </div>
+              </div>
+              <blockquote>{{ asset.reviewNote || 'Tidak ada catatan review.' }}</blockquote>
+            </section>
+          }
+        </div>
+      } @else {
+        <div class="detail-empty">
+          <span><svg lucideWarehouse size="29"></svg></span>
+          <h2>Pilih listing</h2>
+          <p>Informasi seller, spesifikasi, media, dan keputusan review akan tampil di area ini.</p>
+        </div>
+      }
+    </article>
+  </section>
+
+  @if (mediaPreviewOpen() && selectedAsset(); as asset) {
+    @if (displayImage(asset); as image) {
+      <div class="media-lightbox-backdrop" (click)="closeMediaPreview()">
+        <section
+          class="media-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="media-lightbox-title"
+          (click)="$event.stopPropagation()"
+        >
+          <header>
+            <div>
+              <p>{{ mediaPositionLabel(asset) }}</p>
+              <h2 id="media-lightbox-title">{{ selectedMediaName(asset) }}</h2>
+              <span>{{ selectedMediaMetadata() }}</span>
+            </div>
+            <button
+              type="button"
+              class="media-lightbox-close"
+              aria-label="Tutup pratinjau foto"
+              title="Tutup pratinjau foto"
+              (click)="closeMediaPreview()"
+            >
+              <svg lucideX size="21"></svg>
+            </button>
+          </header>
+
+          <div class="media-lightbox-stage">
+            <img [src]="image" [alt]="'Pratinjau ' + asset.name" (error)="markImageBroken(asset)" />
+
+            @if (listingMedia(asset).length > 1) {
+              <button
+                type="button"
+                class="media-lightbox-previous"
+                aria-label="Foto sebelumnya"
+                title="Foto sebelumnya"
+                [disabled]="selectedMediaIndex() === 0"
+                (click)="previousMedia()"
+              >
+                <svg lucideChevronLeft size="24"></svg>
+              </button>
+              <button
+                type="button"
+                class="media-lightbox-next"
+                aria-label="Foto berikutnya"
+                title="Foto berikutnya"
+                [disabled]="selectedMediaIndex() === listingMedia(asset).length - 1"
+                (click)="nextMedia()"
+              >
+                <svg lucideChevronRight size="24"></svg>
+              </button>
+            }
+          </div>
+        </section>
+      </div>
+    }
+  }
+</div>

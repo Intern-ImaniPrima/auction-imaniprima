@@ -17,6 +17,10 @@ function pageResult(items: unknown[]) {
   };
 }
 
+function apiData(data: unknown) {
+  return { success: true, message: 'OK', data };
+}
+
 async function loginAsSeller(page: Page): Promise<void> {
   await page.goto('/auth');
   const form = page.locator('form.auth-form');
@@ -167,6 +171,26 @@ async function mockSellerOpportunity(page: Page): Promise<void> {
       ]),
     }),
   );
+  await page.route('**/api/v1/bids', async (route) => {
+    const payload = route.request().postDataJSON() as {
+      auctionId: string;
+      assetId: string;
+      amount: number;
+      currency: string;
+      notes?: string;
+    };
+    expect(payload.auctionId).toBe(auctionId);
+    expect(payload.assetId).toBe(assetId);
+    await route.fulfill({
+      json: apiData({
+        ...bid,
+        id: '60000000-0000-4000-8000-000000000100',
+        amount: payload.amount,
+        notes: payload.notes,
+        submittedAt: new Date().toISOString(),
+      }),
+    });
+  });
 }
 
 async function expectNoHorizontalOverflow(page: Page): Promise<void> {
@@ -177,36 +201,63 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 }
 
 async function capture(page: Page, path: string, fullPage = true): Promise<void> {
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(200);
   await page.screenshot({ path, fullPage });
 }
 
-test('seller can inspect a matched request and prepare a reverse-auction bid', async ({
+test('seller can browse a matched request and prepare a reverse-auction bid', async ({
   page,
 }, testInfo) => {
   await loginAsSeller(page);
   await mockSellerOpportunity(page);
   await page.goto('/seller/requests');
 
-  await expect(page.getByRole('heading', { name: 'Permintaan buyer', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Temukan kebutuhan yang cocok untuk layanan Anda' }),
+  ).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Kebutuhan terbuka/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Cocok untuk saya/ })).toBeVisible();
   await expect(
     page.getByRole('heading', { name: 'Pengiriman dokumen kontrak regional', exact: true }),
   ).toBeVisible();
+  await expect(page.getByText('1 listing siap')).toBeVisible();
+  await expect(page.getByText('Bid aktif IDR 430.000')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, testInfo.outputPath('seller-request-list.png'));
+
+  await page.getByRole('link', { name: 'Tinjau kebutuhan' }).click();
+  await expect(page).toHaveURL(new RegExp(`/seller/requests/${auctionId}$`));
   await expect(page.getByText('Daily Document Capacity')).toBeVisible();
-  await expect(page.getByText('1 siap ditawarkan')).toBeVisible();
+  await expect(page.getByText('1 siap', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ajukan penawaran' })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-request-detail.png'));
 
   await page.getByRole('button', { name: 'Ajukan penawaran' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Ajukan harga layanan' });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel('Listing layanan')).toHaveValue(assetId);
-  await expect(dialog.getByLabel('Nilai penawaran')).toHaveValue('420000');
+  await expect(page).toHaveURL(new RegExp(`/seller/requests/${auctionId}/bid$`));
+  await expect(
+    page.getByRole('heading', { name: 'Ajukan penawaran layanan', exact: true }),
+  ).toBeVisible();
+  const composer = page.locator('form.bid-composer');
+  await expect(composer.getByLabel('Listing layanan')).toHaveValue(assetId);
+  await expect(composer.getByLabel('Nilai penawaran')).toHaveValue('420000');
+  await expect(page.getByText('Ringkasan penawaran')).toBeVisible();
   await expectNoHorizontalOverflow(page);
-  await capture(page, testInfo.outputPath('seller-bid-dialog.png'), false);
-  await dialog.getByTitle('Tutup').click();
+  await capture(page, testInfo.outputPath('seller-bid-composer.png'));
+
+  await composer.getByLabel('Catatan untuk buyer').fill('Armada dan jadwal sudah disiapkan.');
+  await composer.getByRole('button', { name: 'Kirim penawaran' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Buyer sudah menerima penawaran Anda' }),
+  ).toBeVisible();
+  await expect(page.getByText('Penawaran berhasil dikirim kepada buyer.')).toBeVisible();
+  await capture(page, testInfo.outputPath('seller-bid-success.png'));
+
+  await page.getByRole('link', { name: 'Kembali ke detail' }).click();
+  await expect(page).toHaveURL(new RegExp(`/seller/requests/${auctionId}$`));
+  await page.getByRole('link', { name: 'Kembali ke permintaan buyer' }).click();
 
   await page.getByRole('tab', { name: /Penawaran saya/ }).click();
   await expect(page.getByText('IDR 430.000')).toBeVisible();

@@ -20,25 +20,28 @@ export class AdminOrderActionDialog {
   readonly subject = input.required<string>();
   readonly busy = input(false);
   readonly reasonRequired = input(true);
+  readonly completionNoteRequired = input(true);
   readonly confirmed = output<AdminOrderActionConfirmation>();
   readonly dismissed = output<void>();
 
   readonly note = signal('');
   readonly noteTouched = signal(false);
   readonly trimmedNote = computed(() => this.note().trim());
-  readonly noteRequired = computed(() => this.action() === 'COMPLETE' || this.reasonRequired());
+  readonly noteRequired = computed(() =>
+    this.action() === 'CANCEL' ? this.reasonRequired() : this.completionNoteRequired(),
+  );
   readonly noteMaxLength = computed(() => (this.action() === 'CANCEL' ? 500 : 1000));
   readonly noteError = computed(() => {
     const length = this.trimmedNote().length;
-
     if (this.noteRequired() && length === 0) {
       return this.action() === 'CANCEL'
         ? 'Alasan pembatalan wajib diisi.'
         : 'Catatan pemenuhan wajib diisi.';
     }
-
     if (length > 0 && length < 10) return 'Catatan minimal 10 karakter.';
-    if (length > this.noteMaxLength()) return `Catatan maksimal ${this.noteMaxLength()} karakter.`;
+    if (length > this.noteMaxLength()) {
+      return `Catatan maksimal ${this.noteMaxLength()} karakter.`;
+    }
     return null;
   });
 
@@ -47,7 +50,8 @@ export class AdminOrderActionDialog {
   }
 
   dismiss(): void {
-    if (!this.busy()) this.dismissed.emit();
+    if (this.busy()) return;
+    this.dismissed.emit();
   }
 
   confirm(): void {
@@ -60,7 +64,7 @@ export class AdminOrderActionDialog {
     this.confirmed.emit({
       action: this.action(),
       ...(this.action() === 'CANCEL' && note ? { reason: note } : {}),
-      ...(this.action() === 'COMPLETE' ? { completionNote: note } : {}),
+      ...(this.action() === 'COMPLETE' && note ? { completionNote: note } : {}),
     });
   }
 }

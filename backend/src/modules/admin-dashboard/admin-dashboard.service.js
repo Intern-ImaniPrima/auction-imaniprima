@@ -20,6 +20,7 @@ const { USER_VERIFICATION_STATUSES } = require('../../constants/users');
 const { VERIFICATION_REQUEST_STATUSES } = require('../../constants/verifications');
 const { WALLET_TRANSACTION_STATUSES, WALLET_TRANSACTION_TYPES } = require('../../constants/wallets');
 const { auditLogInclude, serializeAuditLog } = require('../audit-logs/audit-log.serializer');
+const authEmailOutboxAdminService = require('../auth/auth-email-outbox-admin.service');
 const notificationOutboxAdminService = require('../notifications/notification-outbox-admin.service');
 const { paymentInclude, serializePayment } = require('../payments/payment.serializer');
 
@@ -270,6 +271,62 @@ function buildNotificationOutboxOperations(metrics) {
   };
 }
 
+function buildAuthEmailOutboxOperations(metrics) {
+  const thresholds = {
+    duePendingWarning: positiveIntegerOrDefault(env.authEmailOutboxPendingWarningThreshold, 25),
+    expiredPendingWarning: positiveIntegerOrDefault(env.authEmailOutboxExpiredWarningThreshold, 1),
+    failedCritical: positiveIntegerOrDefault(env.authEmailOutboxFailedCriticalThreshold, 1)
+  };
+  const alerts = [];
+  const failedCount = metrics.byStatus.FAILED || 0;
+
+  if (failedCount >= thresholds.failedCritical) {
+    alerts.push({
+      code: OPERATIONAL_ALERT_CODES.AUTH_EMAIL_OUTBOX_FAILED_EVENTS,
+      severity: OPERATIONAL_ALERT_SEVERITIES.CRITICAL,
+      message: 'Auth email outbox has failed deliveries; users must request fresh links',
+      count: failedCount,
+      threshold: thresholds.failedCritical
+    });
+  }
+
+  if (metrics.expiredPending >= thresholds.expiredPendingWarning) {
+    alerts.push({
+      code: OPERATIONAL_ALERT_CODES.AUTH_EMAIL_OUTBOX_EXPIRED_EVENTS,
+      severity: OPERATIONAL_ALERT_SEVERITIES.WARNING,
+      message: 'Auth email outbox contains links that expired before delivery',
+      count: metrics.expiredPending,
+      threshold: thresholds.expiredPendingWarning
+    });
+  }
+
+  if (metrics.duePending >= thresholds.duePendingWarning) {
+    alerts.push({
+      code: OPERATIONAL_ALERT_CODES.AUTH_EMAIL_OUTBOX_PENDING_BACKLOG,
+      severity: OPERATIONAL_ALERT_SEVERITIES.WARNING,
+      message: 'Auth email outbox deliverable backlog reached the warning threshold',
+      count: metrics.duePending,
+      threshold: thresholds.duePendingWarning
+    });
+  }
+
+  let status = OPERATIONAL_HEALTH_STATUSES.HEALTHY;
+
+  if (alerts.some((alert) => alert.severity === OPERATIONAL_ALERT_SEVERITIES.CRITICAL)) {
+    status = OPERATIONAL_HEALTH_STATUSES.CRITICAL;
+  } else if (alerts.length > 0) {
+    status = OPERATIONAL_HEALTH_STATUSES.WARNING;
+  }
+
+  return {
+    ...metrics,
+    status,
+    failedEventRecovery: 'REQUEST_FRESH_LINK',
+    thresholds,
+    alerts
+  };
+}
+
 function roundMoney(value) {
   return Number(Number(value || 0).toFixed(2));
 }
@@ -438,7 +495,9 @@ function buildFinanceTransactionSummary(rows) {
       currencySummary.netWalletFlow = roundMoney(currencySummary.netWalletFlow + signedAmount);
     } else {
       currencySummary.failedTransactions.count += count;
-      currencySummary.failedTransactions.amount = roundMoney(currencySummary.failedTransactions.amount + amount);
+      currencySummary.failedTransactions.amount = roundMoney(
+        currencySummary.failedTransactions.amount + amount
+      );
     }
 
     currencies.set(currency, currencySummary);
@@ -511,7 +570,8 @@ function serializeFinanceTransaction(transaction) {
       balanceDelta,
       expectedBalanceDelta,
       balanceConsistent: Math.abs(balanceDelta - expectedBalanceDelta) < 0.005,
-      paymentLinked: transaction.type === WALLET_TRANSACTION_TYPES.PAYMENT ? Boolean(transaction.payment) : null
+      paymentLinked:
+        transaction.type === WALLET_TRANSACTION_TYPES.PAYMENT ? Boolean(transaction.payment) : null
     },
     createdAt: transaction.createdAt
   };
@@ -1260,7 +1320,10 @@ async function getSummary(query = {}) {
       include: auditLogInclude
     })
   ]);
-  const notificationOutboxMetrics = await notificationOutboxAdminService.getMetrics(snapshotAt);
+  const [authEmailOutboxMetrics, notificationOutboxMetrics] = await Promise.all([
+    authEmailOutboxAdminService.getMetrics(snapshotAt),
+    notificationOutboxAdminService.getMetrics(snapshotAt)
+  ]);
 
   return {
     period,
@@ -1317,6 +1380,7 @@ async function getSummary(query = {}) {
       pendingServiceRequests
     }),
     operations: {
+      authEmailOutbox: buildAuthEmailOutboxOperations(authEmailOutboxMetrics),
       notificationOutbox: buildNotificationOutboxOperations(notificationOutboxMetrics)
     },
     recentActivity: recentAuditLogs.map(serializeAuditLog)

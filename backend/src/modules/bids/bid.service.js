@@ -141,7 +141,11 @@ function assertTextCompatible(assetValue, requestedValue, label) {
   const assetText = normalizeComparableText(assetValue.normalizedText ?? assetValue.value);
   const requestedText = normalizeComparableText(requestedValue.normalizedText ?? requestedValue.value);
 
-  if (!assetText || !requestedText || (!assetText.includes(requestedText) && !requestedText.includes(assetText))) {
+  if (
+    !assetText ||
+    !requestedText ||
+    (!assetText.includes(requestedText) && !requestedText.includes(assetText))
+  ) {
     throw new HttpError(409, `Bid asset does not satisfy requested attribute "${label}"`);
   }
 }

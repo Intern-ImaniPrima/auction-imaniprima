@@ -2,15 +2,22 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import {
+  AdminDashboardSummary,
   Asset,
   AssetStatus,
+  AuditLog,
+  AuditLogListOptions,
   Auction,
   Bid,
   Notification,
   Order,
+  OrderStatus,
+  OrderType,
   PageResult,
   Payment,
+  PaymentTargetType,
   RentalOrder,
+  RentalOrderStatus,
   ServiceRequest,
   StorageCleanupHistoryOptions,
   StorageCleanupRequest,
@@ -57,16 +64,82 @@ export class AdminApiService {
     return this.api.get<PageResult<Bid>>('/bids?limit=50');
   }
 
-  listOrders(): Observable<PageResult<Order>> {
-    return this.api.get<PageResult<Order>>('/orders?limit=50');
+  listOrders(
+    options: {
+      status?: OrderStatus;
+      orderType?: OrderType;
+      search?: string;
+      page?: number;
+      limit?: number;
+    } = {},
+  ): Observable<PageResult<Order>> {
+    const query = new URLSearchParams();
+    query.set('limit', String(options.limit ?? 50));
+
+    if (options.status) {
+      query.set('status', options.status);
+    }
+
+    if (options.orderType) {
+      query.set('orderType', options.orderType);
+    }
+
+    if (options.search?.trim()) {
+      query.set('search', options.search.trim());
+    }
+
+    if (options.page) {
+      query.set('page', String(options.page));
+    }
+
+    return this.api.get<PageResult<Order>>(`/orders?${query.toString()}`);
   }
 
-  listRentals(): Observable<PageResult<RentalOrder>> {
-    return this.api.get<PageResult<RentalOrder>>('/rentals?limit=50');
+  listRentals(
+    options: {
+      status?: RentalOrderStatus;
+      search?: string;
+      page?: number;
+      limit?: number;
+    } = {},
+  ): Observable<PageResult<RentalOrder>> {
+    const query = new URLSearchParams();
+    query.set('limit', String(options.limit ?? 50));
+
+    if (options.status) {
+      query.set('status', options.status);
+    }
+
+    if (options.search?.trim()) {
+      query.set('search', options.search.trim());
+    }
+
+    if (options.page) {
+      query.set('page', String(options.page));
+    }
+
+    return this.api.get<PageResult<RentalOrder>>(`/rentals?${query.toString()}`);
   }
 
   listPayments(): Observable<PageResult<Payment>> {
     return this.api.get<PageResult<Payment>>('/payments?limit=50');
+  }
+
+  markPaymentAsPaid(
+    targetType: PaymentTargetType,
+    targetId: string,
+    note?: string,
+    idempotencyKey: string = crypto.randomUUID(),
+  ): Observable<Payment> {
+    return this.api.post<Payment>(
+      '/payments/mark-as-paid',
+      {
+        targetType,
+        targetId,
+        ...(note ? { note } : {}),
+      },
+      { idempotencyKey },
+    );
   }
 
   listServiceRequests(): Observable<PageResult<ServiceRequest>> {
@@ -104,6 +177,47 @@ export class AdminApiService {
 
   listNotifications(): Observable<PageResult<Notification>> {
     return this.api.get<PageResult<Notification>>('/notifications?limit=50');
+  }
+
+  getDashboardSummary(): Observable<AdminDashboardSummary> {
+    return this.api.get<AdminDashboardSummary>('/admin/dashboard/summary');
+  }
+
+  listAuditLogs(options: AuditLogListOptions = {}): Observable<PageResult<AuditLog>> {
+    const query = new URLSearchParams();
+
+    if (options.action) {
+      query.set('action', options.action);
+    }
+
+    if (options.actorId) {
+      query.set('actorId', options.actorId);
+    }
+
+    if (options.entityType) {
+      query.set('entityType', options.entityType);
+    }
+
+    if (options.entityId) {
+      query.set('entityId', options.entityId);
+    }
+
+    if (options.from) {
+      query.set('from', options.from);
+    }
+
+    if (options.to) {
+      query.set('to', options.to);
+    }
+
+    query.set('page', String(options.page ?? 1));
+    query.set('limit', String(options.limit ?? 20));
+
+    return this.api.get<PageResult<AuditLog>>(`/audit-logs?${query.toString()}`);
+  }
+
+  getAuditLog(id: string): Observable<AuditLog> {
+    return this.api.get<AuditLog>(`/audit-logs/${id}`);
   }
 
   getStorageDiagnostics(): Observable<StorageDiagnostics> {
@@ -179,16 +293,20 @@ export class AdminApiService {
     return this.api.patch<Auction>(`/auctions/${id}/close`);
   }
 
-  cancelOrder(id: string, reason: string): Observable<Order> {
-    return this.api.patch<Order>(`/orders/${id}/cancel`, { reason });
+  cancelOrder(id: string, reason?: string): Observable<Order> {
+    return reason
+      ? this.api.patch<Order>(`/orders/${id}/cancel`, { reason })
+      : this.api.patch<Order>(`/orders/${id}/cancel`);
   }
 
   completeOrder(id: string, completionNote: string): Observable<Order> {
     return this.api.patch<Order>(`/orders/${id}/complete`, { completionNote });
   }
 
-  cancelRental(id: string, reason: string): Observable<RentalOrder> {
-    return this.api.patch<RentalOrder>(`/rentals/${id}/cancel`, { reason });
+  cancelRental(id: string, reason?: string): Observable<RentalOrder> {
+    return reason
+      ? this.api.patch<RentalOrder>(`/rentals/${id}/cancel`, { reason })
+      : this.api.patch<RentalOrder>(`/rentals/${id}/cancel`);
   }
 
   completeRental(id: string, completionNote: string): Observable<RentalOrder> {
