@@ -152,6 +152,7 @@ export class AdminMarketplaceConfigPage implements OnInit {
   readonly categories = signal<Category[]>([]);
   readonly attributeTypes = signal<AttributeType[]>([]);
   readonly loading = signal(false);
+  readonly loadFailed = signal(false);
   readonly actionBusy = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
   readonly error = signal<string | null>(null);
@@ -273,6 +274,7 @@ export class AdminMarketplaceConfigPage implements OnInit {
   load(showNotice = false): void {
     this.notice.set(null);
     this.error.set(null);
+    this.loadFailed.set(false);
     this.closeEditors();
 
     if (!this.isAdmin()) {
@@ -307,6 +309,12 @@ export class AdminMarketplaceConfigPage implements OnInit {
           }
         },
         error: (requestError) => {
+          this.config.set(null);
+          this.configDraft.set(null);
+          this.categories.set([]);
+          this.attributeTypes.set([]);
+          this.selectedCategoryId.set(null);
+          this.loadFailed.set(true);
           this.error.set(
             this.apiErrorMessage(
               requestError,

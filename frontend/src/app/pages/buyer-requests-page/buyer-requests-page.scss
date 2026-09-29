@@ -434,6 +434,47 @@ button:disabled {
   gap: 16px;
 }
 
+.request-pagination {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-top: 18px;
+  border-top: 1px solid #d7e1de;
+}
+
+.request-pagination p {
+  margin: 0;
+  color: #5c6f6b;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.request-pagination button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #305e63;
+  border-radius: 6px;
+  padding: 0 18px;
+  background: #ffffff;
+  color: #305e63;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.request-pagination button:hover:not(:disabled) {
+  background: #eaf3f0;
+}
+
+.request-pagination button:disabled {
+  cursor: wait;
+  opacity: 0.58;
+}
+
 .back-link {
   width: max-content;
   max-width: 100%;
@@ -1796,6 +1837,15 @@ button:disabled {
 
   .last-updated {
     padding: 8px 10px;
+  }
+
+  .request-pagination {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .request-pagination button {
+    width: 100%;
   }
 
   .toolbar-filters {

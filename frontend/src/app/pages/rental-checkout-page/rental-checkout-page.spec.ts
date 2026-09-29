@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { FinanceApiService } from '../../core/finance-api.service';
 import { Payment, RentalOrder, User, Wallet } from '../../core/models';
@@ -241,5 +241,27 @@ describe('RentalCheckoutPage', () => {
     expect(financeApi.getWallet).not.toHaveBeenCalled();
     expect(text).toContain('Batas pembayaran telah berakhir');
     expect(fixture.nativeElement.querySelector('.pay-button')).toBeNull();
+  });
+
+  it('shows a recoverable load state when checkout data is temporarily unavailable', async () => {
+    const { fixture, rentalApi } = await render([PENDING_RENTAL]);
+    const component = fixture.componentInstance;
+    rentalApi.getRental.and.returnValue(
+      throwError(() => ({ error: { message: 'Pesanan sedang tidak dapat diakses.' } })),
+    );
+
+    component.retryLoad();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeTrue();
+    expect(fixture.nativeElement.textContent).toContain('Checkout belum dapat dimuat');
+    expect(fixture.nativeElement.textContent).not.toContain('Checkout tidak ditemukan');
+
+    rentalApi.getRental.and.returnValue(of(PENDING_RENTAL));
+    fixture.nativeElement.querySelector('.load-failure button').click();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeFalse();
+    expect(fixture.nativeElement.textContent).toContain('Selesaikan pembayaran');
   });
 });

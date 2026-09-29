@@ -6,6 +6,7 @@ const { validateBody, validateParams, validateQuery } = require('../../middlewar
 const serviceRequestController = require('./service-request.controller');
 const {
   createServiceRequestSchema,
+  listBuyerRequestWorkspaceQuerySchema,
   listServiceRequestQuerySchema,
   serviceRequestIdParamsSchema,
   updateServiceRequestSchema
@@ -20,6 +21,12 @@ router.post(
   authorizeRoles(ROLES.BUYER),
   validateBody(createServiceRequestSchema),
   serviceRequestController.create
+);
+router.get(
+  '/me/workspace',
+  authorizeRoles(ROLES.BUYER),
+  validateQuery(listBuyerRequestWorkspaceQuerySchema),
+  serviceRequestController.listMyWorkspace
 );
 router.get(
   '/me',

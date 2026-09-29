@@ -17,10 +17,10 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   expect(overflow).toBeLessThanOrEqual(1);
 }
 
-async function capture(page: Page, path: string): Promise<void> {
+async function capture(page: Page, path: string, fullPage = true): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(250);
-  await page.screenshot({ path, fullPage: true });
+  await page.screenshot({ path, fullPage });
 }
 
 test('seller can inspect listings, dynamic category fields, and schedules', async ({
@@ -41,10 +41,15 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
   const dialog = page.getByRole('dialog', { name: 'Buat listing baru' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('Pilih jenis layanan yang akan ditawarkan')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Lanjut' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Pilih satu kategori');
   await dialog.getByRole('radio', { name: /Sewa Peralatan/ }).click();
   await dialog.getByRole('button', { name: 'Lanjut' }).click();
 
   await expect(dialog.getByText('Jelaskan layanan kepada Buyer')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Lanjut' }).click();
+  await expect(dialog.getByText('Nama listing minimal 2 karakter.')).toBeVisible();
+  await expect(dialog.getByText('Masukkan lokasi utama.')).toBeVisible();
   await dialog.getByLabel('Nama listing').fill('Paket Kamera Produksi Lapangan');
   await dialog
     .getByLabel('Deskripsi')
@@ -143,4 +148,16 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-schedules.png'));
+
+  await page.getByRole('button', { name: 'Tambah jadwal' }).click();
+  const scheduleDialog = page.getByRole('dialog', { name: 'Tambah jadwal' });
+  await scheduleDialog.getByLabel('Mulai').fill('2099-12-01T09:00');
+  await scheduleDialog.getByLabel('Selesai').fill('2099-12-01T17:00');
+  await scheduleDialog.getByRole('button', { name: 'Tambah jadwal' }).click();
+  await expect(scheduleDialog.getByRole('alert')).toContainText(
+    'Tarif jadwal tersedia harus lebih besar dari nol.',
+  );
+  await expectNoHorizontalOverflow(page);
+  await capture(page, testInfo.outputPath('seller-schedule-validation.png'), false);
+  await scheduleDialog.getByRole('button', { name: 'Batal' }).click();
 });

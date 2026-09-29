@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { AdminApiService } from '../../core/admin-api.service';
 import { PageResult, User, VerificationRequest } from '../../core/models';
@@ -145,6 +145,32 @@ describe('AdminVerificationsPage', () => {
     expect(component.verificationSubjectLabel(component.selectedRequest()!)).toBe('Seller');
     expect(component.accountStatusLabel(component.selectedRequest()?.user?.status)).toBe('Aktif');
     expect(fixture.nativeElement.textContent).toContain('Seller Verifikasi');
+  });
+
+  it('separates a failed load from an empty verification queue and supports retry', () => {
+    adminApi.listVerifications.and.returnValue(
+      throwError(() => new Error('Admin API tidak terhubung.')),
+    );
+
+    component.load();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeTrue();
+    expect(component.requests()).toEqual([]);
+    expect(fixture.nativeElement.querySelector('.admin-verification-page').classList).toContain(
+      'load-failed',
+    );
+    expect(fixture.nativeElement.textContent).toContain('Antrean verifikasi belum dapat dimuat');
+
+    adminApi.listVerifications.and.returnValue(of(pageResult([])));
+    (
+      fixture.nativeElement.querySelector('.admin-load-failure button') as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeFalse();
+    expect(component.requests()).toEqual([]);
+    expect(fixture.nativeElement.textContent).toContain('Tidak ada pengajuan');
   });
 
   it('opens an authenticated document preview and revokes its object URL when closed', () => {

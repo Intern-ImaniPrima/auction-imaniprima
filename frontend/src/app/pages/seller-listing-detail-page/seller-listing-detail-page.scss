@@ -238,6 +238,73 @@ button:disabled {
   justify-content: flex-end;
 }
 
+.media-feedback {
+  min-height: 44px;
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-left: 3px solid #c94b40;
+  padding: 9px 12px;
+  color: #963a32;
+  background: #fff5f3;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.media-feedback svg {
+  flex: 0 0 auto;
+}
+
+.modal-feedback {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-bottom: 1px solid #efcbc7;
+  padding: 11px 20px;
+  color: #963a32;
+  background: #fff5f3;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.modal-feedback svg {
+  flex: 0 0 auto;
+}
+
+.schedule-dialog {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.schedule-dialog > header,
+.schedule-dialog footer,
+.schedule-dialog > .dialog-validation {
+  flex: 0 0 auto;
+}
+
+.schedule-dialog > form {
+  min-height: 0;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.schedule-dialog .dialog-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+
+.schedule-dialog > .dialog-validation {
+  margin-top: 0;
+  border-bottom: 1px solid #efcbc7;
+  padding-inline: 18px;
+}
+
 .media-grid {
   margin-top: 14px;
   display: grid;

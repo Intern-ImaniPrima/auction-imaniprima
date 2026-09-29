@@ -8,6 +8,7 @@ import { SessionService } from './core/session.service';
 describe('App', () => {
   beforeEach(async () => {
     localStorage.removeItem('auction_access_token');
+    localStorage.removeItem('auction_refresh_token');
     localStorage.removeItem('auction_session_mode');
     localStorage.removeItem('auction_session_user');
 
@@ -54,6 +55,46 @@ describe('App', () => {
     expect(compiled.querySelector('.backend-context')?.textContent).toContain(
       'Mode demo - data lokal',
     );
+    expect(compiled.querySelector('[aria-label="Status akun Buyer"]')).toBeTruthy();
+    expect(compiled.querySelector('[aria-label="Keluar"]')).toBeTruthy();
+  });
+
+  it('renders only Seller navigation for a Seller session', () => {
+    const fixture = TestBed.createComponent(App);
+    const session = TestBed.inject(SessionService);
+
+    session.useDemo('VENDOR');
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    const navigation = compiled.querySelector('.nav-list')?.textContent || '';
+    expect(compiled.querySelector('.seller-shell')).toBeTruthy();
+    expect(navigation).toContain('Ringkasan');
+    expect(navigation).toContain('Listing & Jadwal');
+    expect(navigation).toContain('Permintaan Buyer');
+    expect(navigation).toContain('Pesanan Masuk');
+    expect(navigation).not.toContain('Jelajahi Sewa');
+    expect(navigation).not.toContain('Operasional');
+    expect(compiled.querySelector('[aria-label="Keluar"]')).toBeTruthy();
+  });
+
+  it('renders only Administration navigation for an Administrator session', () => {
+    const fixture = TestBed.createComponent(App);
+    const session = TestBed.inject(SessionService);
+
+    session.useDemo('ADMIN');
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    const navigation = compiled.querySelector('.nav-list')?.textContent || '';
+    expect(compiled.querySelector('.app-shell')).toBeTruthy();
+    expect(compiled.querySelector('.seller-shell')).toBeFalsy();
+    expect(navigation).toContain('Operasional');
+    expect(navigation).toContain('Konfigurasi');
+    expect(navigation).toContain('Verifikasi Akun');
+    expect(navigation).toContain('Review Listing');
+    expect(navigation).not.toContain('Jelajahi Sewa');
+    expect(navigation).not.toContain('Listing & Jadwal');
     expect(compiled.querySelector('[aria-label="Keluar"]')).toBeTruthy();
   });
 

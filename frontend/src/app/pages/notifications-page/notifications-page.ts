@@ -47,6 +47,7 @@ export class NotificationsPage implements OnInit {
   readonly apiNotifications = signal<Notification[]>([]);
   readonly readFilter = signal<NotificationReadFilter>('ALL');
   readonly loading = signal(false);
+  readonly loadFailed = signal(false);
   readonly actionBusy = signal(false);
   readonly notice = signal<string | null>(null);
   readonly error = signal<string | null>(null);
@@ -125,6 +126,7 @@ export class NotificationsPage implements OnInit {
   load(): void {
     this.notice.set(null);
     this.error.set(null);
+    this.loadFailed.set(false);
 
     if (this.session.mode() === 'demo') {
       return;
@@ -134,9 +136,11 @@ export class NotificationsPage implements OnInit {
     this.notificationApi.listMyNotifications({ limit: 50 }).subscribe({
       next: (result) => {
         this.apiNotifications.set(result.items);
+        this.loadFailed.set(false);
         this.loading.set(false);
       },
       error: () => {
+        this.loadFailed.set(true);
         this.error.set('Notifikasi tidak dapat dimuat dari API.');
         this.loading.set(false);
       },

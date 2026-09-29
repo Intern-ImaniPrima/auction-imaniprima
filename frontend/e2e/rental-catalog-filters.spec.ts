@@ -188,6 +188,58 @@ function pageResult(items: unknown[]) {
   return { items, meta: { page: 1, limit: 100, total: items.length, totalPages: 1 } };
 }
 
+function catalogResult(url: URL) {
+  const categoryId = url.searchParams.get('categoryId');
+  const attributeFilters = JSON.parse(url.searchParams.get('attributeFilters') || '[]') as Array<{
+    categoryAttributeId: string;
+    min?: number;
+    value?: string;
+    boolean?: boolean;
+  }>;
+  const matchingAssets = assets.filter((asset) => {
+    if (categoryId && asset.categoryId !== categoryId) return false;
+
+    return attributeFilters.every((filter) => {
+      const attribute = asset.attributeValues.find(
+        (value) => value.categoryAttributeId === filter.categoryAttributeId,
+      );
+      if (!attribute) return false;
+      if (filter.min !== undefined) return (attribute.normalizedNumber || 0) >= filter.min;
+      if (filter.value !== undefined)
+        return attribute.normalizedText === filter.value.toLowerCase();
+      if (filter.boolean !== undefined) return attribute.normalizedBoolean === filter.boolean;
+      return true;
+    });
+  });
+  const matchingSlots = slots.filter((slot) =>
+    matchingAssets.some((asset) => asset.id === slot.assetId),
+  );
+
+  return {
+    items: matchingAssets.map((asset) => ({
+      asset,
+      slots: matchingSlots.filter((slot) => slot.assetId === asset.id),
+    })),
+    meta: {
+      page: Number(url.searchParams.get('page') || 1),
+      limit: Number(url.searchParams.get('limit') || 6),
+      total: matchingAssets.length,
+      totalPages: matchingAssets.length ? 1 : 0,
+    },
+    facets: {
+      availableSlotCount: matchingSlots.length,
+      verifiedListingCount: matchingAssets.length,
+      locationCount: new Set(matchingAssets.map((asset) => asset.baseLocation)).size,
+      categoryCounts: Object.fromEntries(
+        categories.map((category) => [
+          category.id,
+          matchingAssets.filter((asset) => asset.categoryId === category.id).length,
+        ]),
+      ),
+    },
+  };
+}
+
 async function mockMarketplaceApi(page: Page): Promise<void> {
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
@@ -213,17 +265,8 @@ async function mockMarketplaceApi(page: Page): Promise<void> {
       return;
     }
 
-    if (url.pathname.endsWith('/assets')) {
-      const categoryId = url.searchParams.get('categoryId');
-      const filteredAssets = categoryId
-        ? assets.filter((asset) => asset.categoryId === categoryId)
-        : assets;
-      await route.fulfill({ json: apiResponse(pageResult(filteredAssets)) });
-      return;
-    }
-
-    if (url.pathname.endsWith('/rentals/available-slots')) {
-      await route.fulfill({ json: apiResponse(pageResult(slots)) });
+    if (url.pathname.endsWith('/rentals/catalog')) {
+      await route.fulfill({ json: apiResponse(catalogResult(url)) });
       return;
     }
 
@@ -264,14 +307,17 @@ test('buyer filters the rental catalog using category-defined attributes', async
       .locator('.category-label'),
   ).toBeVisible();
 
-  await page.getByLabel('Kategori').selectOption(CATEGORY_ID);
+  await page.locator('select[formcontrolname="categoryId"]').selectOption(CATEGORY_ID);
   await expect(page.getByText('Spesifikasi Layanan Kurir')).toBeVisible();
   await page.getByLabel('Kapasitas Dokumen Harian minimum').fill('20');
   await page.getByLabel('Tingkat Penanganan').selectOption('SECURE');
 
   const filteredRequest = page.waitForRequest((request) => {
     const url = new URL(request.url());
-    return url.pathname.endsWith('/assets') && url.searchParams.get('categoryId') === CATEGORY_ID;
+    return (
+      url.pathname.endsWith('/rentals/catalog') &&
+      url.searchParams.get('categoryId') === CATEGORY_ID
+    );
   });
   await page.getByRole('button', { name: 'Terapkan' }).click();
 

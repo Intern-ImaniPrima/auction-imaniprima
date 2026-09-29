@@ -9,6 +9,14 @@
       <svg lucideGavel size="24"></svg>
       <strong>Memuat ruang lelang...</strong>
     </section>
+  } @else if (loadFailed()) {
+    <section class="page-state error-state load-failure" role="alert">
+      <svg lucideRefreshCw size="25"></svg>
+      <strong>Ruang lelang belum dapat dimuat</strong>
+      <p>{{ error() }}</p>
+      <button type="button" class="action-button primary" (click)="load()">Coba lagi</button>
+      <a class="action-button quiet" [routerLink]="backRoute()">Kembali</a>
+    </section>
   } @else if (auction(); as currentAuction) {
     <header class="room-header">
       <div class="header-copy">

@@ -201,6 +201,23 @@
   font-weight: 700;
 }
 
+.modal-feedback {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-bottom: 1px solid #efcbc7;
+  padding: 11px 20px;
+  color: #963a32;
+  background: #fff5f3;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.modal-feedback svg {
+  flex: 0 0 auto;
+}
+
 .attribute-section .section-title {
   border-bottom: 1px solid #e0e7e5;
   padding-bottom: 11px;

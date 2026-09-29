@@ -94,6 +94,52 @@
   color: #285d89;
 }
 
+.finance-recovery {
+  min-height: 460px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  padding: 32px;
+  background: var(--ui-surface);
+  color: var(--ui-text-secondary);
+  text-align: center;
+}
+
+.finance-recovery > svg {
+  color: var(--ui-brand);
+}
+
+.finance-recovery h2 {
+  margin: 16px 0 6px;
+  color: var(--ui-text);
+  font-size: 21px;
+}
+
+.finance-recovery p {
+  margin: 0 0 18px;
+  font-size: 14px;
+}
+
+.finance-recovery button {
+  min-height: 42px;
+  border: 0;
+  border-radius: 6px;
+  padding: 0 20px;
+  background: var(--ui-cta);
+  color: var(--ui-cta-text);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.finance-page.load-failed .wallet-overview,
+.finance-page.load-failed .bills-section,
+.finance-page.load-failed .history-section {
+  display: none;
+}
+
 .wallet-overview {
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(360px, 0.92fr);

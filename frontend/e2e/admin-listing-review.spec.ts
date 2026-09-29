@@ -228,7 +228,7 @@ test('admin inspects category details and approves a submitted listing', async (
   });
 
   await loginAsAdmin(page);
-  await page.goto('/admin/listings');
+  await page.goto('/admin/listings', { waitUntil: 'domcontentloaded' });
 
   await expect(page.getByRole('heading', { name: 'Review listing', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Armada Kurir Korporat' })).toBeVisible();

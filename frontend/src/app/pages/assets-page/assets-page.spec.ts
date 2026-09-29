@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import type { Asset, Availability, Category } from '../../core/models';
 import { toDatetimeLocalValue } from '../../core/rental-booking';
@@ -93,8 +93,13 @@ describe('AssetsPage availability planner', () => {
     expect(component.canCreateSchedule()).toBeFalse();
 
     component.createSchedule();
+    fixture.detectChanges();
 
     expect(api.createAvailability).not.toHaveBeenCalled();
+    expect(component.scheduleFormSubmitted()).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.schedule-validation')?.textContent).toContain(
+      'Bertabrakan dengan jadwal dipesan',
+    );
   });
 
   it('previews rounded hourly pricing and creates a normalized schedule', async () => {
@@ -195,5 +200,27 @@ describe('AssetsPage availability planner', () => {
     expect(navigate).toHaveBeenCalledWith(['/assets', 'asset-draft'], {
       queryParams: { setup: '1' },
     });
+  });
+
+  it('keeps an API failure visible inside the listing creator', async () => {
+    const { fixture, api } = await render();
+    const component = fixture.componentInstance;
+    api.createListing.and.returnValue(
+      throwError(() => ({ error: { message: 'Draft listing gagal disimpan.' } })),
+    );
+    component.openListingForm();
+    component.selectCategory(CATEGORY.id);
+    component.listingForm.patchValue({
+      name: 'Studio Podcast Jakarta',
+      baseLocation: 'Jakarta Selatan',
+    });
+
+    component.createListing();
+    fixture.detectChanges();
+
+    expect(component.showListingCreator()).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.modal-feedback')?.textContent).toContain(
+      'Draft listing gagal disimpan.',
+    );
   });
 });

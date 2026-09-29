@@ -172,11 +172,13 @@ export class SellerListingDetailPage implements OnInit {
   readonly action = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
+  readonly mediaError = signal<string | null>(null);
   readonly editingListing = signal(false);
   readonly listingFormSubmitted = signal(false);
   readonly selectedCategoryId = signal('');
   readonly attributeValues = signal<Record<string, unknown>>({});
   readonly showScheduleDialog = signal(false);
+  readonly scheduleFormSubmitted = signal(false);
   readonly editingAvailabilityId = signal<string | null>(null);
   readonly archiveConfirmation = signal(false);
   readonly cancelAvailabilityId = signal<string | null>(null);
@@ -716,14 +718,15 @@ export class SellerListingDetailPage implements OnInit {
     input.value = '';
 
     if (!file || !this.canEditListing() || this.media().length >= 8) return;
+    this.mediaError.set(null);
 
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      this.error.set('Foto listing harus menggunakan format JPG, PNG, atau WebP.');
+      this.mediaError.set('Foto listing harus menggunakan format JPG, PNG, atau WebP.');
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      this.error.set('Ukuran foto listing maksimal 5 MB.');
+      this.mediaError.set('Ukuran foto listing maksimal 5 MB.');
       return;
     }
 
@@ -735,6 +738,7 @@ export class SellerListingDetailPage implements OnInit {
       .pipe(finalize(() => this.action.set(null)))
       .subscribe({
         next: (updated) => {
+          this.mediaError.set(null);
           this.asset.set(updated);
           this.notice.set(
             previousStatus === 'ACTIVE' && updated.status === 'DRAFT'
@@ -743,7 +747,7 @@ export class SellerListingDetailPage implements OnInit {
           );
         },
         error: (error) =>
-          this.error.set(this.errorMessage(error, 'Foto listing belum berhasil diunggah.')),
+          this.mediaError.set(this.errorMessage(error, 'Foto listing belum berhasil diunggah.')),
       });
   }
 
@@ -754,11 +758,13 @@ export class SellerListingDetailPage implements OnInit {
     const previousStatus = asset.status;
     this.action.set(`DELETE_MEDIA:${media.id}`);
     this.clearFeedback();
+    this.mediaError.set(null);
     this.api
       .removeListingImage(asset.id, media.id)
       .pipe(finalize(() => this.action.set(null)))
       .subscribe({
         next: (updated) => {
+          this.mediaError.set(null);
           this.asset.set(updated);
           this.mediaRemovalConfirmationId.set(null);
           this.notice.set(
@@ -768,7 +774,7 @@ export class SellerListingDetailPage implements OnInit {
           );
         },
         error: (error) =>
-          this.error.set(this.errorMessage(error, 'Foto listing belum dapat dihapus.')),
+          this.mediaError.set(this.errorMessage(error, 'Foto listing belum dapat dihapus.')),
       });
   }
 
@@ -834,6 +840,7 @@ export class SellerListingDetailPage implements OnInit {
       notes: '',
     });
     this.editingAvailabilityId.set(null);
+    this.scheduleFormSubmitted.set(false);
     this.clearFeedback();
     this.showScheduleDialog.set(true);
   }
@@ -850,6 +857,7 @@ export class SellerListingDetailPage implements OnInit {
       notes: availability.notes || '',
     });
     this.editingAvailabilityId.set(availability.id);
+    this.scheduleFormSubmitted.set(false);
     this.clearFeedback();
     this.showScheduleDialog.set(true);
   }
@@ -862,6 +870,7 @@ export class SellerListingDetailPage implements OnInit {
 
   saveAvailability(): void {
     const asset = this.asset();
+    this.scheduleFormSubmitted.set(true);
     this.scheduleForm.markAllAsTouched();
     const planResult = this.schedulePlanResult();
     const plan = planResult.plan;
@@ -900,6 +909,7 @@ export class SellerListingDetailPage implements OnInit {
         });
         this.showScheduleDialog.set(false);
         this.editingAvailabilityId.set(null);
+        this.scheduleFormSubmitted.set(false);
         this.notice.set(
           availabilityId
             ? 'Perubahan jadwal berhasil disimpan.'
@@ -1106,6 +1116,7 @@ export class SellerListingDetailPage implements OnInit {
     const previousStatus = asset.status;
     this.action.set('REORDER_MEDIA');
     this.clearFeedback();
+    this.mediaError.set(null);
     this.api
       .reorderListingImages(
         asset.id,
@@ -1114,6 +1125,7 @@ export class SellerListingDetailPage implements OnInit {
       .pipe(finalize(() => this.action.set(null)))
       .subscribe({
         next: (updated) => {
+          this.mediaError.set(null);
           this.asset.set(updated);
           this.mediaRemovalConfirmationId.set(null);
           this.notice.set(
@@ -1123,7 +1135,9 @@ export class SellerListingDetailPage implements OnInit {
           );
         },
         error: (error) =>
-          this.error.set(this.errorMessage(error, 'Urutan foto listing belum dapat diperbarui.')),
+          this.mediaError.set(
+            this.errorMessage(error, 'Urutan foto listing belum dapat diperbarui.'),
+          ),
       });
   }
 

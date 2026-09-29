@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { Asset, Availability, PageResult, RentalOrder, User } from '../../core/models';
 import { toDatetimeLocalValue } from '../../core/rental-booking';
@@ -251,5 +251,26 @@ describe('RentalDetailPage', () => {
       toDatetimeLocalValue('2099-08-10T10:00:00.000Z'),
     );
     expect(component.bookingEstimate()).not.toBeNull();
+  });
+
+  it('separates an API load failure from a missing listing and can recover', () => {
+    rentalApi.getAsset.and.returnValue(
+      throwError(() => ({ error: { message: 'Layanan katalog sedang tidak tersedia.' } })),
+    );
+
+    component.retryLoad();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeTrue();
+    expect(fixture.nativeElement.textContent).toContain('Detail listing belum dapat dimuat');
+    expect(fixture.nativeElement.textContent).not.toContain('Listing tidak ditemukan');
+
+    rentalApi.getAsset.and.returnValue(of(ASSET));
+    fixture.nativeElement.querySelector('.load-failure button').click();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeFalse();
+    expect(component.asset()?.id).toBe(ASSET.id);
+    expect(fixture.nativeElement.textContent).toContain(ASSET.name);
   });
 });

@@ -1,4 +1,4 @@
-<div class="admin-verification-page admin-review-page">
+<div class="admin-verification-page admin-review-page" [class.load-failed]="loadFailed()">
   <header class="workspace-header">
     <div>
       <p class="eyebrow">Administrasi / Verifikasi akun</p>
@@ -17,11 +17,23 @@
       <span>{{ notice() }}</span>
     </div>
   }
-  @if (error()) {
+  @if (error() && !loadFailed()) {
     <div class="feedback error" role="alert">
       <svg lucideXCircle size="19"></svg>
       <span>{{ error() }}</span>
     </div>
+  }
+
+  @if (loadFailed()) {
+    <section class="admin-load-failure queue-empty" role="alert">
+      <span><svg lucideXCircle size="24"></svg></span>
+      <strong>Antrean verifikasi belum dapat dimuat</strong>
+      <p>{{ error() }}</p>
+      <button type="button" class="refresh-button" (click)="load()">
+        <svg lucideRefreshCw size="18"></svg>
+        <span>Coba lagi</span>
+      </button>
+    </section>
   }
 
   <section class="review-brief" aria-label="Ringkasan verifikasi">

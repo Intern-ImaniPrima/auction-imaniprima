@@ -170,6 +170,23 @@
     color: #076a53;
   }
 
+  .admin-review-page.load-failed > .review-brief,
+  .admin-review-page.load-failed > .workspace-tools,
+  .admin-review-page.load-failed > .review-workspace {
+    display: none;
+  }
+
+  .admin-load-failure {
+    min-height: 330px;
+    border-top: 1px solid var(--review-border);
+    border-bottom: 1px solid var(--review-border);
+    background: #ffffff;
+  }
+
+  .admin-load-failure .refresh-button {
+    margin-top: 16px;
+  }
+
   .workspace-tools {
     align-items: flex-end;
   }

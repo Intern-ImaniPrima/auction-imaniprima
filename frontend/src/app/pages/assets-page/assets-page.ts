@@ -96,6 +96,7 @@ export class AssetsPage implements OnInit {
   readonly categories = signal<Category[]>([]);
   readonly availabilityByAsset = signal<Record<string, Availability[]>>({});
   readonly loading = signal(true);
+  readonly loadFailed = signal(false);
   readonly action = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
@@ -110,6 +111,7 @@ export class AssetsPage implements OnInit {
   readonly listingCreatorMaxStep = signal<ListingCreatorStep>(1);
   readonly createdListing = signal<Asset | null>(null);
   readonly showScheduleCreator = signal(false);
+  readonly scheduleFormSubmitted = signal(false);
   readonly archiveConfirmationId = signal<string | null>(null);
   readonly cancelSlotConfirmationId = signal<string | null>(null);
   readonly activeCategoryAttributes = selectActiveCategoryAttributes;
@@ -259,6 +261,7 @@ export class AssetsPage implements OnInit {
 
   load(): void {
     this.loading.set(true);
+    this.loadFailed.set(false);
     this.error.set(null);
 
     forkJoin({
@@ -282,13 +285,16 @@ export class AssetsPage implements OnInit {
       )
       .subscribe({
         next: (result) => {
+          this.loadFailed.set(false);
           const availabilityMap = Object.fromEntries(
             Object.entries(result).map(([assetId, response]) => [assetId, response.items]),
           );
           this.availabilityByAsset.set(availabilityMap);
         },
-        error: (error) =>
-          this.error.set(this.errorMessage(error, 'Workspace Seller belum dapat dimuat.')),
+        error: (error) => {
+          this.loadFailed.set(true);
+          this.error.set(this.errorMessage(error, 'Workspace Seller belum dapat dimuat.'));
+        },
       });
   }
 
@@ -506,6 +512,7 @@ export class AssetsPage implements OnInit {
       status: 'AVAILABLE',
       notes: '',
     });
+    this.scheduleFormSubmitted.set(false);
     this.clearFeedback();
     this.showScheduleCreator.set(true);
   }
@@ -516,6 +523,7 @@ export class AssetsPage implements OnInit {
 
   createSchedule(): void {
     const asset = this.selectedAsset();
+    this.scheduleFormSubmitted.set(true);
     this.scheduleForm.markAllAsTouched();
     const planResult = this.schedulePlanResult();
     const plan = planResult.plan;

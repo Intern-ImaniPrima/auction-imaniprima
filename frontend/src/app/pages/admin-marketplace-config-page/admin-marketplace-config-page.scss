@@ -186,6 +186,49 @@ button:disabled {
   font-weight: 700;
 }
 
+.marketplace-config-page.load-failed .workspace-tabs {
+  display: none;
+}
+
+.loading-state.load-failure {
+  min-height: 330px;
+  padding: 42px 24px;
+  text-align: center;
+}
+
+.loading-state.load-failure > div {
+  width: min(100%, 520px);
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.load-failure .failure-icon {
+  width: 48px;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #fff1f0;
+  color: #b42318;
+}
+
+.load-failure h2 {
+  margin: 4px 0 0;
+  color: #122421;
+  font-size: 22px;
+  line-height: 1.3;
+}
+
+.load-failure p {
+  margin: 0 0 8px;
+  color: #62736f;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.6;
+}
+
 .spin {
   animation: spin 0.9s linear infinite;
 }

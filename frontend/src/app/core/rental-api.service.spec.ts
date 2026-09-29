@@ -61,4 +61,37 @@ describe('RentalApiService', () => {
       attributeFilters,
     );
   });
+
+  it('serializes server-side catalog pagination, search, filters, and sorting', () => {
+    const attributeFilters: CatalogAttributeFilter[] = [
+      {
+        categoryAttributeId: 'c1000000-0000-4000-8000-000000000001',
+        min: 20,
+      },
+    ];
+
+    service.listCatalog({
+      query: 'meeting room',
+      categoryId: 'c0000000-0000-4000-8000-000000000001',
+      attributeFilters,
+      startFrom: '2030-01-01T00:00:00.000Z',
+      maxPrice: 2_000_000,
+      sort: 'PRICE_ASC',
+      page: 2,
+      limit: 6,
+    });
+
+    const requestPath = api.get.calls.mostRecent().args[0] as string;
+    const requestUrl = new URL(requestPath, 'http://localhost');
+
+    expect(requestUrl.pathname).toBe('/rentals/catalog');
+    expect(requestUrl.searchParams.get('q')).toBe('meeting room');
+    expect(requestUrl.searchParams.get('page')).toBe('2');
+    expect(requestUrl.searchParams.get('limit')).toBe('6');
+    expect(requestUrl.searchParams.get('sort')).toBe('PRICE_ASC');
+    expect(requestUrl.searchParams.get('maxPrice')).toBe('2000000');
+    expect(JSON.parse(requestUrl.searchParams.get('attributeFilters') || '[]')).toEqual(
+      attributeFilters,
+    );
+  });
 });

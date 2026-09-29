@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import type { WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { FinanceApiService } from '../../core/finance-api.service';
 import { Notification, Order, User } from '../../core/models';
@@ -246,5 +246,27 @@ describe('AuctionOrderDetailPage order operations', () => {
     component.requestOrderAction('COMPLETE');
     expect(component.orderConfirmation()).toBeNull();
     expect(operationsApi.completeOrder).not.toHaveBeenCalled();
+  });
+
+  it('offers a retry when the order API is temporarily unavailable', () => {
+    const component = fixture.componentInstance;
+    operationsApi.getOrder.and.returnValue(
+      throwError(() => ({ error: { message: 'Pesanan sedang tidak tersedia.' } })),
+    );
+
+    component.retryLoad();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeTrue();
+    expect(fixture.nativeElement.textContent).toContain('Detail pesanan belum dapat dimuat');
+    expect(fixture.nativeElement.textContent).not.toContain('Pesanan tidak ditemukan');
+
+    operationsApi.getOrder.and.returnValue(of(ORDER));
+    fixture.nativeElement.querySelector('.load-failure button').click();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeFalse();
+    expect(component.order()?.id).toBe(ORDER.id);
+    expect(fixture.nativeElement.textContent).toContain('Pengawasan Admin');
   });
 });

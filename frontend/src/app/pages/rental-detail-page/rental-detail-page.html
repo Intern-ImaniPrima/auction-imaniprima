@@ -5,6 +5,14 @@
       <div class="skeleton line wide"></div>
       <div class="skeleton line"></div>
     </div>
+  } @else if (loadFailed()) {
+    <section class="not-found load-failure" role="alert">
+      <span class="state-icon"><svg lucideRefreshCw size="28"></svg></span>
+      <h1>Detail listing belum dapat dimuat</h1>
+      <p>{{ error() }}</p>
+      <button type="button" (click)="retryLoad()">Coba lagi</button>
+      <a routerLink="/rentals">Kembali ke katalog</a>
+    </section>
   } @else if (asset(); as listing) {
     <nav class="breadcrumb" aria-label="Breadcrumb">
       <a routerLink="/rentals">Sewa langsung</a>

@@ -248,7 +248,9 @@ test.describe('buyer rental journey', () => {
     await expect(
       page.getByRole('heading', { name: 'Temukan ruang dan peralatan yang siap disewa.' }),
     ).toBeVisible();
-    await expect(page.locator('article.listing-card')).toHaveCount(3);
+    await expect(page.locator('article.listing-card')).toHaveCount(6);
+    await expect(page.getByText('Menampilkan 6 dari 12 listing', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Muat 6 listing lagi' })).toBeVisible();
     const listing = page
       .locator('article.listing-card')
       .filter({ hasText: 'Vendor 2 Priority Courier' });
@@ -258,7 +260,9 @@ test.describe('buyer rental journey', () => {
     await capture(page, testInfo.outputPath('rental-catalog.png'));
 
     await listing.getByRole('link', { name: 'Lihat detail' }).click();
-    await expect(page.getByRole('heading', { name: 'Vendor 2 Priority Courier' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Vendor 2 Priority Courier', exact: true }),
+    ).toBeVisible();
     await expect(page.getByText('Tarif mulai', { exact: true })).toBeVisible();
     await expect(page.getByText('1 jadwal tersedia', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Spesifikasi layanan' })).toBeVisible();

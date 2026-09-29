@@ -1,0 +1,165 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { of, throwError } from 'rxjs';
+
+import { MarketApiService } from '../../core/market-api.service';
+import { Asset, Availability, Category, PageResult, User } from '../../core/models';
+import { RentalApiService, RentalCatalogPage } from '../../core/rental-api.service';
+import { SessionService } from '../../core/session.service';
+import { WorkspaceStoreService } from '../../core/workspace-store.service';
+import { RentalsPage } from './rentals-page';
+
+const BUYER: User = {
+  id: 'buyer-catalog',
+  name: 'Buyer Catalog',
+  email: 'buyer.catalog@example.test',
+  verificationStatus: 'VERIFIED',
+  status: 'ACTIVE',
+  roles: ['BUYER'],
+};
+
+function emptyPage<T>(): PageResult<T> {
+  return { items: [], meta: { page: 1, limit: 100, total: 0, totalPages: 0 } };
+}
+
+function catalogAsset(index: number): Asset {
+  return {
+    id: `asset-${index}`,
+    ownerId: 'seller-catalog',
+    name: `Listing sewa ${index}`,
+    description: `Deskripsi listing ${index}`,
+    assetType: 'OTHER',
+    status: 'ACTIVE',
+    baseLocation: 'Jakarta',
+    serviceArea: 'Jabodetabek',
+    capacityValue: index,
+    capacityUnit: 'unit',
+    createdAt: '2026-09-01T00:00:00.000Z',
+    owner: {
+      id: 'seller-catalog',
+      name: 'Seller Catalog',
+      email: 'seller.catalog@example.test',
+      verificationStatus: 'VERIFIED',
+      status: 'ACTIVE',
+    },
+  };
+}
+
+function catalogAvailability(index: number): Availability {
+  return {
+    id: `availability-${index}`,
+    assetId: `asset-${index}`,
+    status: 'AVAILABLE',
+    startAt: `2026-10-${String(index + 1).padStart(2, '0')}T08:00:00.000Z`,
+    endAt: `2026-10-${String(index + 1).padStart(2, '0')}T12:00:00.000Z`,
+    priceAmount: 500_000 + index * 50_000,
+    currency: 'IDR',
+  };
+}
+
+function catalogPage(
+  assets: Asset[],
+  slots: Availability[],
+  page: number,
+  total: number,
+): RentalCatalogPage {
+  return {
+    items: assets.map((asset) => ({
+      asset,
+      slots: slots.filter((slot) => slot.assetId === asset.id),
+    })),
+    meta: { page, limit: 6, total, totalPages: Math.ceil(total / 6) },
+    facets: {
+      availableSlotCount: total,
+      verifiedListingCount: total,
+      locationCount: 1,
+      categoryCounts: {},
+    },
+  };
+}
+
+describe('RentalsPage', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('shows a retry state instead of an empty catalog when loading fails', async () => {
+    const marketApi = jasmine.createSpyObj<MarketApiService>('MarketApiService', [
+      'listCategories',
+    ]);
+    const rentalApi = jasmine.createSpyObj<RentalApiService>('RentalApiService', ['listCatalog']);
+    marketApi.listCategories.and.returnValue(
+      throwError(() => ({ error: { message: 'Katalog sedang tidak tersedia.' } })),
+    );
+    rentalApi.listCatalog.and.returnValue(of(catalogPage([], [], 1, 0)));
+
+    await TestBed.configureTestingModule({
+      imports: [RentalsPage],
+      providers: [
+        provideRouter([]),
+        { provide: MarketApiService, useValue: marketApi },
+        { provide: RentalApiService, useValue: rentalApi },
+        {
+          provide: SessionService,
+          useValue: { mode: signal<'api'>('api'), user: signal(BUYER) },
+        },
+        { provide: WorkspaceStoreService, useValue: {} },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(RentalsPage);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+
+    expect(component.loadFailed()).toBeTrue();
+    expect(fixture.nativeElement.textContent).toContain('Katalog belum dapat dimuat');
+    expect(fixture.nativeElement.textContent).not.toContain('Belum ada listing yang cocok');
+
+    marketApi.listCategories.and.returnValue(of(emptyPage<Category>()));
+    fixture.nativeElement.querySelector('.load-failure button').click();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeFalse();
+    expect(fixture.nativeElement.textContent).toContain('Belum ada listing yang cocok');
+  });
+
+  it('shows the catalog in batches and lets the buyer reveal more listings', async () => {
+    const assets = Array.from({ length: 8 }, (_, index) => catalogAsset(index + 1));
+    const slots = Array.from({ length: 8 }, (_, index) => catalogAvailability(index + 1));
+    const marketApi = jasmine.createSpyObj<MarketApiService>('MarketApiService', [
+      'listCategories',
+    ]);
+    const rentalApi = jasmine.createSpyObj<RentalApiService>('RentalApiService', ['listCatalog']);
+    marketApi.listCategories.and.returnValue(of(emptyPage<Category>()));
+    rentalApi.listCatalog.and.returnValues(
+      of(catalogPage(assets.slice(0, 6), slots, 1, 8)),
+      of(catalogPage(assets.slice(6), slots, 2, 8)),
+    );
+
+    await TestBed.configureTestingModule({
+      imports: [RentalsPage],
+      providers: [
+        provideRouter([]),
+        { provide: MarketApiService, useValue: marketApi },
+        { provide: RentalApiService, useValue: rentalApi },
+        {
+          provide: SessionService,
+          useValue: { mode: signal<'api'>('api'), user: signal(BUYER) },
+        },
+        { provide: WorkspaceStoreService, useValue: {} },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(RentalsPage);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelectorAll('.listing-card').length).toBe(6);
+    expect(fixture.nativeElement.textContent).toContain('Menampilkan 6 dari 8 listing');
+
+    fixture.nativeElement.querySelector('.load-more-button').click();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelectorAll('.listing-card').length).toBe(8);
+    expect(fixture.nativeElement.querySelector('.load-more-button')).toBeNull();
+    expect(rentalApi.listCatalog.calls.allArgs().map(([filters]) => filters?.page)).toEqual([1, 2]);
+  });
+});

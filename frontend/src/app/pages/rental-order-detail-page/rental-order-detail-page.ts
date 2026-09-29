@@ -12,6 +12,7 @@ import {
   LucideCreditCard,
   LucideFileText,
   LucideReceiptText,
+  LucideRefreshCw,
   LucideShieldCheck,
 } from '@lucide/angular';
 
@@ -58,6 +59,7 @@ type StepState = 'complete' | 'active' | 'upcoming';
     LucideCreditCard,
     LucideFileText,
     LucideReceiptText,
+    LucideRefreshCw,
     LucideShieldCheck,
     AdminOrderActionDialog,
     FulfillmentEvidencePanel,
@@ -76,6 +78,7 @@ export class RentalOrderDetailPage implements OnInit {
 
   readonly rental = signal<RentalOrder | null>(null);
   readonly loading = signal(true);
+  readonly loadFailed = signal(false);
   readonly actionBusy = signal<AdminOrderAction | null>(null);
   readonly confirmation = signal<AdminOrderAction | null>(null);
   readonly notice = signal<string | null>(null);
@@ -169,6 +172,11 @@ export class RentalOrderDetailPage implements OnInit {
     this.load(rentalId);
   }
 
+  retryLoad(): void {
+    const rentalId = this.route.snapshot.paramMap.get('id');
+    if (rentalId) this.load(rentalId);
+  }
+
   statusLabel(status: RentalOrderStatus): string {
     const labels: Record<RentalOrderStatus, string> = {
       PENDING_PAYMENT: 'Menunggu pembayaran',
@@ -258,6 +266,10 @@ export class RentalOrderDetailPage implements OnInit {
   }
 
   private load(rentalId: string): void {
+    this.loading.set(true);
+    this.loadFailed.set(false);
+    this.error.set(null);
+
     if (this.session.mode() === 'demo') {
       this.rental.set(this.getDemoRental(rentalId));
       if (!this.rental()) {
@@ -273,6 +285,8 @@ export class RentalOrderDetailPage implements OnInit {
         this.loading.set(false);
       },
       error: (error) => {
+        this.rental.set(null);
+        this.loadFailed.set(true);
         this.error.set(error?.error?.message || 'Detail pesanan sewa belum dapat dimuat.');
         this.loading.set(false);
       },

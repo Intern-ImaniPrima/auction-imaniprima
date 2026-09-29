@@ -42,10 +42,15 @@ jest.mock('../rental.service', () => ({
   listMine: jest.fn()
 }));
 
+jest.mock('../rental-catalog.service', () => ({
+  list: jest.fn()
+}));
+
 const request = require('supertest');
 
 const app = require('../../../app');
 const { RENTAL_ORDER_STATUSES } = require('../../../constants/rentals');
+const rentalCatalogService = require('../rental-catalog.service');
 const rentalService = require('../rental.service');
 
 const rentalId = '22222222-2222-4222-8222-222222222222';
@@ -253,6 +258,40 @@ describe('Rental routes', () => {
         maxPrice: 250000,
         page: 1,
         limit: 10
+      }
+    );
+  });
+
+  it('lists the buyer rental catalog with parsed pagination, search, and sorting', async () => {
+    rentalCatalogService.list.mockResolvedValue({
+      items: [],
+      meta: { page: 2, limit: 6, total: 12, totalPages: 2 },
+      facets: {
+        availableSlotCount: 21,
+        verifiedListingCount: 12,
+        locationCount: 12,
+        categoryCounts: {}
+      }
+    });
+
+    const response = await request(app).get(
+      `/api/v1/rentals/catalog?q=meeting&categoryId=22222222-2222-4222-8222-222222222222&maxPrice=2000000&sort=PRICE_ASC&page=2&limit=6`
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Rental catalog retrieved successfully');
+    expect(rentalCatalogService.list).toHaveBeenCalledWith(
+      {
+        userId: mockAuthState.userId,
+        roles: mockAuthState.roles
+      },
+      {
+        q: 'meeting',
+        categoryId: '22222222-2222-4222-8222-222222222222',
+        maxPrice: 2000000,
+        sort: 'PRICE_ASC',
+        page: 2,
+        limit: 6
       }
     );
   });

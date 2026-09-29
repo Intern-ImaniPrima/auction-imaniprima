@@ -22,6 +22,7 @@ jest.mock('../../../config/prisma', () => ({
     create: jest.fn(),
     findMany: jest.fn(),
     findUnique: jest.fn(),
+    groupBy: jest.fn(),
     update: jest.fn(),
     updateMany: jest.fn()
   }
@@ -41,6 +42,7 @@ const {
   SERVICE_REQUEST_STATUSES
 } = require('../../../constants/service-requests');
 const marketplaceConfigService = require('../../marketplace-config/marketplace-config.service');
+const buyerRequestWorkspaceService = require('../buyer-request-workspace.service');
 const serviceRequestService = require('../service-request.service');
 
 const buyerId = '11111111-1111-4111-8111-111111111111';
@@ -506,6 +508,59 @@ describe('Service request service', () => {
       })
     );
     expect(result.items).toHaveLength(1);
+  });
+
+  it('lists a filtered and paginated buyer request workspace with global facets', async () => {
+    prisma.serviceRequest.count.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+    prisma.serviceRequest.findMany.mockResolvedValue([
+      createServiceRequest({ status: SERVICE_REQUEST_STATUSES.CLOSED })
+    ]);
+    prisma.serviceRequest.groupBy.mockResolvedValue([
+      { status: SERVICE_REQUEST_STATUSES.DRAFT, _count: { _all: 2 } },
+      { status: SERVICE_REQUEST_STATUSES.OPEN, _count: { _all: 1 } },
+      { status: SERVICE_REQUEST_STATUSES.ON_AUCTION, _count: { _all: 3 } },
+      { status: SERVICE_REQUEST_STATUSES.CLOSED, _count: { _all: 1 } }
+    ]);
+
+    const result = await buyerRequestWorkspaceService.list(buyerAuth, {
+      q: 'venue',
+      statusGroup: 'SELECTED',
+      categoryId,
+      sort: 'BUDGET_DESC',
+      page: 2,
+      limit: 6
+    });
+
+    expect(prisma.serviceRequest.findMany).toHaveBeenCalledWith({
+      where: {
+        buyerId,
+        categoryId,
+        auctions: {
+          some: {
+            order: {
+              isNot: null
+            }
+          }
+        },
+        OR: expect.arrayContaining([
+          { title: { contains: 'venue', mode: 'insensitive' } },
+          { category: { is: { name: { contains: 'venue', mode: 'insensitive' } } } }
+        ])
+      },
+      orderBy: [{ maxBudget: 'desc' }, { id: 'asc' }],
+      skip: 6,
+      take: 6,
+      include: expect.any(Object)
+    });
+    expect(result.meta).toEqual({ page: 2, limit: 6, total: 2, totalPages: 1 });
+    expect(result.facets).toEqual({
+      all: 7,
+      active: 4,
+      drafts: 2,
+      bidding: 3,
+      selected: 1,
+      completed: 1
+    });
   });
 
   it('blocks unrelated buyer from viewing private draft service request', async () => {

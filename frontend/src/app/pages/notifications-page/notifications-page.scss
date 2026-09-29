@@ -391,7 +391,8 @@
   height: 34px;
 }
 
-.empty-inbox {
+.empty-inbox,
+.inbox-recovery {
   min-height: 260px;
   display: grid;
   place-content: center;
@@ -400,7 +401,8 @@
   text-align: center;
 }
 
-.empty-inbox > span {
+.empty-inbox > span,
+.inbox-recovery > span {
   width: 34px;
   height: 46px;
   display: grid;
@@ -409,16 +411,33 @@
   color: var(--ui-accent-deep);
 }
 
-.empty-inbox h3 {
+.empty-inbox h3,
+.inbox-recovery h3 {
   margin: 13px 0 0;
   color: #182230;
   font-size: 16px;
 }
 
-.empty-inbox p {
+.empty-inbox p,
+.inbox-recovery p {
   margin: 5px 0 0;
   color: #697586;
   font-size: 14px;
+}
+
+.inbox-recovery button {
+  min-height: 38px;
+  margin-top: 15px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #bd6259;
+  border-radius: 6px;
+  padding: 0 13px;
+  background: #ffffff;
+  color: #8a3029;
+  font-weight: 750;
+  cursor: pointer;
 }
 
 .notification-skeletons {

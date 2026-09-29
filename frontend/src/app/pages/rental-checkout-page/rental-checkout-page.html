@@ -5,6 +5,16 @@
       <span></span>
       <span></span>
     </section>
+  } @else if (loadFailed()) {
+    <section class="checkout-unavailable load-failure" role="alert">
+      <span class="unavailable-icon"><svg lucideRefreshCw size="30"></svg></span>
+      <h1>Checkout belum dapat dimuat</h1>
+      <p>{{ error() }}</p>
+      <div class="success-actions">
+        <button type="button" class="primary-link" (click)="retryLoad()">Coba lagi</button>
+        <a routerLink="/orders" class="secondary-link">Lihat pesanan</a>
+      </div>
+    </section>
   } @else if (rental(); as order) {
     @if (paid()) {
       <section class="payment-success">

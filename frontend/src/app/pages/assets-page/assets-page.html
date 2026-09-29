@@ -16,7 +16,7 @@
       <svg lucideCheckCircle2 size="17"></svg>{{ notice() }}
     </div>
   }
-  @if (error()) {
+  @if (error() && !loadFailed() && !showListingCreator() && !showScheduleCreator()) {
     <div class="feedback error" role="alert">{{ error() }}</div>
   }
 
@@ -81,7 +81,19 @@
     </button>
   </nav>
 
-  @if (activeTab() === 'LISTINGS') {
+  @if (loadFailed()) {
+    <section class="recovery-state" role="alert" aria-labelledby="listing-load-error-title">
+      <span class="state-mark"><svg lucideXCircle size="24"></svg></span>
+      <div>
+        <h2 id="listing-load-error-title">Listing belum dapat dimuat</h2>
+        <p>{{ error() }} Periksa koneksi lalu coba kembali.</p>
+      </div>
+      <button type="button" [disabled]="loading()" (click)="load()">
+        <svg lucideRefreshCw size="16"></svg>
+        Coba lagi
+      </button>
+    </section>
+  } @else if (activeTab() === 'LISTINGS') {
     <section class="listing-workspace">
       <div class="listing-toolbar">
         <label class="search-control">
@@ -474,6 +486,12 @@
           </footer>
         </section>
       } @else {
+        @if (error()) {
+          <div class="modal-feedback error" role="alert">
+            <svg lucideXCircle size="18"></svg>
+            <span>{{ error() }}</span>
+          </div>
+        }
         <nav class="listing-creator-steps" aria-label="Tahapan pembuatan listing">
           @for (step of listingCreatorSteps; track step.number) {
             <button
@@ -794,6 +812,12 @@
           <svg lucideX size="19"></svg>
         </button>
       </header>
+      @if (error()) {
+        <div class="modal-feedback error" role="alert">
+          <svg lucideXCircle size="18"></svg>
+          <span>{{ error() }}</span>
+        </div>
+      }
       <form [formGroup]="scheduleForm" (ngSubmit)="createSchedule()">
         <div class="modal-body">
           <div class="form-grid two">
@@ -805,6 +829,9 @@
                 formControlName="startAt"
                 [min]="minimumScheduleStart()"
               />
+              @if (scheduleFormSubmitted() && scheduleForm.controls.startAt.invalid) {
+                <small>Masukkan waktu mulai.</small>
+              }
             </label>
             <label class="field-control">
               <span>Selesai</span>
@@ -814,6 +841,9 @@
                 formControlName="endAt"
                 [min]="scheduleForm.controls.startAt.value"
               />
+              @if (scheduleFormSubmitted() && scheduleForm.controls.endAt.invalid) {
+                <small>Masukkan waktu selesai.</small>
+              }
             </label>
             <label class="field-control">
               <span>Tarif per {{ pricingUnitLabel() }}</span>
@@ -822,10 +852,19 @@
                 [min]="scheduleStatusValue() === 'AVAILABLE' ? 1 : 0"
                 formControlName="priceAmount"
               />
+              @if (scheduleFormSubmitted() && scheduleForm.controls.priceAmount.invalid) {
+                <small>Masukkan tarif yang valid.</small>
+              }
             </label>
-            <label class="field-control"
+            <label
+              class="field-control"
+              [class.invalid]="scheduleFormSubmitted() && scheduleForm.controls.currency.invalid"
               ><span>Mata uang</span><input type="text" maxlength="3" formControlName="currency"
-            /></label>
+              />
+              @if (scheduleFormSubmitted() && scheduleForm.controls.currency.invalid) {
+                <small>Gunakan kode mata uang tiga huruf, misalnya IDR.</small>
+              }
+            </label>
             <div class="field-control schedule-status-control">
               <span id="new-schedule-status-label">Status awal</span>
               <div
@@ -882,7 +921,7 @@
             </section>
           }
 
-          @if (scheduleValidationMessage()) {
+          @if (scheduleFormSubmitted() && scheduleValidationMessage()) {
             <div class="schedule-validation" role="alert">
               <svg lucideXCircle size="18"></svg>
               <span>{{ scheduleValidationMessage() }}</span>
@@ -902,7 +941,7 @@
             ><button
               type="submit"
               class="primary-action"
-              [disabled]="action() === 'CREATE_SCHEDULE' || !canCreateSchedule()"
+              [disabled]="action() === 'CREATE_SCHEDULE'"
             >
               <svg lucideCalendarDays size="17"></svg
               >{{ action() === 'CREATE_SCHEDULE' ? 'Menyimpan...' : 'Tambah jadwal' }}

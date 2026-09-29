@@ -20,6 +20,37 @@ export interface CatalogAssetFilters {
   limit?: number;
 }
 
+export type RentalCatalogSort = 'SOONEST' | 'PRICE_ASC' | 'PRICE_DESC';
+
+export interface RentalCatalogFilters {
+  query?: string;
+  categoryId?: string;
+  attributeFilters?: CatalogAttributeFilter[];
+  startFrom?: string;
+  startTo?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  sort?: RentalCatalogSort;
+  page?: number;
+  limit?: number;
+}
+
+export interface RentalCatalogListing {
+  asset: Asset;
+  slots: Availability[];
+}
+
+export interface RentalCatalogFacets {
+  availableSlotCount: number;
+  verifiedListingCount: number;
+  locationCount: number;
+  categoryCounts: Record<string, number>;
+}
+
+export interface RentalCatalogPage extends PageResult<RentalCatalogListing> {
+  facets: RentalCatalogFacets;
+}
+
 export interface AvailableSlotFilters {
   assetType?: AssetType;
   location?: string;
@@ -63,6 +94,26 @@ export class RentalApiService {
     }
 
     return this.api.get<PageResult<Asset>>(`/assets?${params.toString()}`);
+  }
+
+  listCatalog(filters: RentalCatalogFilters = {}): Observable<RentalCatalogPage> {
+    const params = new URLSearchParams({
+      page: String(filters.page || 1),
+      limit: String(filters.limit || 6),
+      sort: filters.sort || 'SOONEST',
+    });
+
+    if (filters.query) params.set('q', filters.query);
+    if (filters.categoryId) params.set('categoryId', filters.categoryId);
+    if (filters.attributeFilters?.length) {
+      params.set('attributeFilters', JSON.stringify(filters.attributeFilters));
+    }
+    if (filters.startFrom) params.set('startFrom', filters.startFrom);
+    if (filters.startTo) params.set('startTo', filters.startTo);
+    if (filters.minPrice !== undefined) params.set('minPrice', String(filters.minPrice));
+    if (filters.maxPrice !== undefined) params.set('maxPrice', String(filters.maxPrice));
+
+    return this.api.get<RentalCatalogPage>(`/rentals/catalog?${params.toString()}`);
   }
 
   listAssetAvailabilities(assetId: string): Observable<PageResult<Availability>> {

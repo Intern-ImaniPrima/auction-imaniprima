@@ -35,36 +35,42 @@
     <div class="notification-alert error" role="alert">{{ error() }}</div>
   }
 
-  <section class="inbox-overview" aria-label="Ringkasan notifikasi">
-    <div class="inbox-copy">
-      <span class="overview-icon"><svg lucideBellRing size="22"></svg></span>
-      <div>
-        @if (unreadCount() > 0) {
-          <strong>{{ unreadCount() }} pembaruan belum dibaca</strong>
-          <p>Buka detail untuk menindaklanjuti aktivitas yang memerlukan perhatian.</p>
-        } @else {
-          <strong>Semua sudah terbaca</strong>
-          <p>Pembaruan baru akan langsung muncul di halaman ini.</p>
-        }
+  @if (!loading() && !loadFailed()) {
+    <section class="inbox-overview" aria-label="Ringkasan notifikasi">
+      <div class="inbox-copy">
+        <span class="overview-icon"><svg lucideBellRing size="22"></svg></span>
+        <div>
+          @if (unreadCount() > 0) {
+            <strong>{{ unreadCount() }} pembaruan belum dibaca</strong>
+            <p>Buka detail untuk menindaklanjuti aktivitas yang memerlukan perhatian.</p>
+          } @else {
+            <strong>Semua sudah terbaca</strong>
+            <p>Pembaruan baru akan langsung muncul di halaman ini.</p>
+          }
+        </div>
       </div>
-    </div>
-    <span class="notification-total">{{ notifications().length }} total</span>
-  </section>
+      <span class="notification-total">{{ notifications().length }} total</span>
+    </section>
 
-  <nav class="inbox-tabs" aria-label="Filter notifikasi">
-    <button type="button" [class.active]="readFilter() === 'ALL'" (click)="setFilter('ALL')">
-      Semua
-      <span>{{ notifications().length }}</span>
-    </button>
-    <button type="button" [class.active]="readFilter() === 'UNREAD'" (click)="setFilter('UNREAD')">
-      Belum dibaca
-      <span>{{ unreadCount() }}</span>
-    </button>
-    <button type="button" [class.active]="readFilter() === 'READ'" (click)="setFilter('READ')">
-      Sudah dibaca
-      <span>{{ readCount() }}</span>
-    </button>
-  </nav>
+    <nav class="inbox-tabs" aria-label="Filter notifikasi">
+      <button type="button" [class.active]="readFilter() === 'ALL'" (click)="setFilter('ALL')">
+        Semua
+        <span>{{ notifications().length }}</span>
+      </button>
+      <button
+        type="button"
+        [class.active]="readFilter() === 'UNREAD'"
+        (click)="setFilter('UNREAD')"
+      >
+        Belum dibaca
+        <span>{{ unreadCount() }}</span>
+      </button>
+      <button type="button" [class.active]="readFilter() === 'READ'" (click)="setFilter('READ')">
+        Sudah dibaca
+        <span>{{ readCount() }}</span>
+      </button>
+    </nav>
+  }
 
   <section class="notification-inbox" aria-labelledby="notification-list-title">
     <header>
@@ -80,6 +86,16 @@
             <div><i></i><i></i><i></i></div>
           </div>
         }
+      </div>
+    } @else if (loadFailed()) {
+      <div class="inbox-recovery" role="status">
+        <span><svg lucideBellRing size="27"></svg></span>
+        <h3>Notifikasi belum dapat dimuat</h3>
+        <p>Periksa koneksi sistem, lalu coba ambil kembali aktivitas akun Anda.</p>
+        <button type="button" (click)="load()">
+          <svg lucideRefreshCw size="16"></svg>
+          Coba lagi
+        </button>
       </div>
     } @else {
       <div class="notification-list">

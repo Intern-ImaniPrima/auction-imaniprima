@@ -381,8 +381,13 @@ describe('SellerListingDetailPage', () => {
     expect(component.canSaveAvailability()).toBeFalse();
 
     component.saveAvailability();
+    fixture.detectChanges();
 
     expect(api.createAvailability).not.toHaveBeenCalled();
+    expect(component.scheduleFormSubmitted()).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.schedule-validation')?.textContent).toContain(
+      'Bertabrakan dengan jadwal dipesan',
+    );
   });
 
   it('previews billable units and creates a valid schedule from the normalized plan', async () => {
@@ -435,6 +440,33 @@ describe('SellerListingDetailPage', () => {
     });
   });
 
+  it('keeps a failed schedule request visible inside the open dialog', async () => {
+    const { fixture, api } = await render('availability');
+    const component = fixture.componentInstance;
+    api.createAvailability.and.returnValue(
+      throwError(() => ({ error: { message: 'Jadwal berubah, muat ulang lalu coba lagi.' } })),
+    );
+    component.openCreateSchedule();
+    component.scheduleForm.patchValue({
+      startAt: toDatetimeLocalValue('2099-08-15T02:00:00.000Z'),
+      endAt: toDatetimeLocalValue('2099-08-15T05:00:00.000Z'),
+      priceAmount: 500000,
+      currency: 'IDR',
+      status: 'AVAILABLE',
+    });
+
+    component.saveAvailability();
+    fixture.detectChanges();
+
+    expect(component.showScheduleDialog()).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.modal-feedback')?.textContent).toContain(
+      'Jadwal berubah, muat ulang lalu coba lagi.',
+    );
+    expect(
+      fixture.nativeElement.querySelector('.listing-detail-page > .feedback.error'),
+    ).toBeNull();
+  });
+
   it('uploads and removes listing media from the seller workspace', async () => {
     const { fixture, api } = await render();
     const component = fixture.componentInstance;
@@ -457,6 +489,51 @@ describe('SellerListingDetailPage', () => {
 
     expect(api.removeListingImage).toHaveBeenCalledWith(ASSET.id, LISTING_MEDIA.id);
     expect(component.media()).toEqual([]);
+  });
+
+  it('shows unsupported media feedback beside the gallery controls', async () => {
+    const { fixture, api } = await render();
+    const component = fixture.componentInstance;
+    const file = new File(['not-an-image'], 'service-profile.pdf', {
+      type: 'application/pdf',
+    });
+    const input = { files: [file], value: 'selected' };
+
+    component.uploadListingImage({ target: input } as unknown as Event);
+    fixture.detectChanges();
+
+    expect(api.uploadListingImage).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('.media-feedback')?.textContent).toContain(
+      'JPG, PNG, atau WebP',
+    );
+  });
+
+  it('keeps delete and reorder failures beside the media gallery', async () => {
+    const { fixture, api } = await render();
+    const component = fixture.componentInstance;
+    component.asset.set({ ...ASSET, media: [LISTING_MEDIA, SECOND_LISTING_MEDIA] });
+    api.removeListingImage.and.returnValue(
+      throwError(() => ({ error: { message: 'Foto belum dapat dihapus.' } })),
+    );
+
+    component.removeListingImage(LISTING_MEDIA);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.media-feedback')?.textContent).toContain(
+      'Foto belum dapat dihapus.',
+    );
+    expect(component.error()).toBeNull();
+
+    api.reorderListingImages.and.returnValue(
+      throwError(() => ({ error: { message: 'Urutan foto belum dapat disimpan.' } })),
+    );
+    component.makeListingImageCover(SECOND_LISTING_MEDIA);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.media-feedback')?.textContent).toContain(
+      'Urutan foto belum dapat disimpan.',
+    );
+    expect(component.error()).toBeNull();
   });
 
   it('selects a cover image and persists the complete gallery order', async () => {

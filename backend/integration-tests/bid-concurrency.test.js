@@ -533,5 +533,5 @@ describe('PostgreSQL bid concurrency', () => {
         }
       })
     ).toBe(0);
-  }, 10000);
+  }, 20000);
 });

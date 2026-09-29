@@ -79,6 +79,7 @@ export class AdminListingsPage implements OnInit {
 
   readonly assets = signal<Asset[]>([]);
   readonly loading = signal(false);
+  readonly loadFailed = signal(false);
   readonly notice = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly activeFilter = signal<ListingFilter>('PENDING_APPROVAL');
@@ -169,6 +170,7 @@ export class AdminListingsPage implements OnInit {
   load(showNotice = false): void {
     this.notice.set(null);
     this.error.set(null);
+    this.loadFailed.set(false);
     this.cancelDecision();
     this.closeMediaPreview();
     this.selectedMediaIndex.set(0);
@@ -198,6 +200,9 @@ export class AdminListingsPage implements OnInit {
           }
         },
         error: (requestError) => {
+          this.assets.set([]);
+          this.selectedAssetId.set(null);
+          this.loadFailed.set(true);
           this.error.set(
             this.apiErrorMessage(requestError, 'Antrean listing belum dapat dimuat dari server.'),
           );

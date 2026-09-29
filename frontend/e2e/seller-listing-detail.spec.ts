@@ -360,6 +360,14 @@ test('seller edits a listing and manages its availability calendar', async ({ pa
   await capture(page, testInfo.outputPath('seller-listing-overview.png'));
 
   await page.locator('input[type="file"][accept*="image/jpeg"]').setInputFiles({
+    name: 'service-profile.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('not-an-image'),
+  });
+  await expect(page.locator('.media-feedback')).toContainText('JPG, PNG, atau WebP');
+  expect(requests.mediaUploads).toEqual([]);
+
+  await page.locator('input[type="file"][accept*="image/jpeg"]').setInputFiles({
     name: 'courier-service.jpg',
     mimeType: 'image/jpeg',
     buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]),
@@ -432,8 +440,13 @@ test('seller edits a listing and manages its availability calendar', async ({ pa
 
   await startInput.fill(toDatetimeLocalValue('2026-07-30T03:00:00.000Z'));
   await endInput.fill(toDatetimeLocalValue('2026-07-30T05:00:00.000Z'));
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await expect(saveButton).toBeEnabled();
+  await saveButton.click();
   await expect(dialog.getByRole('alert')).toContainText('Bertabrakan dengan jadwal dipesan');
-  await expect(saveButton).toBeDisabled();
+  await expect(dialog.getByRole('heading', { name: 'Edit jadwal' })).toBeInViewport();
+  await expect(dialog.getByRole('alert')).toBeInViewport();
+  await expect(saveButton).toBeInViewport();
   await capture(page, testInfo.outputPath('seller-availability-conflict.png'));
 
   await startInput.fill(originalStart);

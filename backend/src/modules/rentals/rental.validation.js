@@ -2,6 +2,7 @@ const { z } = require('zod');
 
 const { ASSET_TYPES } = require('../../constants/assets');
 const { RENTAL_ORDER_STATUSES } = require('../../constants/rentals');
+const { listAssetQuerySchema } = require('../assets/asset.validation');
 
 const assetTypeValues = Object.values(ASSET_TYPES);
 const rentalStatusValues = Object.values(RENTAL_ORDER_STATUSES);
@@ -66,6 +67,34 @@ const listAvailableSlotQuerySchema = z
     }
   );
 
+const listRentalCatalogQuerySchema = listAssetQuerySchema
+  .pick({
+    categoryId: true,
+    attributeFilters: true
+  })
+  .extend({
+    q: z.string().trim().min(1).max(120).optional(),
+    startFrom: z.coerce.date().optional(),
+    startTo: z.coerce.date().optional(),
+    minPrice: z.coerce.number().nonnegative().max(999999999999.99).optional(),
+    maxPrice: z.coerce.number().nonnegative().max(999999999999.99).optional(),
+    sort: z.enum(['SOONEST', 'PRICE_ASC', 'PRICE_DESC']).default('SOONEST'),
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(24).default(6)
+  })
+  .refine((value) => !value.startFrom || !value.startTo || value.startTo >= value.startFrom, {
+    path: ['startTo'],
+    message: 'startTo must be after startFrom'
+  })
+  .refine(
+    (value) =>
+      value.minPrice === undefined || value.maxPrice === undefined || value.maxPrice >= value.minPrice,
+    {
+      path: ['maxPrice'],
+      message: 'maxPrice must be greater than or equal to minPrice'
+    }
+  );
+
 const rentalIdParamsSchema = z.object({
   id: z.string().uuid()
 });
@@ -86,6 +115,7 @@ module.exports = {
   completeRentalSchema,
   createRentalSchema,
   listAvailableSlotQuerySchema,
+  listRentalCatalogQuerySchema,
   listRentalQuerySchema,
   rentalIdParamsSchema
 };

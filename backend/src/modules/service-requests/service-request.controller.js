@@ -1,4 +1,5 @@
 const { successResponse } = require('../../utils/api-response');
+const buyerRequestWorkspaceService = require('./buyer-request-workspace.service');
 const serviceRequestService = require('./service-request.service');
 
 async function create(req, res, next) {
@@ -34,6 +35,19 @@ async function listMine(req, res, next) {
 
     return successResponse(res, {
       message: 'My service requests retrieved successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function listMyWorkspace(req, res, next) {
+  try {
+    const data = await buyerRequestWorkspaceService.list(req.auth, req.query);
+
+    return successResponse(res, {
+      message: 'Buyer request workspace retrieved successfully',
       data
     });
   } catch (error) {
@@ -99,6 +113,7 @@ module.exports = {
   getById,
   list,
   listMine,
+  listMyWorkspace,
   open,
   update
 };

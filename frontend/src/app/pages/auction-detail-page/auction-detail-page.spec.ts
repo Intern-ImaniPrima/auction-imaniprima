@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { MarketApiService } from '../../core/market-api.service';
 import { Asset, Auction, Availability, Bid, Notification, RoleName, User } from '../../core/models';
@@ -246,5 +246,28 @@ describe('AuctionDetailPage', () => {
     });
     expect(component.bids()).toHaveSize(1);
     expect(component.notice()).toBe('Penawaran berhasil dikirim kepada buyer.');
+  });
+
+  it('keeps load failures distinct from an invalid auction and can retry', async () => {
+    const { fixture, marketApi } = await render(BUYER, [BEST_BID]);
+    const component = fixture.componentInstance;
+    marketApi.getAuction.and.returnValue(
+      throwError(() => ({ error: { message: 'Ruang lelang sedang tidak tersedia.' } })),
+    );
+
+    component.load();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeTrue();
+    expect(fixture.nativeElement.textContent).toContain('Ruang lelang belum dapat dimuat');
+    expect(fixture.nativeElement.textContent).not.toContain('Lelang tidak dapat ditampilkan');
+
+    marketApi.getAuction.and.returnValue(of(AUCTION));
+    fixture.nativeElement.querySelector('.load-failure button').click();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeFalse();
+    expect(component.auction()?.id).toBe(AUCTION.id);
+    expect(fixture.nativeElement.textContent).toContain(AUCTION.title);
   });
 });

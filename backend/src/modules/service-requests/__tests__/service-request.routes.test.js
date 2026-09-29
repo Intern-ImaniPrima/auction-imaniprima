@@ -41,11 +41,16 @@ jest.mock('../service-request.service', () => ({
   update: jest.fn()
 }));
 
+jest.mock('../buyer-request-workspace.service', () => ({
+  list: jest.fn()
+}));
+
 const request = require('supertest');
 
 const app = require('../../../app');
 const { ASSET_TYPES } = require('../../../constants/assets');
 const { SERVICE_REQUEST_STATUSES } = require('../../../constants/service-requests');
+const buyerRequestWorkspaceService = require('../buyer-request-workspace.service');
 const serviceRequestService = require('../service-request.service');
 
 const serviceRequestId = '22222222-2222-4222-8222-222222222222';
@@ -248,6 +253,35 @@ describe('Service request routes', () => {
       {
         page: 1,
         limit: 20
+      }
+    );
+  });
+
+  it('lists the buyer request workspace with parsed filters and pagination', async () => {
+    buyerRequestWorkspaceService.list.mockResolvedValue({
+      items: [createServiceRequest()],
+      meta: { page: 2, limit: 6, total: 7, totalPages: 2 },
+      facets: { all: 7, active: 4, drafts: 2, bidding: 3, selected: 1, completed: 1 }
+    });
+
+    const response = await request(app).get(
+      `/api/v1/service-requests/me/workspace?q=venue&statusGroup=SELECTED&categoryId=${categoryId}&sort=BUDGET_DESC&page=2&limit=6`
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Buyer request workspace retrieved successfully');
+    expect(buyerRequestWorkspaceService.list).toHaveBeenCalledWith(
+      {
+        userId: mockAuthState.userId,
+        roles: mockAuthState.roles
+      },
+      {
+        q: 'venue',
+        statusGroup: 'SELECTED',
+        categoryId,
+        sort: 'BUDGET_DESC',
+        page: 2,
+        limit: 6
       }
     );
   });

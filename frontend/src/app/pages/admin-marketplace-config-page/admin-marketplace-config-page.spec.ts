@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { AdminMarketplaceApiService } from '../../core/admin-marketplace-api.service';
 import {
@@ -159,6 +159,27 @@ describe('AdminMarketplaceConfigPage', () => {
     expect(component.selectedCategory()?.name).toBe('Sewa Peralatan');
     expect(component.attributeTypeName(numberType)).toBe('Spesifikasi angka');
     expect(component.attributeTypeDescription(selectType)).toContain('daftar nilai');
+  });
+
+  it('shows a recoverable load state without presenting stale configuration', () => {
+    marketplaceApi.getConfig.and.returnValue(
+      throwError(() => new Error('Marketplace API tidak terhubung.')),
+    );
+
+    component.load();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeTrue();
+    expect(component.config()).toBeNull();
+    expect(component.categories()).toEqual([]);
+    expect(fixture.nativeElement.textContent).toContain('Konfigurasi belum dapat dimuat');
+
+    marketplaceApi.getConfig.and.returnValue(of(config));
+    (fixture.nativeElement.querySelector('.load-failure button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeFalse();
+    expect(component.config()?.id).toBe(config.id);
   });
 
   it('saves marketplace policy changes as an explicit API payload', () => {

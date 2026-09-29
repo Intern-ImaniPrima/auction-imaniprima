@@ -18,6 +18,14 @@
 
   @if (loading()) {
     <div class="order-state">Menyiapkan detail pesanan...</div>
+  } @else if (loadFailed()) {
+    <section class="order-state error-state load-failure" role="alert">
+      <svg lucideRefreshCw size="28"></svg>
+      <h1>Detail pesanan belum dapat dimuat</h1>
+      <p>{{ error() }}</p>
+      <button type="button" (click)="retryLoad()">Coba lagi</button>
+      <a routerLink="/orders">Kembali ke daftar pesanan</a>
+    </section>
   } @else if (order(); as currentOrder) {
     <header class="order-header">
       <div>

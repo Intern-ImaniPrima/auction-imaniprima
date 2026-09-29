@@ -247,13 +247,27 @@
         <p class="section-kicker">Riwayat</p>
         <h2>Pengajuan verifikasi</h2>
       </div>
-      <span class="history-count">{{ requests().length }} pengajuan</span>
+      <span class="history-count">
+        {{ historyLoadFailed() ? 'Belum tersedia' : requests().length + ' pengajuan' }}
+      </span>
     </div>
 
     @if (loading()) {
       <div class="loading-state">
         <span></span>
         <p>Memuat riwayat verifikasi...</p>
+      </div>
+    } @else if (historyLoadFailed()) {
+      <div class="history-recovery" role="status">
+        <svg lucideAlertCircle size="27"></svg>
+        <div>
+          <h3>Riwayat belum dapat dimuat</h3>
+          <p>Periksa koneksi sistem, lalu coba memuat ulang riwayat pengajuan.</p>
+        </div>
+        <button type="button" (click)="load()">
+          <svg lucideRefreshCw size="16"></svg>
+          Coba lagi
+        </button>
       </div>
     } @else if (requests().length === 0) {
       <div class="empty-state">

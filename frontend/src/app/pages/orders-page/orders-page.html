@@ -22,7 +22,7 @@
   @if (notice()) {
     <div class="notice ok" role="status">{{ notice() }}</div>
   }
-  @if (error()) {
+  @if (error() && !loadFailed()) {
     <div class="notice error" role="alert">{{ error() }}</div>
   }
 
@@ -129,6 +129,22 @@
           <div><i></i><i></i><i></i></div>
         </div>
       }
+    </section>
+  } @else if (loadFailed()) {
+    <section
+      class="orders-state recovery-state"
+      role="alert"
+      aria-labelledby="order-load-error-title"
+    >
+      <span><svg lucideRefreshCw size="24"></svg></span>
+      <div>
+        <h2 id="order-load-error-title">Pesanan belum dapat dimuat</h2>
+        <p>{{ error() }} Riwayat transaksi tetap aman dan dapat dicoba kembali.</p>
+      </div>
+      <button type="button" [disabled]="loading()" (click)="load()">
+        <svg lucideRefreshCw size="16"></svg>
+        Coba lagi
+      </button>
     </section>
   } @else if (filteredItems().length) {
     <section class="order-list" aria-label="Daftar pesanan">

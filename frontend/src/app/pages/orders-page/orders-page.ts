@@ -93,6 +93,7 @@ export class OrdersPage implements OnInit {
   readonly apiOrders = signal<Order[]>([]);
   readonly apiRentals = signal<RentalOrder[]>([]);
   readonly loading = signal(false);
+  readonly loadFailed = signal(false);
   readonly actionBusy = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
   readonly error = signal<string | null>(null);
@@ -229,16 +230,19 @@ export class OrdersPage implements OnInit {
     if (this.session.mode() === 'demo') return;
 
     this.loading.set(true);
+    this.loadFailed.set(false);
     forkJoin({
       orders: this.operationsApi.listMyOrders(),
       rentals: this.operationsApi.listMyRentals(),
     }).subscribe({
       next: ({ orders, rentals }) => {
+        this.loadFailed.set(false);
         this.apiOrders.set(orders.items);
         this.apiRentals.set(rentals.items);
         this.loading.set(false);
       },
       error: (error) => {
+        this.loadFailed.set(true);
         this.error.set(error?.error?.message || 'Pesanan belum dapat dimuat.');
         this.loading.set(false);
       },

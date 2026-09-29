@@ -11,6 +11,7 @@ import {
   LucideChevronRight,
   LucideFileText,
   LucideMapPin,
+  LucideRefreshCw,
   LucideTruck,
   LucideUsers,
   LucideWarehouse,
@@ -53,6 +54,7 @@ import { WorkspaceStoreService } from '../../core/workspace-store.service';
     LucideChevronRight,
     LucideFileText,
     LucideMapPin,
+    LucideRefreshCw,
     LucideTruck,
     LucideUsers,
     LucideWarehouse,
@@ -74,6 +76,7 @@ export class RentalDetailPage implements OnInit {
   readonly selectedMediaIndex = signal(0);
   readonly brokenImageIds = signal<Set<string>>(new Set());
   readonly loading = signal(true);
+  readonly loadFailed = signal(false);
   readonly booking = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -174,6 +177,11 @@ export class RentalDetailPage implements OnInit {
     this.error.set(null);
     this.selectedSlotId.set(id);
     this.applySlotRange(this.slots().find((slot) => slot.id === id) || null);
+  }
+
+  retryLoad(): void {
+    const assetId = this.route.snapshot.paramMap.get('assetId');
+    if (assetId) this.load(assetId);
   }
 
   selectMedia(index: number): void {
@@ -322,6 +330,10 @@ export class RentalDetailPage implements OnInit {
   }
 
   private load(assetId: string): void {
+    this.loading.set(true);
+    this.loadFailed.set(false);
+    this.error.set(null);
+
     if (this.session.mode() === 'demo') {
       const asset = this.store.assets().find((item) => item.id === assetId) || null;
       const slots = this.store
@@ -337,6 +349,9 @@ export class RentalDetailPage implements OnInit {
     }).subscribe({
       next: ({ asset, availabilities }) => this.setLoadedData(asset, availabilities.items),
       error: (error) => {
+        this.asset.set(null);
+        this.slots.set([]);
+        this.loadFailed.set(true);
         this.error.set(error?.error?.message || 'Detail listing belum dapat dimuat.');
         this.loading.set(false);
       },

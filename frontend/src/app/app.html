@@ -35,7 +35,11 @@
               <strong>{{ buyerWalletLabel() }}</strong>
             </span>
           </a>
-          <a routerLink="/notifications" class="marketplace-icon-button" title="Notifikasi">
+          <a
+            routerLink="/notifications"
+            class="marketplace-icon-button"
+            aria-label="Notifikasi"
+          >
             <svg lucideBell size="19"></svg>
             @if (unreadNotifications() > 0) {
               <span class="marketplace-notification-badge">{{ unreadNotifications() }}</span>
@@ -48,7 +52,7 @@
                 ? '/account/email-verification'
                 : '/verifications'
             "
-            title="Buka status akun"
+            aria-label="Status akun Buyer"
           >
             <span class="marketplace-avatar">{{ buyerInitials() }}</span>
             <span class="marketplace-identity-copy">
@@ -216,7 +220,11 @@
         </div>
 
         <div class="topbar-actions">
-          <a routerLink="/notifications" class="notification-button" title="Notifikasi">
+          <a
+            routerLink="/notifications"
+            class="notification-button"
+            aria-label="Notifikasi"
+          >
             <svg lucideBell size="19"></svg>
             @if (unreadNotifications() > 0) {
               <span>{{ unreadNotifications() }}</span>
@@ -229,7 +237,12 @@
               <small>{{ sessionRoleLabel() }}</small>
             </span>
           </div>
-          <button type="button" class="icon-button logout" title="Keluar" (click)="resetSession()">
+          <button
+            type="button"
+            class="icon-button logout"
+            aria-label="Keluar"
+            (click)="resetSession()"
+          >
             <svg lucideLogOut size="18"></svg>
           </button>
         </div>

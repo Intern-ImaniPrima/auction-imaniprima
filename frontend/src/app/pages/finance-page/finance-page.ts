@@ -79,6 +79,7 @@ export class FinancePage implements OnInit {
   readonly transactions = signal<WalletTransaction[]>([]);
   readonly selectedPayable = signal<PaymentReview | null>(null);
   readonly loading = signal(false);
+  readonly loadFailed = signal(false);
   readonly actionBusy = signal(false);
   readonly historyView = signal<'PAYMENTS' | 'WALLET'>('PAYMENTS');
   readonly notice = signal<string | null>(null);
@@ -183,6 +184,7 @@ export class FinancePage implements OnInit {
   load(options: LoadOptions = {}): void {
     this.notice.set(null);
     this.error.set(null);
+    this.loadFailed.set(false);
 
     if (this.session.mode() === 'demo') {
       this.loadDemoData(options.autoOpenTarget ?? true);
@@ -215,6 +217,13 @@ export class FinancePage implements OnInit {
         this.loading.set(false);
       },
       error: () => {
+        this.wallet.set(null);
+        this.orders.set([]);
+        this.rentals.set([]);
+        this.payments.set([]);
+        this.transactions.set([]);
+        this.selectedPayable.set(null);
+        this.loadFailed.set(true);
         this.error.set('Data keuangan tidak dapat dimuat dari API.');
         this.loading.set(false);
       },

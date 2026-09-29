@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { Notification, RentalOrder, User } from '../../core/models';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
@@ -323,5 +323,27 @@ describe('RentalOrderDetailPage', () => {
     expect(fixture.componentInstance.notice()).toBe(
       'Layanan sewa selesai. Timeline diperbarui secara realtime.',
     );
+  });
+
+  it('offers a retry when the order detail API is temporarily unavailable', async () => {
+    const { fixture, rentalApi } = await render(BUYER, CONFIRMED_RENTAL);
+    const component = fixture.componentInstance;
+    rentalApi.getRental.and.returnValue(
+      throwError(() => ({ error: { message: 'Detail pesanan sedang tidak tersedia.' } })),
+    );
+
+    component.retryLoad();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeTrue();
+    expect(fixture.nativeElement.textContent).toContain('Detail pesanan belum dapat dimuat');
+    expect(fixture.nativeElement.textContent).not.toContain('Pesanan sewa tidak ditemukan');
+
+    rentalApi.getRental.and.returnValue(of(CONFIRMED_RENTAL));
+    fixture.nativeElement.querySelector('.load-failure button').click();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeFalse();
+    expect(fixture.nativeElement.textContent).toContain('Status pesanan');
   });
 });

@@ -1174,6 +1174,11 @@ button.payment-option {
   color: #a6610b;
 }
 
+.checkout-unavailable.load-failure .unavailable-icon {
+  background: var(--ui-brand-soft);
+  color: var(--ui-brand);
+}
+
 .payment-success {
   display: grid;
   gap: 24px;

@@ -10,7 +10,7 @@
       {{ notice() }}
     </div>
   }
-  @if (error()) {
+  @if (error() && !showScheduleDialog()) {
     <div class="feedback error" role="alert">
       <svg lucideXCircle size="18"></svg>
       {{ error() }}
@@ -250,6 +250,13 @@
                 {{ action() === 'UPLOAD_MEDIA' ? 'Mengunggah...' : 'Tambah foto' }}
               </button>
             </div>
+
+            @if (mediaError()) {
+              <div class="media-feedback" role="alert">
+                <svg lucideTriangleAlert size="18"></svg>
+                <span>{{ mediaError() }}</span>
+              </div>
+            }
 
             <div class="media-grid">
               @for (item of media(); track item.id; let index = $index) {
@@ -1015,10 +1022,26 @@
         </button>
       </header>
 
+      @if (error()) {
+        <div class="modal-feedback error" role="alert">
+          <svg lucideXCircle size="18"></svg>
+          <span>{{ error() }}</span>
+        </div>
+      }
+      @if (scheduleFormSubmitted() && scheduleValidationMessage()) {
+        <div class="schedule-validation dialog-validation" role="alert">
+          <svg lucideXCircle size="18"></svg>
+          <span>{{ scheduleValidationMessage() }}</span>
+        </div>
+      }
+
       <form [formGroup]="scheduleForm" (ngSubmit)="saveAvailability()">
         <div class="dialog-body">
           <div class="form-grid two">
-            <label class="field-control">
+            <label
+              class="field-control"
+              [class.invalid]="scheduleFormSubmitted() && scheduleForm.controls.startAt.invalid"
+            >
               <span>Mulai</span>
               <input
                 type="datetime-local"
@@ -1026,8 +1049,14 @@
                 formControlName="startAt"
                 [min]="editingAvailabilityId() ? null : minimumScheduleStart()"
               />
+              @if (scheduleFormSubmitted() && scheduleForm.controls.startAt.invalid) {
+                <small>Masukkan waktu mulai.</small>
+              }
             </label>
-            <label class="field-control">
+            <label
+              class="field-control"
+              [class.invalid]="scheduleFormSubmitted() && scheduleForm.controls.endAt.invalid"
+            >
               <span>Selesai</span>
               <input
                 type="datetime-local"
@@ -1035,18 +1064,33 @@
                 formControlName="endAt"
                 [min]="scheduleForm.controls.startAt.value"
               />
+              @if (scheduleFormSubmitted() && scheduleForm.controls.endAt.invalid) {
+                <small>Masukkan waktu selesai.</small>
+              }
             </label>
-            <label class="field-control">
+            <label
+              class="field-control"
+              [class.invalid]="scheduleFormSubmitted() && scheduleForm.controls.priceAmount.invalid"
+            >
               <span>Tarif per {{ pricingUnitLabel() }}</span>
               <input
                 type="number"
                 [min]="scheduleStatusValue() === 'AVAILABLE' ? 1 : 0"
                 formControlName="priceAmount"
               />
+              @if (scheduleFormSubmitted() && scheduleForm.controls.priceAmount.invalid) {
+                <small>Masukkan tarif yang valid.</small>
+              }
             </label>
-            <label class="field-control">
+            <label
+              class="field-control"
+              [class.invalid]="scheduleFormSubmitted() && scheduleForm.controls.currency.invalid"
+            >
               <span>Mata uang</span>
               <input type="text" maxlength="3" formControlName="currency" />
+              @if (scheduleFormSubmitted() && scheduleForm.controls.currency.invalid) {
+                <small>Gunakan kode mata uang tiga huruf, misalnya IDR.</small>
+              }
             </label>
             <div class="field-control schedule-status-control">
               <span id="schedule-status-label">Status</span>
@@ -1103,13 +1147,6 @@
               }
             </section>
           }
-
-          @if (scheduleValidationMessage()) {
-            <div class="schedule-validation" role="alert">
-              <svg lucideXCircle size="18"></svg>
-              <span>{{ scheduleValidationMessage() }}</span>
-            </div>
-          }
         </div>
 
         <footer>
@@ -1126,7 +1163,7 @@
             <button
               type="submit"
               class="primary-button"
-              [disabled]="action() === 'SAVE_AVAILABILITY' || !canSaveAvailability()"
+              [disabled]="action() === 'SAVE_AVAILABILITY'"
             >
               <svg lucideSave size="17"></svg>
               {{ action() === 'SAVE_AVAILABILITY' ? 'Menyimpan...' : 'Simpan jadwal' }}

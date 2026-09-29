@@ -76,6 +76,7 @@ export class VerificationPage implements OnInit {
   readonly selectedFile = signal<File | null>(null);
   readonly draggingFile = signal(false);
   readonly loading = signal(false);
+  readonly historyLoadFailed = signal(false);
   readonly submitting = signal(false);
   readonly downloadBusyId = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
@@ -155,6 +156,7 @@ export class VerificationPage implements OnInit {
 
   load(): void {
     this.clearFeedback();
+    this.historyLoadFailed.set(false);
 
     if (this.session.mode() === 'demo') {
       return;
@@ -165,8 +167,14 @@ export class VerificationPage implements OnInit {
       .listMine()
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
-        next: (requests) => this.apiRequests.set(requests),
-        error: () => this.error.set('Riwayat verifikasi belum dapat dimuat dari server.'),
+        next: (requests) => {
+          this.apiRequests.set(requests);
+          this.historyLoadFailed.set(false);
+        },
+        error: () => {
+          this.historyLoadFailed.set(true);
+          this.error.set('Riwayat verifikasi belum dapat dimuat dari server.');
+        },
       });
   }
 

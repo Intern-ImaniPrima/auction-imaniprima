@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { AdminApiService } from '../../core/admin-api.service';
 import { Asset, PageResult, User } from '../../core/models';
@@ -167,6 +167,30 @@ describe('AdminListingsPage', () => {
     });
     expect(component.filteredAssets().map((asset) => asset.id)).toEqual(['listing-1']);
     expect(component.selectedAsset()?.name).toBe('Kurir Dokumen Korporat');
+  });
+
+  it('separates a failed load from an empty review queue and supports retry', () => {
+    adminApi.listAssets.and.returnValue(throwError(() => new Error('Admin API tidak terhubung.')));
+
+    component.load();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeTrue();
+    expect(component.assets()).toEqual([]);
+    expect(fixture.nativeElement.querySelector('.admin-listings-page').classList).toContain(
+      'load-failed',
+    );
+    expect(fixture.nativeElement.textContent).toContain('Antrean listing belum dapat dimuat');
+
+    adminApi.listAssets.and.returnValue(of(pageResult([])));
+    (
+      fixture.nativeElement.querySelector('.admin-load-failure button') as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeFalse();
+    expect(component.assets()).toEqual([]);
+    expect(fixture.nativeElement.textContent).toContain('Tidak ada listing');
   });
 
   it('presents category attributes and a validated listing image', () => {

@@ -18,6 +18,7 @@ const {
   completeRentalSchema,
   createRentalSchema,
   listAvailableSlotQuerySchema,
+  listRentalCatalogQuerySchema,
   listRentalQuerySchema,
   rentalIdParamsSchema
 } = require('./rental.validation');
@@ -27,6 +28,12 @@ const router = express.Router();
 router.use(authenticate);
 
 router.post('/', authorizeRoles(ROLES.BUYER), validateBody(createRentalSchema), rentalController.create);
+router.get(
+  '/catalog',
+  authorizeRoles(ROLES.BUYER),
+  validateQuery(listRentalCatalogQuerySchema),
+  rentalController.listCatalog
+);
 router.get(
   '/available-slots',
   validateQuery(listAvailableSlotQuerySchema),

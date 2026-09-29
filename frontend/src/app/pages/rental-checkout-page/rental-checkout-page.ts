@@ -10,6 +10,7 @@ import {
   LucideCreditCard,
   LucideFileText,
   LucideReceiptText,
+  LucideRefreshCw,
   LucideTriangleAlert,
   LucideWalletCards,
   LucideX,
@@ -39,6 +40,7 @@ import { RentalFlowSteps } from '../../shared/rental-flow-steps/rental-flow-step
     LucideCreditCard,
     LucideFileText,
     LucideReceiptText,
+    LucideRefreshCw,
     LucideTriangleAlert,
     LucideWalletCards,
     LucideX,
@@ -60,6 +62,7 @@ export class RentalCheckoutPage implements OnInit {
   readonly wallet = signal<Wallet | null>(null);
   readonly payment = signal<Payment | null>(null);
   readonly loading = signal(true);
+  readonly loadFailed = signal(false);
   readonly action = signal<'TOP_UP' | 'PAY' | null>(null);
   readonly notice = signal<string | null>(null);
   readonly error = signal<string | null>(null);
@@ -105,6 +108,11 @@ export class RentalCheckoutPage implements OnInit {
     }
 
     this.load(rentalId);
+  }
+
+  retryLoad(): void {
+    const rentalId = this.route.snapshot.paramMap.get('id');
+    if (rentalId) this.load(rentalId);
   }
 
   topUp(): void {
@@ -293,6 +301,10 @@ export class RentalCheckoutPage implements OnInit {
   }
 
   private load(rentalId: string): void {
+    this.loading.set(true);
+    this.loadFailed.set(false);
+    this.error.set(null);
+
     if (this.session.mode() === 'demo') {
       const rental = this.store.rentals().find((item) => item.id === rentalId) || null;
       this.rental.set(rental);
@@ -336,12 +348,16 @@ export class RentalCheckoutPage implements OnInit {
             this.loading.set(false);
           },
           error: (error) => {
+            this.loadFailed.set(true);
             this.error.set(error?.error?.message || 'Wallet simulasi belum dapat dimuat.');
             this.loading.set(false);
           },
         });
       },
       error: (error) => {
+        this.rental.set(null);
+        this.wallet.set(null);
+        this.loadFailed.set(true);
         this.error.set(error?.error?.message || 'Checkout belum dapat dimuat.');
         this.loading.set(false);
       },

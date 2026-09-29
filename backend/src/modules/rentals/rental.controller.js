@@ -1,4 +1,5 @@
 const { successResponse } = require('../../utils/api-response');
+const rentalCatalogService = require('./rental-catalog.service');
 const rentalService = require('./rental.service');
 
 async function create(req, res, next) {
@@ -34,6 +35,19 @@ async function listAvailableSlots(req, res, next) {
 
     return successResponse(res, {
       message: 'Available rental slots retrieved successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function listCatalog(req, res, next) {
+  try {
+    const data = await rentalCatalogService.list(req.auth, req.query);
+
+    return successResponse(res, {
+      message: 'Rental catalog retrieved successfully',
       data
     });
   } catch (error) {
@@ -111,6 +125,7 @@ module.exports = {
   complete,
   create,
   getById,
+  listCatalog,
   listAvailableSlots,
   listTimeline,
   list,

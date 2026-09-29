@@ -21,6 +21,21 @@ function pageResult(items: unknown[]) {
   });
 }
 
+function workspaceResult(items: unknown[]) {
+  return apiData({
+    items,
+    meta: { page: 1, limit: 6, total: items.length, totalPages: items.length ? 1 : 0 },
+    facets: {
+      all: items.length,
+      active: items.length,
+      drafts: 0,
+      bidding: Math.min(1, items.length),
+      selected: 0,
+      completed: 0,
+    },
+  });
+}
+
 async function loginAsBuyer(page: Page, email = 'buyer1@imaniprima.local'): Promise<void> {
   await page.goto('/auth');
   const form = page.locator('form.auth-form');
@@ -341,8 +356,14 @@ async function mockBuyerWorkspace(page: Page): Promise<void> {
     };
   };
 
-  await page.route('**/api/v1/service-requests/me?*', (route) =>
-    route.fulfill({ json: pageResult([request, openRequest]) }),
+  await page.route('**/api/v1/service-requests/me/workspace?*', (route) =>
+    route.fulfill({ json: workspaceResult([request, openRequest]) }),
+  );
+  await page.route(`**/api/v1/service-requests/${requestId}`, (route) =>
+    route.fulfill({ json: apiData(request) }),
+  );
+  await page.route(`**/api/v1/service-requests/${openRequestId}`, (route) =>
+    route.fulfill({ json: apiData(openRequest) }),
   );
   await page.route('**/api/v1/auctions/me?*', (route) =>
     route.fulfill({ json: pageResult([auction]) }),
@@ -434,6 +455,10 @@ test('seeded buyer sees the real reverse-auction opportunity from PostgreSQL', a
 
   await expect(page.getByRole('heading', { name: 'Semua kebutuhan saya' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Filter status kebutuhan' })).toBeVisible();
+  await expect(page.locator('app-buyer-request-card')).toHaveCount(6);
+  await expect(page.getByText('Menampilkan 6 dari 7 kebutuhan')).toBeVisible();
+  await page.getByRole('button', { name: 'Muat 1 kebutuhan lagi' }).click();
+  await expect(page.locator('app-buyer-request-card')).toHaveCount(7);
   const seededRequest = page
     .locator('app-buyer-request-card')
     .filter({ hasText: 'Pickup Dokumen Harian - Reverse Auction' });

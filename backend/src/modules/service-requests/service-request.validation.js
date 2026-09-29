@@ -72,12 +72,24 @@ const listServiceRequestQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20)
 });
 
+const listBuyerRequestWorkspaceQuerySchema = z.object({
+  q: z.string().trim().min(1).max(120).optional(),
+  statusGroup: z
+    .enum(['ALL', 'ACTIVE', 'HISTORY', 'BIDDING', 'SELECTED', ...serviceRequestStatusValues])
+    .default('ALL'),
+  categoryId: z.string().uuid().optional(),
+  sort: z.enum(['UPDATED_DESC', 'SERVICE_ASC', 'BUDGET_DESC']).default('UPDATED_DESC'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(24).default(6)
+});
+
 const serviceRequestIdParamsSchema = z.object({
   id: z.string().uuid()
 });
 
 module.exports = {
   createServiceRequestSchema,
+  listBuyerRequestWorkspaceQuerySchema,
   listServiceRequestQuerySchema,
   serviceRequestIdParamsSchema,
   updateServiceRequestSchema

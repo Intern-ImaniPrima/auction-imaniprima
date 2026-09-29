@@ -120,4 +120,32 @@ describe('NotificationsPage', () => {
     expect(component.error()).toBe('Notifikasi tidak dapat ditandai sudah dibaca.');
     expect(component.actionBusy()).toBeFalse();
   });
+
+  it('separates an API load failure from an empty inbox and supports retry', async () => {
+    const { fixture, notificationApi } = await render();
+    const component = fixture.componentInstance;
+    notificationApi.listMyNotifications.and.returnValue(
+      throwError(() => new Error('Notification API unavailable')),
+    );
+
+    component.load();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.inbox-recovery')?.textContent).toContain(
+      'Notifikasi belum dapat dimuat',
+    );
+    expect(fixture.nativeElement.querySelector('.empty-inbox')).toBeNull();
+
+    notificationApi.listMyNotifications.and.returnValue(of(pageResult([])));
+    const retryButton = fixture.nativeElement.querySelector(
+      '.inbox-recovery button',
+    ) as HTMLButtonElement | null;
+    retryButton?.click();
+    fixture.detectChanges();
+
+    expect(component.loadFailed()).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.inbox-recovery')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.empty-inbox')).not.toBeNull();
+  });
 });

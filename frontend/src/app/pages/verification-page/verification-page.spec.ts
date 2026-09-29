@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { User, VerificationRequest, VerificationStatus } from '../../core/models';
 import { SessionService, SessionMode } from '../../core/session.service';
@@ -165,5 +165,31 @@ describe('VerificationPage', () => {
     expect(component.canSubmit()).toBeTrue();
     expect(fixture.nativeElement.textContent).toContain('Pengajuan ulang');
     expect(fixture.nativeElement.textContent).toContain('Dokumen tidak terbaca.');
+  });
+
+  it('distinguishes a failed history request from an empty history and allows retry', () => {
+    verificationApi.listMine.and.returnValue(
+      throwError(() => new Error('Verification API unavailable')),
+    );
+
+    component.load();
+    fixture.detectChanges();
+
+    expect(component.historyLoadFailed()).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.history-recovery')?.textContent).toContain(
+      'Riwayat belum dapat dimuat',
+    );
+    expect(fixture.nativeElement.querySelector('.empty-state')).toBeNull();
+
+    verificationApi.listMine.and.returnValue(of([]));
+    const retryButton = fixture.nativeElement.querySelector(
+      '.history-recovery button',
+    ) as HTMLButtonElement | null;
+    retryButton?.click();
+    fixture.detectChanges();
+
+    expect(component.historyLoadFailed()).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.history-recovery')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.empty-state')).not.toBeNull();
   });
 });

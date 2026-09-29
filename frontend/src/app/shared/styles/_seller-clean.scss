@@ -21,6 +21,15 @@
   font-size: 16px;
 }
 
+:host-context(.seller-shell) .seller-requests-page :is(
+    .eyebrow,
+    .detail-kicker > span:first-child,
+    .commercial-summary span,
+    .commercial-summary small
+  ) {
+  font-size: 12px;
+}
+
 :host-context(.seller-shell) .request-tabs {
   min-height: 52px;
   gap: 18px;
@@ -538,7 +547,32 @@
   }
 
   :host-context(.seller-shell) .card-facts {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-inline: 24px;
+    border-block: 1px solid #dfe7e4;
+    border-top-color: #dfe7e4;
+  }
+
+  :host-context(.seller-shell) .card-facts > div {
+    min-height: 92px;
+    padding: 18px 6px;
+  }
+
+  :host-context(.seller-shell) .card-facts > div:first-child {
+    border-right: 1px solid #dfe7e4;
+    border-bottom: 0;
+    padding-right: 18px;
+  }
+
+  :host-context(.seller-shell) .card-facts > div:last-child {
+    padding-left: 18px;
+  }
+
+  :host-context(.seller-shell) .card-facts strong {
+    overflow: visible;
+    line-height: 1.45;
+    text-overflow: clip;
+    white-space: normal;
   }
 
   :host-context(.seller-shell) :is(.opportunity-card > footer, .card-actions) {
@@ -547,11 +581,13 @@
     padding: 20px 24px;
   }
 
-  :host-context(.seller-shell) .card-facts,
-  :host-context(.seller-shell) .opportunity-card > footer,
-  :host-context(.seller-shell) .card-actions {
-    border-top: 1px solid #e2e9e7;
+  :host-context(.seller-shell) :is(.opportunity-card > footer, .card-actions) {
+    border-top: 0;
     border-left: 0;
+  }
+
+  :host-context(.seller-shell) .card-actions a {
+    border-color: #305e63;
   }
 
   :host-context(.seller-shell) .seller-order-brief {

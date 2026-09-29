@@ -100,6 +100,7 @@ export class AuctionDetailPage implements OnInit {
   readonly assets = signal<Asset[]>([]);
   readonly availabilityByAsset = signal<Record<string, Availability[]>>({});
   readonly loading = signal(true);
+  readonly loadFailed = signal(false);
   readonly action = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
@@ -249,7 +250,10 @@ export class AuctionDetailPage implements OnInit {
     }
 
     const sequence = ++this.loadSequence;
-    if (!silent) this.loading.set(true);
+    if (!silent) {
+      this.loading.set(true);
+      this.loadFailed.set(false);
+    }
     this.clearFeedback();
 
     this.marketApi
@@ -276,7 +280,13 @@ export class AuctionDetailPage implements OnInit {
         },
         error: (error) => {
           if (sequence !== this.loadSequence) return;
-          this.auction.set(null);
+          if (!silent || !this.auction()) {
+            this.auction.set(null);
+            this.bids.set([]);
+            this.assets.set([]);
+            this.availabilityByAsset.set({});
+            this.loadFailed.set(true);
+          }
           this.error.set(this.errorMessage(error, 'Detail lelang belum dapat dimuat.'));
         },
       });

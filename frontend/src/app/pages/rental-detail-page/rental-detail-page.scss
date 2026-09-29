@@ -694,10 +694,34 @@
   font-size: 14px;
 }
 
-.not-found a {
+.not-found .state-icon {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 18px;
+  border-radius: 50%;
+  background: var(--ui-brand-soft);
+  color: var(--ui-brand);
+}
+
+.not-found a,
+.not-found button {
+  border: 0;
+  background: transparent;
   color: var(--ui-tracking);
   font-size: 14px;
   font-weight: 800;
+  cursor: pointer;
+}
+
+.not-found button {
+  min-height: 42px;
+  margin-bottom: 8px;
+  border-radius: 6px;
+  padding: 0 20px;
+  background: var(--ui-cta);
+  color: var(--ui-cta-text);
 }
 
 .skeleton {

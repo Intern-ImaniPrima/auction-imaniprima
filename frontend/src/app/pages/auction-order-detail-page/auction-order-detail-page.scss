@@ -786,9 +786,28 @@
   margin: 8px 0 18px;
 }
 
-.error-state a {
+.error-state a,
+.error-state button {
+  border: 0;
+  background: transparent;
   color: #17685d;
+  font-size: 14px;
   font-weight: 800;
+  cursor: pointer;
+}
+
+.error-state button {
+  min-height: 42px;
+  margin-bottom: 8px;
+  border-radius: 6px;
+  padding: 0 20px;
+  background: #17685d;
+  color: #ffffff;
+}
+
+.error-state > svg {
+  margin-bottom: 16px;
+  color: #17685d;
 }
 
 @media (max-width: 900px) {

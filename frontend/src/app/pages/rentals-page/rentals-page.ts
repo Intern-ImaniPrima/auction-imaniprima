@@ -21,9 +21,10 @@ import { MarketApiService } from '../../core/market-api.service';
 import { Asset, AssetType, Availability, Category, CategoryAttribute } from '../../core/models';
 import { rentalDurationUnitLabel } from '../../core/rental-booking';
 import {
-  AvailableSlotFilters,
-  CatalogAssetFilters,
   CatalogAttributeFilter,
+  RentalCatalogFacets,
+  RentalCatalogFilters,
+  RentalCatalogPage,
   RentalApiService,
 } from '../../core/rental-api.service';
 import { SessionService } from '../../core/session.service';
@@ -79,6 +80,7 @@ interface RentalListing {
   styleUrl: './rentals-page.scss',
 })
 export class RentalsPage implements OnInit {
+  readonly pageSize = 6;
   private readonly fb = inject(FormBuilder);
   private readonly marketApi = inject(MarketApiService);
   private readonly rentalApi = inject(RentalApiService);
@@ -97,7 +99,18 @@ export class RentalsPage implements OnInit {
     attributeFilters: [],
   });
   readonly sortMode = signal<SortMode>('SOONEST');
+  readonly visibleCount = signal(this.pageSize);
+  readonly catalogPage = signal(1);
+  readonly catalogTotal = signal(0);
+  readonly catalogFacets = signal<RentalCatalogFacets>({
+    availableSlotCount: 0,
+    verifiedListingCount: 0,
+    locationCount: 0,
+    categoryCounts: {},
+  });
   readonly loading = signal(false);
+  readonly loadingMore = signal(false);
+  readonly loadFailed = signal(false);
   readonly error = signal<string | null>(null);
   readonly listingImageUrl = listingThumbnailUrl;
 
@@ -130,7 +143,10 @@ export class RentalsPage implements OnInit {
       const asset =
         this.catalogAssetsById().get(slot.assetId) || this.resolveDemoAsset(slot.assetId);
 
-      if (!asset || !this.matchesLocalFilters(asset, slot, filters)) {
+      if (
+        !asset ||
+        (this.session.mode() === 'demo' && !this.matchesLocalFilters(asset, slot, filters))
+      ) {
         continue;
       }
 
@@ -166,6 +182,25 @@ export class RentalsPage implements OnInit {
     });
   });
 
+  readonly visibleListings = computed(() =>
+    this.session.mode() === 'demo'
+      ? this.listings().slice(0, this.visibleCount())
+      : this.listings(),
+  );
+  readonly remainingListingCount = computed(() => {
+    if (this.session.mode() === 'demo') {
+      return Math.max(0, this.listings().length - this.visibleCount());
+    }
+
+    return Math.max(0, this.catalogTotal() - this.catalogAssets().length);
+  });
+  readonly nextListingBatchSize = computed(() =>
+    Math.min(this.pageSize, this.remainingListingCount()),
+  );
+  readonly resultTotal = computed(() =>
+    this.session.mode() === 'demo' ? this.listings().length : this.catalogTotal(),
+  );
+
   readonly activeFilterCount = computed(() => {
     const value = this.filters();
     return (
@@ -184,6 +219,10 @@ export class RentalsPage implements OnInit {
 
   load(): void {
     this.error.set(null);
+    this.loadFailed.set(false);
+    this.visibleCount.set(this.pageSize);
+    this.catalogPage.set(1);
+    this.catalogTotal.set(0);
 
     if (this.session.mode() === 'demo') {
       this.categories.set(
@@ -191,23 +230,26 @@ export class RentalsPage implements OnInit {
       );
       this.catalogAssets.set(this.store.assets().filter((asset) => asset.status === 'ACTIVE'));
       this.slots.set(this.store.availabilities().filter((slot) => slot.status === 'AVAILABLE'));
+      this.catalogTotal.set(this.catalogAssets().length);
       return;
     }
 
     this.loading.set(true);
     forkJoin({
       categories: this.marketApi.listCategories(),
-      assets: this.rentalApi.listCatalogAssets(this.toCatalogAssetFilters()),
-      slots: this.rentalApi.listAvailableSlots(this.toApiFilters()),
+      catalog: this.rentalApi.listCatalog(this.toCatalogFilters(1)),
     })
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
-        next: ({ categories, assets, slots }) => {
+        next: ({ categories, catalog }) => {
           this.categories.set(categories.items.filter((category) => category.status === 'ACTIVE'));
-          this.catalogAssets.set(assets.items);
-          this.slots.set(slots.items);
+          this.applyCatalogPage(catalog, false);
         },
         error: (error) => {
+          this.categories.set([]);
+          this.catalogAssets.set([]);
+          this.slots.set([]);
+          this.loadFailed.set(true);
           this.error.set(error?.error?.message || 'Katalog sewa belum dapat dimuat.');
         },
       });
@@ -284,6 +326,29 @@ export class RentalsPage implements OnInit {
 
   changeSort(value: string): void {
     this.sortMode.set(value as SortMode);
+    this.visibleCount.set(this.pageSize);
+    this.load();
+  }
+
+  showMoreListings(): void {
+    if (this.session.mode() === 'demo') {
+      this.visibleCount.update((count) => Math.min(count + this.pageSize, this.listings().length));
+      return;
+    }
+
+    if (this.loadingMore() || this.remainingListingCount() === 0) return;
+
+    this.loadingMore.set(true);
+    this.error.set(null);
+    this.rentalApi
+      .listCatalog(this.toCatalogFilters(this.catalogPage() + 1))
+      .pipe(finalize(() => this.loadingMore.set(false)))
+      .subscribe({
+        next: (catalog) => this.applyCatalogPage(catalog, true),
+        error: (error) => {
+          this.error.set(error?.error?.message || 'Listing berikutnya belum dapat dimuat.');
+        },
+      });
   }
 
   assetTypeLabel(type: AssetType): string {
@@ -304,23 +369,37 @@ export class RentalsPage implements OnInit {
   }
 
   listingCountForCategory(categoryId: string): number {
+    if (this.session.mode() !== 'demo') {
+      return this.catalogFacets().categoryCounts[categoryId] || 0;
+    }
+
     return this.listings().filter(
       (listing) => (listing.asset.categoryId || listing.asset.category?.id) === categoryId,
     ).length;
   }
 
   verifiedListingCount(): number {
+    if (this.session.mode() !== 'demo') return this.catalogFacets().verifiedListingCount;
+
     return this.listings().filter(
       (listing) => listing.asset.owner?.verificationStatus === 'VERIFIED',
     ).length;
   }
 
   resultLocationCount(): number {
+    if (this.session.mode() !== 'demo') return this.catalogFacets().locationCount;
+
     return new Set(
       this.listings()
         .map((listing) => listing.asset.baseLocation)
         .filter(Boolean),
     ).size;
+  }
+
+  availableSlotCount(): number {
+    return this.session.mode() === 'demo'
+      ? this.slots().length
+      : this.catalogFacets().availableSlotCount;
   }
 
   availabilityDayLabel(value: string): string {
@@ -421,24 +500,32 @@ export class RentalsPage implements OnInit {
     return true;
   }
 
-  private toApiFilters(): AvailableSlotFilters {
+  private toCatalogFilters(page: number): RentalCatalogFilters {
     const value = this.filters();
-    const filters: AvailableSlotFilters = { limit: 100 };
+    const filters: RentalCatalogFilters = {
+      page,
+      limit: this.pageSize,
+      sort: this.sortMode(),
+    };
 
+    if (value.query) filters.query = value.query;
+    if (value.categoryId) filters.categoryId = value.categoryId;
+    if (value.attributeFilters.length) filters.attributeFilters = value.attributeFilters;
     if (value.startFrom) filters.startFrom = new Date(value.startFrom).toISOString();
     if (value.maxPrice !== undefined) filters.maxPrice = value.maxPrice;
 
     return filters;
   }
 
-  private toCatalogAssetFilters(): CatalogAssetFilters {
-    const value = this.filters();
-    const filters: CatalogAssetFilters = { limit: 100 };
+  private applyCatalogPage(catalog: RentalCatalogPage, append: boolean): void {
+    const assets = catalog.items.map((listing) => listing.asset);
+    const slots = catalog.items.flatMap((listing) => listing.slots);
 
-    if (value.categoryId) filters.categoryId = value.categoryId;
-    if (value.attributeFilters.length) filters.attributeFilters = value.attributeFilters;
-
-    return filters;
+    this.catalogAssets.update((current) => (append ? [...current, ...assets] : assets));
+    this.slots.update((current) => (append ? [...current, ...slots] : slots));
+    this.catalogPage.set(catalog.meta.page);
+    this.catalogTotal.set(catalog.meta.total);
+    this.catalogFacets.set(catalog.facets);
   }
 
   private buildAttributeFilters(): CatalogAttributeFilter[] {

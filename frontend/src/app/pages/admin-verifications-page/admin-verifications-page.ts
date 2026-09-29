@@ -86,6 +86,7 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
 
   readonly requests = signal<VerificationRequest[]>([]);
   readonly loading = signal(false);
+  readonly loadFailed = signal(false);
   readonly notice = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly activeFilter = signal<VerificationFilter>('PENDING');
@@ -161,6 +162,7 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
   load(showNotice = false): void {
     this.notice.set(null);
     this.error.set(null);
+    this.loadFailed.set(false);
     this.cancelDecision();
     this.closeDocumentPreview();
 
@@ -189,6 +191,9 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
           }
         },
         error: (requestError) => {
+          this.requests.set([]);
+          this.selectedRequestId.set(null);
+          this.loadFailed.set(true);
           this.error.set(
             this.apiErrorMessage(
               requestError,

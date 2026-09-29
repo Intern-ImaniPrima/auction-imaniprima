@@ -16,6 +16,7 @@ import {
   LucideGavel,
   LucidePlus,
   LucideReceiptText,
+  LucideRefreshCw,
   LucideShieldCheck,
   LucideUserRound,
   LucideWalletCards,
@@ -61,6 +62,7 @@ type StepState = 'complete' | 'active' | 'upcoming';
     LucideGavel,
     LucidePlus,
     LucideReceiptText,
+    LucideRefreshCw,
     LucideShieldCheck,
     LucideUserRound,
     LucideWalletCards,
@@ -84,6 +86,7 @@ export class AuctionOrderDetailPage implements OnInit {
   readonly wallet = signal<Wallet | null>(null);
   readonly payment = signal<Payment | null>(null);
   readonly loading = signal(true);
+  readonly loadFailed = signal(false);
   readonly action = signal<'TOP_UP' | 'PAY' | null>(null);
   readonly orderActionBusy = signal<AdminOrderAction | null>(null);
   readonly orderConfirmation = signal<AdminOrderAction | null>(null);
@@ -204,6 +207,11 @@ export class AuctionOrderDetailPage implements OnInit {
     }
 
     this.load(orderId);
+  }
+
+  retryLoad(): void {
+    const orderId = this.route.snapshot.paramMap.get('id');
+    if (orderId) this.load(orderId);
   }
 
   topUp(): void {
@@ -422,6 +430,10 @@ export class AuctionOrderDetailPage implements OnInit {
   }
 
   private load(orderId: string): void {
+    this.loading.set(true);
+    this.loadFailed.set(false);
+    this.error.set(null);
+
     if (this.session.mode() === 'demo') {
       const order = (
         this.isAdmin() ? this.store.orders() : this.store.ordersForUser(this.session.user())
@@ -450,12 +462,16 @@ export class AuctionOrderDetailPage implements OnInit {
             this.loading.set(false);
           },
           error: (error) => {
+            this.loadFailed.set(true);
             this.error.set(error?.error?.message || 'Wallet simulasi belum dapat dimuat.');
             this.loading.set(false);
           },
         });
       },
       error: (error) => {
+        this.order.set(null);
+        this.wallet.set(null);
+        this.loadFailed.set(true);
         this.error.set(error?.error?.message || 'Detail pesanan belum dapat dimuat.');
         this.loading.set(false);
       },

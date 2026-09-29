@@ -4,38 +4,31 @@
       <svg lucideShieldAlert size="34"></svg>
     </div>
     <div>
-      <p class="page-kicker">Access</p>
-      <h1 class="page-title">Access Denied</h1>
-      <p class="page-subtitle">Halaman ini tidak tersedia untuk role aktif saat ini.</p>
+      <p class="page-kicker">Akses dibatasi</p>
+      <h1 class="page-title">Halaman tidak tersedia</h1>
+      <p class="page-subtitle">
+        Akun yang sedang digunakan tidak memiliki izin untuk membuka halaman ini.
+      </p>
     </div>
 
-    <div class="access-grid">
-      <div>
-        <span>Role aktif</span>
-        <strong>{{ session.user().roles.join(', ') || 'Belum login' }}</strong>
-      </div>
-      <div>
-        <span>Role yang dibutuhkan</span>
-        <strong>{{ requiredRoles().join(', ') || '-' }}</strong>
-      </div>
-      <div>
-        <span>Mode</span>
-        <strong>{{ modeLabel() }}</strong>
-      </div>
-      <div>
-        <span>User</span>
-        <strong>{{ session.user().name }}</strong>
-      </div>
+    <div class="access-context">
+      <p>
+        Anda masuk sebagai <strong>{{ activeRolesLabel() || 'pengguna' }}</strong
+        >. Halaman ini hanya tersedia untuk
+        <strong>{{ requiredRolesLabel() || 'role lain' }}</strong
+        >.
+      </p>
+      <span>Akun aktif: {{ session.user().name }}</span>
     </div>
 
     <div class="button-row">
-      <a routerLink="/auth" class="btn secondary">
+      <button type="button" class="btn secondary" (click)="changeSession()">
         <svg lucideUserRound size="17"></svg>
-        Change Session
-      </a>
+        Gunakan akun lain
+      </button>
       <a [routerLink]="suggestedRoute()" class="btn primary">
         <svg lucideArrowLeft size="17"></svg>
-        Go to {{ suggestedLabel() }}
+        Kembali ke {{ suggestedLabel() }}
       </a>
     </div>
   </section>

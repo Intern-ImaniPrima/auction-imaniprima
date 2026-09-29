@@ -656,13 +656,12 @@
 }
 
 .orders-state {
-  min-height: 360px;
+  min-height: 280px;
   display: grid;
   place-content: center;
   justify-items: center;
-  border: 1px solid #d7dfe5;
-  border-radius: 1px;
-  background: var(--ui-surface);
+  border-block: 1px solid #d7dfe5;
+  background: #f8fbfa;
   color: #697586;
   font-size: 14px;
   text-align: center;
@@ -694,6 +693,58 @@
   border: 1px solid #cbd4dc;
   background: var(--ui-surface);
   color: #344054;
+}
+
+.seller-view .recovery-state {
+  min-height: 170px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  place-content: stretch;
+  justify-items: stretch;
+  align-items: center;
+  gap: 18px;
+  border-color: #ead6d2;
+  padding: 28px 24px;
+  background: #fff9f7;
+  text-align: left;
+}
+
+.seller-view .recovery-state > span {
+  width: 46px;
+  height: 46px;
+  border: 0;
+  border-radius: 50%;
+  color: #9f3a32;
+  background: #f8e8e4;
+}
+
+.seller-view .recovery-state h2 {
+  margin: 0;
+  color: #2c2927;
+  font-size: 19px;
+}
+
+.seller-view .recovery-state p {
+  margin: 6px 0 0;
+  color: #726763;
+  font-size: 14px;
+}
+
+.seller-view .recovery-state button {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 0;
+  border: 1px solid #305e63;
+  border-radius: 6px;
+  padding: 0 14px;
+  color: #305e63;
+  background: #ffffff;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
 }
 
 .order-skeleton {
@@ -1416,6 +1467,18 @@
 }
 
 @media (max-width: 680px) {
+  .seller-view .recovery-state {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+    padding: 22px 4px;
+    background: transparent;
+  }
+
+  .seller-view .recovery-state button {
+    width: 100%;
+    grid-column: 1 / -1;
+  }
+
   .seller-view .orders-header h1 {
     font-size: 25px;
     line-height: 32px;

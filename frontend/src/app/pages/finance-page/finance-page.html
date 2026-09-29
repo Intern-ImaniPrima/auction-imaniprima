@@ -1,4 +1,4 @@
-<div class="finance-page">
+<div class="finance-page" [class.load-failed]="loadFailed()">
   <header class="finance-header">
     <div>
       <p class="eyebrow">Keuangan</p>
@@ -20,8 +20,16 @@
   @if (notice()) {
     <div class="finance-alert success" role="status">{{ notice() }}</div>
   }
-  @if (error()) {
+  @if (error() && !loadFailed()) {
     <div class="finance-alert error" role="alert">{{ error() }}</div>
+  }
+  @if (loadFailed()) {
+    <section class="finance-recovery" role="alert">
+      <svg lucideRefreshCw size="28"></svg>
+      <h2>Data wallet belum dapat dimuat</h2>
+      <p>{{ error() }}</p>
+      <button type="button" (click)="load()">Coba lagi</button>
+    </section>
   }
   @if (highlightedTargetLabel(); as label) {
     <div class="finance-alert info">Pembayaran yang akan ditinjau: {{ label }}</div>
