@@ -21,11 +21,19 @@ function apiData(data: unknown) {
   return { success: true, message: 'OK', data };
 }
 
-async function loginAsSeller(page: Page): Promise<void> {
+function opportunityResult(auction: unknown) {
+  return apiData({
+    items: [{ auction, eligibleListingCount: 1 }],
+    meta: { page: 1, limit: 6, total: 1, totalPages: 1 },
+    facets: { all: 1, matched: 1, urgent: 0 },
+  });
+}
+
+async function loginAsSeller(page: Page, email = 'vendor1@imaniprima.local'): Promise<void> {
   await page.goto('/auth');
   const form = page.locator('form.auth-form');
 
-  await form.getByLabel('Email').fill('vendor1@imaniprima.local');
+  await form.getByLabel('Email').fill(email);
   await form.getByLabel('Password').fill('ImaniPrima@2026');
   await form.getByRole('button', { name: 'Masuk', exact: true }).click();
   await expect(page).toHaveURL(/\/assets$/);
@@ -149,8 +157,11 @@ async function mockSellerOpportunity(page: Page): Promise<void> {
     asset,
   };
 
-  await page.route('**/api/v1/auctions?*', (route) =>
-    route.fulfill({ json: pageResult([auction]) }),
+  await page.route('**/api/v1/auctions/opportunities?*', (route) =>
+    route.fulfill({ json: opportunityResult(auction) }),
+  );
+  await page.route(`**/api/v1/auctions/${auctionId}`, (route) =>
+    route.fulfill({ json: apiData(auction) }),
   );
   await page.route('**/api/v1/bids/me?*', (route) => route.fulfill({ json: pageResult([bid]) }));
   await page.route('**/api/v1/assets/me?*', (route) =>
@@ -171,6 +182,7 @@ async function mockSellerOpportunity(page: Page): Promise<void> {
       ]),
     }),
   );
+  let createBidAttempts = 0;
   await page.route('**/api/v1/bids', async (route) => {
     const payload = route.request().postDataJSON() as {
       auctionId: string;
@@ -181,6 +193,14 @@ async function mockSellerOpportunity(page: Page): Promise<void> {
     };
     expect(payload.auctionId).toBe(auctionId);
     expect(payload.assetId).toBe(assetId);
+    createBidAttempts += 1;
+    if (createBidAttempts === 1) {
+      await route.fulfill({
+        status: 503,
+        json: { success: false, message: 'Penawaran sedang tidak dapat dikirim.' },
+      });
+      return;
+    }
     await route.fulfill({
       json: apiData({
         ...bid,
@@ -206,6 +226,34 @@ async function capture(page: Page, path: string, fullPage = true): Promise<void>
   await page.waitForTimeout(200);
   await page.screenshot({ path, fullPage });
 }
+
+test('seeded seller can paginate and filter matched opportunities', async ({ page }, testInfo) => {
+  await loginAsSeller(page, 'vendor2@imaniprima.local');
+  await page.goto('/seller/requests');
+
+  await expect(page.getByRole('heading', { name: /Temukan kebutuhan/ })).toBeVisible();
+  await expect(page.locator('article.opportunity-card')).toHaveCount(6);
+  await expect(page.getByText('Menampilkan 6 dari 7 peluang layanan')).toBeVisible();
+  await page.getByRole('button', { name: 'Muat 1 peluang lagi' }).click();
+  await expect(page.locator('article.opportunity-card')).toHaveCount(7);
+
+  await page.getByRole('button', { name: /Cocok untuk saya/ }).click();
+  await expect(page.locator('article.opportunity-card')).toHaveCount(1);
+  await expect(page.getByText('1 listing siap')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, testInfo.outputPath('seller-opportunities-matched.png'));
+
+  await page.getByRole('tab', { name: /Penawaran saya/ }).click();
+  await expect(page.locator('article.bid-row')).toHaveCount(5);
+  await expect(page.getByText('Menampilkan 5 dari 6 penawaran')).toBeVisible();
+  await page.getByRole('button', { name: 'Muat 1 penawaran lagi' }).click();
+  await expect(page.locator('article.bid-row')).toHaveCount(6);
+  await page.getByRole('searchbox', { name: 'Cari riwayat penawaran' }).fill('sertifikat');
+  await expect(page.locator('article.bid-row')).toHaveCount(1);
+  await expect(page.getByText('Lelang Balik Distribusi Sertifikat Nasional')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await capture(page, testInfo.outputPath('seller-bid-history-filtered.png'));
+});
 
 test('seller can browse a matched request and prepare a reverse-auction bid', async ({
   page,
@@ -247,7 +295,20 @@ test('seller can browse a matched request and prepare a reverse-auction bid', as
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-bid-composer.png'));
 
+  await composer.getByLabel('Nilai penawaran').fill('500001');
+  await composer.getByRole('button', { name: 'Kirim penawaran' }).click();
+  await expect(composer.getByRole('alert')).toContainText(
+    'Periksa listing dan nilai penawaran sebelum dikirim.',
+  );
+  await expect(composer.getByText('Masukkan nilai yang valid')).toBeVisible();
+  await expect(page.getByText('Di atas anggaran')).toBeVisible();
+  await expect(page.getByText('IDR 1', { exact: true })).toBeVisible();
+  await capture(page, testInfo.outputPath('seller-bid-validation.png'));
+  await composer.getByLabel('Nilai penawaran').fill('420000');
   await composer.getByLabel('Catatan untuk buyer').fill('Armada dan jadwal sudah disiapkan.');
+  await composer.getByRole('button', { name: 'Kirim penawaran' }).click();
+  await expect(composer.getByRole('alert')).toContainText('Penawaran sedang tidak dapat dikirim.');
+  await expect(page).toHaveURL(new RegExp(`/seller/requests/${auctionId}/bid$`));
   await composer.getByRole('button', { name: 'Kirim penawaran' }).click();
   await expect(
     page.getByRole('heading', { name: 'Buyer sudah menerima penawaran Anda' }),
@@ -262,8 +323,8 @@ test('seller can browse a matched request and prepare a reverse-auction bid', as
   await page.getByRole('tab', { name: /Penawaran saya/ }).click();
   await expect(page.getByText('IDR 430.000')).toBeVisible();
   await expect(page.getByText('Aktif', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Tarik' })).toBeVisible();
-  await page.getByRole('button', { name: 'Tarik' }).click();
+  await expect(page.getByRole('button', { name: 'Tarik', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Tarik', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Tarik sekarang' })).toBeVisible();
   await page.getByRole('button', { name: 'Batal' }).click();
   await expectNoHorizontalOverflow(page);

@@ -1,5 +1,6 @@
 const { successResponse } = require('../../utils/api-response');
 const auctionService = require('./auction.service');
+const sellerOpportunityService = require('./seller-opportunity.service');
 
 async function create(req, res, next) {
   try {
@@ -34,6 +35,19 @@ async function listMine(req, res, next) {
 
     return successResponse(res, {
       message: 'My auctions retrieved successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function listSellerOpportunities(req, res, next) {
+  try {
+    const data = await sellerOpportunityService.list(req.auth, req.query);
+
+    return successResponse(res, {
+      message: 'Seller opportunities retrieved successfully',
       data
     });
   } catch (error) {
@@ -126,6 +140,7 @@ module.exports = {
   getById,
   list,
   listMine,
+  listSellerOpportunities,
   publish,
   selectWinner,
   update

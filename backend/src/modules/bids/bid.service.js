@@ -4,7 +4,6 @@ const { AUCTION_STATUSES, AUCTION_TYPES } = require('../../constants/auctions');
 const { BID_STATUSES } = require('../../constants/bids');
 const { ATTRIBUTE_VALUE_TYPES } = require('../../constants/marketplace');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
-const ROLES = require('../../constants/roles');
 const HttpError = require('../../utils/http-error');
 const { withAuctionLock } = require('../../utils/transaction-lock');
 const { isAdmin } = require('../assets/asset.service');
@@ -433,15 +432,74 @@ async function list(query, auth) {
 }
 
 async function listMine(auth, query) {
-  return list(
-    {
-      ...query
+  const page = query.page || 1;
+  const limit = query.limit || 20;
+  const baseWhere = {
+    bidderId: auth.userId
+  };
+
+  if (query.auctionId) {
+    baseWhere.auctionId = query.auctionId;
+  }
+
+  if (query.q) {
+    baseWhere.OR = [
+      { notes: { contains: query.q, mode: 'insensitive' } },
+      { auction: { is: { title: { contains: query.q, mode: 'insensitive' } } } },
+      {
+        auction: {
+          is: {
+            serviceRequest: { is: { title: { contains: query.q, mode: 'insensitive' } } }
+          }
+        }
+      },
+      { asset: { is: { name: { contains: query.q, mode: 'insensitive' } } } }
+    ];
+  }
+
+  const where = query.status ? { ...baseWhere, status: query.status } : baseWhere;
+  const orderByBySort = {
+    NEWEST: [{ submittedAt: 'desc' }, { id: 'desc' }],
+    OLDEST: [{ submittedAt: 'asc' }, { id: 'asc' }],
+    AMOUNT_ASC: [{ amount: 'asc' }, { submittedAt: 'desc' }],
+    AMOUNT_DESC: [{ amount: 'desc' }, { submittedAt: 'desc' }]
+  };
+  const orderBy = orderByBySort[query.sort] || orderByBySort.NEWEST;
+
+  const [total, bids, statusGroups] = await prisma.$transaction([
+    prisma.bid.count({ where }),
+    prisma.bid.findMany({
+      where,
+      orderBy,
+      skip: (page - 1) * limit,
+      take: limit,
+      include: bidInclude
+    }),
+    prisma.bid.groupBy({
+      by: ['status'],
+      where: baseWhere,
+      _count: { _all: true }
+    })
+  ]);
+  const facets = Object.fromEntries(Object.values(BID_STATUSES).map((status) => [status, 0]));
+
+  for (const group of statusGroups) {
+    facets[group.status] = group._count._all;
+  }
+
+  return {
+    items: bids.map(serializeBid),
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit)
     },
-    {
-      ...auth,
-      roles: auth.roles.filter((role) => role !== ROLES.ADMIN)
+    facets: {
+      all: Object.values(facets).reduce((sum, count) => sum + count, 0),
+      ...facets
     }
-  );
+  };
 }
 
 async function getById(id, auth) {

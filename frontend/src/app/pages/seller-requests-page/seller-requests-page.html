@@ -4,7 +4,9 @@
       <div>
         <p class="eyebrow">LELANG BALIK / PELUANG SELLER</p>
         <h1>Temukan kebutuhan yang cocok untuk layanan Anda</h1>
-        <p class="header-copy">Tinjau jadwal, spesifikasi, dan anggaran buyer sebelum mengajukan penawaran.</p>
+        <p class="header-copy">
+          Tinjau jadwal, spesifikasi, dan anggaran buyer sebelum mengajukan penawaran.
+        </p>
       </div>
       <button
         type="button"
@@ -23,7 +25,7 @@
     </a>
   }
 
-  @if (error()) {
+  @if (error() && !loadFailed() && !bidMode()) {
     <div class="feedback error" role="alert">
       <svg lucideAlertCircle size="18"></svg>
       <span>{{ error() }}</span>
@@ -52,7 +54,7 @@
         (click)="setTab('OPEN')"
       >
         Kebutuhan terbuka
-        <span>{{ auctions().length }}</span>
+        <span>{{ opportunityFacets().all }}</span>
       </button>
       <button
         type="button"
@@ -62,11 +64,23 @@
         (click)="setTab('MY_BIDS')"
       >
         Penawaran saya
-        <span>{{ bids().length }}</span>
+        <span>{{ bidFacets().all }}</span>
       </button>
     </nav>
 
-    @if (activeTab() === 'OPEN') {
+    @if (loadFailed()) {
+      <section class="recovery-state" role="alert" aria-labelledby="request-load-error-title">
+        <span class="state-mark"><svg lucideAlertCircle size="24"></svg></span>
+        <div>
+          <h2 id="request-load-error-title">Peluang belum dapat dimuat</h2>
+          <p>{{ error() }} Data yang sudah ada tidak berubah.</p>
+        </div>
+        <button type="button" [disabled]="loading()" (click)="loadWorkspace()">
+          <svg lucideRefreshCw size="16"></svg>
+          Coba lagi
+        </button>
+      </section>
+    } @else if (activeTab() === 'OPEN') {
       <div class="opportunity-tools">
         <div class="request-search">
           <svg lucideSearch size="19"></svg>
@@ -78,6 +92,18 @@
             (input)="updateQuery($event)"
           />
         </div>
+        <label class="opportunity-sort">
+          <span class="sr-only">Urutkan peluang</span>
+          <select
+            aria-label="Urutkan peluang"
+            [value]="opportunitySort()"
+            (change)="updateOpportunitySort($event)"
+          >
+            <option value="DEADLINE_ASC">Tenggat terdekat</option>
+            <option value="BUDGET_DESC">Anggaran terbesar</option>
+            <option value="NEWEST">Paling baru</option>
+          </select>
+        </label>
         <div class="opportunity-filters" aria-label="Filter peluang">
           <button
             type="button"
@@ -85,7 +111,7 @@
             [attr.aria-pressed]="opportunityFilter() === 'ALL'"
             (click)="setOpportunityFilter('ALL')"
           >
-            Semua <span>{{ auctions().length }}</span>
+            Semua <span>{{ opportunityFacets().all }}</span>
           </button>
           <button
             type="button"
@@ -115,16 +141,28 @@
       } @else if (filteredAuctions().length === 0) {
         <div class="empty-state">
           <span class="empty-icon"><svg lucideGavel size="28"></svg></span>
-          <h2>Tidak ada peluang pada filter ini</h2>
+          <h2>
+            {{
+              opportunityFacets().all
+                ? 'Tidak ada peluang pada filter ini'
+                : 'Belum ada kebutuhan terbuka'
+            }}
+          </h2>
           <p>
-            {{ query() ? 'Coba gunakan kata pencarian lain.' : 'Pilih filter peluang lainnya.' }}
+            {{
+              opportunityFacets().all
+                ? query()
+                  ? 'Coba gunakan kata pencarian lain.'
+                  : 'Pilih filter peluang lainnya.'
+                : 'Kebutuhan baru dari buyer akan muncul di halaman ini.'
+            }}
           </p>
         </div>
       } @else {
         <div class="opportunity-heading">
           <div>
-            <strong>{{ filteredAuctions().length }} peluang layanan</strong>
-            <span>Diurutkan berdasarkan tenggat terdekat</span>
+            <strong>{{ opportunityTotal() }} peluang layanan</strong>
+            <span>Hasil sesuai pencarian, filter, dan urutan pilihan Anda</span>
           </div>
         </div>
         <div class="opportunity-grid">
@@ -205,22 +243,110 @@
             }
           }
         </div>
+        @if (remainingOpportunityCount() > 0) {
+          <footer class="opportunity-pagination">
+            <p>Menampilkan {{ auctions().length }} dari {{ opportunityTotal() }} peluang layanan</p>
+            <button type="button" [disabled]="loadingMore()" (click)="showMoreOpportunities()">
+              {{
+                loadingMore()
+                  ? 'Memuat peluang...'
+                  : 'Muat ' + nextOpportunityBatchSize() + ' peluang lagi'
+              }}
+            </button>
+          </footer>
+        }
       }
     } @else {
-      @if (loading()) {
-        <div class="workspace-loading" role="status">Memuat penawaran Anda...</div>
+      <div class="bid-history-tools">
+        <div class="request-search">
+          <svg lucideSearch size="19"></svg>
+          <input
+            type="search"
+            aria-label="Cari riwayat penawaran"
+            placeholder="Cari kebutuhan, listing, atau catatan penawaran"
+            [value]="bidQuery()"
+            (input)="updateBidQuery($event)"
+          />
+        </div>
+        <label class="opportunity-sort">
+          <span class="sr-only">Urutkan penawaran</span>
+          <select aria-label="Urutkan penawaran" [value]="bidSort()" (change)="updateBidSort($event)">
+            <option value="NEWEST">Terbaru dikirim</option>
+            <option value="OLDEST">Terlama dikirim</option>
+            <option value="AMOUNT_ASC">Nilai terendah</option>
+            <option value="AMOUNT_DESC">Nilai tertinggi</option>
+          </select>
+        </label>
+        <div class="bid-status-filters" aria-label="Filter status penawaran">
+          <button
+            type="button"
+            [class.active]="bidStatusFilter() === 'ALL'"
+            [attr.aria-pressed]="bidStatusFilter() === 'ALL'"
+            (click)="setBidStatusFilter('ALL')"
+          >
+            Semua <span>{{ bidFacets().all }}</span>
+          </button>
+          <button
+            type="button"
+            [class.active]="bidStatusFilter() === 'ACTIVE'"
+            [attr.aria-pressed]="bidStatusFilter() === 'ACTIVE'"
+            (click)="setBidStatusFilter('ACTIVE')"
+          >
+            Aktif <span>{{ bidFacets().ACTIVE }}</span>
+          </button>
+          <button
+            type="button"
+            [class.active]="bidStatusFilter() === 'WINNING'"
+            [attr.aria-pressed]="bidStatusFilter() === 'WINNING'"
+            (click)="setBidStatusFilter('WINNING')"
+          >
+            Terpilih <span>{{ bidFacets().WINNING }}</span>
+          </button>
+          <button
+            type="button"
+            [class.active]="bidStatusFilter() === 'REJECTED'"
+            [attr.aria-pressed]="bidStatusFilter() === 'REJECTED'"
+            (click)="setBidStatusFilter('REJECTED')"
+          >
+            Tidak dipilih <span>{{ bidFacets().REJECTED }}</span>
+          </button>
+          <button
+            type="button"
+            [class.active]="bidStatusFilter() === 'WITHDRAWN'"
+            [attr.aria-pressed]="bidStatusFilter() === 'WITHDRAWN'"
+            (click)="setBidStatusFilter('WITHDRAWN')"
+          >
+            Ditarik <span>{{ bidFacets().WITHDRAWN }}</span>
+          </button>
+        </div>
+      </div>
+
+      @if (bidLoading()) {
+        <div class="workspace-loading" role="status">
+          <span class="loading-line"></span>
+          <span class="loading-line short"></span>
+          <span>Memuat penawaran Anda...</span>
+        </div>
       } @else if (sortedBids().length === 0) {
         <div class="empty-state">
           <span class="empty-icon"><svg lucideFileText size="28"></svg></span>
-          <h2>Belum ada penawaran</h2>
-          <p>Penawaran reverse auction yang Anda kirim akan muncul di sini.</p>
+          <h2>{{ bidFacets().all ? 'Tidak ada penawaran pada filter ini' : 'Belum ada penawaran' }}</h2>
+          <p>
+            {{
+              bidFacets().all
+                ? bidQuery()
+                  ? 'Coba gunakan kata pencarian lain.'
+                  : 'Pilih status penawaran lainnya.'
+                : 'Penawaran reverse auction yang Anda kirim akan muncul di sini.'
+            }}
+          </p>
         </div>
       } @else {
         <section class="bid-history" aria-label="Riwayat penawaran seller">
           <header>
             <div>
               <p class="eyebrow">Riwayat penawaran</p>
-              <h2>{{ sortedBids().length }} penawaran</h2>
+              <h2>{{ bidTotal() }} penawaran</h2>
             </div>
             <span>{{ activeBidCount() }} masih aktif</span>
           </header>
@@ -280,6 +406,18 @@
               </article>
             }
           </div>
+          @if (remainingBidCount() > 0) {
+            <footer class="bid-pagination">
+              <p>Menampilkan {{ bids().length }} dari {{ bidTotal() }} penawaran</p>
+              <button type="button" [disabled]="bidLoadingMore()" (click)="showMoreBids()">
+                {{
+                  bidLoadingMore()
+                    ? 'Memuat penawaran...'
+                    : 'Muat ' + nextBidBatchSize() + ' penawaran lagi'
+                }}
+              </button>
+            </footer>
+          }
         </section>
       }
     }
@@ -510,6 +648,17 @@
 
           <div class="bid-compose-layout">
             <form class="bid-composer" [formGroup]="bidForm" (ngSubmit)="submitBid()">
+              @if (error()) {
+                <div class="composer-feedback error" role="alert">
+                  <svg lucideAlertCircle size="18"></svg>
+                  <span>{{ error() }}</span>
+                </div>
+              } @else if (bidFormSubmitted() && bidForm.invalid) {
+                <div class="composer-feedback validation" role="alert">
+                  <svg lucideAlertCircle size="18"></svg>
+                  <span>Periksa listing dan nilai penawaran sebelum dikirim.</span>
+                </div>
+              }
               <section>
                 <div class="composer-section-heading">
                   <span>1</span>
@@ -518,7 +667,10 @@
                     <p>Listing harus memenuhi kategori, spesifikasi, dan jadwal buyer.</p>
                   </div>
                 </div>
-                <div class="form-field">
+                <div
+                  class="form-field"
+                  [class.invalid]="bidFormSubmitted() && bidForm.controls.assetId.invalid"
+                >
                   <label for="bid-asset">Listing layanan</label>
                   <select id="bid-asset" formControlName="assetId">
                     @for (match of eligibleMatches(); track match.asset.id) {
@@ -550,7 +702,10 @@
                   </div>
                 </div>
                 <div class="composer-fields">
-                  <div class="form-field">
+                  <div
+                    class="form-field"
+                    [class.invalid]="bidFormSubmitted() && bidForm.controls.amount.invalid"
+                  >
                     <label for="bid-amount">Nilai penawaran</label>
                     <div class="money-field">
                       <span>{{ auction.currency }}</span>
@@ -618,8 +773,10 @@
                   <dd>{{ auction.currency }} {{ selectedBidAmount() || 0 | number: '1.0-0' }}</dd>
                 </div>
                 <div>
-                  <dt>Di bawah anggaran</dt>
-                  <dd>{{ auction.currency }} {{ bidDifference() | number: '1.0-0' }}</dd>
+                  <dt>{{ bidOverBudget() ? 'Di atas anggaran' : 'Di bawah anggaran' }}</dt>
+                  <dd [class.over-budget]="bidOverBudget()">
+                    {{ auction.currency }} {{ bidDifference() | number: '1.0-0' }}
+                  </dd>
                 </div>
                 <div>
                   <dt>Tenggat</dt>

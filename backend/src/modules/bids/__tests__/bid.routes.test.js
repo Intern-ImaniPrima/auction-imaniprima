@@ -161,7 +161,9 @@ describe('Bid routes', () => {
       }
     });
 
-    const response = await request(app).get('/api/v1/bids/me');
+    const response = await request(app).get(
+      `/api/v1/bids/me?q=regional&status=${BID_STATUSES.ACTIVE}&sort=AMOUNT_ASC&page=2&limit=5`
+    );
 
     expect(response.status).toBe(200);
     expect(response.body.message).toBe('My bids retrieved successfully');
@@ -171,8 +173,11 @@ describe('Bid routes', () => {
         roles: mockAuthState.roles
       },
       {
-        page: 1,
-        limit: 20
+        q: 'regional',
+        status: BID_STATUSES.ACTIVE,
+        sort: 'AMOUNT_ASC',
+        page: 2,
+        limit: 5
       }
     );
   });

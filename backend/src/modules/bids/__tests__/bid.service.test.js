@@ -16,6 +16,7 @@ jest.mock('../../../config/prisma', () => ({
     findFirst: jest.fn(),
     findMany: jest.fn(),
     findUnique: jest.fn(),
+    groupBy: jest.fn(),
     update: jest.fn()
   },
   notification: {
@@ -686,6 +687,49 @@ describe('Bid service', () => {
       })
     );
     expect(result.items).toHaveLength(1);
+  });
+
+  it('paginates and summarizes the current account bid history', async () => {
+    prisma.bid.count.mockResolvedValue(1);
+    prisma.bid.findMany.mockResolvedValue([createBid()]);
+    prisma.bid.groupBy.mockResolvedValue([
+      { status: BID_STATUSES.ACTIVE, _count: { _all: 3 } },
+      { status: BID_STATUSES.WITHDRAWN, _count: { _all: 1 } }
+    ]);
+
+    const result = await bidService.listMine(vendorBidderAuth, {
+      q: 'regional',
+      status: BID_STATUSES.ACTIVE,
+      sort: 'AMOUNT_DESC',
+      page: 2,
+      limit: 5
+    });
+
+    expect(prisma.bid.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          bidderId: vendorBidderId,
+          status: BID_STATUSES.ACTIVE,
+          OR: expect.any(Array)
+        }),
+        orderBy: [{ amount: 'desc' }, { submittedAt: 'desc' }],
+        skip: 5,
+        take: 5
+      })
+    );
+    expect(prisma.bid.groupBy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.not.objectContaining({ status: expect.anything() })
+      })
+    );
+    expect(result.meta).toEqual({ page: 2, limit: 5, total: 1, totalPages: 1 });
+    expect(result.facets).toEqual({
+      all: 4,
+      ACTIVE: 3,
+      WITHDRAWN: 1,
+      WINNING: 0,
+      REJECTED: 0
+    });
   });
 
   it('withdraws active bid while auction is still open', async () => {

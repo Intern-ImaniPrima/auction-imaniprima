@@ -155,7 +155,8 @@
 }
 
 .request-tabs button > span,
-.opportunity-filters span {
+.opportunity-filters span,
+.bid-status-filters span {
   min-width: 22px;
   min-height: 21px;
   display: inline-grid;
@@ -169,9 +170,52 @@
 
 .opportunity-tools {
   display: grid;
-  grid-template-columns: minmax(260px, 1fr) auto;
+  grid-template-columns: minmax(260px, 1fr) 190px auto;
   align-items: center;
   gap: 14px;
+}
+
+.bid-history-tools {
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) 190px;
+  gap: 12px 14px;
+}
+
+.bid-status-filters {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bid-status-filters button {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  padding: 0 11px;
+  color: #5c6f6b;
+  background: #eef3f1;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.bid-status-filters button.active {
+  border-color: #8eb8b0;
+  color: #214f53;
+  background: #dfeeea;
+}
+
+.sr-only {
+  width: 1px;
+  height: 1px;
+  position: absolute;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
 }
 
 .request-search {
@@ -199,6 +243,18 @@
   outline: 0;
   color: #182230;
   background: transparent;
+}
+
+.opportunity-sort select {
+  width: 100%;
+  height: 48px;
+  border: 1px solid #d7e1de;
+  border-radius: 6px;
+  padding: 0 36px 0 13px;
+  color: #465955;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .opportunity-filters {
@@ -235,15 +291,15 @@
 
 .workspace-loading,
 .empty-state {
-  min-height: 280px;
+  min-height: 240px;
   display: grid;
   place-items: center;
   align-content: center;
   gap: 10px;
-  border: 1px solid #d9e0e7;
+  border-block: 1px solid #d9e0e7;
   padding: 28px;
-  color: #667085;
-  background: #fff;
+  color: #667875;
+  background: #f8fbfa;
   text-align: center;
 }
 
@@ -277,6 +333,56 @@
   font-size: 15px;
 }
 
+.recovery-state {
+  min-height: 170px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  border-block: 1px solid #ead6d2;
+  padding: 28px 24px;
+  background: #fff9f7;
+}
+
+.state-mark {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #9f3a32;
+  background: #f8e8e4;
+}
+
+.recovery-state h2 {
+  margin: 0;
+  color: #2c2927;
+  font-size: 19px;
+}
+
+.recovery-state p {
+  margin: 6px 0 0;
+  color: #726763;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.recovery-state button {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid #305e63;
+  border-radius: 6px;
+  padding: 0 14px;
+  color: #305e63;
+  background: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
 .opportunity-heading {
   display: flex;
   align-items: center;
@@ -304,6 +410,42 @@
   grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
   gap: 14px;
+}
+
+.opportunity-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-top: 18px;
+  border-top: 1px solid #d7e1de;
+}
+
+.opportunity-pagination p {
+  margin: 0;
+  color: #667875;
+  font-size: 12px;
+}
+
+.opportunity-pagination button {
+  min-height: 44px;
+  border: 1px solid #305e63;
+  border-radius: 6px;
+  padding: 0 18px;
+  color: #305e63;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.opportunity-pagination button:hover:not(:disabled) {
+  background: #eaf3f0;
+}
+
+.opportunity-pagination button:disabled {
+  cursor: wait;
+  opacity: 0.58;
 }
 
 .opportunity-card {
@@ -966,6 +1108,43 @@
   font-weight: 850;
 }
 
+.bid-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  border-top: 1px solid #dfe5ea;
+  padding: 16px 20px;
+  background: #f8fbfa;
+}
+
+.bid-pagination p {
+  margin: 0;
+  color: #667875;
+  font-size: 12px;
+}
+
+.bid-pagination button {
+  min-height: 40px;
+  border: 1px solid #305e63;
+  border-radius: 6px;
+  padding: 0 16px;
+  color: #305e63;
+  background: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bid-pagination button:hover:not(:disabled) {
+  background: #eaf3f0;
+}
+
+.bid-pagination button:disabled {
+  cursor: wait;
+  opacity: 0.58;
+}
+
 .bid-list {
   display: grid;
 }
@@ -1089,6 +1268,33 @@
   background: #fff;
 }
 
+.composer-feedback {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-bottom: 1px solid;
+  padding: 11px 26px;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.composer-feedback svg {
+  flex: 0 0 auto;
+}
+
+.composer-feedback.error {
+  border-color: #efcbc7;
+  color: #963a32;
+  background: #fff5f3;
+}
+
+.composer-feedback.validation {
+  border-color: #ead7aa;
+  color: #765510;
+  background: #fff9e9;
+}
+
 .bid-composer > section {
   display: grid;
   gap: 18px;
@@ -1151,6 +1357,13 @@
   color: #122421;
   background: #fff;
   font-size: 14px;
+}
+
+.form-field.invalid select,
+.form-field.invalid input,
+.form-field.invalid textarea,
+.form-field.invalid .money-field {
+  border-color: #c94b40;
 }
 
 .form-field select,
@@ -1277,6 +1490,10 @@
   font-size: 13px;
 }
 
+.bid-review dd.over-budget {
+  color: #f7b6ae;
+}
+
 .bid-composer > footer {
   min-height: 72px;
   display: flex;
@@ -1401,9 +1618,14 @@
 
 @media (max-width: 1120px) {
   .opportunity-tools,
+  .bid-history-tools,
   .detail-layout,
   .bid-compose-layout {
     grid-template-columns: 1fr;
+  }
+
+  .bid-status-filters {
+    grid-column: 1;
   }
 
   .opportunity-filters {
@@ -1477,6 +1699,18 @@
 }
 
 @media (max-width: 760px) {
+  .recovery-state {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+    padding: 22px 4px;
+    background: transparent;
+  }
+
+  .recovery-state button {
+    width: 100%;
+    grid-column: 1 / -1;
+  }
+
   .seller-requests-page {
     gap: 16px;
   }
@@ -1498,6 +1732,24 @@
   }
 
   .opportunity-filters {
+    width: 100%;
+  }
+
+  .opportunity-pagination {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .bid-pagination {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .bid-pagination button {
+    width: 100%;
+  }
+
+  .opportunity-pagination button {
     width: 100%;
   }
 

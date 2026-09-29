@@ -43,11 +43,16 @@ jest.mock('../auction.service', () => ({
   update: jest.fn()
 }));
 
+jest.mock('../seller-opportunity.service', () => ({
+  list: jest.fn()
+}));
+
 const request = require('supertest');
 
 const app = require('../../../app');
 const { AUCTION_STATUSES, AUCTION_TYPES } = require('../../../constants/auctions');
 const auctionService = require('../auction.service');
+const sellerOpportunityService = require('../seller-opportunity.service');
 
 const auctionId = '22222222-2222-4222-8222-222222222222';
 const availabilityId = '33333333-3333-4333-8333-333333333333';
@@ -252,6 +257,35 @@ describe('Auction routes', () => {
       {
         userId: mockAuthState.userId,
         roles: mockAuthState.roles
+      }
+    );
+  });
+
+  it('lists matched seller opportunities with normalized query values', async () => {
+    sellerOpportunityService.list.mockResolvedValue({
+      items: [],
+      meta: { page: 2, limit: 6, total: 8, totalPages: 2 },
+      facets: { all: 12, matched: 8, urgent: 2 }
+    });
+
+    const response = await request(app).get(
+      `/api/v1/auctions/opportunities?q=venue&filter=MATCHED&categoryId=${categoryId}&sort=BUDGET_DESC&page=2&limit=6`
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Seller opportunities retrieved successfully');
+    expect(sellerOpportunityService.list).toHaveBeenCalledWith(
+      {
+        userId: mockAuthState.userId,
+        roles: mockAuthState.roles
+      },
+      {
+        q: 'venue',
+        filter: 'MATCHED',
+        categoryId,
+        sort: 'BUDGET_DESC',
+        page: 2,
+        limit: 6
       }
     );
   });

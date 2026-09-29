@@ -157,6 +157,78 @@ function userId(key) {
   return seededUserIds[key] || IDS[key];
 }
 
+function categoryAttributesByLabel(category) {
+  return Object.fromEntries((category?.attributes || []).map((attribute) => [attribute.label, attribute]));
+}
+
+async function upsertListingAttributeValues(assetId, category, values) {
+  const attributesByLabel = categoryAttributesByLabel(category);
+
+  for (const item of values) {
+    const attribute = attributesByLabel[item.label];
+
+    if (!attribute) {
+      continue;
+    }
+
+    const data = {
+      value: item.value,
+      normalizedText: item.normalizedText ?? null,
+      normalizedNumber: item.normalizedNumber ?? null,
+      normalizedBoolean: item.normalizedBoolean ?? null
+    };
+
+    await prisma.listingAttributeValue.upsert({
+      where: {
+        assetId_categoryAttributeId: {
+          assetId,
+          categoryAttributeId: attribute.id
+        }
+      },
+      update: data,
+      create: {
+        assetId,
+        categoryAttributeId: attribute.id,
+        ...data
+      }
+    });
+  }
+}
+
+async function upsertRequestAttributeValues(serviceRequestId, category, values) {
+  const attributesByLabel = categoryAttributesByLabel(category);
+
+  for (const item of values) {
+    const attribute = attributesByLabel[item.label];
+
+    if (!attribute) {
+      continue;
+    }
+
+    const data = {
+      value: item.value,
+      normalizedText: item.normalizedText ?? null,
+      normalizedNumber: item.normalizedNumber ?? null,
+      normalizedBoolean: item.normalizedBoolean ?? null
+    };
+
+    await prisma.jobRequestAttributeValue.upsert({
+      where: {
+        serviceRequestId_categoryAttributeId: {
+          serviceRequestId,
+          categoryAttributeId: attribute.id
+        }
+      },
+      update: data,
+      create: {
+        serviceRequestId,
+        categoryAttributeId: attribute.id,
+        ...data
+      }
+    });
+  }
+}
+
 async function seedRoles() {
   const roles = [RoleName.BUYER, RoleName.VENDOR, RoleName.ADMIN];
 
@@ -1259,6 +1331,1026 @@ async function seedReverseAuctionScenario() {
   });
 }
 
+async function seedShowcaseMarketplaceData() {
+  const categories = await prisma.category.findMany({
+    where: {
+      slug: {
+        in: ['venue-rental', 'equipment-rental', 'courier-service']
+      }
+    },
+    include: {
+      attributes: true
+    }
+  });
+  const categoriesBySlug = Object.fromEntries(categories.map((category) => [category.slug, category]));
+  const requiredCategorySlugs = ['venue-rental', 'equipment-rental', 'courier-service'];
+
+  for (const slug of requiredCategorySlugs) {
+    if (!categoriesBySlug[slug]) {
+      throw new Error(`Showcase seed requires category: ${slug}`);
+    }
+  }
+
+  const listings = [
+    {
+      id: '21000000-0000-4000-8000-000000000001',
+      ownerKey: 'vendor1',
+      categorySlug: 'venue-rental',
+      name: 'Ruang Meeting Cendana - 12 Orang',
+      description:
+        'Ruang meeting privat dengan layar presentasi, konferensi video, Wi-Fi, dan dukungan resepsionis.',
+      assetType: 'OTHER',
+      status: 'ACTIVE',
+      baseLocation: 'Cilandak, Jakarta Selatan',
+      serviceArea: 'Jakarta Selatan',
+      capacityValue: 12,
+      capacityUnit: 'orang',
+      imageUrl: '/images/marketplace/venue-meeting-room.jpg',
+      priceAmount: 650000,
+      slotStartHours: 168,
+      slotDurationHours: 4,
+      attributes: [
+        { label: 'Kapasitas Ruangan', value: 12, normalizedNumber: 12 },
+        {
+          label: 'Lokasi Venue',
+          value: 'Cilandak, Jakarta Selatan',
+          normalizedText: 'Cilandak, Jakarta Selatan'
+        },
+        {
+          label: 'Catatan Fasilitas',
+          value: 'Layar 65 inci, video conference, Wi-Fi 200 Mbps, resepsionis',
+          normalizedText: 'Layar 65 inci, video conference, Wi-Fi 200 Mbps, resepsionis'
+        }
+      ]
+    },
+    {
+      id: '21000000-0000-4000-8000-000000000002',
+      ownerKey: 'vendor2',
+      categorySlug: 'venue-rental',
+      name: 'Auditorium Arunika - 80 Orang',
+      description:
+        'Auditorium untuk town hall dan pelatihan dengan panggung, sistem audio, serta area registrasi.',
+      assetType: 'OTHER',
+      status: 'ACTIVE',
+      baseLocation: 'Kuningan, Jakarta Selatan',
+      serviceArea: 'DKI Jakarta',
+      capacityValue: 80,
+      capacityUnit: 'orang',
+      imageUrl: '/images/marketplace/venue-auditorium.jpg',
+      priceAmount: 2750000,
+      slotStartHours: 168,
+      slotDurationHours: 8,
+      attributes: [
+        { label: 'Kapasitas Ruangan', value: 80, normalizedNumber: 80 },
+        {
+          label: 'Lokasi Venue',
+          value: 'Kuningan, Jakarta Selatan',
+          normalizedText: 'Kuningan, Jakarta Selatan'
+        },
+        {
+          label: 'Catatan Fasilitas',
+          value: 'Panggung, sound system, dua proyektor, ruang tunggu pembicara',
+          normalizedText: 'Panggung, sound system, dua proyektor, ruang tunggu pembicara'
+        }
+      ]
+    },
+    {
+      id: '21000000-0000-4000-8000-000000000003',
+      ownerKey: 'vendor1',
+      categorySlug: 'venue-rental',
+      name: 'Studio Workshop Harmoni - 30 Orang',
+      description:
+        'Ruang fleksibel untuk workshop, kelas, dan diskusi kelompok dengan susunan meja yang dapat diubah.',
+      assetType: 'OTHER',
+      status: 'ACTIVE',
+      baseLocation: 'Menteng, Jakarta Pusat',
+      serviceArea: 'DKI Jakarta',
+      capacityValue: 30,
+      capacityUnit: 'orang',
+      imageUrl: '/images/marketplace/venue-workshop.jpg',
+      priceAmount: 1200000,
+      slotStartHours: 168,
+      slotDurationHours: 6,
+      attributes: [
+        { label: 'Kapasitas Ruangan', value: 30, normalizedNumber: 30 },
+        {
+          label: 'Lokasi Venue',
+          value: 'Menteng, Jakarta Pusat',
+          normalizedText: 'Menteng, Jakarta Pusat'
+        },
+        {
+          label: 'Catatan Fasilitas',
+          value: 'Meja modular, whiteboard, projector, pantry, dan Wi-Fi',
+          normalizedText: 'Meja modular, whiteboard, projector, pantry, dan Wi-Fi'
+        }
+      ]
+    },
+    {
+      id: '21000000-0000-4000-8000-000000000004',
+      ownerKey: 'vendor2',
+      categorySlug: 'equipment-rental',
+      name: 'Paket Sound System 5.000W',
+      description:
+        'Paket audio untuk acara perusahaan termasuk mixer digital, speaker utama, monitor, dan operator.',
+      assetType: 'OTHER',
+      status: 'ACTIVE',
+      baseLocation: 'Kemayoran, Jakarta Pusat',
+      serviceArea: 'Jabodetabek',
+      capacityValue: 5000,
+      capacityUnit: 'watt',
+      imageUrl: '/images/marketplace/equipment-sound-system.jpg',
+      priceAmount: 2750000,
+      slotStartHours: 192,
+      slotDurationHours: 8,
+      attributes: [
+        { label: 'Beban Maksimum', value: 5000, normalizedNumber: 5000 },
+        {
+          label: 'Lokasi Peralatan',
+          value: 'Kemayoran, Jakarta Pusat',
+          normalizedText: 'Kemayoran, Jakarta Pusat'
+        },
+        {
+          label: 'Kondisi Peralatan',
+          value: 'Sangat baik - termasuk teknisi',
+          normalizedText: 'Sangat baik - termasuk teknisi'
+        }
+      ]
+    },
+    {
+      id: '21000000-0000-4000-8000-000000000005',
+      ownerKey: 'vendor1',
+      categorySlug: 'equipment-rental',
+      name: 'Proyektor Laser 7.000 Lumens',
+      description:
+        'Proyektor laser WUXGA untuk ballroom dan ruang besar, termasuk layar, kabel, dan instalasi.',
+      assetType: 'OTHER',
+      status: 'ACTIVE',
+      baseLocation: 'Tebet, Jakarta Selatan',
+      serviceArea: 'DKI Jakarta dan Tangerang',
+      capacityValue: 7000,
+      capacityUnit: 'lumens',
+      imageUrl: '/images/marketplace/equipment-projector.jpg',
+      priceAmount: 1100000,
+      slotStartHours: 192,
+      slotDurationHours: 8,
+      attributes: [
+        { label: 'Beban Maksimum', value: 18, normalizedNumber: 18 },
+        {
+          label: 'Lokasi Peralatan',
+          value: 'Tebet, Jakarta Selatan',
+          normalizedText: 'Tebet, Jakarta Selatan'
+        },
+        {
+          label: 'Kondisi Peralatan',
+          value: 'Terawat - pemeriksaan sebelum pengiriman',
+          normalizedText: 'Terawat - pemeriksaan sebelum pengiriman'
+        }
+      ]
+    },
+    {
+      id: '21000000-0000-4000-8000-000000000006',
+      ownerKey: 'vendor2',
+      categorySlug: 'equipment-rental',
+      name: 'Paket Hybrid Meeting Profesional',
+      description:
+        'Kamera PTZ, conference speaker, capture card, dan operator untuk rapat hybrid hingga 100 peserta.',
+      assetType: 'OTHER',
+      status: 'ACTIVE',
+      baseLocation: 'Kelapa Gading, Jakarta Utara',
+      serviceArea: 'Jabodetabek',
+      capacityValue: 100,
+      capacityUnit: 'peserta',
+      imageUrl: '/images/marketplace/equipment-hybrid-meeting.jpg',
+      priceAmount: 1850000,
+      slotStartHours: 192,
+      slotDurationHours: 8,
+      attributes: [
+        { label: 'Beban Maksimum', value: 35, normalizedNumber: 35 },
+        {
+          label: 'Lokasi Peralatan',
+          value: 'Kelapa Gading, Jakarta Utara',
+          normalizedText: 'Kelapa Gading, Jakarta Utara'
+        },
+        {
+          label: 'Kondisi Peralatan',
+          value: 'Sangat baik - unit cadangan tersedia',
+          normalizedText: 'Sangat baik - unit cadangan tersedia'
+        }
+      ]
+    },
+    {
+      id: '21000000-0000-4000-8000-000000000007',
+      ownerKey: 'vendor1',
+      categorySlug: 'courier-service',
+      name: 'Armada Kurir Same Day Jakarta',
+      description:
+        'Pengiriman dokumen dan paket bisnis pada hari yang sama dengan pelacakan status dan bukti serah terima.',
+      assetType: 'COURIER_SERVICE',
+      status: 'ACTIVE',
+      baseLocation: 'Pancoran, Jakarta Selatan',
+      serviceArea: 'DKI Jakarta',
+      capacityValue: 60,
+      capacityUnit: 'dokumen/hari',
+      imageUrl: '/images/marketplace/courier-service.jpg',
+      priceAmount: 520000,
+      slotStartHours: 216,
+      slotDurationHours: 8,
+      attributes: [
+        { label: 'Kapasitas Dokumen Harian', value: 60, normalizedNumber: 60 },
+        {
+          label: 'Area Layanan',
+          value: 'DKI Jakarta',
+          normalizedText: 'DKI Jakarta'
+        },
+        {
+          label: 'Tingkat Penanganan',
+          value: 'SAME_DAY',
+          normalizedText: 'SAME_DAY'
+        }
+      ]
+    },
+    {
+      id: '21000000-0000-4000-8000-000000000008',
+      ownerKey: 'vendor2',
+      categorySlug: 'courier-service',
+      name: 'Layanan Antar Arsip Terjadwal',
+      description:
+        'Pickup berkala untuk arsip perusahaan dengan manifest digital, segel keamanan, dan penerima terverifikasi.',
+      assetType: 'COURIER_SERVICE',
+      status: 'ACTIVE',
+      baseLocation: 'Cakung, Jakarta Timur',
+      serviceArea: 'Jabodetabek',
+      capacityValue: 100,
+      capacityUnit: 'box/hari',
+      imageUrl: '/images/marketplace/secure-document-courier.jpg',
+      priceAmount: 680000,
+      slotStartHours: 216,
+      slotDurationHours: 8,
+      attributes: [
+        { label: 'Kapasitas Dokumen Harian', value: 100, normalizedNumber: 100 },
+        {
+          label: 'Area Layanan',
+          value: 'Jabodetabek',
+          normalizedText: 'Jabodetabek'
+        },
+        {
+          label: 'Tingkat Penanganan',
+          value: 'SECURE_ARCHIVE',
+          normalizedText: 'SECURE_ARCHIVE'
+        }
+      ]
+    },
+    {
+      id: '21000000-0000-4000-8000-000000000009',
+      ownerKey: 'vendor1',
+      categorySlug: 'courier-service',
+      name: 'Kurir Dokumen Antar Kota',
+      description:
+        'Pengiriman dokumen penting dari Jakarta ke Bandung dan kota satelit dengan serah terima berantai.',
+      assetType: 'COURIER_SERVICE',
+      status: 'ACTIVE',
+      baseLocation: 'Jakarta Barat',
+      serviceArea: 'Jakarta, Bekasi, Karawang, Bandung',
+      capacityValue: 35,
+      capacityUnit: 'dokumen/hari',
+      imageUrl: '/images/marketplace/secure-document-courier.jpg',
+      priceAmount: 1250000,
+      slotStartHours: 216,
+      slotDurationHours: 12,
+      attributes: [
+        { label: 'Kapasitas Dokumen Harian', value: 35, normalizedNumber: 35 },
+        {
+          label: 'Area Layanan',
+          value: 'Jakarta, Bekasi, Karawang, Bandung',
+          normalizedText: 'Jakarta, Bekasi, Karawang, Bandung'
+        },
+        {
+          label: 'Tingkat Penanganan',
+          value: 'INTERCITY_SECURE',
+          normalizedText: 'INTERCITY_SECURE'
+        }
+      ]
+    },
+    {
+      id: '21000000-0000-4000-8000-000000000010',
+      ownerKey: 'vendor2',
+      categorySlug: 'venue-rental',
+      name: 'Ruang Pelatihan Samudra - 45 Orang',
+      description: 'Ruang pelatihan dengan meja kelas, dua layar presentasi, dan area coffee break.',
+      assetType: 'OTHER',
+      status: 'PENDING_APPROVAL',
+      baseLocation: 'Slipi, Jakarta Barat',
+      serviceArea: 'DKI Jakarta',
+      capacityValue: 45,
+      capacityUnit: 'orang',
+      imageUrl: '/images/marketplace/venue-workshop.jpg',
+      priceAmount: 1600000,
+      slotStartHours: 240,
+      slotDurationHours: 8,
+      attributes: [
+        { label: 'Kapasitas Ruangan', value: 45, normalizedNumber: 45 },
+        {
+          label: 'Lokasi Venue',
+          value: 'Slipi, Jakarta Barat',
+          normalizedText: 'Slipi, Jakarta Barat'
+        },
+        {
+          label: 'Catatan Fasilitas',
+          value: 'Dua layar, meja kelas, Wi-Fi, dan area coffee break',
+          normalizedText: 'Dua layar, meja kelas, Wi-Fi, dan area coffee break'
+        }
+      ]
+    },
+    {
+      id: '21000000-0000-4000-8000-000000000011',
+      ownerKey: 'vendor1',
+      categorySlug: 'equipment-rental',
+      name: 'Paket LED Wall Event 4 x 2 Meter',
+      description: 'Paket layar LED indoor untuk presentasi dan visual acara perusahaan.',
+      assetType: 'OTHER',
+      status: 'REJECTED',
+      baseLocation: 'Ciputat, Tangerang Selatan',
+      serviceArea: 'Jabodetabek',
+      capacityValue: 8,
+      capacityUnit: 'meter persegi',
+      imageUrl: '/images/marketplace/equipment-sound-system.jpg',
+      priceAmount: 4500000,
+      slotStartHours: 240,
+      slotDurationHours: 10,
+      attributes: [
+        { label: 'Beban Maksimum', value: 320, normalizedNumber: 320 },
+        {
+          label: 'Lokasi Peralatan',
+          value: 'Ciputat, Tangerang Selatan',
+          normalizedText: 'Ciputat, Tangerang Selatan'
+        },
+        {
+          label: 'Kondisi Peralatan',
+          value: 'Perlu kelengkapan dokumen inspeksi',
+          normalizedText: 'Perlu kelengkapan dokumen inspeksi'
+        }
+      ]
+    }
+  ];
+
+  const activeListings = listings.filter((listing) => listing.status === 'ACTIVE');
+
+  for (const [index, listing] of listings.entries()) {
+    const category = categoriesBySlug[listing.categorySlug];
+    const reviewed = listing.status === 'ACTIVE' || listing.status === 'REJECTED';
+    const assetData = {
+      ownerId: userId(listing.ownerKey),
+      categoryId: category.id,
+      name: listing.name,
+      description: listing.description,
+      assetType: listing.assetType,
+      status: listing.status,
+      baseLocation: listing.baseLocation,
+      serviceArea: listing.serviceArea,
+      capacityValue: listing.capacityValue,
+      capacityUnit: listing.capacityUnit,
+      metadata: {
+        imageUrl: listing.imageUrl,
+        seededShowcase: true,
+        responseTimeMinutes: 12 + index * 3
+      },
+      submittedAt: hoursFromNow(-120 + index),
+      reviewerId: reviewed ? userId('admin1') : null,
+      reviewedAt: reviewed ? hoursFromNow(-96 + index) : null,
+      reviewNote:
+        listing.status === 'REJECTED'
+          ? 'Lengkapi dokumen inspeksi dan foto kondisi peralatan sebelum diajukan kembali.'
+          : reviewed
+            ? 'Listing showcase telah ditinjau dan siap digunakan untuk demonstrasi.'
+            : null
+    };
+
+    await prisma.asset.upsert({
+      where: { id: listing.id },
+      update: assetData,
+      create: {
+        id: listing.id,
+        ...assetData
+      }
+    });
+
+    await upsertListingAttributeValues(listing.id, category, listing.attributes);
+  }
+
+  for (const [index, listing] of activeListings.entries()) {
+    const availabilityWindows = [
+      {
+        id: `31000000-0000-4000-8000-${String(index * 2 + 1).padStart(12, '0')}`,
+        startAt: hoursFromNow(listing.slotStartHours),
+        endAt: hoursFromNow(listing.slotStartHours + listing.slotDurationHours),
+        priceAmount: listing.priceAmount,
+        notes: 'Slot showcase terdekat untuk pemesanan langsung'
+      },
+      {
+        id: `31000000-0000-4000-8000-${String(index * 2 + 2).padStart(12, '0')}`,
+        startAt: hoursFromNow(listing.slotStartHours + 168),
+        endAt: hoursFromNow(listing.slotStartHours + 168 + listing.slotDurationHours),
+        priceAmount: Math.round(listing.priceAmount * 1.05),
+        notes: 'Slot showcase pekan berikutnya'
+      }
+    ];
+
+    for (const availability of availabilityWindows) {
+      await prisma.assetAvailability.upsert({
+        where: { id: availability.id },
+        update: {
+          assetId: listing.id,
+          status: 'AVAILABLE',
+          startAt: availability.startAt,
+          endAt: availability.endAt,
+          priceAmount: availability.priceAmount,
+          currency: 'IDR',
+          notes: availability.notes
+        },
+        create: {
+          ...availability,
+          assetId: listing.id,
+          status: 'AVAILABLE',
+          currency: 'IDR'
+        }
+      });
+    }
+  }
+
+  const serviceRequests = [
+    {
+      id: '41000000-0000-4000-8000-000000000001',
+      buyerKey: 'buyer1',
+      categorySlug: 'venue-rental',
+      requestType: 'OTHER',
+      title: 'Venue Town Hall Kuartalan - 60 Orang',
+      description:
+        'Membutuhkan auditorium siap pakai untuk town hall, presentasi direksi, dan sesi tanya jawab.',
+      originLocation: 'Jakarta Selatan',
+      destinationLocation: null,
+      startHours: 170,
+      endHours: 174,
+      maxBudget: 4000000,
+      status: 'ON_AUCTION',
+      attributes: [
+        { label: 'Kapasitas Ruangan', value: 60, normalizedNumber: 60 },
+        {
+          label: 'Lokasi Venue',
+          value: 'Jakarta Selatan',
+          normalizedText: 'Jakarta Selatan'
+        },
+        {
+          label: 'Catatan Fasilitas',
+          value: 'Panggung, audio, dua layar, registrasi, dan coffee break',
+          normalizedText: 'Panggung, audio, dua layar, registrasi, dan coffee break'
+        }
+      ]
+    },
+    {
+      id: '41000000-0000-4000-8000-000000000002',
+      buyerKey: 'buyer2',
+      categorySlug: 'equipment-rental',
+      requestType: 'OTHER',
+      title: 'Paket Audio dan Visual Seminar',
+      description:
+        'Mencari paket sound system, proyektor terang, instalasi, dan operator untuk seminar satu hari.',
+      originLocation: 'Jakarta Pusat',
+      destinationLocation: null,
+      startHours: 194,
+      endHours: 198,
+      maxBudget: 3500000,
+      status: 'ON_AUCTION',
+      attributes: [
+        { label: 'Beban Maksimum', value: 100, normalizedNumber: 100 },
+        {
+          label: 'Lokasi Peralatan',
+          value: 'Jakarta Pusat',
+          normalizedText: 'Jakarta Pusat'
+        },
+        {
+          label: 'Kondisi Peralatan',
+          value: 'Siap operasi dan termasuk teknisi',
+          normalizedText: 'Siap operasi dan termasuk teknisi'
+        }
+      ]
+    },
+    {
+      id: '41000000-0000-4000-8000-000000000003',
+      buyerKey: 'buyer1',
+      categorySlug: 'courier-service',
+      requestType: 'COURIER_SERVICE',
+      title: 'Distribusi Dokumen ke 12 Kantor Cabang',
+      description: 'Pickup terpusat dan pengantaran dokumen tersegel ke dua belas alamat Jabodetabek.',
+      originLocation: 'Kebayoran Baru, Jakarta Selatan',
+      destinationLocation: '12 lokasi Jabodetabek',
+      startHours: 218,
+      endHours: 222,
+      maxBudget: 1400000,
+      status: 'ON_AUCTION',
+      attributes: [
+        { label: 'Kapasitas Dokumen Harian', value: 50, normalizedNumber: 50 },
+        {
+          label: 'Area Layanan',
+          value: 'Jabodetabek',
+          normalizedText: 'Jabodetabek'
+        },
+        {
+          label: 'Tingkat Penanganan',
+          value: 'SEALED_CHAIN_OF_CUSTODY',
+          normalizedText: 'SEALED_CHAIN_OF_CUSTODY'
+        }
+      ]
+    },
+    {
+      id: '41000000-0000-4000-8000-000000000004',
+      buyerKey: 'buyer2',
+      categorySlug: 'venue-rental',
+      requestType: 'OTHER',
+      title: 'Ruang Pelatihan Dua Hari - 25 Orang',
+      description: 'Ruang kelas dengan meja modular, proyektor, whiteboard, dan konsumsi opsional.',
+      originLocation: 'Jakarta Pusat',
+      destinationLocation: null,
+      startHours: 338,
+      endHours: 342,
+      maxBudget: 2500000,
+      status: 'OPEN',
+      attributes: [
+        { label: 'Kapasitas Ruangan', value: 25, normalizedNumber: 25 },
+        {
+          label: 'Lokasi Venue',
+          value: 'Jakarta Pusat',
+          normalizedText: 'Jakarta Pusat'
+        },
+        {
+          label: 'Catatan Fasilitas',
+          value: 'Meja modular, projector, whiteboard, dan Wi-Fi',
+          normalizedText: 'Meja modular, projector, whiteboard, dan Wi-Fi'
+        }
+      ]
+    },
+    {
+      id: '41000000-0000-4000-8000-000000000005',
+      buyerKey: 'buyer1',
+      categorySlug: 'equipment-rental',
+      requestType: 'OTHER',
+      title: 'Perangkat Hybrid Meeting untuk Rapat Direksi',
+      description: 'Membutuhkan kamera PTZ, speaker conference, capture card, instalasi, dan operator.',
+      originLocation: 'Tangerang',
+      destinationLocation: null,
+      startHours: 362,
+      endHours: 366,
+      maxBudget: 2800000,
+      status: 'OPEN',
+      attributes: [
+        { label: 'Beban Maksimum', value: 40, normalizedNumber: 40 },
+        {
+          label: 'Lokasi Peralatan',
+          value: 'Tangerang',
+          normalizedText: 'Tangerang'
+        },
+        {
+          label: 'Kondisi Peralatan',
+          value: 'Siap operasi dan memiliki unit cadangan',
+          normalizedText: 'Siap operasi dan memiliki unit cadangan'
+        }
+      ]
+    },
+    {
+      id: '41000000-0000-4000-8000-000000000006',
+      buyerKey: 'buyer2',
+      categorySlug: 'courier-service',
+      requestType: 'COURIER_SERVICE',
+      title: 'Pengiriman Kontrak ke Delapan Mitra Regional',
+      description:
+        'Dokumen kontrak harus dijemput, dikirim tersegel, dan dilengkapi bukti penerimaan per tujuan.',
+      originLocation: 'Jakarta Selatan',
+      destinationLocation: 'Jabodetabek dan Bandung',
+      startHours: 246,
+      endHours: 254,
+      maxBudget: 1900000,
+      status: 'ON_AUCTION',
+      attributes: [
+        { label: 'Kapasitas Dokumen Harian', value: 80, normalizedNumber: 80 },
+        {
+          label: 'Area Layanan',
+          value: 'Jabodetabek dan Bandung',
+          normalizedText: 'Jabodetabek dan Bandung'
+        },
+        { label: 'Tingkat Penanganan', value: 'SECURE', normalizedText: 'SECURE' }
+      ]
+    },
+    {
+      id: '41000000-0000-4000-8000-000000000007',
+      buyerKey: 'buyer1',
+      categorySlug: 'venue-rental',
+      requestType: 'OTHER',
+      title: 'Draft Ruang Rapat Evaluasi Tahunan',
+      description: 'Ruang privat untuk evaluasi tahunan dengan konferensi video dan konsumsi ringan.',
+      originLocation: 'Jakarta Selatan',
+      destinationLocation: null,
+      startHours: 386,
+      endHours: 394,
+      maxBudget: 2200000,
+      status: 'DRAFT',
+      attributes: [
+        { label: 'Kapasitas Ruangan', value: 18, normalizedNumber: 18 },
+        { label: 'Lokasi Venue', value: 'Jakarta Selatan', normalizedText: 'Jakarta Selatan' },
+        {
+          label: 'Catatan Fasilitas',
+          value: 'Konferensi video dan konsumsi ringan',
+          normalizedText: 'Konferensi video dan konsumsi ringan'
+        }
+      ]
+    },
+    {
+      id: '41000000-0000-4000-8000-000000000008',
+      buyerKey: 'buyer2',
+      categorySlug: 'equipment-rental',
+      requestType: 'OTHER',
+      title: 'Draft Peralatan Presentasi Roadshow',
+      description: 'Kebutuhan awal proyektor laser, layar portabel, audio, dan teknisi untuk roadshow.',
+      originLocation: 'Bekasi',
+      destinationLocation: null,
+      startHours: 410,
+      endHours: 418,
+      maxBudget: 3100000,
+      status: 'DRAFT',
+      attributes: [
+        { label: 'Beban Maksimum', value: 75, normalizedNumber: 75 },
+        { label: 'Lokasi Peralatan', value: 'Bekasi', normalizedText: 'Bekasi' },
+        {
+          label: 'Kondisi Peralatan',
+          value: 'Unit siap operasi dengan teknisi',
+          normalizedText: 'Unit siap operasi dengan teknisi'
+        }
+      ]
+    },
+    {
+      id: '41000000-0000-4000-8000-000000000009',
+      buyerKey: 'buyer1',
+      categorySlug: 'equipment-rental',
+      requestType: 'OTHER',
+      title: 'Paket Kamera Dokumentasi Acara Internal',
+      description:
+        'Permintaan kamera, tripod, lighting, dan operator dibatalkan karena jadwal acara berubah.',
+      originLocation: 'Jakarta Barat',
+      destinationLocation: null,
+      startHours: 434,
+      endHours: 442,
+      maxBudget: 2600000,
+      status: 'CANCELLED',
+      attributes: [
+        { label: 'Beban Maksimum', value: 30, normalizedNumber: 30 },
+        { label: 'Lokasi Peralatan', value: 'Jakarta Barat', normalizedText: 'Jakarta Barat' },
+        {
+          label: 'Kondisi Peralatan',
+          value: 'Kamera dan lighting kondisi prima',
+          normalizedText: 'Kamera dan lighting kondisi prima'
+        }
+      ]
+    },
+    {
+      id: '41000000-0000-4000-8000-000000000010',
+      buyerKey: 'buyer2',
+      categorySlug: 'venue-rental',
+      requestType: 'OTHER',
+      title: 'Ruang Interview Kandidat Management Trainee',
+      description: 'Membutuhkan tiga ruang interview berdekatan dengan area tunggu kandidat.',
+      originLocation: 'Jakarta Pusat',
+      destinationLocation: null,
+      startHours: 458,
+      endHours: 466,
+      maxBudget: 1800000,
+      status: 'OPEN',
+      attributes: [
+        { label: 'Kapasitas Ruangan', value: 20, normalizedNumber: 20 },
+        { label: 'Lokasi Venue', value: 'Jakarta Pusat', normalizedText: 'Jakarta Pusat' },
+        {
+          label: 'Catatan Fasilitas',
+          value: 'Tiga ruang privat dan area tunggu',
+          normalizedText: 'Tiga ruang privat dan area tunggu'
+        }
+      ]
+    },
+    {
+      id: '41000000-0000-4000-8000-000000000011',
+      buyerKey: 'buyer1',
+      categorySlug: 'courier-service',
+      requestType: 'COURIER_SERVICE',
+      title: 'Distribusi Sertifikat Pelatihan Nasional',
+      description: 'Pengiriman sertifikat ke peserta dengan nomor resi dan bukti serah terima digital.',
+      originLocation: 'Jakarta Timur',
+      destinationLocation: 'Pulau Jawa',
+      startHours: 290,
+      endHours: 314,
+      maxBudget: 2400000,
+      status: 'ON_AUCTION',
+      attributes: [
+        { label: 'Kapasitas Dokumen Harian', value: 120, normalizedNumber: 120 },
+        { label: 'Area Layanan', value: 'Pulau Jawa', normalizedText: 'Pulau Jawa' },
+        { label: 'Tingkat Penanganan', value: 'PRIORITY', normalizedText: 'PRIORITY' }
+      ]
+    },
+    {
+      id: '41000000-0000-4000-8000-000000000012',
+      buyerKey: 'buyer2',
+      categorySlug: 'courier-service',
+      requestType: 'COURIER_SERVICE',
+      title: 'Pengiriman Dokumen Tender Antar Kota',
+      description: 'Kebutuhan dibatalkan setelah dokumen tender dialihkan ke mekanisme digital.',
+      originLocation: 'Jakarta Pusat',
+      destinationLocation: 'Semarang dan Surabaya',
+      startHours: 482,
+      endHours: 506,
+      maxBudget: 1700000,
+      status: 'CANCELLED',
+      attributes: [
+        { label: 'Kapasitas Dokumen Harian', value: 30, normalizedNumber: 30 },
+        {
+          label: 'Area Layanan',
+          value: 'Jawa Tengah dan Jawa Timur',
+          normalizedText: 'Jawa Tengah dan Jawa Timur'
+        },
+        { label: 'Tingkat Penanganan', value: 'STANDARD', normalizedText: 'STANDARD' }
+      ]
+    },
+    {
+      id: '41000000-0000-4000-8000-000000000013',
+      buyerKey: 'buyer1',
+      categorySlug: 'equipment-rental',
+      requestType: 'OTHER',
+      title: 'Paket Peralatan Hybrid Meeting Regional',
+      description:
+        'Membutuhkan proyektor, audio conference, kamera, dan teknisi untuk rapat hybrid regional.',
+      originLocation: 'Tangerang Selatan',
+      destinationLocation: null,
+      startHours: 530,
+      endHours: 542,
+      maxBudget: 4200000,
+      status: 'ON_AUCTION',
+      attributes: [
+        { label: 'Beban Maksimum', value: 90, normalizedNumber: 90 },
+        {
+          label: 'Lokasi Peralatan',
+          value: 'Tangerang Selatan',
+          normalizedText: 'Tangerang Selatan'
+        },
+        {
+          label: 'Kondisi Peralatan',
+          value: 'Paket hybrid meeting lengkap dengan teknisi',
+          normalizedText: 'Paket hybrid meeting lengkap dengan teknisi'
+        }
+      ]
+    }
+  ];
+
+  for (const [index, request] of serviceRequests.entries()) {
+    const category = categoriesBySlug[request.categorySlug];
+    const requestData = {
+      buyerId: userId(request.buyerKey),
+      categoryId: category.id,
+      requestType: request.requestType,
+      title: request.title,
+      description: request.description,
+      originLocation: request.originLocation,
+      destinationLocation: request.destinationLocation,
+      startAt: hoursFromNow(request.startHours),
+      endAt: hoursFromNow(request.endHours),
+      maxBudget: request.maxBudget,
+      currency: 'IDR',
+      status: request.status,
+      metadata: {
+        seededShowcase: true,
+        procurementReference: `REQ-DEMO-${String(index + 1).padStart(3, '0')}`
+      },
+      openedAt: request.status === 'DRAFT' ? null : hoursFromNow(-24 + index),
+      cancelledAt: request.status === 'CANCELLED' ? hoursFromNow(-8 + index) : null,
+      closedAt: request.status === 'CLOSED' ? hoursFromNow(-8 + index) : null
+    };
+
+    await prisma.serviceRequest.upsert({
+      where: { id: request.id },
+      update: requestData,
+      create: {
+        id: request.id,
+        ...requestData
+      }
+    });
+
+    await upsertRequestAttributeValues(request.id, category, request.attributes);
+  }
+
+  const reverseAuctions = [
+    {
+      id: '51000000-0000-4000-8000-000000000001',
+      requestId: serviceRequests[0].id,
+      buyerKey: serviceRequests[0].buyerKey,
+      title: 'Lelang Balik Venue Town Hall Kuartalan',
+      description: 'Buyer membandingkan penawaran venue dan layanan pendukung dalam satu kebutuhan.',
+      startingPrice: serviceRequests[0].maxBudget,
+      bidStepAmount: 100000,
+      endHours: 72
+    },
+    {
+      id: '51000000-0000-4000-8000-000000000002',
+      requestId: serviceRequests[1].id,
+      buyerKey: serviceRequests[1].buyerKey,
+      title: 'Lelang Balik Paket Audio Visual Seminar',
+      description: 'Penawaran harus mencakup pengiriman, instalasi, operator, dan pembongkaran.',
+      startingPrice: serviceRequests[1].maxBudget,
+      bidStepAmount: 50000,
+      endHours: 84
+    },
+    {
+      id: '51000000-0000-4000-8000-000000000003',
+      requestId: serviceRequests[2].id,
+      buyerKey: serviceRequests[2].buyerKey,
+      title: 'Lelang Balik Distribusi Dokumen Cabang',
+      description: 'Penawaran dinilai dari harga, kapasitas armada, dan keamanan rantai serah terima.',
+      startingPrice: serviceRequests[2].maxBudget,
+      bidStepAmount: 25000,
+      endHours: 60
+    },
+    {
+      id: '51000000-0000-4000-8000-000000000004',
+      requestId: serviceRequests[5].id,
+      buyerKey: serviceRequests[5].buyerKey,
+      title: 'Lelang Balik Pengiriman Kontrak Regional',
+      description: 'Penawaran mencakup pickup, pengemasan tersegel, pelacakan, dan bukti penerimaan.',
+      startingPrice: serviceRequests[5].maxBudget,
+      bidStepAmount: 50000,
+      endHours: 78
+    },
+    {
+      id: '51000000-0000-4000-8000-000000000005',
+      requestId: serviceRequests[10].id,
+      buyerKey: serviceRequests[10].buyerKey,
+      title: 'Lelang Balik Distribusi Sertifikat Nasional',
+      description: 'Seller perlu menyediakan nomor resi dan bukti serah terima digital per penerima.',
+      startingPrice: serviceRequests[10].maxBudget,
+      bidStepAmount: 50000,
+      endHours: 90
+    },
+    {
+      id: '51000000-0000-4000-8000-000000000006',
+      requestId: serviceRequests[12].id,
+      buyerKey: serviceRequests[12].buyerKey,
+      title: 'Lelang Balik Peralatan Hybrid Meeting Regional',
+      description:
+        'Penawaran mencakup perangkat konferensi, instalasi, pengujian, dan teknisi selama acara.',
+      startingPrice: serviceRequests[12].maxBudget,
+      bidStepAmount: 50000,
+      endHours: 96
+    }
+  ];
+
+  for (const [index, auction] of reverseAuctions.entries()) {
+    const auctionData = {
+      creatorId: userId(auction.buyerKey),
+      assetId: null,
+      availabilityId: null,
+      serviceRequestId: auction.requestId,
+      title: auction.title,
+      description: auction.description,
+      auctionType: 'REVERSE',
+      status: 'OPEN',
+      startAt: hoursFromNow(-3 - index),
+      endAt: hoursFromNow(auction.endHours),
+      startingPrice: auction.startingPrice,
+      reservePrice: null,
+      bidStepAmount: auction.bidStepAmount,
+      currency: 'IDR',
+      publishedAt: hoursFromNow(-3 - index),
+      cancelledAt: null,
+      closedAt: null
+    };
+
+    await prisma.auction.upsert({
+      where: { id: auction.id },
+      update: auctionData,
+      create: {
+        id: auction.id,
+        ...auctionData
+      }
+    });
+  }
+
+  const bids = [
+    {
+      id: '61000000-0000-4000-8000-000000000001',
+      auctionId: reverseAuctions[0].id,
+      bidderKey: 'vendor1',
+      assetId: listings[0].id,
+      amount: 3200000,
+      notes: 'Termasuk ruang, layar presentasi, konferensi video, dan dukungan teknis.'
+    },
+    {
+      id: '61000000-0000-4000-8000-000000000002',
+      auctionId: reverseAuctions[0].id,
+      bidderKey: 'vendor2',
+      assetId: listings[1].id,
+      amount: 3650000,
+      notes: 'Termasuk auditorium, panggung, sound system, dan area registrasi.'
+    },
+    {
+      id: '61000000-0000-4000-8000-000000000003',
+      auctionId: reverseAuctions[1].id,
+      bidderKey: 'vendor2',
+      assetId: listings[3].id,
+      amount: 2950000,
+      notes: 'Paket audio 5.000W, mixer digital, operator, instalasi, dan pembongkaran.'
+    },
+    {
+      id: '61000000-0000-4000-8000-000000000004',
+      auctionId: reverseAuctions[1].id,
+      bidderKey: 'vendor1',
+      assetId: listings[4].id,
+      amount: 2700000,
+      notes: 'Proyektor laser, layar, audio seminar, kabel, instalasi, dan satu teknisi.'
+    },
+    {
+      id: '61000000-0000-4000-8000-000000000005',
+      auctionId: reverseAuctions[2].id,
+      bidderKey: 'vendor1',
+      assetId: listings[6].id,
+      amount: 1125000,
+      notes: 'Enam kurir aktif, pelacakan status, manifest digital, dan bukti serah terima.'
+    },
+    {
+      id: '61000000-0000-4000-8000-000000000006',
+      auctionId: reverseAuctions[2].id,
+      bidderKey: 'vendor2',
+      assetId: listings[7].id,
+      amount: 1050000,
+      notes: 'Armada van tersegel, manifest per tujuan, dan penerima terverifikasi.'
+    },
+    {
+      id: '61000000-0000-4000-8000-000000000007',
+      auctionId: reverseAuctions[3].id,
+      bidderKey: 'vendor1',
+      assetId: listings[6].id,
+      amount: 1650000,
+      notes: 'Pickup terjadwal, kantong dokumen tersegel, pelacakan, dan POD digital.'
+    },
+    {
+      id: '61000000-0000-4000-8000-000000000008',
+      auctionId: reverseAuctions[3].id,
+      bidderKey: 'vendor2',
+      assetId: listings[7].id,
+      amount: 1525000,
+      notes: 'Armada khusus dokumen dengan manifest tujuan dan bukti penerimaan.'
+    },
+    {
+      id: '61000000-0000-4000-8000-000000000009',
+      auctionId: reverseAuctions[4].id,
+      bidderKey: 'vendor1',
+      assetId: listings[6].id,
+      amount: 2150000,
+      notes: 'Distribusi bertahap, nomor resi per penerima, dan rekap POD harian.'
+    },
+    {
+      id: '61000000-0000-4000-8000-000000000010',
+      auctionId: reverseAuctions[4].id,
+      bidderKey: 'vendor2',
+      assetId: listings[7].id,
+      amount: 2050000,
+      notes: 'Pengiriman prioritas Pulau Jawa dengan dashboard pelacakan dan POD digital.'
+    }
+  ];
+
+  for (const [index, bid] of bids.entries()) {
+    const bidData = {
+      auctionId: bid.auctionId,
+      bidderId: userId(bid.bidderKey),
+      assetId: bid.assetId,
+      amount: bid.amount,
+      currency: 'IDR',
+      status: 'ACTIVE',
+      notes: bid.notes,
+      submittedAt: hoursFromNow(-2 + index * 0.1),
+      withdrawnAt: null
+    };
+
+    await prisma.bid.upsert({
+      where: { id: bid.id },
+      update: bidData,
+      create: {
+        id: bid.id,
+        ...bidData
+      }
+    });
+  }
+
+  return {
+    listings: listings.length,
+    activeListings: activeListings.length,
+    availabilities: activeListings.length * 2,
+    serviceRequests: serviceRequests.length,
+    reverseAuctions: reverseAuctions.length,
+    bids: bids.length
+  };
+}
+
 async function seedWallets() {
   await prisma.wallet.upsert({
     where: { userId: userId('buyer1') },
@@ -1335,6 +2427,7 @@ async function main() {
   await seedOrdersAndAuctions();
   await seedOrderTimelineEvents();
   await seedReverseAuctionScenario();
+  const showcase = await seedShowcaseMarketplaceData();
   await seedWallets();
 
   console.log(`Seeded roles: ${roles.join(', ')}`);
@@ -1344,6 +2437,11 @@ async function main() {
   console.log('Seeded finance scenario for buyer1@imaniprima.local.');
   console.log(
     'Seeded open reverse auction scenario for buyer2@imaniprima.local and vendor2@imaniprima.local.'
+  );
+  console.log(
+    `Seeded showcase marketplace data: ${showcase.listings} listings (${showcase.activeListings} active), ` +
+      `${showcase.availabilities} availabilities, ${showcase.serviceRequests} requests, ` +
+      `${showcase.reverseAuctions} reverse auctions, and ${showcase.bids} bids.`
   );
 }
 

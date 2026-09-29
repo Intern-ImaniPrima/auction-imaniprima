@@ -7,6 +7,7 @@ import {
   AuctionStatus,
   AuctionType,
   Bid,
+  BidStatus,
   Category,
   PageResult,
   ServiceRequest,
@@ -56,6 +57,80 @@ export interface CreateBidPayload {
   notes?: string | null;
 }
 
+export type BuyerRequestWorkspaceStatus =
+  'ALL' | 'ACTIVE' | 'HISTORY' | 'BIDDING' | 'SELECTED' | ServiceRequestStatus;
+
+export type BuyerRequestWorkspaceSort = 'UPDATED_DESC' | 'SERVICE_ASC' | 'BUDGET_DESC';
+
+export interface BuyerRequestWorkspaceFilters {
+  query?: string;
+  statusGroup?: BuyerRequestWorkspaceStatus;
+  categoryId?: string;
+  sort?: BuyerRequestWorkspaceSort;
+  page?: number;
+  limit?: number;
+}
+
+export interface BuyerRequestWorkspaceFacets {
+  all: number;
+  active: number;
+  drafts: number;
+  bidding: number;
+  selected: number;
+  completed: number;
+}
+
+export interface BuyerRequestWorkspacePage extends PageResult<ServiceRequest> {
+  facets: BuyerRequestWorkspaceFacets;
+}
+
+export type SellerOpportunityFilter = 'ALL' | 'MATCHED' | 'URGENT';
+export type SellerOpportunitySort = 'DEADLINE_ASC' | 'BUDGET_DESC' | 'NEWEST';
+
+export interface SellerOpportunityFilters {
+  query?: string;
+  filter?: SellerOpportunityFilter;
+  categoryId?: string;
+  sort?: SellerOpportunitySort;
+  page?: number;
+  limit?: number;
+}
+
+export interface SellerOpportunityItem {
+  auction: Auction;
+  eligibleListingCount: number;
+}
+
+export interface SellerOpportunityFacets {
+  all: number;
+  matched: number;
+  urgent: number;
+}
+
+export interface SellerOpportunityPage extends PageResult<SellerOpportunityItem> {
+  facets: SellerOpportunityFacets;
+}
+
+export type SellerBidHistoryFilter = 'ALL' | BidStatus;
+export type SellerBidHistorySort = 'NEWEST' | 'OLDEST' | 'AMOUNT_ASC' | 'AMOUNT_DESC';
+
+export interface SellerBidHistoryFilters {
+  auctionId?: string;
+  query?: string;
+  status?: SellerBidHistoryFilter;
+  sort?: SellerBidHistorySort;
+  page?: number;
+  limit?: number;
+}
+
+export interface SellerBidHistoryFacets extends Record<BidStatus, number> {
+  all: number;
+}
+
+export interface SellerBidHistoryPage extends PageResult<Bid> {
+  facets: SellerBidHistoryFacets;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -82,6 +157,22 @@ export class MarketApiService {
     if (filters.status) params.set('status', filters.status);
 
     return this.api.get<PageResult<Auction>>(`/auctions/me?${params.toString()}`);
+  }
+
+  listSellerOpportunities(
+    filters: SellerOpportunityFilters = {},
+  ): Observable<SellerOpportunityPage> {
+    const params = new URLSearchParams({
+      filter: filters.filter || 'ALL',
+      sort: filters.sort || 'DEADLINE_ASC',
+      page: String(filters.page || 1),
+      limit: String(filters.limit || 6),
+    });
+
+    if (filters.query) params.set('q', filters.query);
+    if (filters.categoryId) params.set('categoryId', filters.categoryId);
+
+    return this.api.get<SellerOpportunityPage>(`/auctions/opportunities?${params.toString()}`);
   }
 
   getAuction(id: string): Observable<Auction> {
@@ -120,6 +211,28 @@ export class MarketApiService {
     return this.api.get<PageResult<ServiceRequest>>('/service-requests/me?limit=50');
   }
 
+  getServiceRequest(id: string): Observable<ServiceRequest> {
+    return this.api.get<ServiceRequest>(`/service-requests/${id}`);
+  }
+
+  listMyRequestWorkspace(
+    filters: BuyerRequestWorkspaceFilters = {},
+  ): Observable<BuyerRequestWorkspacePage> {
+    const params = new URLSearchParams({
+      statusGroup: filters.statusGroup || 'ALL',
+      sort: filters.sort || 'UPDATED_DESC',
+      page: String(filters.page || 1),
+      limit: String(filters.limit || 6),
+    });
+
+    if (filters.query) params.set('q', filters.query);
+    if (filters.categoryId) params.set('categoryId', filters.categoryId);
+
+    return this.api.get<BuyerRequestWorkspacePage>(
+      `/service-requests/me/workspace?${params.toString()}`,
+    );
+  }
+
   createServiceRequest(payload: CreateServiceRequestPayload): Observable<ServiceRequest> {
     return this.api.post<ServiceRequest>('/service-requests', payload);
   }
@@ -140,8 +253,18 @@ export class MarketApiService {
     return this.api.get<PageResult<Bid>>(`/bids?${params.toString()}`);
   }
 
-  listMyBids(): Observable<PageResult<Bid>> {
-    return this.api.get<PageResult<Bid>>('/bids/me?limit=50');
+  listMyBids(filters: SellerBidHistoryFilters = {}): Observable<SellerBidHistoryPage> {
+    const params = new URLSearchParams({
+      sort: filters.sort || 'NEWEST',
+      page: String(filters.page || 1),
+      limit: String(filters.limit || 20),
+    });
+
+    if (filters.auctionId) params.set('auctionId', filters.auctionId);
+    if (filters.query) params.set('q', filters.query);
+    if (filters.status && filters.status !== 'ALL') params.set('status', filters.status);
+
+    return this.api.get<SellerBidHistoryPage>(`/bids/me?${params.toString()}`);
   }
 
   createBid(payload: CreateBidPayload): Observable<Bid> {

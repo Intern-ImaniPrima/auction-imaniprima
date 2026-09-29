@@ -168,6 +168,13 @@ const API_ENDPOINTS = Object.freeze([
       ['POST', '/', 'createAuction', 'Create an auction', BUYER_OR_SELLER],
       ['GET', '/', 'listAuctions', 'List visible auctions'],
       ['GET', '/me', 'listMyAuctions', 'List auctions created by the current account'],
+      [
+        'GET',
+        '/opportunities',
+        'listSellerOpportunities',
+        'List and match reverse-auction opportunities for the current seller',
+        SELLER
+      ],
       ['GET', '/:id', 'getAuction', 'Get an auction', RESOURCE],
       ['PATCH', '/:id', 'updateAuction', 'Update a draft auction', RESOURCE],
       ['PATCH', '/:id/publish', 'publishAuction', 'Publish an auction', RESOURCE],
@@ -225,7 +232,12 @@ const API_ENDPOINTS = Object.freeze([
     },
     [
       ['POST', '/', 'createBid', 'Submit an auction bid', BUYER_OR_SELLER],
-      ['GET', '/me', 'listMyBids', 'List bids submitted by the current account'],
+      [
+        'GET',
+        '/me',
+        'listMyBids',
+        'Search, filter, sort, and paginate bids submitted by the current account'
+      ],
       ['GET', '/', 'listBids', 'List permitted auction bids', RESOURCE],
       ['GET', '/:id', 'getBid', 'Get a bid', RESOURCE],
       ['PATCH', '/:id/withdraw', 'withdrawBid', 'Withdraw an active bid', RESOURCE]
@@ -389,6 +401,13 @@ const API_ENDPOINTS = Object.freeze([
   ]),
   ...defineGroup({ basePath: '/rentals', tag: 'Direct Booking' }, [
     ['POST', '/', 'createRentalBooking', 'Book all or part of an available listing slot', BUYER],
+    [
+      'GET',
+      '/catalog',
+      'listRentalCatalog',
+      'Browse paginated rental listings with availability, search, filters, sorting, and facets',
+      BUYER
+    ],
     ['GET', '/available-slots', 'listAvailableRentalSlots', 'Browse available rental slots'],
     ['GET', '/me', 'listMyRentalBookings', 'List current account rental bookings'],
     ['GET', '/', 'listRentalBookings', 'List all rental bookings', ADMIN],
@@ -431,6 +450,13 @@ const API_ENDPOINTS = Object.freeze([
   ]),
   ...defineGroup({ basePath: '/service-requests', tag: 'Job Requests' }, [
     ['POST', '/', 'createJobRequest', 'Create a reverse-auction job request', BUYER],
+    [
+      'GET',
+      '/me/workspace',
+      'listMyJobRequestWorkspace',
+      'List and filter the current buyer request workspace',
+      BUYER
+    ],
     ['GET', '/me', 'listMyJobRequests', 'List job requests owned by the current buyer', BUYER],
     ['GET', '/', 'listOpenJobRequests', 'List job requests visible to sellers and admins', SELLER_OR_ADMIN],
     ['GET', '/:id', 'getJobRequest', 'Get a job request', RESOURCE],

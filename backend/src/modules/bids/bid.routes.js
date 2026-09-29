@@ -4,7 +4,12 @@ const ROLES = require('../../constants/roles');
 const { authenticate, authorizeRoles } = require('../../middlewares/auth.middleware');
 const { validateBody, validateParams, validateQuery } = require('../../middlewares/validate.middleware');
 const bidController = require('./bid.controller');
-const { bidIdParamsSchema, createBidSchema, listBidQuerySchema } = require('./bid.validation');
+const {
+  bidIdParamsSchema,
+  createBidSchema,
+  listBidQuerySchema,
+  listMyBidQuerySchema
+} = require('./bid.validation');
 
 const router = express.Router();
 
@@ -16,7 +21,7 @@ router.post(
   validateBody(createBidSchema),
   bidController.create
 );
-router.get('/me', validateQuery(listBidQuerySchema), bidController.listMine);
+router.get('/me', validateQuery(listMyBidQuerySchema), bidController.listMine);
 router.get('/', validateQuery(listBidQuerySchema), bidController.list);
 router.get('/:id', validateParams(bidIdParamsSchema), bidController.getById);
 router.patch('/:id/withdraw', validateParams(bidIdParamsSchema), bidController.withdraw);

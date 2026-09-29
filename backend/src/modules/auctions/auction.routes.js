@@ -8,6 +8,7 @@ const {
   auctionIdParamsSchema,
   createAuctionSchema,
   listAuctionQuerySchema,
+  listSellerOpportunityQuerySchema,
   selectAuctionWinnerSchema,
   updateAuctionSchema
 } = require('./auction.validation');
@@ -24,6 +25,12 @@ router.post(
 );
 router.get('/', validateQuery(listAuctionQuerySchema), auctionController.list);
 router.get('/me', validateQuery(listAuctionQuerySchema), auctionController.listMine);
+router.get(
+  '/opportunities',
+  authorizeRoles(ROLES.VENDOR),
+  validateQuery(listSellerOpportunityQuerySchema),
+  auctionController.listSellerOpportunities
+);
 router.get('/:id', validateParams(auctionIdParamsSchema), auctionController.getById);
 router.patch(
   '/:id',

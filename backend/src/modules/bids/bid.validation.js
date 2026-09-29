@@ -23,6 +23,15 @@ const listBidQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20)
 });
 
+const listMyBidQuerySchema = z.object({
+  auctionId: z.string().uuid().optional(),
+  status: z.enum(bidStatusValues).optional(),
+  q: z.string().trim().max(100).optional(),
+  sort: z.enum(['NEWEST', 'OLDEST', 'AMOUNT_ASC', 'AMOUNT_DESC']).default('NEWEST'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20)
+});
+
 const bidIdParamsSchema = z.object({
   id: z.string().uuid()
 });
@@ -30,5 +39,6 @@ const bidIdParamsSchema = z.object({
 module.exports = {
   bidIdParamsSchema,
   createBidSchema,
-  listBidQuerySchema
+  listBidQuerySchema,
+  listMyBidQuerySchema
 };

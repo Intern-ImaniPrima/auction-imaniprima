@@ -156,6 +156,15 @@ const listAuctionQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20)
 });
 
+const listSellerOpportunityQuerySchema = z.object({
+  q: z.string().trim().min(1).max(120).optional(),
+  filter: z.enum(['ALL', 'MATCHED', 'URGENT']).default('ALL'),
+  categoryId: z.string().uuid().optional(),
+  sort: z.enum(['DEADLINE_ASC', 'BUDGET_DESC', 'NEWEST']).default('DEADLINE_ASC'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(24).default(6)
+});
+
 const auctionIdParamsSchema = z.object({
   id: z.string().uuid()
 });
@@ -168,6 +177,7 @@ module.exports = {
   auctionIdParamsSchema,
   createAuctionSchema,
   listAuctionQuerySchema,
+  listSellerOpportunityQuerySchema,
   selectAuctionWinnerSchema,
   updateAuctionSchema
 };

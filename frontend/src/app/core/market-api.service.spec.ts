@@ -45,10 +45,83 @@ describe('MarketApiService', () => {
     expect(api.get).toHaveBeenCalledOnceWith('/auctions/me?limit=50&auctionType=REVERSE');
   });
 
+  it('serializes seller opportunity matching, sorting, and pagination', () => {
+    service.listSellerOpportunities({
+      query: 'dokumen jakarta',
+      filter: 'MATCHED',
+      categoryId: 'c0000000-0000-4000-8000-000000000001',
+      sort: 'BUDGET_DESC',
+      page: 2,
+      limit: 6,
+    });
+
+    const requestedUrl = api.get.calls.mostRecent().args[0];
+    const url = new URL(requestedUrl, 'http://localhost');
+    expect(url.pathname).toBe('/auctions/opportunities');
+    expect(Object.fromEntries(url.searchParams.entries())).toEqual({
+      filter: 'MATCHED',
+      sort: 'BUDGET_DESC',
+      page: '2',
+      limit: '6',
+      q: 'dokumen jakarta',
+      categoryId: 'c0000000-0000-4000-8000-000000000001',
+    });
+  });
+
+  it('serializes seller bid history search, status, sorting, and pagination', () => {
+    service.listMyBids({
+      query: 'regional',
+      status: 'ACTIVE',
+      sort: 'AMOUNT_DESC',
+      page: 2,
+      limit: 5,
+    });
+
+    const requestedUrl = api.get.calls.mostRecent().args[0];
+    const url = new URL(requestedUrl, 'http://localhost');
+    expect(url.pathname).toBe('/bids/me');
+    expect(Object.fromEntries(url.searchParams.entries())).toEqual({
+      sort: 'AMOUNT_DESC',
+      page: '2',
+      limit: '5',
+      q: 'regional',
+      status: 'ACTIVE',
+    });
+  });
+
+  it('serializes buyer request workspace filters and pagination', () => {
+    service.listMyRequestWorkspace({
+      query: 'venue jakarta',
+      statusGroup: 'SELECTED',
+      categoryId: 'c0000000-0000-4000-8000-000000000001',
+      sort: 'BUDGET_DESC',
+      page: 2,
+      limit: 6,
+    });
+
+    const requestedUrl = api.get.calls.mostRecent().args[0];
+    const url = new URL(requestedUrl, 'http://localhost');
+    expect(url.pathname).toBe('/service-requests/me/workspace');
+    expect(Object.fromEntries(url.searchParams.entries())).toEqual({
+      statusGroup: 'SELECTED',
+      sort: 'BUDGET_DESC',
+      page: '2',
+      limit: '6',
+      q: 'venue jakarta',
+      categoryId: 'c0000000-0000-4000-8000-000000000001',
+    });
+  });
+
   it('loads one auction room by id', () => {
     service.getAuction('auction-1');
 
     expect(api.get).toHaveBeenCalledOnceWith('/auctions/auction-1');
+  });
+
+  it('loads one buyer service request by id', () => {
+    service.getServiceRequest('request-1');
+
+    expect(api.get).toHaveBeenCalledOnceWith('/service-requests/request-1');
   });
 
   it('preserves category attributes when a buyer creates a service request', () => {
