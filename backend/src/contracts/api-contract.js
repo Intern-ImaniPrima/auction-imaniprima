@@ -334,6 +334,12 @@ const API_ENDPOINTS = Object.freeze([
     ['PATCH', '/:id/read', 'markNotificationRead', 'Mark a notification as read', RESOURCE]
   ]),
   ...defineGroup({ basePath: '/orders', tag: 'Auction Orders' }, [
+    [
+      'GET',
+      '/me/workspace',
+      'getMyOrderWorkspace',
+      'Search, filter, sort, and paginate current account auction and rental orders'
+    ],
     ['GET', '/me', 'listMyAuctionOrders', 'List current account auction orders'],
     ['GET', '/', 'listAuctionOrders', 'List all auction orders', ADMIN],
     ['GET', '/:id/evidence', 'listAuctionOrderEvidence', 'List auction order fulfillment evidence', RESOURCE],

@@ -27,6 +27,19 @@ async function listMine(req, res, next) {
   }
 }
 
+async function listWorkspace(req, res, next) {
+  try {
+    const data = await orderService.listWorkspace(req.auth, req.query);
+
+    return successResponse(res, {
+      message: 'Order workspace retrieved successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 async function getById(req, res, next) {
   try {
     const data = await orderService.getById(req.params.id, req.auth);
@@ -85,5 +98,6 @@ module.exports = {
   getById,
   listTimeline,
   list,
-  listMine
+  listMine,
+  listWorkspace
 };

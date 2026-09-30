@@ -105,6 +105,10 @@ function serializeListingAttributeValue(attributeValue) {
 }
 
 function serializeAsset(asset) {
+  const terms = Array.isArray(asset.metadata?.terms)
+    ? asset.metadata.terms.filter((term) => typeof term === 'string')
+    : [];
+
   return {
     id: asset.id,
     ownerId: asset.ownerId,
@@ -118,6 +122,7 @@ function serializeAsset(asset) {
     capacityValue: decimalToNumber(asset.capacityValue),
     capacityUnit: asset.capacityUnit,
     metadata: asset.metadata || null,
+    terms,
     submittedAt: asset.submittedAt,
     reviewerId: asset.reviewerId,
     reviewedAt: asset.reviewedAt,

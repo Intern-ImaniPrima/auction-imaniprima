@@ -33,6 +33,7 @@ export interface CreateListingPayload {
   serviceArea?: string;
   capacityValue?: number;
   capacityUnit?: string;
+  terms?: string[];
   attributeValues: ListingAttributePayload[];
 }
 

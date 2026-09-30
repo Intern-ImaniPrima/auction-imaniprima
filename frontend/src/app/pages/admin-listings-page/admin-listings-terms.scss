@@ -1,0 +1,40 @@
+.listing-terms-list {
+  display: grid;
+  gap: 0;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.listing-terms-list li {
+  min-height: 52px;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid #e5e9ef;
+  padding: 10px 0;
+}
+
+.listing-terms-list li:last-child {
+  border-bottom: 1px solid #e5e9ef;
+}
+
+.listing-terms-list li > span {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #edf7f5;
+  color: #0f766e;
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.listing-terms-list p {
+  margin: 0;
+  color: #344054;
+  font-size: 14px;
+  line-height: 1.55;
+}

@@ -32,7 +32,7 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
   await expect(page.locator('.listing-brief')).toContainText('listing sedang dikelola');
   await expect(page.locator('.listing-brief')).toContainText('Slot siap dipesan');
   await expect(page.getByText('Secure Document Courier Fleet')).toBeVisible();
-  await expect(page.getByText('Warehouse Transit Slot')).toBeVisible();
+  await expect(page.getByText('Warehouse Transit & Cross-Dock Service')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Jelajahi Sewa' })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-listings.png'));
@@ -43,32 +43,35 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
   await expect(dialog.getByText('Pilih jenis layanan yang akan ditawarkan')).toBeVisible();
   await dialog.getByRole('button', { name: 'Lanjut' }).click();
   await expect(dialog.getByRole('alert')).toContainText('Pilih satu kategori');
-  await dialog.getByRole('radio', { name: /Sewa Peralatan/ }).click();
+  await dialog.getByRole('radio', { name: /Heavy Equipment Rental/ }).click();
   await dialog.getByRole('button', { name: 'Lanjut' }).click();
 
   await expect(dialog.getByText('Jelaskan layanan kepada Buyer')).toBeVisible();
   await dialog.getByRole('button', { name: 'Lanjut' }).click();
   await expect(dialog.getByText('Nama listing minimal 2 karakter.')).toBeVisible();
   await expect(dialog.getByText('Masukkan lokasi utama.')).toBeVisible();
-  await dialog.getByLabel('Nama listing').fill('Paket Kamera Produksi Lapangan');
+  await dialog.getByLabel('Nama listing').fill('Forklift Gudang Produksi');
   await dialog
     .getByLabel('Deskripsi')
-    .fill('Kamera, lensa, tripod, dan operator untuk produksi perusahaan.');
+    .fill('Forklift diesel dan operator untuk pemindahan material produksi perusahaan.');
   await dialog.getByLabel('Lokasi utama').fill('Jakarta Selatan');
   await dialog.getByLabel('Area layanan').fill('Jabodetabek');
   await dialog.getByRole('button', { name: 'Lanjut' }).click();
 
-  await expect(dialog.getByText('Beban Maksimum')).toBeVisible();
-  await expect(dialog.getByText('Lokasi Peralatan')).toBeVisible();
-  await expect(dialog.getByText('Kondisi Peralatan')).toBeVisible();
-  await dialog.getByLabel('Beban Maksimum').fill('25');
-  await dialog.getByLabel('Lokasi Peralatan').fill('Gudang Jakarta Selatan');
-  await dialog.getByLabel('Kondisi Peralatan').selectOption('GOOD');
+  await expect(dialog.getByText('Equipment Type')).toBeVisible();
+  await expect(dialog.getByText('Max Load (tons)')).toBeVisible();
+  await expect(dialog.getByText('Brand')).toBeVisible();
+  await expect(dialog.getByText('Location')).toBeVisible();
+  await dialog.getByLabel('Equipment Type').selectOption('FORKLIFT');
+  await dialog.getByLabel('Max Load (tons)').fill('5');
+  await dialog.getByLabel('Brand').fill('Toyota');
+  await dialog.getByLabel('Location').fill('Gudang Jakarta Selatan');
+  await dialog.getByLabel('Specification').fill('Forklift diesel dengan operator bersertifikat.');
   await dialog.getByRole('button', { name: 'Lanjut' }).click();
 
   await expect(dialog.getByText('Tinjau draft sebelum disimpan')).toBeVisible();
-  await expect(dialog.getByText('Paket Kamera Produksi Lapangan')).toBeVisible();
-  await expect(dialog.getByText('3/3 terisi')).toBeVisible();
+  await expect(dialog.getByText('Forklift Gudang Produksi')).toBeVisible();
+  await expect(dialog.getByText('5/5 terisi')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-listing-wizard-review.png'));
 
@@ -90,7 +93,7 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
       attributeValues: [],
       category: {
         id: payload['categoryId'],
-        name: 'Sewa Peralatan',
+        name: 'Heavy Equipment Rental',
         slug: 'equipment-rental',
         durationUnit: 'day',
         status: 'ACTIVE',
@@ -125,7 +128,7 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
   );
   await successDialog.getByRole('button', { name: 'Lengkapi listing' }).click();
   await expect(page).toHaveURL(new RegExp(`/assets/${createdId}\\?setup=1$`));
-  await expect(page.getByRole('heading', { name: 'Paket Kamera Produksi Lapangan' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Forklift Gudang Produksi' })).toBeVisible();
   await expect(
     page.getByRole('region', { name: 'Lengkapi listing, selangkah demi selangkah' }),
   ).toContainText('0/4 langkah selesai');
@@ -136,9 +139,11 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
   await page.locator('.workspace-tabs button').filter({ hasText: 'Jadwal' }).click();
   await page
     .locator('.asset-selector button')
-    .filter({ hasText: 'Warehouse Transit Slot' })
+    .filter({ hasText: 'Warehouse Transit & Cross-Dock Service' })
     .click();
-  await expect(page.getByRole('heading', { name: 'Warehouse Transit Slot' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Warehouse Transit & Cross-Dock Service' }),
+  ).toBeVisible();
   await expect(page.locator('.schedule-context')).toContainText('slot siap dipesan buyer');
   await expect(
     page.locator('.schedule-row .slot-status').filter({ hasText: 'Dipesan' }),

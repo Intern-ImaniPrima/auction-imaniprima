@@ -110,10 +110,9 @@ export class WorkspaceStoreService {
   readonly categories = signal<Category[]>([
     {
       id: 'category-demo-courier',
-      name: 'Layanan Kurir',
-      slug: 'courier-service',
-      description: 'Kategori konfigurabel untuk layanan kurir dan pengambilan dokumen.',
-      durationUnit: 'hour',
+      name: 'Logistics & Transportation Services',
+      slug: 'logistics-transportation-services',
+      durationUnit: 'day',
       status: 'ACTIVE',
       createdAt: nowIso(),
       updatedAt: nowIso(),
@@ -122,11 +121,11 @@ export class WorkspaceStoreService {
           id: 'category-attribute-demo-capacity',
           categoryId: 'category-demo-courier',
           attributeTypeId: 'attribute-type-demo-number',
-          label: 'Kapasitas Dokumen Harian',
+          label: 'Load Capacity',
           isRequired: true,
           isFilterable: true,
           validation: { min: 1 },
-          sortOrder: 0,
+          sortOrder: 1,
           attributeType: {
             id: 'attribute-type-demo-number',
             code: 'NUMERIC_SPEC',
@@ -139,10 +138,10 @@ export class WorkspaceStoreService {
           id: 'category-attribute-demo-area',
           categoryId: 'category-demo-courier',
           attributeTypeId: 'attribute-type-demo-location',
-          label: 'Area Layanan',
+          label: 'Service Area',
           isRequired: true,
           isFilterable: true,
-          sortOrder: 1,
+          sortOrder: 2,
           attributeType: {
             id: 'attribute-type-demo-location',
             code: 'LOCATION',
@@ -155,11 +154,13 @@ export class WorkspaceStoreService {
           id: 'category-attribute-demo-handling',
           categoryId: 'category-demo-courier',
           attributeTypeId: 'attribute-type-demo-select',
-          label: 'Tingkat Penanganan',
+          label: 'Service Type',
           isRequired: true,
           isFilterable: true,
-          options: { values: ['STANDARD', 'SECURE', 'PRIORITY'] },
-          sortOrder: 2,
+          options: {
+            values: ['TRUCKING', 'CONTAINER_TRANSPORT', 'CARGO_TRANSPORT', 'DOCUMENT_LOGISTICS'],
+          },
+          sortOrder: 0,
           attributeType: {
             id: 'attribute-type-demo-select',
             code: 'SINGLE_SELECT_SPEC',
@@ -172,9 +173,8 @@ export class WorkspaceStoreService {
     },
     {
       id: 'category-demo-equipment',
-      name: 'Sewa Peralatan',
+      name: 'Heavy Equipment Rental',
       slug: 'equipment-rental',
-      description: 'Kategori konfigurabel untuk penyewaan peralatan.',
       durationUnit: 'day',
       status: 'ACTIVE',
       createdAt: nowIso(),
@@ -184,11 +184,11 @@ export class WorkspaceStoreService {
           id: 'category-attribute-demo-load',
           categoryId: 'category-demo-equipment',
           attributeTypeId: 'attribute-type-demo-number',
-          label: 'Beban Maksimum',
+          label: 'Max Load (tons)',
           isRequired: true,
           isFilterable: true,
           validation: { min: 0 },
-          sortOrder: 0,
+          sortOrder: 1,
           attributeType: {
             id: 'attribute-type-demo-number',
             code: 'NUMERIC_SPEC',
@@ -201,11 +201,11 @@ export class WorkspaceStoreService {
           id: 'category-attribute-demo-condition',
           categoryId: 'category-demo-equipment',
           attributeTypeId: 'attribute-type-demo-select',
-          label: 'Kondisi Peralatan',
+          label: 'Equipment Type',
           isRequired: true,
           isFilterable: true,
-          options: { values: ['NEW', 'GOOD', 'FAIR'] },
-          sortOrder: 1,
+          options: { values: ['EXCAVATOR', 'MOBILE_CRANE', 'FORKLIFT', 'BULLDOZER'] },
+          sortOrder: 0,
           attributeType: {
             id: 'attribute-type-demo-select',
             code: 'SINGLE_SELECT_SPEC',
@@ -218,10 +218,9 @@ export class WorkspaceStoreService {
     },
     {
       id: 'category-demo-venue',
-      name: 'Sewa Venue',
+      name: 'Venue Rental',
       slug: 'venue-rental',
-      description: 'Kategori konfigurabel untuk penyewaan venue atau ruangan.',
-      durationUnit: 'day',
+      durationUnit: 'hour',
       status: 'ACTIVE',
       createdAt: nowIso(),
       updatedAt: nowIso(),
@@ -230,7 +229,7 @@ export class WorkspaceStoreService {
           id: 'category-attribute-demo-venue-capacity',
           categoryId: 'category-demo-venue',
           attributeTypeId: 'attribute-type-demo-number',
-          label: 'Kapasitas Ruangan',
+          label: 'Room Capacity',
           isRequired: true,
           isFilterable: true,
           validation: { min: 1 },
@@ -263,6 +262,10 @@ export class WorkspaceStoreService {
       metadata: {
         imageUrl: '/images/marketplace/secure-document-courier.jpg',
       },
+      terms: [
+        'Dokumen harus sudah dikemas sebelum penjemputan.',
+        'Perubahan jadwal dikonfirmasi paling lambat H-1.',
+      ],
       createdAt: nowIso(),
       owner: {
         id: 'demo-vendor',
@@ -273,10 +276,10 @@ export class WorkspaceStoreService {
       },
       category: {
         id: 'category-demo-courier',
-        name: 'Layanan Kurir',
-        slug: 'courier-service',
-        description: 'Kategori konfigurabel untuk layanan kurir dan pengambilan dokumen.',
-        durationUnit: 'hour',
+        name: 'Logistics & Transportation Services',
+        slug: 'logistics-transportation-services',
+        description: 'Layanan transportasi, distribusi, cargo, dan logistik.',
+        durationUnit: 'day',
         status: 'ACTIVE',
       },
     },
@@ -305,7 +308,7 @@ export class WorkspaceStoreService {
       },
       category: {
         id: 'category-demo-venue',
-        name: 'Sewa Venue',
+        name: 'Venue Rental',
         slug: 'venue-rental',
         description: 'Kategori konfigurabel untuk penyewaan venue atau ruangan.',
         durationUnit: 'day',
@@ -342,7 +345,7 @@ export class WorkspaceStoreService {
       },
       category: {
         id: 'category-demo-courier',
-        name: 'Layanan Kurir',
+        name: 'Logistics & Transportation Services',
         slug: 'layanan-kurir',
         description: 'Jasa pengiriman dokumen dan paket.',
         durationUnit: 'HOUR',
@@ -849,6 +852,7 @@ export class WorkspaceStoreService {
       serviceArea?: string | null;
       capacityValue?: number | null;
       capacityUnit?: string | null;
+      terms?: string[];
     },
   ): void {
     this.assets.update((assets) => [

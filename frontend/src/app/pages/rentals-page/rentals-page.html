@@ -3,7 +3,7 @@
     <header class="catalog-intro">
       <div class="intro-copy">
         <p class="eyebrow">Marketplace / Sewa langsung + Lelang balik</p>
-        <h1>Temukan ruang dan peralatan yang siap disewa.</h1>
+        <h1>Temukan layanan dan aset yang siap disewa.</h1>
         <p>Bandingkan jadwal, spesifikasi, dan seller terverifikasi sebelum memesan.</p>
       </div>
 
@@ -198,36 +198,48 @@
 
         @if (categories().length > 0) {
           <section class="category-strip" aria-label="Kategori populer">
-            @for (category of categories(); track category.id; let index = $index) {
-              @if (index < 4) {
-                <button
-                  type="button"
-                  class="category-card"
-                  [class.active]="selectedCategoryId() === category.id"
-                  (click)="selectCategory(category.id)"
-                >
-                  <span class="category-icon">
-                    @switch (index % 4) {
-                      @case (0) {
-                        <svg lucideWarehouse size="26"></svg>
-                      }
-                      @case (1) {
-                        <svg lucideTruck size="26"></svg>
-                      }
-                      @case (2) {
-                        <svg lucideUsers size="26"></svg>
-                      }
-                      @default {
-                        <svg lucideFileText size="26"></svg>
-                      }
+            <button
+              type="button"
+              class="category-card"
+              [class.active]="selectedCategoryId() === ''"
+              (click)="selectCategory('')"
+            >
+              <span class="category-icon">
+                <svg lucideBoxes size="26"></svg>
+              </span>
+              <span class="category-copy">
+                <strong>Semua</strong>
+                <small>Lihat seluruh listing</small>
+              </span>
+            </button>
+            @for (category of categories(); track category.id) {
+              <button
+                type="button"
+                class="category-card"
+                [class.active]="selectedCategoryId() === category.id"
+                (click)="selectCategory(category.id)"
+              >
+                <span class="category-icon">
+                  @switch (category.slug) {
+                    @case ('venue-rental') {
+                      <svg lucideWarehouse size="26"></svg>
                     }
-                  </span>
-                  <span class="category-copy">
-                    <strong>{{ category.name }}</strong>
-                    <small>{{ listingCountForCategory(category.id) }} tersedia</small>
-                  </span>
-                </button>
-              }
+                    @case ('equipment-rental') {
+                      <svg lucideBoxes size="26"></svg>
+                    }
+                    @case ('logistics-transportation-services') {
+                      <svg lucideTruck size="26"></svg>
+                    }
+                    @default {
+                      <svg lucideFileText size="26"></svg>
+                    }
+                  }
+                </span>
+                <span class="category-copy">
+                  <strong>{{ category.name }}</strong>
+                  <small>{{ listingCountForCategory(category.id) }} tersedia</small>
+                </span>
+              </button>
             }
           </section>
         }
@@ -293,8 +305,12 @@
 
                     <div class="listing-content">
                       <div class="listing-meta-row">
-                        <p class="category-label"><i></i>{{ categoryLabel(listing.asset) }}</p>
-                        <span>{{ listing.asset.baseLocation }}</span>
+                        <p class="category-label" [title]="categoryLabel(listing.asset)">
+                          <i></i>{{ categoryLabel(listing.asset) }}
+                        </p>
+                        <span [title]="listing.asset.baseLocation">{{
+                          listing.asset.baseLocation
+                        }}</span>
                       </div>
 
                       <h2>{{ listing.asset.name }}</h2>

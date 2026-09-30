@@ -14,6 +14,7 @@ const {
 } = require('../order-timeline/order-timeline.serializer');
 const orderTimelineService = require('../order-timeline/order-timeline.service');
 const { orderInclude, serializeOrder } = require('./order.serializer');
+const orderWorkspaceService = require('./order-workspace.service');
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CANCELLABLE_ORDER_STATUSES = [ORDER_STATUSES.PENDING_PAYMENT, ORDER_STATUSES.CONFIRMED];
@@ -159,6 +160,10 @@ async function listMine(auth, query) {
       totalPages: Math.ceil(total / limit)
     }
   };
+}
+
+async function listWorkspace(auth, query) {
+  return orderWorkspaceService.list(auth, query);
 }
 
 async function getById(id, auth) {
@@ -424,5 +429,6 @@ module.exports = {
   getById,
   listTimeline,
   list,
-  listMine
+  listMine,
+  listWorkspace
 };

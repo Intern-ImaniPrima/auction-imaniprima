@@ -5,7 +5,7 @@ import { of } from 'rxjs';
 
 import { Order, RentalOrder, RoleName, User } from '../../core/models';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
-import { OperationsApiService } from '../../core/operations-api.service';
+import { OperationsApiService, OrderWorkspaceFilters } from '../../core/operations-api.service';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { OrdersPage } from './orders-page';
@@ -89,6 +89,7 @@ function pageResult<T>(items: T[]) {
 
 async function render(user: User, orders: Order[], rentals: RentalOrder[]) {
   const operations = jasmine.createSpyObj<OperationsApiService>('OperationsApiService', [
+    'listMyOrderWorkspace',
     'listMyOrders',
     'listMyRentals',
     'cancelOrder',
@@ -96,6 +97,104 @@ async function render(user: User, orders: Order[], rentals: RentalOrder[]) {
     'completeOrder',
     'completeRental',
   ]);
+  const workspaceItems = [
+    ...orders.map((order) => ({ kind: 'AUCTION' as const, order })),
+    ...rentals.map((rental) => ({ kind: 'RENTAL' as const, rental })),
+  ];
+  const sellerView = user.roles.includes('VENDOR');
+  const requiresAction = (item: (typeof workspaceItems)[number]) => {
+    const entity = item.kind === 'AUCTION' ? item.order : item.rental;
+    if (!sellerView) return entity.status === 'PENDING_PAYMENT';
+    return (
+      entity.status === 'CONFIRMED' &&
+      (!entity.bookingEndAt || new Date(entity.bookingEndAt).getTime() <= Date.now())
+    );
+  };
+  const entityOf = (item: (typeof workspaceItems)[number]) =>
+    item.kind === 'AUCTION' ? item.order : item.rental;
+
+  operations.listMyOrderWorkspace.and.callFake((filters: OrderWorkspaceFilters = {}) => {
+    const query = filters.query?.trim().toLocaleLowerCase('id-ID') || '';
+    const scoped = workspaceItems.filter((item) => {
+      if (filters.kind && filters.kind !== 'ALL' && item.kind !== filters.kind) return false;
+      if (!query) return true;
+      const entity = entityOf(item);
+      const searchable =
+        item.kind === 'AUCTION'
+          ? [
+              entity.id,
+              item.order.serviceRequest?.title,
+              item.order.vendor?.name,
+              item.order.buyer?.name,
+            ]
+          : [entity.id, item.rental.asset?.name, item.rental.vendor?.name, item.rental.buyer?.name];
+      return searchable.some((value) => value?.toLocaleLowerCase('id-ID').includes(query));
+    });
+    const statusMatches = (item: (typeof workspaceItems)[number]) => {
+      const status = entityOf(item).status;
+      if (!filters.statusGroup || filters.statusGroup === 'ALL') return true;
+      if (filters.statusGroup === 'ACTION_REQUIRED') return requiresAction(item);
+      if (filters.statusGroup === 'IN_PROGRESS') {
+        return status === 'PENDING_PAYMENT' || status === 'CONFIRMED';
+      }
+      if (filters.statusGroup === 'COMPLETED') return status === 'COMPLETED';
+      return status === 'CANCELLED';
+    };
+    const priority = (item: (typeof workspaceItems)[number]) => {
+      const status = entityOf(item).status;
+      if (requiresAction(item)) return 0;
+      if (status === 'CONFIRMED') return 1;
+      if (status === 'PENDING_PAYMENT') return sellerView ? 2 : 0;
+      if (status === 'COMPLETED') return 3;
+      return 4;
+    };
+    const sorted = scoped.filter(statusMatches).sort((left, right) => {
+      const leftEntity = entityOf(left);
+      const rightEntity = entityOf(right);
+      if (filters.sort === 'AMOUNT_DESC') {
+        const leftAmount = left.kind === 'AUCTION' ? left.order.amount : left.rental.priceAmount;
+        const rightAmount =
+          right.kind === 'AUCTION' ? right.order.amount : right.rental.priceAmount;
+        return rightAmount - leftAmount;
+      }
+      if (filters.sort === 'SERVICE_ASC') {
+        return (
+          new Date(leftEntity.bookingStartAt || 0).getTime() -
+          new Date(rightEntity.bookingStartAt || 0).getTime()
+        );
+      }
+      if (filters.sort === 'NEWEST') {
+        return new Date(rightEntity.createdAt).getTime() - new Date(leftEntity.createdAt).getTime();
+      }
+      return (
+        priority(left) - priority(right) ||
+        new Date(rightEntity.createdAt).getTime() - new Date(leftEntity.createdAt).getTime()
+      );
+    });
+    const page = filters.page || 1;
+    const limit = filters.limit || 6;
+    const pageItems = sorted.slice((page - 1) * limit, page * limit);
+    const scopedStatuses = scoped.map(entityOf);
+
+    return of({
+      items: pageItems,
+      meta: {
+        page,
+        limit,
+        total: sorted.length,
+        totalPages: Math.ceil(sorted.length / limit),
+      },
+      facets: {
+        all: scoped.length,
+        actionRequired: scoped.filter(requiresAction).length,
+        inProgress: scopedStatuses.filter((item) =>
+          ['PENDING_PAYMENT', 'CONFIRMED'].includes(item.status),
+        ).length,
+        completed: scopedStatuses.filter((item) => item.status === 'COMPLETED').length,
+        cancelled: scopedStatuses.filter((item) => item.status === 'CANCELLED').length,
+      },
+    });
+  });
   operations.listMyOrders.and.returnValue(of(pageResult(orders)));
   operations.listMyRentals.and.returnValue(of(pageResult(rentals)));
   operations.completeRental.and.callFake((id: string) =>
@@ -193,14 +292,15 @@ describe('OrdersPage', () => {
     const component = fixture.componentInstance;
 
     component.searchTerm.set('Ruang Rapat');
+    component.load();
     fixture.detectChanges();
 
     expect(component.hasActiveFilters()).toBeTrue();
     expect(component.filteredItems()).toHaveSize(1);
     expect(fixture.nativeElement.querySelectorAll('.order-card')).toHaveSize(1);
-    expect(fixture.nativeElement.textContent).toContain('Menampilkan 1 dari 2 pesanan');
+    expect(fixture.nativeElement.textContent).toContain('Menampilkan 1 dari 1 pesanan');
 
-    component.kindFilter.set('AUCTION');
+    component.updateKind('AUCTION');
     fixture.detectChanges();
     expect(component.filteredItems()).toHaveSize(0);
     expect(fixture.nativeElement.textContent).toContain('Tidak ada pesanan yang cocok');

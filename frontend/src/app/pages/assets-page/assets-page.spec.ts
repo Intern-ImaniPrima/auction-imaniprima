@@ -170,6 +170,8 @@ describe('AssetsPage availability planner', () => {
     component.listingForm.patchValue({
       name: 'Studio Podcast Jakarta',
       description: 'Studio lengkap untuk produksi podcast perusahaan.',
+      termsText:
+        'Perubahan jadwal dikonfirmasi paling lambat H-1.\nDilarang membawa makanan ke studio.',
       baseLocation: 'Jakarta Selatan',
       serviceArea: 'Jabodetabek',
     });
@@ -189,6 +191,10 @@ describe('AssetsPage availability planner', () => {
         name: 'Studio Podcast Jakarta',
         categoryId: CATEGORY.id,
         baseLocation: 'Jakarta Selatan',
+        terms: [
+          'Perubahan jadwal dikonfirmasi paling lambat H-1.',
+          'Dilarang membawa makanan ke studio.',
+        ],
         attributeValues: [],
       }),
     );
@@ -222,5 +228,22 @@ describe('AssetsPage availability planner', () => {
     expect(fixture.nativeElement.querySelector('.modal-feedback')?.textContent).toContain(
       'Draft listing gagal disimpan.',
     );
+  });
+
+  it('rejects more than ten seller terms before creating a listing', async () => {
+    const { fixture, api } = await render();
+    const component = fixture.componentInstance;
+    component.openListingForm();
+    component.selectCategory(CATEGORY.id);
+    component.listingForm.patchValue({
+      name: 'Studio Podcast Jakarta',
+      baseLocation: 'Jakarta Selatan',
+      termsText: Array.from({ length: 11 }, (_, index) => `Ketentuan ${index + 1}`).join('\n'),
+    });
+
+    component.createListing();
+
+    expect(component.listingForm.controls.termsText.hasError('listingTermsLimit')).toBeTrue();
+    expect(api.createListing).not.toHaveBeenCalled();
   });
 });

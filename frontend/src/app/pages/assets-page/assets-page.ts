@@ -1,7 +1,7 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
   LucideArchive,
@@ -55,6 +55,22 @@ function toLocalDateTime(daysFromNow: number, hour: number): string {
 function roundUpToScheduleStep(date: Date): Date {
   const stepMilliseconds = 30 * 60 * 1000;
   return new Date(Math.ceil(date.getTime() / stepMilliseconds) * stepMilliseconds);
+}
+
+function parseListingTerms(value: string): string[] {
+  return value
+    .split(/\r?\n/)
+    .map((term) => term.trim())
+    .filter(Boolean);
+}
+
+function listingTermsValidator(control: AbstractControl<string>) {
+  const terms = parseListingTerms(control.value || '');
+  if (terms.length > 10) return { listingTermsLimit: true };
+  if (terms.some((term) => term.length < 2 || term.length > 300)) {
+    return { listingTermLength: true };
+  }
+  return null;
 }
 
 @Component({
@@ -125,6 +141,7 @@ export class AssetsPage implements OnInit {
   readonly listingForm = this.fb.nonNullable.group({
     name: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(160)]],
     description: ['', [Validators.maxLength(1000)]],
+    termsText: ['', [Validators.maxLength(3000), listingTermsValidator]],
     categoryId: ['', [Validators.required]],
     baseLocation: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(180)]],
     serviceArea: ['', [Validators.maxLength(300)]],
@@ -320,6 +337,7 @@ export class AssetsPage implements OnInit {
     this.listingForm.reset({
       name: '',
       description: '',
+      termsText: '',
       categoryId: '',
       baseLocation: '',
       serviceArea: '',
@@ -436,6 +454,7 @@ export class AssetsPage implements OnInit {
       .createListing({
         name: value.name.trim(),
         description: value.description.trim() || undefined,
+        terms: parseListingTerms(value.termsText),
         categoryId: category.id,
         assetType: matchingAssetType,
         baseLocation: value.baseLocation.trim(),
@@ -454,6 +473,10 @@ export class AssetsPage implements OnInit {
         error: (error) =>
           this.error.set(this.errorMessage(error, 'Listing belum berhasil dibuat.')),
       });
+  }
+
+  listingTermsPreview(): string[] {
+    return parseListingTerms(this.listingForm.controls.termsText.value);
   }
 
   submitListing(asset: Asset): void {

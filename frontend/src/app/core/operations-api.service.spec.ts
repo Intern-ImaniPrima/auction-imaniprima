@@ -27,6 +27,29 @@ describe('OperationsApiService', () => {
     expect(api.get).toHaveBeenCalledOnceWith('/orders/order-1');
   });
 
+  it('serializes combined order workspace filters and pagination', () => {
+    service.listMyOrderWorkspace({
+      query: 'dokumen regional',
+      statusGroup: 'IN_PROGRESS',
+      kind: 'AUCTION',
+      sort: 'SERVICE_ASC',
+      page: 2,
+      limit: 6,
+    });
+
+    const requestedUrl = api.get.calls.mostRecent().args[0];
+    const url = new URL(requestedUrl, 'http://localhost');
+    expect(url.pathname).toBe('/orders/me/workspace');
+    expect(Object.fromEntries(url.searchParams.entries())).toEqual({
+      statusGroup: 'IN_PROGRESS',
+      kind: 'AUCTION',
+      sort: 'SERVICE_ASC',
+      page: '2',
+      limit: '6',
+      q: 'dokumen regional',
+    });
+  });
+
   it('keeps cancellation on the order action endpoint', () => {
     service.cancelOrder('order-1');
 

@@ -80,7 +80,7 @@ interface RentalListing {
   styleUrl: './rentals-page.scss',
 })
 export class RentalsPage implements OnInit {
-  readonly pageSize = 6;
+  readonly pageSize = 8;
   private readonly fb = inject(FormBuilder);
   private readonly marketApi = inject(MarketApiService);
   private readonly rentalApi = inject(RentalApiService);

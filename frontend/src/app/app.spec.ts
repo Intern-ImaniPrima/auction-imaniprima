@@ -50,7 +50,7 @@ describe('App', () => {
       '/images/brand/imani-prima-logo.png',
     );
     expect(compiled.querySelector('.marketplace-status-strip')?.textContent).toContain(
-      'Pembayaran hanya simulasi',
+      'Pembayaran simulasi',
     );
     expect(compiled.querySelector('.backend-context')?.textContent).toContain(
       'Mode demo - data lokal',

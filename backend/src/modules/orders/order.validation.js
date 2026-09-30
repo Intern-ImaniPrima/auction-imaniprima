@@ -16,6 +16,17 @@ const adminListOrderQuerySchema = listOrderQuerySchema.extend({
   search: z.string().trim().min(2).max(120).optional()
 });
 
+const listOrderWorkspaceQuerySchema = z.object({
+  q: z.string().trim().min(1).max(120).optional(),
+  statusGroup: z
+    .enum(['ALL', 'ACTION_REQUIRED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'])
+    .default('ALL'),
+  kind: z.enum(['ALL', 'AUCTION', 'RENTAL']).default('ALL'),
+  sort: z.enum(['PRIORITY', 'NEWEST', 'SERVICE_ASC', 'AMOUNT_DESC']).default('PRIORITY'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(24).default(6)
+});
+
 const orderIdParamsSchema = z.object({
   id: z.string().uuid()
 });
@@ -35,5 +46,6 @@ module.exports = {
   cancelOrderSchema,
   completeOrderSchema,
   listOrderQuerySchema,
+  listOrderWorkspaceQuerySchema,
   orderIdParamsSchema
 };

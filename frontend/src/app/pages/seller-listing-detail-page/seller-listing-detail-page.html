@@ -391,6 +391,22 @@
                   <textarea formControlName="description" rows="5"></textarea>
                 </label>
 
+                <label class="field-control">
+                  <span>Ketentuan layanan</span>
+                  <textarea
+                    formControlName="termsText"
+                    rows="4"
+                    placeholder="Satu ketentuan per baris, maksimal 10 ketentuan"
+                  ></textarea>
+                  <small>Ketentuan ini akan dibaca Buyer pada halaman detail.</small>
+                  @if (listingForm.controls.termsText.hasError('listingTermsLimit')) {
+                    <small>Maksimal 10 ketentuan dapat ditambahkan.</small>
+                  }
+                  @if (listingForm.controls.termsText.hasError('listingTermLength')) {
+                    <small>Setiap ketentuan harus terdiri dari 2-300 karakter.</small>
+                  }
+                </label>
+
                 <div class="form-grid two">
                   <label class="field-control">
                     <span>Lokasi utama</span>
@@ -532,6 +548,17 @@
                   <dd>{{ listing.serviceArea || '-' }}</dd>
                 </div>
               </dl>
+
+              @if (listing.terms?.length) {
+                <div class="listing-terms">
+                  <strong>Ketentuan layanan</strong>
+                  <ul>
+                    @for (term of listing.terms || []; track term) {
+                      <li>{{ term }}</li>
+                    }
+                  </ul>
+                </div>
+              }
             </section>
 
             <section class="information-section specifications">

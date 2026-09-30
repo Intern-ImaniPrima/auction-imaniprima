@@ -174,7 +174,9 @@ describe('Asset service', () => {
       baseLocation: 'Jakarta',
       serviceArea: 'Jabodetabek',
       capacityValue: 10,
-      capacityUnit: 'package'
+      capacityUnit: 'package',
+      terms: ['Buyer menyediakan akses lokasi bongkar muat.'],
+      metadata: { imageUrl: '/images/courier.jpg' }
     });
 
     expect(prisma.asset.create).toHaveBeenCalledWith(
@@ -182,7 +184,11 @@ describe('Asset service', () => {
         data: expect.objectContaining({
           ownerId,
           name: 'Document Courier Fleet',
-          assetType: ASSET_TYPES.COURIER_SERVICE
+          assetType: ASSET_TYPES.COURIER_SERVICE,
+          metadata: {
+            imageUrl: '/images/courier.jpg',
+            terms: ['Buyer menyediakan akses lokasi bongkar muat.']
+          }
         })
       })
     );
@@ -524,6 +530,37 @@ describe('Asset service', () => {
     );
     expect(result.name).toBe('Updated Asset');
     expect(result.status).toBe(ASSET_STATUSES.PENDING_APPROVAL);
+  });
+
+  it('updates listing terms without discarding existing metadata', async () => {
+    prisma.asset.findUnique
+      .mockResolvedValueOnce(createAsset({ metadata: { imageUrl: '/images/courier.jpg', source: 'seed' } }))
+      .mockResolvedValueOnce(
+        createAsset({
+          metadata: {
+            imageUrl: '/images/courier.jpg',
+            source: 'seed',
+            terms: ['Konfirmasi perubahan jadwal paling lambat H-1.']
+          }
+        })
+      );
+    prisma.asset.update.mockResolvedValue(createAsset());
+
+    await assetService.update(assetId, vendorAuth, createUser(), {
+      terms: ['Konfirmasi perubahan jadwal paling lambat H-1.']
+    });
+
+    expect(prisma.asset.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          metadata: {
+            imageUrl: '/images/courier.jpg',
+            source: 'seed',
+            terms: ['Konfirmasi perubahan jadwal paling lambat H-1.']
+          }
+        })
+      })
+    );
   });
 
   it('submits a draft listing for approval when approval is required', async () => {

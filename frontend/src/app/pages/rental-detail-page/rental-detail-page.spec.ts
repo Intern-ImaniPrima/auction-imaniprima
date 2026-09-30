@@ -3,7 +3,14 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 
-import { Asset, Availability, PageResult, RentalOrder, User } from '../../core/models';
+import {
+  Asset,
+  Availability,
+  ListingAttributeValue,
+  PageResult,
+  RentalOrder,
+  User,
+} from '../../core/models';
 import { toDatetimeLocalValue } from '../../core/rental-booking';
 import { RentalApiService } from '../../core/rental-api.service';
 import { SessionService } from '../../core/session.service';
@@ -36,6 +43,7 @@ const ASSET: Asset = {
     status: 'ACTIVE',
   },
   metadata: { imageUrl: '/images/marketplace/warehouse-transit.jpg' },
+  terms: ['Konfirmasi jumlah peserta paling lambat H-1.'],
   createdAt: '2026-08-01T01:00:00.000Z',
   media: [
     {
@@ -161,6 +169,46 @@ describe('RentalDetailPage', () => {
     expect(priceBreakdown?.textContent).toContain('Durasi tertagih');
     expect(pageText).toContain('Total estimasi');
     expect(component.bookingEstimate()?.totalPriceAmount).toBe(6000000);
+  });
+
+  it('presents configurable attribute values as readable marketplace copy', () => {
+    const attribute = (value: unknown): ListingAttributeValue => ({
+      id: `attribute-${String(value)}`,
+      assetId: ASSET.id,
+      categoryAttributeId: 'category-attribute-1',
+      value,
+    });
+
+    expect(component.attributeValue(attribute('DOCUMENT_LOGISTICS'))).toBe('Document Logistics');
+    expect(component.attributeValue(attribute(true))).toBe('Ya');
+    expect(component.attributeValue(attribute({ length: 8, width: 5 }))).toBe('8 x 5');
+  });
+
+  it('switches listing information tabs and exposes the matching panel', () => {
+    const tab = (name: string): HTMLButtonElement =>
+      Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+      ).find((element) => element.textContent?.trim() === name) as HTMLButtonElement;
+
+    expect(tab('Ringkasan').getAttribute('aria-selected')).toBe('true');
+    expect(fixture.nativeElement.textContent).toContain('Ringkasan layanan');
+
+    tab('Spesifikasi').click();
+    fixture.detectChanges();
+    expect(component.activeInformationTab()).toBe('specification');
+    expect(fixture.nativeElement.textContent).toContain('Detail teknis dan cakupan layanan');
+
+    tab('Ketentuan').click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      'Konfirmasi jumlah peserta paling lambat H-1.',
+    );
+    expect(fixture.nativeElement.textContent).toContain('Pembayaran pada prototype ini');
+
+    tab('Ulasan').click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Belum ada ulasan');
+    expect(tab('Ulasan').getAttribute('aria-selected')).toBe('true');
   });
 
   it('uses the legacy metadata image when uploaded media is unavailable', () => {

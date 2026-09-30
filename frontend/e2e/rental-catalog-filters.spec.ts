@@ -299,6 +299,8 @@ test('buyer filters the rental catalog using category-defined attributes', async
   await loginForm.getByRole('button', { name: 'Masuk', exact: true }).click();
 
   await expect(page).toHaveURL(/\/rentals$/);
+  await expect(page.locator('.category-card')).toHaveCount(categories.length + 1);
+  await expect(page.getByRole('button', { name: /Semua/ })).toHaveClass(/active/);
   await expect(page.locator('article.listing-card')).toHaveCount(2);
   await expect(
     page

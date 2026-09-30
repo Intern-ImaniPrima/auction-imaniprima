@@ -75,6 +75,7 @@ const createAssetSchema = z.object({
   serviceArea: z.string().trim().min(2).max(300).optional(),
   capacityValue: z.coerce.number().positive().max(9999999999.99).optional(),
   capacityUnit: z.string().trim().min(1).max(30).optional(),
+  terms: z.array(z.string().trim().min(2).max(300)).max(10).optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
   attributeValues: z.array(listingAttributeValueSchema).optional()
 });

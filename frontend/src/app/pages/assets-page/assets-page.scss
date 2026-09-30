@@ -1192,6 +1192,27 @@ button:disabled {
 }
 
 /* Seller inventory: calmer spacing and a lighter operational surface. */
+.listing-review-terms {
+  margin-top: 18px;
+  border-top: 1px solid #dce5e2;
+  padding-top: 16px;
+}
+
+.listing-review-terms > strong {
+  color: #122421;
+  font-size: 13px;
+}
+
+.listing-review-terms ul {
+  display: grid;
+  gap: 7px;
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: #526a65;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .seller-page {
   width: min(100%, 1280px);
 }

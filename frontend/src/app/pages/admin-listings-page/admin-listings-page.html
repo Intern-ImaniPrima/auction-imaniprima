@@ -454,6 +454,32 @@
             }
           </section>
 
+          <section class="listing-terms-section">
+            <div class="section-heading">
+              <div>
+                <h3>Ketentuan seller</h3>
+                <p>Aturan khusus yang akan dibaca Buyer sebelum membuat pesanan.</p>
+              </div>
+              <span class="attribute-count">{{ asset.terms?.length || 0 }} ketentuan</span>
+            </div>
+
+            @if (asset.terms?.length) {
+              <ol class="listing-terms-list">
+                @for (term of asset.terms || []; track term; let index = $index) {
+                  <li>
+                    <span>{{ index + 1 }}</span>
+                    <p>{{ term }}</p>
+                  </li>
+                }
+              </ol>
+            } @else {
+              <div class="attributes-empty">
+                <svg lucideFileText size="21"></svg>
+                <span>Seller tidak menambahkan ketentuan khusus untuk listing ini.</span>
+              </div>
+            }
+          </section>
+
           @if (asset.status === 'PENDING_APPROVAL') {
             <section class="decision-section">
               <div>

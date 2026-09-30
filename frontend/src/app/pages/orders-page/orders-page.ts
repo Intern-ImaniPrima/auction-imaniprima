@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
@@ -16,13 +16,21 @@ import {
   LucideUserRound,
   LucideX,
 } from '@lucide/angular';
-import { Observable, forkJoin } from 'rxjs';
+import { Observable, finalize } from 'rxjs';
 
 import { listingImageUrl as resolveListingImageUrl } from '../../core/listing-media';
 import { Order, OrderStatus, RentalOrder } from '../../core/models';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
 import { orderCompletionReadiness } from '../../core/order-completion-readiness';
-import { OperationsApiService } from '../../core/operations-api.service';
+import {
+  OperationsApiService,
+  OrderWorkspaceFacets,
+  OrderWorkspaceFilters,
+  OrderWorkspaceKind,
+  OrderWorkspacePage,
+  OrderWorkspaceSort,
+  OrderWorkspaceStatus,
+} from '../../core/operations-api.service';
 import { RealtimeOrderUpdate, realtimeOrderUpdate } from '../../core/order-realtime';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
@@ -33,8 +41,8 @@ import {
 } from '../../shared/admin-order-action-dialog/admin-order-action-dialog';
 
 type OrderKind = 'AUCTION' | 'RENTAL';
-type OrderKindFilter = 'ALL' | OrderKind;
-type OrderFilter = 'ALL' | 'ACTION_REQUIRED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+type OrderKindFilter = OrderWorkspaceKind;
+type OrderFilter = OrderWorkspaceStatus;
 
 interface OrderListItem {
   key: string;
@@ -84,15 +92,16 @@ interface OrderListItem {
   templateUrl: './orders-page.html',
   styleUrl: './orders-page.scss',
 })
-export class OrdersPage implements OnInit {
+export class OrdersPage implements OnInit, OnDestroy {
+  readonly pageSize = 6;
   private readonly notificationRealtime = inject(NotificationRealtimeService);
   private readonly operationsApi = inject(OperationsApiService);
   readonly session = inject(SessionService);
   private readonly store = inject(WorkspaceStoreService);
 
-  readonly apiOrders = signal<Order[]>([]);
-  readonly apiRentals = signal<RentalOrder[]>([]);
+  readonly apiItems = signal<OrderListItem[]>([]);
   readonly loading = signal(false);
+  readonly loadingMore = signal(false);
   readonly loadFailed = signal(false);
   readonly actionBusy = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
@@ -100,9 +109,20 @@ export class OrdersPage implements OnInit {
   readonly searchTerm = signal('');
   readonly activeFilter = signal<OrderFilter>('ALL');
   readonly kindFilter = signal<OrderKindFilter>('ALL');
+  readonly sort = signal<OrderWorkspaceSort>('PRIORITY');
+  readonly workspacePage = signal(1);
+  readonly workspaceTotal = signal(0);
+  readonly workspaceFacets = signal<OrderWorkspaceFacets>({
+    all: 0,
+    actionRequired: 0,
+    inProgress: 0,
+    completed: 0,
+    cancelled: 0,
+  });
   readonly confirmation = signal<{ key: string; action: AdminOrderAction } | null>(null);
   private readonly brokenImageKeys = signal<ReadonlySet<string>>(new Set());
   private readonly completionClock = signal(new Date());
+  private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly filterOptions: ReadonlyArray<{ value: OrderFilter; label: string }> = [
     { value: 'ALL', label: 'Semua' },
@@ -112,20 +132,14 @@ export class OrdersPage implements OnInit {
     { value: 'CANCELLED', label: 'Dibatalkan' },
   ];
 
-  readonly orders = computed(() =>
-    this.session.mode() === 'demo'
-      ? this.store.ordersForUser(this.session.user())
-      : this.apiOrders(),
-  );
-  readonly rentals = computed(() =>
-    this.session.mode() === 'demo'
-      ? this.store.rentalsForUser(this.session.user())
-      : this.apiRentals(),
-  );
   readonly items = computed(() => {
+    if (this.session.mode() === 'api') return this.apiItems();
+
     const items = [
-      ...this.orders().map((order) => this.mapAuctionOrder(order)),
-      ...this.rentals().map((rental) => this.mapRentalOrder(rental)),
+      ...this.store.ordersForUser(this.session.user()).map((order) => this.mapAuctionOrder(order)),
+      ...this.store.rentalsForUser(this.session.user()).map((rental) =>
+        this.mapRentalOrder(rental),
+      ),
     ];
 
     return items.sort((left, right) => {
@@ -138,6 +152,8 @@ export class OrdersPage implements OnInit {
     });
   });
   readonly filteredItems = computed(() => {
+    if (this.session.mode() === 'api') return this.items();
+
     const search = this.searchTerm().trim().toLocaleLowerCase('id-ID');
     const kind = this.kindFilter();
     const filter = this.activeFilter();
@@ -154,6 +170,16 @@ export class OrdersPage implements OnInit {
     });
   });
   readonly overview = computed(() => {
+    if (this.session.mode() === 'api') {
+      const facets = this.workspaceFacets();
+      return {
+        total: facets.all,
+        actionRequired: facets.actionRequired,
+        inProgress: facets.inProgress,
+        completed: facets.completed,
+      };
+    }
+
     const items = this.items();
 
     return {
@@ -169,8 +195,16 @@ export class OrdersPage implements OnInit {
     () =>
       Boolean(this.searchTerm().trim()) ||
       this.kindFilter() !== 'ALL' ||
-      this.activeFilter() !== 'ALL',
+      this.activeFilter() !== 'ALL' ||
+      this.sort() !== 'PRIORITY',
   );
+  readonly resultTotal = computed(() =>
+    this.session.mode() === 'api' ? this.workspaceTotal() : this.filteredItems().length,
+  );
+  readonly remainingCount = computed(() =>
+    Math.max(0, this.workspaceTotal() - this.apiItems().length),
+  );
+  readonly nextBatchSize = computed(() => Math.min(this.pageSize, this.remainingCount()));
   readonly confirmationItem = computed(() => {
     const confirmation = this.confirmation();
     return confirmation ? this.items().find((item) => item.key === confirmation.key) || null : null;
@@ -224,43 +258,69 @@ export class OrdersPage implements OnInit {
     this.load();
   }
 
+  ngOnDestroy(): void {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+  }
+
   load(): void {
     this.clearFeedback();
 
     if (this.session.mode() === 'demo') return;
 
-    this.loading.set(true);
-    this.loadFailed.set(false);
-    forkJoin({
-      orders: this.operationsApi.listMyOrders(),
-      rentals: this.operationsApi.listMyRentals(),
-    }).subscribe({
-      next: ({ orders, rentals }) => {
-        this.loadFailed.set(false);
-        this.apiOrders.set(orders.items);
-        this.apiRentals.set(rentals.items);
-        this.loading.set(false);
-      },
-      error: (error) => {
-        this.loadFailed.set(true);
-        this.error.set(error?.error?.message || 'Pesanan belum dapat dimuat.');
-        this.loading.set(false);
-      },
-    });
+    this.loadWorkspacePage(1, false, true);
   }
 
   filterCount(filter: OrderFilter): number {
+    if (this.session.mode() === 'api') {
+      const facets = this.workspaceFacets();
+      const values: Record<OrderFilter, number> = {
+        ALL: facets.all,
+        ACTION_REQUIRED: facets.actionRequired,
+        IN_PROGRESS: facets.inProgress,
+        COMPLETED: facets.completed,
+        CANCELLED: facets.cancelled,
+      };
+      return values[filter];
+    }
     return this.items().filter((item) => this.matchesFilter(item, filter)).length;
   }
 
   setFilter(filter: OrderFilter): void {
+    if (this.activeFilter() === filter) return;
     this.activeFilter.set(filter);
+    if (this.session.mode() === 'api') this.loadWorkspacePage(1);
   }
 
   clearFilters(): void {
     this.searchTerm.set('');
     this.kindFilter.set('ALL');
     this.activeFilter.set('ALL');
+    this.sort.set('PRIORITY');
+    if (this.session.mode() === 'api') this.loadWorkspacePage(1);
+  }
+
+  updateSearch(value: string): void {
+    this.searchTerm.set(value);
+    if (this.session.mode() !== 'api') return;
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.loadWorkspacePage(1), 300);
+  }
+
+  updateKind(value: OrderKindFilter): void {
+    if (this.kindFilter() === value) return;
+    this.kindFilter.set(value);
+    if (this.session.mode() === 'api') this.loadWorkspacePage(1);
+  }
+
+  updateSort(value: OrderWorkspaceSort): void {
+    if (this.sort() === value) return;
+    this.sort.set(value);
+    if (this.session.mode() === 'api') this.loadWorkspacePage(1);
+  }
+
+  showMore(): void {
+    if (this.session.mode() !== 'api' || this.loadingMore() || this.remainingCount() === 0) return;
+    this.loadWorkspacePage(this.workspacePage() + 1, true);
   }
 
   statusLabel(status: OrderStatus): string {
@@ -396,6 +456,7 @@ export class OrdersPage implements OnInit {
         else this.replaceRental(updated as RentalOrder);
         this.notice.set('Pesanan berhasil dibatalkan.');
         this.actionBusy.set(null);
+        this.loadWorkspacePage(1);
       },
       error: (error) => {
         this.error.set(error?.error?.message || 'Pesanan belum dapat dibatalkan.');
@@ -427,6 +488,7 @@ export class OrdersPage implements OnInit {
         else this.replaceRental(updated as RentalOrder);
         this.notice.set('Pesanan berhasil ditandai selesai.');
         this.actionBusy.set(null);
+        this.loadWorkspacePage(1);
       },
       error: (error) => {
         this.error.set(error?.error?.message || 'Pesanan belum dapat diselesaikan.');
@@ -544,29 +606,80 @@ export class OrdersPage implements OnInit {
   }
 
   private replaceOrder(updated: Order): void {
-    this.apiOrders.update((items) =>
-      items.map((item) => (item.id === updated.id ? updated : item)),
+    this.apiItems.update((items) =>
+      items.map((item) =>
+        item.kind === 'AUCTION' && item.id === updated.id ? this.mapAuctionOrder(updated) : item,
+      ),
     );
   }
 
   private replaceRental(updated: RentalOrder): void {
-    this.apiRentals.update((items) =>
-      items.map((item) => (item.id === updated.id ? updated : item)),
+    this.apiItems.update((items) =>
+      items.map((item) =>
+        item.kind === 'RENTAL' && item.id === updated.id ? this.mapRentalOrder(updated) : item,
+      ),
     );
+  }
+
+  private loadWorkspacePage(page: number, append = false, markLoadFailure = false): void {
+    if (append) this.loadingMore.set(true);
+    else this.loading.set(true);
+    if (markLoadFailure) this.loadFailed.set(false);
+    this.error.set(null);
+
+    this.operationsApi
+      .listMyOrderWorkspace(this.workspaceFilters(page))
+      .pipe(
+        finalize(() => {
+          if (append) this.loadingMore.set(false);
+          else this.loading.set(false);
+        }),
+      )
+      .subscribe({
+        next: (result) => {
+          this.loadFailed.set(false);
+          this.applyWorkspacePage(result, append);
+        },
+        error: (error) => {
+          if (markLoadFailure) this.loadFailed.set(true);
+          this.error.set(error?.error?.message || 'Pesanan belum dapat dimuat.');
+        },
+      });
+  }
+
+  private workspaceFilters(page: number): OrderWorkspaceFilters {
+    const filters: OrderWorkspaceFilters = {
+      statusGroup: this.activeFilter(),
+      kind: this.kindFilter(),
+      sort: this.sort(),
+      page,
+      limit: this.pageSize,
+    };
+    const query = this.searchTerm().trim();
+    if (query) filters.query = query;
+    return filters;
+  }
+
+  private applyWorkspacePage(result: OrderWorkspacePage, append: boolean): void {
+    const mapped = result.items.map((item) =>
+      item.kind === 'AUCTION'
+        ? this.mapAuctionOrder(item.order)
+        : this.mapRentalOrder(item.rental),
+    );
+    this.apiItems.update((current) => (append ? [...current, ...mapped] : mapped));
+    this.workspacePage.set(result.meta.page);
+    this.workspaceTotal.set(result.meta.total);
+    this.workspaceFacets.set(result.facets);
   }
 
   private refreshFromRealtime(update: RealtimeOrderUpdate | null = null): void {
     const sequence = ++this.realtimeRefreshSequence;
 
-    forkJoin({
-      orders: this.operationsApi.listMyOrders(),
-      rentals: this.operationsApi.listMyRentals(),
-    }).subscribe({
-      next: ({ orders, rentals }) => {
+    this.operationsApi.listMyOrderWorkspace(this.workspaceFilters(1)).subscribe({
+      next: (result) => {
         if (sequence !== this.realtimeRefreshSequence) return;
 
-        this.apiOrders.set(orders.items);
-        this.apiRentals.set(rentals.items);
+        this.applyWorkspacePage(result, false);
         if (update) this.notice.set(update.message);
         this.error.set(null);
       },

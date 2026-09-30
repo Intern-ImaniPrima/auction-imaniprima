@@ -7,6 +7,8 @@ export default defineConfig({
     '**/listing-publication-live.spec.ts',
     '**/admin-storage-live.spec.ts',
     '**/direct-booking-live.spec.ts',
+    '**/reverse-auction-live.spec.ts',
+    '**/category-onboarding-live.spec.ts',
   ],
   fullyParallel: false,
   workers: 1,

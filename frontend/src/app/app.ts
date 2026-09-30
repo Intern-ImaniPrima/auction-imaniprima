@@ -119,7 +119,7 @@ export class App implements OnInit {
     if (this.session.mode() === 'demo') return 'Mode demo - data lokal';
 
     const status = this.api.apiStatus();
-    if (status === 'online') return 'Backend API terhubung - lingkungan lokal';
+    if (status === 'online') return 'API terhubung - lokal';
     if (status === 'offline') return 'Backend API tidak terhubung';
     return 'Memeriksa koneksi backend';
   });

@@ -52,7 +52,7 @@ function journeyRentalFixture() {
     asset: {
       id: JOURNEY_ASSET_ID,
       ownerId: '10000000-0000-4000-8000-000000000004',
-      name: 'Vendor 2 Priority Courier',
+      name: 'Priority Cargo Van Service',
       assetType: 'COURIER_SERVICE',
       status: 'ACTIVE',
       baseLocation: 'Jakarta Pusat',
@@ -246,35 +246,73 @@ test.describe('buyer rental journey', () => {
     });
 
     await expect(
-      page.getByRole('heading', { name: 'Temukan ruang dan peralatan yang siap disewa.' }),
+      page.getByRole('heading', { name: 'Temukan layanan dan aset yang siap disewa.' }),
     ).toBeVisible();
-    await expect(page.locator('article.listing-card')).toHaveCount(6);
-    await expect(page.getByText('Menampilkan 6 dari 12 listing', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Muat 6 listing lagi' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Semua/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Venue Rental/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Heavy Equipment Rental/ })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /Logistics & Transportation Services/ }),
+    ).toBeVisible();
+    await expect(page.locator('article.listing-card')).toHaveCount(8);
+    await expect(page.getByText('Menampilkan 8 dari 12 listing', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Muat 4 listing lagi' })).toBeVisible();
     const listing = page
       .locator('article.listing-card')
-      .filter({ hasText: 'Vendor 2 Priority Courier' });
+      .filter({ hasText: 'Priority Cargo Van Service' });
+    const excavatorListing = page
+      .locator('article.listing-card')
+      .filter({ hasText: 'Excavator 20 Ton Long Reach' });
     await expect(listing).toBeVisible();
     await expect(listing.locator('img')).toBeVisible();
+    await expect(excavatorListing).toBeVisible();
+    await expect(excavatorListing.locator('img')).toHaveAttribute(
+      'src',
+      /heavy-equipment-excavator\.jpg$/,
+    );
+
+    await page.getByRole('button', { name: /Heavy Equipment Rental/ }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Spesifikasi Heavy Equipment Rental' }),
+    ).toBeVisible();
+    const specificationFilter = page.getByLabel('Filter pencarian');
+    await expect(specificationFilter.getByText('Equipment Type', { exact: true })).toBeVisible();
+    await expect(specificationFilter.getByText('Max Load (tons)', { exact: true })).toBeVisible();
+    await expect(page.locator('article.listing-card')).toHaveCount(3);
+
+    await page.getByRole('button', { name: /Semua/ }).click();
+    await expect(page.locator('article.listing-card')).toHaveCount(8);
     await expectNoHorizontalOverflow(page);
     await capture(page, testInfo.outputPath('rental-catalog.png'));
 
     await listing.getByRole('link', { name: 'Lihat detail' }).click();
     await expect(
-      page.getByRole('heading', { name: 'Vendor 2 Priority Courier', exact: true }),
+      page.getByRole('heading', { name: 'Priority Cargo Van Service', exact: true }),
     ).toBeVisible();
     await expect(page.getByText('Tarif mulai', { exact: true })).toBeVisible();
     await expect(page.getByText('1 jadwal tersedia', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Ringkasan layanan' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Spesifikasi' }).click();
     await expect(page.getByRole('heading', { name: 'Spesifikasi layanan' })).toBeVisible();
-    await expect(page.getByText('Kapasitas Dokumen Harian')).toBeVisible();
-    await expect(page.getByText('Prioritas', { exact: true })).toBeVisible();
+    await expect(page.getByText('Service Type', { exact: true })).toBeVisible();
+    await expect(page.getByText('Cargo Transport', { exact: true })).toBeVisible();
+    await expect(page.getByText('Load Capacity', { exact: true })).toBeVisible();
+    await page.getByRole('tab', { name: 'Ketentuan' }).click();
+    await expect(page.getByRole('heading', { name: 'Ketentuan pemesanan' })).toBeVisible();
+    await expect(
+      page.getByText('Buyer memastikan akses bongkar muat tersedia pada waktu yang dipesan.'),
+    ).toBeVisible();
+    await expect(page.getByText('Ketentuan platform', { exact: true })).toBeVisible();
+    await page.getByRole('tab', { name: 'Ulasan' }).click();
+    await expect(page.getByText('Belum ada ulasan', { exact: true })).toBeVisible();
+    await page.getByRole('tab', { name: 'Spesifikasi' }).click();
     await expect(page.getByRole('heading', { name: 'Jadwal tersedia' })).toBeVisible();
     await expect(page.getByLabel('Mulai sewa')).toBeVisible();
     await expect(page.getByLabel('Selesai sewa')).toBeVisible();
     await expect(page.getByLabel('Rincian harga booking')).toContainText('Durasi tertagih');
     await expect(page.getByRole('button', { name: 'Lanjutkan pemesanan' })).toBeEnabled();
     const mainImage = page.getByRole('img', {
-      name: 'Vendor 2 Priority Courier',
+      name: 'Priority Cargo Van Service',
       exact: true,
     });
     await expect(mainImage).toHaveAttribute('src', /courier-service\.jpg$/);
@@ -377,7 +415,7 @@ test.describe('buyer rental journey', () => {
 
     const listing = page
       .locator('article.listing-card')
-      .filter({ hasText: 'Vendor 2 Priority Courier' });
+      .filter({ hasText: 'Priority Cargo Van Service' });
     await listing.getByRole('link', { name: 'Lihat detail' }).click();
     const selectedStart = new Date(await page.getByLabel('Mulai sewa').inputValue());
     const selectedEnd = new Date(selectedStart.getTime() + 20 * 60 * 60 * 1000);

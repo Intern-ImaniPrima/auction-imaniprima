@@ -37,6 +37,10 @@ function pendingListing() {
     metadata: {
       imageUrl: '/images/marketplace/courier-service.jpg',
     },
+    terms: [
+      'Dokumen harus sudah dikemas sebelum penjemputan.',
+      'Perubahan jadwal dikonfirmasi paling lambat H-1.',
+    ],
     media: [
       {
         id: '71000000-0000-4000-8000-000000000071',
@@ -238,6 +242,9 @@ test('admin inspects category details and approves a submitted listing', async (
   await expect(page.getByText('Jenis kendaraan')).toBeVisible();
   await expect(page.getByText('Van tertutup')).toBeVisible();
   await expect(page.getByText('Pelacakan langsung')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ketentuan seller' })).toBeVisible();
+  await expect(page.getByText('Dokumen harus sudah dikemas sebelum penjemputan.')).toBeVisible();
+  await expect(page.getByText('2 ketentuan', { exact: true })).toBeVisible();
   await expect(page.getByText('Seller terverifikasi')).toBeVisible();
   await expect(page.getByText('4/4 kontrol', { exact: true })).toBeVisible();
   await expect(page.getByText('Seluruh kontrol awal sudah lolos')).toBeVisible();

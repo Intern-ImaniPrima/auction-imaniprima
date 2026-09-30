@@ -33,7 +33,14 @@ test('admin dashboard presents the live operational queue', async ({ page }, tes
   expect(auctionsResponse.ok()).toBeTruthy();
   expect(notificationsResponse.ok()).toBeTruthy();
 
-  const summaryBody = await summaryResponse.json();
+  const accessToken = await page.evaluate(() => localStorage.getItem('auction_access_token'));
+  expect(accessToken).toBeTruthy();
+  const stableSummaryResponse = await page.request.get(
+    'http://localhost:3200/api/v1/admin/dashboard/summary',
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+  expect(stableSummaryResponse.ok()).toBeTruthy();
+  const summaryBody = await stableSummaryResponse.json();
   const expectedDecisionCount =
     summaryBody.data.actionQueue.pendingVerifications +
     summaryBody.data.actionQueue.pendingAssetApprovals;

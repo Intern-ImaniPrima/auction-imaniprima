@@ -239,46 +239,168 @@
 
     <section class="detail-lower">
       <main class="listing-information">
-        <nav class="detail-tabs" aria-label="Informasi listing">
-          <span class="active">Ringkasan</span>
-          <span>Spesifikasi</span>
-          <span>Ketentuan</span>
-          <span>Ulasan</span>
+        <nav class="detail-tabs" role="tablist" aria-label="Informasi listing">
+          <button
+            type="button"
+            role="tab"
+            id="listing-tab-summary"
+            aria-controls="listing-panel-summary"
+            [attr.aria-selected]="activeInformationTab() === 'summary'"
+            [class.active]="activeInformationTab() === 'summary'"
+            (click)="selectInformationTab('summary')"
+          >
+            Ringkasan
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="listing-tab-specification"
+            aria-controls="listing-panel-specification"
+            [attr.aria-selected]="activeInformationTab() === 'specification'"
+            [class.active]="activeInformationTab() === 'specification'"
+            (click)="selectInformationTab('specification')"
+          >
+            Spesifikasi
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="listing-tab-terms"
+            aria-controls="listing-panel-terms"
+            [attr.aria-selected]="activeInformationTab() === 'terms'"
+            [class.active]="activeInformationTab() === 'terms'"
+            (click)="selectInformationTab('terms')"
+          >
+            Ketentuan
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="listing-tab-reviews"
+            aria-controls="listing-panel-reviews"
+            [attr.aria-selected]="activeInformationTab() === 'reviews'"
+            [class.active]="activeInformationTab() === 'reviews'"
+            (click)="selectInformationTab('reviews')"
+          >
+            Ulasan
+          </button>
         </nav>
 
-        <h2>Spesifikasi layanan</h2>
-        <h3>{{ listing.name }} siap digunakan sesuai jadwal pilihan</h3>
-        <p>{{ listing.description || 'Detail layanan belum ditambahkan oleh seller.' }}</p>
+        @switch (activeInformationTab()) {
+          @case ('summary') {
+            <section
+              class="information-panel"
+              id="listing-panel-summary"
+              role="tabpanel"
+              aria-labelledby="listing-tab-summary"
+            >
+              <h2>Ringkasan layanan</h2>
+              <h3>{{ listing.name }} siap digunakan sesuai jadwal pilihan</h3>
+              <p>{{ listing.description || 'Detail layanan belum ditambahkan oleh seller.' }}</p>
 
-        @if (listing.attributeValues?.length) {
-          <div class="spec-grid">
-            @for (attribute of listing.attributeValues; track attribute.id) {
-              <div class="spec-row">
-                <span>
-                  {{ attributeLabel(attribute) }}
-                  @if (attribute.categoryAttribute?.isActive === false) {
-                    <small class="historical-attribute-badge">Historis</small>
+              <dl class="summary-facts">
+                <div>
+                  <dt>Kategori</dt>
+                  <dd>{{ listing.category?.name || assetTypeLabel(listing.assetType) }}</dd>
+                </div>
+                <div>
+                  <dt>Lokasi utama</dt>
+                  <dd>{{ listing.baseLocation }}</dd>
+                </div>
+                <div>
+                  <dt>Area layanan</dt>
+                  <dd>{{ listing.serviceArea || listing.baseLocation }}</dd>
+                </div>
+                <div>
+                  <dt>Seller</dt>
+                  <dd>{{ listing.owner?.name || 'Seller terverifikasi' }}</dd>
+                </div>
+              </dl>
+            </section>
+          }
+          @case ('specification') {
+            <section
+              class="information-panel"
+              id="listing-panel-specification"
+              role="tabpanel"
+              aria-labelledby="listing-tab-specification"
+            >
+              <h2>Spesifikasi layanan</h2>
+              <h3>Detail teknis dan cakupan layanan</h3>
+
+              @if (listing.attributeValues?.length) {
+                <div class="spec-grid">
+                  @for (attribute of listing.attributeValues; track attribute.id) {
+                    <div class="spec-row">
+                      <span>
+                        {{ attributeLabel(attribute) }}
+                        @if (attribute.categoryAttribute?.isActive === false) {
+                          <small class="historical-attribute-badge">Historis</small>
+                        }
+                      </span>
+                      <strong>{{ attributeValue(attribute) }}</strong>
+                    </div>
                   }
-                </span>
-                <strong>{{ attributeValue(attribute) }}</strong>
+                </div>
+              } @else {
+                <div class="spec-grid">
+                  @if (listing.capacityValue) {
+                    <div class="spec-row">
+                      <span>Kapasitas</span>
+                      <strong>
+                        {{ listing.capacityValue | number: '1.0-2' }} {{ listing.capacityUnit }}
+                      </strong>
+                    </div>
+                  }
+                  <div class="spec-row">
+                    <span>Area layanan</span>
+                    <strong>{{ listing.serviceArea || listing.baseLocation }}</strong>
+                  </div>
+                </div>
+              }
+            </section>
+          }
+          @case ('terms') {
+            <section
+              class="information-panel"
+              id="listing-panel-terms"
+              role="tabpanel"
+              aria-labelledby="listing-tab-terms"
+            >
+              <h2>Ketentuan pemesanan</h2>
+              @if (listing.terms?.length) {
+                <h3>Ketentuan dari {{ listing.owner?.name || 'Seller' }}</h3>
+                <ul class="terms-list seller-terms">
+                  @for (term of listing.terms || []; track term) {
+                    <li>{{ term }}</li>
+                  }
+                </ul>
+                <p class="terms-section-label">Ketentuan platform</p>
+              } @else {
+                <h3>Hal yang perlu diketahui sebelum melanjutkan</h3>
+              }
+              <ul class="terms-list">
+                <li>Pembayaran pada prototype ini hanya berupa simulasi tanpa transaksi bank.</li>
+                <li>Jadwal dikunci setelah pembayaran simulasi berhasil.</li>
+                <li>Sistem memeriksa benturan jadwal sebelum pesanan dibuat.</li>
+                <li>Rincian pesanan dan perubahan status dapat dipantau dari menu Pesanan.</li>
+              </ul>
+            </section>
+          }
+          @case ('reviews') {
+            <section
+              class="information-panel"
+              id="listing-panel-reviews"
+              role="tabpanel"
+              aria-labelledby="listing-tab-reviews"
+            >
+              <h2>Ulasan layanan</h2>
+              <div class="reviews-empty">
+                <strong>Belum ada ulasan</strong>
+                <p>Belum ada buyer yang memberikan penilaian untuk layanan ini.</p>
               </div>
-            }
-          </div>
-        } @else {
-          <div class="spec-grid">
-            @if (listing.capacityValue) {
-              <div class="spec-row">
-                <span>Kapasitas</span>
-                <strong>
-                  {{ listing.capacityValue | number: '1.0-2' }} {{ listing.capacityUnit }}
-                </strong>
-              </div>
-            }
-            <div class="spec-row">
-              <span>Area layanan</span>
-              <strong>{{ listing.serviceArea || listing.baseLocation }}</strong>
-            </div>
-          </div>
+            </section>
+          }
         }
       </main>
 

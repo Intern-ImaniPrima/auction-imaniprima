@@ -24,6 +24,16 @@ function createBuyer(overrides = {}) {
   };
 }
 
+const complianceMatrix = [true, false].flatMap((listingApprovalRequired) =>
+  [true, false].flatMap((sellerKybRequired) =>
+    [true, false].map((buyerKycRequired) => ({
+      listingApprovalRequired,
+      sellerKybRequired,
+      buyerKycRequired
+    }))
+  )
+);
+
 describe('Marketplace policy service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -178,4 +188,53 @@ describe('Marketplace policy service', () => {
 
     expect(marketplaceConfigService.ensureConfig).not.toHaveBeenCalled();
   });
+
+  it.each(complianceMatrix)(
+    'enforces approval=$listingApprovalRequired sellerKyb=$sellerKybRequired buyerKyc=$buyerKycRequired',
+    async ({ listingApprovalRequired, sellerKybRequired, buyerKycRequired }) => {
+      const config = {
+        listingApprovalRequired,
+        sellerKybRequired,
+        buyerKycRequired,
+        buyerKycThresholdAmount: null,
+        defaultCurrency: 'IDR'
+      };
+      marketplaceConfigService.ensureConfig.mockResolvedValue(config);
+
+      expect(marketplacePolicyService.resolveListingSubmissionStatus(config)).toBe(
+        listingApprovalRequired ? 'PENDING_APPROVAL' : 'ACTIVE'
+      );
+
+      const unverifiedSellerResult = marketplacePolicyService.assertSellerEligible(
+        createSeller({ verificationStatus: 'UNVERIFIED' })
+      );
+      if (sellerKybRequired) {
+        await expect(unverifiedSellerResult).rejects.toMatchObject({
+          statusCode: 403,
+          message: 'Seller account must be verified before managing marketplace supply'
+        });
+      } else {
+        await expect(unverifiedSellerResult).resolves.toBe(config);
+      }
+
+      const unverifiedBuyerResult = marketplacePolicyService.assertBuyerEligible(
+        createBuyer({ verificationStatus: 'UNVERIFIED' }),
+        500000,
+        'IDR'
+      );
+      if (buyerKycRequired) {
+        await expect(unverifiedBuyerResult).rejects.toMatchObject({
+          statusCode: 403,
+          message: 'Buyer account must be verified before continuing this transaction'
+        });
+      } else {
+        await expect(unverifiedBuyerResult).resolves.toBe(config);
+      }
+
+      await expect(marketplacePolicyService.assertSellerEligible(createSeller())).resolves.toBe(config);
+      await expect(marketplacePolicyService.assertBuyerEligible(createBuyer(), 500000, 'IDR')).resolves.toBe(
+        config
+      );
+    }
+  );
 });

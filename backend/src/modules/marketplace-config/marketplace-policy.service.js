@@ -1,4 +1,5 @@
 const ROLES = require('../../constants/roles');
+const { ASSET_STATUSES } = require('../../constants/assets');
 const { USER_VERIFICATION_STATUSES } = require('../../constants/users');
 const HttpError = require('../../utils/http-error');
 const marketplaceConfigService = require('./marketplace-config.service');
@@ -101,10 +102,15 @@ async function assertSellerEligible(user) {
   return config;
 }
 
+function resolveListingSubmissionStatus(config) {
+  return config.listingApprovalRequired ? ASSET_STATUSES.PENDING_APPROVAL : ASSET_STATUSES.ACTIVE;
+}
+
 module.exports = {
   assertBuyerEligible,
   assertBuyerRole,
   assertSellerEligible,
   assertSellerRole,
+  resolveListingSubmissionStatus,
   resolveMarketplaceCurrency
 };

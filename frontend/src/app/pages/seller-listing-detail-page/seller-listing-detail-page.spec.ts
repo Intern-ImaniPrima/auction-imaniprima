@@ -158,6 +158,7 @@ async function render(queryTab: string | null = null, setup = false) {
       ...ASSET,
       name: payload.name || ASSET.name,
       description: payload.description ?? ASSET.description,
+      terms: payload.terms ?? ASSET.terms,
       categoryId: payload.categoryId || ASSET.categoryId,
       baseLocation: payload.baseLocation || ASSET.baseLocation,
       serviceArea: payload.serviceArea ?? ASSET.serviceArea,
@@ -323,6 +324,9 @@ describe('SellerListingDetailPage', () => {
 
     component.startEditing();
     component.listingForm.controls.name.setValue('Ruang Rapat Sudirman');
+    component.listingForm.controls.termsText.setValue(
+      'Konfirmasi jumlah peserta H-1.\nRuangan bebas asap rokok.',
+    );
     component.saveListing();
     fixture.detectChanges();
 
@@ -331,6 +335,7 @@ describe('SellerListingDetailPage', () => {
       jasmine.objectContaining({
         name: 'Ruang Rapat Sudirman',
         categoryId: CATEGORY.id,
+        terms: ['Konfirmasi jumlah peserta H-1.', 'Ruangan bebas asap rokok.'],
         attributeValues: [{ categoryAttributeId: 'attribute-1', value: 30 }],
       }),
     );

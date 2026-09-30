@@ -14,7 +14,7 @@ import { environment } from '../src/environments/environment.e2e';
 const API = environment.apiBaseUrl;
 const PASSWORD = 'ImaniPrima@2026';
 const LISTING_ID = '20000000-0000-4000-8000-000000000003';
-const LISTING_NAME = 'Vendor 2 Priority Courier';
+const LISTING_NAME = 'Priority Cargo Van Service';
 const PRICE_PER_DAY = 600000;
 
 async function data<T>(response: APIResponse): Promise<T> {

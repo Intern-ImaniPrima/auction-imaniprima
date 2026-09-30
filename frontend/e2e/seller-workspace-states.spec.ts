@@ -25,6 +25,18 @@ function emptyOpportunityResult() {
   };
 }
 
+function emptyOrderWorkspaceResult() {
+  return {
+    success: true,
+    message: 'OK',
+    data: {
+      items: [],
+      meta: { page: 1, limit: 6, total: 0, totalPages: 0 },
+      facets: { all: 0, actionRequired: 0, inProgress: 0, completed: 0, cancelled: 0 },
+    },
+  };
+}
+
 function deferred() {
   let release!: () => void;
   const promise = new Promise<void>((resolve) => {
@@ -136,11 +148,11 @@ test('seller order workspace communicates loading, empty, and recovery states', 
 
   const firstResponse = deferred();
   let requestCount = 0;
-  await page.route('**/api/v1/orders/me**', async (route) => {
+  await page.route('**/api/v1/orders/me/workspace?*', async (route) => {
     requestCount += 1;
     if (requestCount === 1) {
       await firstResponse.promise;
-      await route.fulfill({ json: pageResult([]) });
+      await route.fulfill({ json: emptyOrderWorkspaceResult() });
       return;
     }
     await route.fulfill({
@@ -148,8 +160,6 @@ test('seller order workspace communicates loading, empty, and recovery states', 
       json: { success: false, message: 'Data pesanan sedang tidak tersedia.' },
     });
   });
-  await page.route('**/api/v1/rentals/me**', (route) => route.fulfill({ json: pageResult([]) }));
-
   await page.goto('/orders');
   await expect(page.getByLabel('Memuat pesanan')).toBeVisible();
   await capture(page, testInfo.outputPath('seller-orders-loading.png'));

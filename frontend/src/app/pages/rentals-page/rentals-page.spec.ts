@@ -69,7 +69,7 @@ function catalogPage(
       asset,
       slots: slots.filter((slot) => slot.assetId === asset.id),
     })),
-    meta: { page, limit: 6, total, totalPages: Math.ceil(total / 6) },
+    meta: { page, limit: 8, total, totalPages: Math.ceil(total / 8) },
     facets: {
       availableSlotCount: total,
       verifiedListingCount: total,
@@ -123,16 +123,16 @@ describe('RentalsPage', () => {
   });
 
   it('shows the catalog in batches and lets the buyer reveal more listings', async () => {
-    const assets = Array.from({ length: 8 }, (_, index) => catalogAsset(index + 1));
-    const slots = Array.from({ length: 8 }, (_, index) => catalogAvailability(index + 1));
+    const assets = Array.from({ length: 10 }, (_, index) => catalogAsset(index + 1));
+    const slots = Array.from({ length: 10 }, (_, index) => catalogAvailability(index + 1));
     const marketApi = jasmine.createSpyObj<MarketApiService>('MarketApiService', [
       'listCategories',
     ]);
     const rentalApi = jasmine.createSpyObj<RentalApiService>('RentalApiService', ['listCatalog']);
     marketApi.listCategories.and.returnValue(of(emptyPage<Category>()));
     rentalApi.listCatalog.and.returnValues(
-      of(catalogPage(assets.slice(0, 6), slots, 1, 8)),
-      of(catalogPage(assets.slice(6), slots, 2, 8)),
+      of(catalogPage(assets.slice(0, 8), slots, 1, 10)),
+      of(catalogPage(assets.slice(8), slots, 2, 10)),
     );
 
     await TestBed.configureTestingModule({
@@ -152,13 +152,13 @@ describe('RentalsPage', () => {
     const fixture = TestBed.createComponent(RentalsPage);
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelectorAll('.listing-card').length).toBe(6);
-    expect(fixture.nativeElement.textContent).toContain('Menampilkan 6 dari 8 listing');
+    expect(fixture.nativeElement.querySelectorAll('.listing-card').length).toBe(8);
+    expect(fixture.nativeElement.textContent).toContain('Menampilkan 8 dari 10 listing');
 
     fixture.nativeElement.querySelector('.load-more-button').click();
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelectorAll('.listing-card').length).toBe(8);
+    expect(fixture.nativeElement.querySelectorAll('.listing-card').length).toBe(10);
     expect(fixture.nativeElement.querySelector('.load-more-button')).toBeNull();
     expect(rentalApi.listCatalog.calls.allArgs().map(([filters]) => filters?.page)).toEqual([1, 2]);
   });

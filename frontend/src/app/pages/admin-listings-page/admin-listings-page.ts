@@ -63,7 +63,11 @@ interface FilterOption {
     LucideXCircle,
   ],
   templateUrl: './admin-listings-page.html',
-  styleUrls: ['./admin-listings-page.scss', './admin-listings-media.scss'],
+  styleUrls: [
+    './admin-listings-page.scss',
+    './admin-listings-media.scss',
+    './admin-listings-terms.scss',
+  ],
 })
 export class AdminListingsPage implements OnInit {
   private readonly adminApi = inject(AdminApiService);

@@ -30,9 +30,9 @@ describe('WorkspaceStoreService rental booking', () => {
         bookingStartAt: startAt,
         bookingEndAt: endAt,
         unitPriceAmount: 480000,
-        durationUnit: 'hour',
-        billableUnits: 6,
-        priceAmount: 2880000,
+        durationUnit: 'day',
+        billableUnits: 1,
+        priceAmount: 480000,
         status: 'PENDING_PAYMENT',
       }),
     );

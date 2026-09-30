@@ -14,21 +14,27 @@ const API = environment.apiBaseUrl;
 const PASSWORD = 'ImaniPrima@2026'; // Demo accounts declared in backend/prisma/seed.js.
 const scenarios = [
   {
-    category: 'Sewa Venue',
+    category: 'Venue Rental',
     name: 'Ruang Workshop',
+    rateLabel: 'Tarif per jam',
     fields: {
-      'Kapasitas Ruangan': '24',
-      'Lokasi Venue': 'Jakarta Selatan',
-      'Catatan Fasilitas': 'Meja, kursi, dan proyektor.',
+      'Venue Type': 'STUDIO',
+      'Room Capacity': '24',
+      Location: 'Jakarta Selatan',
+      Dimension: '80 m2',
+      Facilities: 'Meja, kursi, dan proyektor.',
     },
   },
   {
-    category: 'Sewa Peralatan',
+    category: 'Heavy Equipment Rental',
     name: 'Paket Peralatan Produksi',
+    rateLabel: 'Tarif per hari',
     fields: {
-      'Beban Maksimum': '25',
-      'Lokasi Peralatan': 'Jakarta Selatan',
-      'Kondisi Peralatan': 'GOOD',
+      'Equipment Type': 'FORKLIFT',
+      'Max Load (tons)': '25',
+      Brand: 'Komatsu',
+      Location: 'Jakarta Selatan',
+      Specification: 'Unit terawat dengan operator bersertifikat.',
     },
   },
 ];
@@ -176,7 +182,7 @@ for (const scenario of scenarios) {
         const end = new Date(start.getTime() + 8 * 60 * 60 * 1000);
         await schedule.getByLabel('Mulai', { exact: true }).fill(localDateTime(start));
         await schedule.getByLabel('Selesai', { exact: true }).fill(localDateTime(end));
-        await schedule.getByLabel('Tarif per hari').fill('350000');
+        await schedule.getByLabel(scenario.rateLabel).fill('350000');
         await schedule.getByRole('button', { name: 'Simpan jadwal' }).click();
         await expect(guide).toContainText('2/4 langkah selesai');
         await seller.reload();

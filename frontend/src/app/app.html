@@ -35,11 +35,7 @@
               <strong>{{ buyerWalletLabel() }}</strong>
             </span>
           </a>
-          <a
-            routerLink="/notifications"
-            class="marketplace-icon-button"
-            aria-label="Notifikasi"
-          >
+          <a routerLink="/notifications" class="marketplace-icon-button" aria-label="Notifikasi">
             <svg lucideBell size="19"></svg>
             @if (unreadNotifications() > 0) {
               <span class="marketplace-notification-badge">{{ unreadNotifications() }}</span>
@@ -77,7 +73,7 @@
       <div class="marketplace-status-strip-inner">
         <span class="simulation-context">
           <span class="context-dot"></span>
-          Pembayaran hanya simulasi - tidak ada transaksi bank nyata
+          Pembayaran simulasi - tanpa transaksi bank
         </span>
         <span
           class="backend-context"
@@ -220,11 +216,7 @@
         </div>
 
         <div class="topbar-actions">
-          <a
-            routerLink="/notifications"
-            class="notification-button"
-            aria-label="Notifikasi"
-          >
+          <a routerLink="/notifications" class="notification-button" aria-label="Notifikasi">
             <svg lucideBell size="19"></svg>
             @if (unreadNotifications() > 0) {
               <span>{{ unreadNotifications() }}</span>

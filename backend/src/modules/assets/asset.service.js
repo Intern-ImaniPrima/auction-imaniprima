@@ -5,7 +5,10 @@ const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const ROLES = require('../../constants/roles');
 const { normalizeAndValidateNumericAttributeValue } = require('../../utils/category-attribute-rules');
 const HttpError = require('../../utils/http-error');
-const { assertSellerEligible } = require('../marketplace-config/marketplace-policy.service');
+const {
+  assertSellerEligible,
+  resolveListingSubmissionStatus
+} = require('../marketplace-config/marketplace-policy.service');
 const notificationService = require('../notifications/notification.service');
 const { assetInclude, serializeAsset } = require('./asset.serializer');
 
@@ -27,7 +30,7 @@ function assertCanManageAsset(auth, asset) {
   throw new HttpError(403, 'Asset access is not allowed');
 }
 
-function buildAssetData(payload) {
+function buildAssetData(payload, currentMetadata = null) {
   const data = {};
 
   if (payload.name !== undefined) data.name = payload.name;
@@ -39,6 +42,18 @@ function buildAssetData(payload) {
   if (payload.capacityValue !== undefined) data.capacityValue = payload.capacityValue;
   if (payload.capacityUnit !== undefined) data.capacityUnit = payload.capacityUnit || null;
   if (payload.metadata !== undefined) data.metadata = payload.metadata;
+  if (payload.terms !== undefined) {
+    const sourceMetadata = payload.metadata ?? currentMetadata;
+    const metadata =
+      sourceMetadata && typeof sourceMetadata === 'object' && !Array.isArray(sourceMetadata)
+        ? sourceMetadata
+        : {};
+
+    data.metadata = {
+      ...metadata,
+      terms: payload.terms
+    };
+  }
 
   return data;
 }
@@ -583,7 +598,7 @@ async function update(id, auth, user, payload) {
   }
 
   const attributeValueUpdate = await prepareAttributeValuesForUpdate(existingAsset, payload);
-  const updateData = buildAssetData(payload);
+  const updateData = buildAssetData(payload, existingAsset.metadata);
 
   if (
     !isAdmin(auth) &&
@@ -648,7 +663,7 @@ async function submit(id, auth, user) {
   }
 
   const config = await assertSellerEligible(user);
-  const nextStatus = config.listingApprovalRequired ? ASSET_STATUSES.PENDING_APPROVAL : ASSET_STATUSES.ACTIVE;
+  const nextStatus = resolveListingSubmissionStatus(config);
   const submittedAt = new Date();
 
   const asset = await prisma.$transaction(async (tx) => {

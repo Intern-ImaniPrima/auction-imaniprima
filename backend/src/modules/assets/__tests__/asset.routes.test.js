@@ -92,15 +92,18 @@ describe('Asset routes', () => {
   it('creates an asset for vendor users', async () => {
     assetService.create.mockResolvedValue(createAsset());
 
-    const response = await request(app).post('/api/v1/assets').send({
-      name: 'Document Courier Fleet',
-      description: 'Fleet for secure document delivery',
-      assetType: ASSET_TYPES.COURIER_SERVICE,
-      baseLocation: 'Jakarta',
-      serviceArea: 'Jabodetabek',
-      capacityValue: 10,
-      capacityUnit: 'package'
-    });
+    const response = await request(app)
+      .post('/api/v1/assets')
+      .send({
+        name: 'Document Courier Fleet',
+        description: 'Fleet for secure document delivery',
+        assetType: ASSET_TYPES.COURIER_SERVICE,
+        baseLocation: 'Jakarta',
+        serviceArea: 'Jabodetabek',
+        capacityValue: 10,
+        capacityUnit: 'package',
+        terms: ['  Buyer memastikan akses lokasi tersedia.  ']
+      });
 
     expect(response.status).toBe(201);
     expect(response.body.message).toBe('Asset created successfully');
@@ -114,9 +117,24 @@ describe('Asset routes', () => {
       }),
       expect.objectContaining({
         name: 'Document Courier Fleet',
-        capacityValue: 10
+        capacityValue: 10,
+        terms: ['Buyer memastikan akses lokasi tersedia.']
       })
     );
+  });
+
+  it('rejects more than ten listing terms', async () => {
+    const response = await request(app)
+      .post('/api/v1/assets')
+      .send({
+        name: 'Document Courier Fleet',
+        assetType: ASSET_TYPES.COURIER_SERVICE,
+        baseLocation: 'Jakarta',
+        terms: Array.from({ length: 11 }, (_, index) => `Ketentuan layanan ${index + 1}`)
+      });
+
+    expect(response.status).toBe(400);
+    expect(assetService.create).not.toHaveBeenCalled();
   });
 
   it('rejects invalid asset payloads', async () => {

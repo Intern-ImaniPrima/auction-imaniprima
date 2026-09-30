@@ -90,17 +90,23 @@
           aria-label="Cari pesanan"
           placeholder="Cari pesanan atau mitra"
           [ngModel]="searchTerm()"
-          (ngModelChange)="searchTerm.set($event)"
+          (ngModelChange)="updateSearch($event)"
         />
       </label>
       <select
         aria-label="Jenis pesanan"
         [ngModel]="kindFilter()"
-        (ngModelChange)="kindFilter.set($event)"
+        (ngModelChange)="updateKind($event)"
       >
         <option value="ALL">Semua jenis</option>
         <option value="RENTAL">Sewa langsung</option>
         <option value="AUCTION">Lelang balik</option>
+      </select>
+      <select aria-label="Urutkan pesanan" [ngModel]="sort()" (ngModelChange)="updateSort($event)">
+        <option value="PRIORITY">Prioritas tindakan</option>
+        <option value="NEWEST">Pesanan terbaru</option>
+        <option value="SERVICE_ASC">Jadwal terdekat</option>
+        <option value="AMOUNT_DESC">Nilai terbesar</option>
       </select>
     </div>
   </section>
@@ -108,7 +114,7 @@
   <div class="results-summary" aria-live="polite">
     <p>
       Menampilkan <strong>{{ filteredItems().length }}</strong> dari
-      <strong>{{ items().length }}</strong> pesanan
+      <strong>{{ resultTotal() }}</strong> pesanan
     </p>
     @if (session.hasRole('VENDOR') && !hasActiveFilters()) {
       <span>Pesanan yang perlu tindakan ditampilkan lebih dulu.</span>
@@ -302,7 +308,15 @@
         </article>
       }
     </section>
-  } @else if (items().length) {
+    @if (session.mode() === 'api' && remainingCount() > 0) {
+      <footer class="orders-pagination">
+        <p>{{ apiItems().length }} dari {{ workspaceTotal() }} pesanan telah dimuat.</p>
+        <button type="button" [disabled]="loadingMore()" (click)="showMore()">
+          {{ loadingMore() ? 'Memuat pesanan...' : 'Muat ' + nextBatchSize() + ' pesanan lagi' }}
+        </button>
+      </footer>
+    }
+  } @else if (overview().total || hasActiveFilters()) {
     <section class="orders-state empty-state">
       <span><svg lucideSearch size="25"></svg></span>
       <h2>Tidak ada pesanan yang cocok</h2>

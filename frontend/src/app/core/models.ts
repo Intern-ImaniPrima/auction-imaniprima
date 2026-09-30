@@ -121,6 +121,7 @@ export interface Asset {
   capacityValue?: number | null;
   capacityUnit?: string | null;
   metadata?: Record<string, unknown> | null;
+  terms?: string[];
   submittedAt?: string | null;
   reviewerId?: string | null;
   reviewedAt?: string | null;

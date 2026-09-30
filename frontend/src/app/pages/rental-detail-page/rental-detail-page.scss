@@ -447,21 +447,36 @@
   overflow-x: auto;
 }
 
-.detail-tabs span {
+.detail-tabs button {
   min-height: 28px;
   position: relative;
+  border: 0;
+  padding: 0;
+  background: transparent;
   color: var(--ui-text-secondary);
+  font-family: inherit;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
+  cursor: pointer;
 }
 
-.detail-tabs span.active {
+.detail-tabs button:hover {
+  color: var(--ui-ink);
+}
+
+.detail-tabs button:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid var(--ui-action);
+  outline-offset: 4px;
+}
+
+.detail-tabs button.active {
   color: var(--ui-ink);
   font-weight: 800;
 }
 
-.detail-tabs span.active::after {
+.detail-tabs button.active::after {
   content: '';
   height: 3px;
   position: absolute;
@@ -471,25 +486,116 @@
   background: var(--ui-action);
 }
 
-.listing-information h2 {
+.information-panel h2 {
   margin: 14px 0 0;
   color: var(--ui-tracking);
   font-size: 12px;
   text-transform: uppercase;
 }
 
-.listing-information h3 {
+.information-panel h3 {
   margin: 10px 0 0;
   color: var(--ui-ink);
   font-size: 20px;
   line-height: 1.35;
 }
 
-.listing-information > p {
+.information-panel > p {
   margin: 10px 0 0;
   color: var(--ui-text-secondary);
   font-size: 13px;
   line-height: 1.55;
+}
+
+.summary-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 28px;
+  margin: 16px 0 0;
+}
+
+.summary-facts div {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid #edf1ef;
+}
+
+.summary-facts dt,
+.summary-facts dd {
+  margin: 0;
+  font-size: 12px;
+}
+
+.summary-facts dt {
+  color: var(--ui-text-secondary);
+}
+
+.summary-facts dd {
+  color: var(--ui-ink);
+  font-weight: 700;
+  text-align: right;
+}
+
+.terms-list {
+  display: grid;
+  gap: 0;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.terms-list li {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid #edf1ef;
+  color: var(--ui-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.terms-list li::before {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: var(--ui-tracking);
+  content: '';
+}
+
+.seller-terms li::before {
+  background: var(--ui-action);
+}
+
+.terms-section-label {
+  margin: 22px 0 0;
+  color: var(--ui-ink);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.reviews-empty {
+  min-height: 180px;
+  display: grid;
+  place-content: center;
+  margin-top: 16px;
+  border-top: 1px solid #edf1ef;
+  text-align: center;
+}
+
+.reviews-empty strong {
+  color: var(--ui-ink);
+  font-size: 16px;
+}
+
+.reviews-empty p {
+  margin: 6px 0 0;
+  color: var(--ui-text-secondary);
+  font-size: 13px;
 }
 
 .spec-grid {
@@ -804,7 +910,8 @@
   }
 
   .booking-range-fields,
-  .spec-grid {
+  .spec-grid,
+  .summary-facts {
     grid-template-columns: 1fr;
   }
 

@@ -12,7 +12,7 @@ import {
   signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   LucideArchive,
@@ -86,6 +86,22 @@ function toLocalDateTime(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
     date.getHours(),
   )}:${pad(date.getMinutes())}`;
+}
+
+function parseListingTerms(value: string): string[] {
+  return value
+    .split(/\r?\n/)
+    .map((term) => term.trim())
+    .filter(Boolean);
+}
+
+function listingTermsValidator(control: AbstractControl<string>) {
+  const terms = parseListingTerms(control.value || '');
+  if (terms.length > 10) return { listingTermsLimit: true };
+  if (terms.some((term) => term.length < 2 || term.length > 300)) {
+    return { listingTermLength: true };
+  }
+  return null;
 }
 
 function roundUpToScheduleStep(date: Date): Date {
@@ -192,6 +208,7 @@ export class SellerListingDetailPage implements OnInit {
   readonly listingForm = this.fb.nonNullable.group({
     name: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(160)]],
     description: ['', [Validators.maxLength(1000)]],
+    termsText: ['', [Validators.maxLength(3000), listingTermsValidator]],
     categoryId: ['', [Validators.required]],
     baseLocation: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(180)]],
     serviceArea: ['', [Validators.maxLength(300)]],
@@ -647,6 +664,7 @@ export class SellerListingDetailPage implements OnInit {
       .updateListing(asset.id, {
         name: value.name.trim(),
         description: value.description.trim() || undefined,
+        terms: parseListingTerms(value.termsText),
         categoryId: category.id,
         assetType: asset.assetType,
         baseLocation: value.baseLocation.trim(),
@@ -1048,6 +1066,7 @@ export class SellerListingDetailPage implements OnInit {
     this.listingForm.reset({
       name: asset.name,
       description: asset.description || '',
+      termsText: (asset.terms || []).join('\n'),
       categoryId: asset.categoryId || '',
       baseLocation: asset.baseLocation,
       serviceArea: asset.serviceArea || '',

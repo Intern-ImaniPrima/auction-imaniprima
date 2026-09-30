@@ -372,6 +372,11 @@ async function mockOrders(
   options: { confirmedAuction?: boolean; futureFulfillment?: boolean } = {},
 ): Promise<void> {
   const fixtures = orderFixtures(buyerId, vendorId);
+  const currentUserId = await page.evaluate(() => {
+    const storedUser = localStorage.getItem('auction_session_user');
+    return storedUser ? JSON.parse(storedUser).id : null;
+  });
+  const sellerView = currentUserId === vendorId;
   let auctionOrder = options.confirmedAuction ? fixtures.confirmedAuction : fixtures.orders[0];
   if (options.futureFulfillment) {
     const bookingStartAt = '2099-07-25T01:00:00.000Z';
@@ -400,6 +405,102 @@ async function mockOrders(
       },
     };
   }
+  await page.route('**/api/v1/orders/me/workspace?*', (route) => {
+    const requestUrl = new URL(route.request().url());
+    const kind = requestUrl.searchParams.get('kind') || 'ALL';
+    const statusGroup = requestUrl.searchParams.get('statusGroup') || 'ALL';
+    const sort = requestUrl.searchParams.get('sort') || 'PRIORITY';
+    const query = (requestUrl.searchParams.get('q') || '').toLocaleLowerCase('id-ID');
+    const pageNumber = Number(requestUrl.searchParams.get('page') || 1);
+    const limit = Number(requestUrl.searchParams.get('limit') || 6);
+    const workspaceItems = [
+      { kind: 'AUCTION' as const, order: auctionOrder },
+      { kind: 'AUCTION' as const, order: fixtures.orders[1] },
+      { kind: 'RENTAL' as const, rental: fixtures.rental },
+    ];
+    const entityOf = (item: (typeof workspaceItems)[number]) =>
+      item.kind === 'AUCTION' ? item.order : item.rental;
+    const requiresAction = (item: (typeof workspaceItems)[number]) => {
+      const entity = entityOf(item);
+      if (!sellerView) return entity.status === 'PENDING_PAYMENT';
+      return (
+        entity.status === 'CONFIRMED' &&
+        (!entity.bookingEndAt || new Date(entity.bookingEndAt).getTime() <= Date.now())
+      );
+    };
+    const scoped = workspaceItems.filter((item) => {
+      if (kind !== 'ALL' && item.kind !== kind) return false;
+      if (!query) return true;
+      const terms =
+        item.kind === 'AUCTION'
+          ? [item.order.id, item.order.serviceRequest?.title, item.order.vendor?.name]
+          : [item.rental.id, item.rental.asset?.name, item.rental.vendor?.name];
+      return terms.some((value) => value?.toLocaleLowerCase('id-ID').includes(query));
+    });
+    const statusMatches = (item: (typeof workspaceItems)[number]) => {
+      const status = entityOf(item).status;
+      if (statusGroup === 'ACTION_REQUIRED') return requiresAction(item);
+      if (statusGroup === 'IN_PROGRESS') {
+        return status === 'PENDING_PAYMENT' || status === 'CONFIRMED';
+      }
+      if (statusGroup === 'COMPLETED') return status === 'COMPLETED';
+      if (statusGroup === 'CANCELLED') return status === 'CANCELLED';
+      return true;
+    };
+    const priority = (item: (typeof workspaceItems)[number]) => {
+      const status = entityOf(item).status;
+      if (requiresAction(item)) return 0;
+      if (status === 'CONFIRMED') return 1;
+      if (status === 'PENDING_PAYMENT') return sellerView ? 2 : 0;
+      if (status === 'COMPLETED') return 3;
+      return 4;
+    };
+    const filtered = scoped.filter(statusMatches).sort((left, right) => {
+      const leftEntity = entityOf(left);
+      const rightEntity = entityOf(right);
+      if (sort === 'AMOUNT_DESC') {
+        const leftAmount = left.kind === 'AUCTION' ? left.order.amount : left.rental.priceAmount;
+        const rightAmount =
+          right.kind === 'AUCTION' ? right.order.amount : right.rental.priceAmount;
+        return rightAmount - leftAmount;
+      }
+      if (sort === 'SERVICE_ASC') {
+        return (
+          new Date(leftEntity.bookingStartAt || 0).getTime() -
+          new Date(rightEntity.bookingStartAt || 0).getTime()
+        );
+      }
+      if (sort === 'NEWEST') {
+        return new Date(rightEntity.createdAt).getTime() - new Date(leftEntity.createdAt).getTime();
+      }
+      return (
+        priority(left) - priority(right) ||
+        new Date(rightEntity.createdAt).getTime() - new Date(leftEntity.createdAt).getTime()
+      );
+    });
+    const scopedEntities = scoped.map(entityOf);
+
+    return route.fulfill({
+      json: apiData({
+        items: filtered.slice((pageNumber - 1) * limit, pageNumber * limit),
+        meta: {
+          page: pageNumber,
+          limit,
+          total: filtered.length,
+          totalPages: Math.ceil(filtered.length / limit),
+        },
+        facets: {
+          all: scoped.length,
+          actionRequired: scoped.filter(requiresAction).length,
+          inProgress: scopedEntities.filter((item) =>
+            ['PENDING_PAYMENT', 'CONFIRMED'].includes(item.status),
+          ).length,
+          completed: scopedEntities.filter((item) => item.status === 'COMPLETED').length,
+          cancelled: scopedEntities.filter((item) => item.status === 'CANCELLED').length,
+        },
+      }),
+    });
+  });
   await page.route('**/api/v1/orders/me?*', (route) =>
     route.fulfill({ json: pageResult([auctionOrder, fixtures.orders[1]]) }),
   );

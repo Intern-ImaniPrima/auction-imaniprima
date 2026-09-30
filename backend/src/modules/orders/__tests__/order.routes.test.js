@@ -36,7 +36,8 @@ jest.mock('../order.service', () => ({
   getById: jest.fn(),
   list: jest.fn(),
   listTimeline: jest.fn(),
-  listMine: jest.fn()
+  listMine: jest.fn(),
+  listWorkspace: jest.fn()
 }));
 
 const request = require('supertest');
@@ -131,6 +132,32 @@ describe('Order routes', () => {
       {
         page: 1,
         limit: 20
+      }
+    );
+  });
+
+  it('loads a parsed combined order workspace query', async () => {
+    orderService.listWorkspace.mockResolvedValue({
+      items: [],
+      meta: { page: 2, limit: 6, total: 7, totalPages: 2 },
+      facets: { all: 7, actionRequired: 1, inProgress: 4, completed: 2, cancelled: 1 }
+    });
+
+    const response = await request(app).get(
+      '/api/v1/orders/me/workspace?q=regional&statusGroup=IN_PROGRESS&kind=RENTAL&sort=SERVICE_ASC&page=2&limit=6'
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.message).toBe('Order workspace retrieved successfully');
+    expect(orderService.listWorkspace).toHaveBeenCalledWith(
+      { userId: mockAuthState.userId, roles: mockAuthState.roles },
+      {
+        q: 'regional',
+        statusGroup: 'IN_PROGRESS',
+        kind: 'RENTAL',
+        sort: 'SERVICE_ASC',
+        page: 2,
+        limit: 6
       }
     );
   });

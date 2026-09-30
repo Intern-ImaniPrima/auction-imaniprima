@@ -4,6 +4,40 @@ import { Observable } from 'rxjs';
 import { FulfillmentEvidence, Order, PageResult, RentalOrder } from './models';
 import { ApiClientService } from './api-client.service';
 
+export type OrderWorkspaceStatus =
+  | 'ALL'
+  | 'ACTION_REQUIRED'
+  | 'IN_PROGRESS'
+  | 'COMPLETED'
+  | 'CANCELLED';
+export type OrderWorkspaceKind = 'ALL' | 'AUCTION' | 'RENTAL';
+export type OrderWorkspaceSort = 'PRIORITY' | 'NEWEST' | 'SERVICE_ASC' | 'AMOUNT_DESC';
+
+export interface OrderWorkspaceFilters {
+  query?: string;
+  statusGroup?: OrderWorkspaceStatus;
+  kind?: OrderWorkspaceKind;
+  sort?: OrderWorkspaceSort;
+  page?: number;
+  limit?: number;
+}
+
+export type OrderWorkspaceItem =
+  | { kind: 'AUCTION'; order: Order; rental?: never }
+  | { kind: 'RENTAL'; rental: RentalOrder; order?: never };
+
+export interface OrderWorkspaceFacets {
+  all: number;
+  actionRequired: number;
+  inProgress: number;
+  completed: number;
+  cancelled: number;
+}
+
+export interface OrderWorkspacePage extends PageResult<OrderWorkspaceItem> {
+  facets: OrderWorkspaceFacets;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -16,6 +50,20 @@ export class OperationsApiService {
 
   listMyRentals(): Observable<PageResult<RentalOrder>> {
     return this.api.get<PageResult<RentalOrder>>('/rentals/me?limit=50');
+  }
+
+  listMyOrderWorkspace(filters: OrderWorkspaceFilters = {}): Observable<OrderWorkspacePage> {
+    const params = new URLSearchParams({
+      statusGroup: filters.statusGroup || 'ALL',
+      kind: filters.kind || 'ALL',
+      sort: filters.sort || 'PRIORITY',
+      page: String(filters.page || 1),
+      limit: String(filters.limit || 6),
+    });
+
+    if (filters.query) params.set('q', filters.query);
+
+    return this.api.get<OrderWorkspacePage>(`/orders/me/workspace?${params.toString()}`);
   }
 
   getOrder(id: string): Observable<Order> {

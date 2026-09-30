@@ -40,6 +40,8 @@ import { RentalApiService } from '../../core/rental-api.service';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
 
+type ListingInformationTab = 'summary' | 'specification' | 'terms' | 'reviews';
+
 @Component({
   selector: 'app-rental-detail-page',
   imports: [
@@ -79,6 +81,7 @@ export class RentalDetailPage implements OnInit {
   readonly loadFailed = signal(false);
   readonly booking = signal(false);
   readonly error = signal<string | null>(null);
+  readonly activeInformationTab = signal<ListingInformationTab>('summary');
 
   readonly form = this.fb.nonNullable.group({
     startAt: ['', Validators.required],
@@ -177,6 +180,10 @@ export class RentalDetailPage implements OnInit {
     this.error.set(null);
     this.selectedSlotId.set(id);
     this.applySlotRange(this.slots().find((slot) => slot.id === id) || null);
+  }
+
+  selectInformationTab(tab: ListingInformationTab): void {
+    this.activeInformationTab.set(tab);
   }
 
   retryLoad(): void {
@@ -323,10 +330,28 @@ export class RentalDetailPage implements OnInit {
     };
 
     if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
-    if (Array.isArray(value)) return value.join(', ');
-    if (value && typeof value === 'object') return Object.values(value).join(' x ');
+    if (Array.isArray(value))
+      return value.map((item) => this.humanizeAttributeText(item)).join(', ');
+    if (value && typeof value === 'object') {
+      return Object.values(value)
+        .map((item) => this.humanizeAttributeText(item))
+        .join(' x ');
+    }
     if (typeof value === 'string' && optionLabels[value]) return optionLabels[value];
+    if (typeof value === 'string') return this.humanizeAttributeText(value);
     return String(value ?? '-');
+  }
+
+  private humanizeAttributeText(value: unknown): string {
+    const text = String(value ?? '-')
+      .replaceAll('_', ' ')
+      .trim();
+
+    if (text && text === text.toUpperCase()) {
+      return text.toLowerCase().replace(/\b\w/g, (character) => character.toUpperCase());
+    }
+
+    return text || '-';
   }
 
   private load(assetId: string): void {

@@ -33,6 +33,10 @@ function listing(overrides: Partial<Asset> = {}): Asset {
     metadata: {
       imageUrl: '/images/marketplace/courier-service.jpg',
     },
+    terms: [
+      'Dokumen harus sudah dikemas sebelum penjemputan.',
+      'Perubahan jadwal dikonfirmasi paling lambat H-1.',
+    ],
     submittedAt: '2026-07-28T04:00:00.000Z',
     reviewerId: null,
     reviewedAt: null,
@@ -204,6 +208,10 @@ describe('AdminListingsPage', () => {
     expect(component.durationUnitLabel(asset.category?.durationUnit)).toBe('Jam');
     expect(fixture.nativeElement.textContent).toContain('Jenis kendaraan');
     expect(fixture.nativeElement.textContent).toContain('Seller terverifikasi');
+    expect(fixture.nativeElement.textContent).toContain(
+      'Dokumen harus sudah dikemas sebelum penjemputan.',
+    );
+    expect(fixture.nativeElement.textContent).toContain('2 ketentuan');
   });
 
   it('marks incomplete publishing checks before an admin decides', () => {

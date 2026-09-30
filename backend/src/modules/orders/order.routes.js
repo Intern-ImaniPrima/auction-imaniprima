@@ -17,6 +17,7 @@ const {
   cancelOrderSchema,
   completeOrderSchema,
   listOrderQuerySchema,
+  listOrderWorkspaceQuerySchema,
   orderIdParamsSchema
 } = require('./order.validation');
 
@@ -24,6 +25,7 @@ const router = express.Router();
 
 router.use(authenticate);
 
+router.get('/me/workspace', validateQuery(listOrderWorkspaceQuerySchema), orderController.listWorkspace);
 router.get('/me', validateQuery(listOrderQuerySchema), orderController.listMine);
 router.get('/', authorizeRoles(ROLES.ADMIN), validateQuery(adminListOrderQuerySchema), orderController.list);
 router.get(
