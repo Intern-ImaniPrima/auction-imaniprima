@@ -229,24 +229,46 @@
     padding: 16px 0;
   }
 
+  :host-context(.seller-shell) .notification-list {
+    background: var(--ui-surface);
+  }
+
   :host-context(.seller-shell) .notification-item {
-    grid-template-columns: 48px minmax(0, 1fr);
-    gap: 17px;
-    padding: 22px 4px;
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 14px;
+    padding: 22px 18px;
     border-bottom-color: #dfe7e4;
-    background: transparent;
+    background: var(--ui-surface);
   }
 
   :host-context(.seller-shell) .notification-item.unread {
-    box-shadow: inset 4px 0 0 #d4a33d;
-    padding-inline: 20px 12px;
-    background: #f5f2e9;
+    box-shadow: none;
+    background: #eaf3f0;
   }
 
   :host-context(.seller-shell) .notification-icon {
-    width: 42px;
-    height: 42px;
+    width: 28px;
+    height: 24px;
+    align-self: start;
     border: 0;
+    color: var(--ui-brand);
+  }
+
+  :host-context(.seller-shell) .notification-title {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 6px;
+    align-items: start;
+  }
+
+  :host-context(.seller-shell) .notification-title strong {
+    white-space: normal;
+  }
+
+  :host-context(.seller-shell) .unread-dot {
+    width: 6px;
+    height: 6px;
+    margin-top: 8px;
+    background: var(--ui-tracking);
   }
 
   :host-context(.seller-shell) .notification-content > p {
@@ -255,7 +277,23 @@
   }
 
   :host-context(.seller-shell) .notification-actions {
-    margin-top: 14px;
+    justify-content: space-between;
+    margin-top: 12px;
+  }
+
+  :host-context(.seller-shell) .open-button,
+  :host-context(.seller-shell) .read-button {
+    min-height: 44px;
+    font-weight: 650;
+  }
+
+  :host-context(.seller-shell) .read-button {
+    width: 44px;
+    height: 44px;
+    border-color: var(--ui-border);
+    border-radius: 6px;
+    color: var(--ui-brand);
+    background: transparent;
   }
 
   :host-context(.seller-shell) .empty-inbox {
@@ -273,13 +311,74 @@
 
     :host-context(.seller-shell) .notification-item,
     :host-context(.seller-shell) .notification-item.unread {
-      grid-template-columns: 38px minmax(0, 1fr);
-      gap: 12px;
-      padding: 19px 4px;
+      grid-template-columns: 28px minmax(0, 1fr);
+      column-gap: 10px;
+      row-gap: 0;
+      padding: 20px 14px 16px;
     }
 
-    :host-context(.seller-shell) .notification-item.unread {
-      padding-inline: 15px 8px;
+    :host-context(.seller-shell) .notification-inbox > header {
+      gap: 12px;
+      padding: 16px 0;
+      border-bottom: 0;
+    }
+
+    :host-context(.seller-shell) .notification-inbox > header h2 {
+      font-size: 20px;
+      line-height: 1.4;
+    }
+
+    :host-context(.seller-shell) .notification-inbox > header > span {
+      flex-shrink: 0;
+      font-size: 12px;
+    }
+
+    :host-context(.seller-shell) .notification-content {
+      display: contents;
+    }
+
+    :host-context(.seller-shell) .notification-heading {
+      grid-column: 2;
+      gap: 5px;
+    }
+
+    :host-context(.seller-shell) .notification-heading > div {
+      width: 100%;
+      min-width: 0;
+    }
+
+    :host-context(.seller-shell) .notification-category {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 24px;
+      color: var(--ui-text-secondary);
+    }
+
+    :host-context(.seller-shell) .notification-title strong {
+      font-size: 16px;
+      line-height: 1.45;
+    }
+
+    :host-context(.seller-shell) .notification-time {
+      margin-top: 5px;
+      font-size: 12px;
+    }
+
+    :host-context(.seller-shell) .notification-content > p {
+      grid-column: 1 / -1;
+      margin-top: 12px;
+      font-size: 14px;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+    }
+
+    :host-context(.seller-shell) .notification-actions {
+      grid-column: 1 / -1;
+      margin-top: 10px;
+    }
+
+    :host-context(.seller-shell) .open-button {
+      font-size: 13px;
     }
   }
 }
@@ -311,7 +410,8 @@
     gap: 22px;
   }
 
-  :host-context(.seller-shell) :is(.completion-state, .dev-preview, .missing-token, .confirmation-copy) {
+  :host-context(.seller-shell)
+    :is(.completion-state, .dev-preview, .missing-token, .confirmation-copy) {
     max-width: 650px;
     border: 0;
     border-left: 4px solid #16836d;
