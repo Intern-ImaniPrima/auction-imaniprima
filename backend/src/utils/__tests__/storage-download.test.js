@@ -13,10 +13,14 @@ describe('Storage download response', () => {
   it('redirects an authorized S3 download without caching the signed URL', () => {
     const res = response();
 
-    sendStorageDownload(res, {
-      mode: 'redirect',
-      signedUrl: 'http://localhost:9000/bucket/proof.pdf?signature=test'
-    });
+    sendStorageDownload(
+      res,
+      {
+        mode: 'redirect',
+        signedUrl: 'http://localhost:9000/bucket/proof.pdf?signature=test'
+      },
+      { nodeEnv: 'test', s3PublicEndpoint: 'http://localhost:9000' }
+    );
 
     expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'private, no-store');
     expect(res.redirect).toHaveBeenCalledWith(302, 'http://localhost:9000/bucket/proof.pdf?signature=test');
