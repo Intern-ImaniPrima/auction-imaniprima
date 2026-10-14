@@ -120,7 +120,17 @@ async function complete(req, res, next) {
   }
 }
 
+async function acknowledge(req, res, next) {
+  try {
+    const data = await rentalService.acknowledge(req.params.id, req.auth, req.body);
+    return successResponse(res, { message: 'Seller readiness confirmed successfully', data });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 module.exports = {
+  acknowledge,
   cancel,
   complete,
   create,

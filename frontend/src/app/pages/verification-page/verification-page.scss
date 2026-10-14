@@ -235,10 +235,9 @@ button:disabled {
 
 .verification-progress li:not(:last-child)::after {
   content: '';
-  position: absolute;
-  top: 16px;
-  right: 18px;
-  width: calc(100% - 66px);
+  flex: 1;
+  min-width: 12px;
+  margin-inline: 8px 18px;
   height: 2px;
   background: #d9e0e5;
 }
@@ -903,6 +902,9 @@ button:disabled {
   }
 
   .verification-progress li:not(:last-child)::after {
+    position: absolute;
+    margin: 0;
+    min-width: 0;
     top: 31px;
     right: auto;
     left: 15px;

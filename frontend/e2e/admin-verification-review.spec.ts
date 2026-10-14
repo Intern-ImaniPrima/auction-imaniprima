@@ -167,9 +167,12 @@ test('admin reviews a KYB request with an authenticated document download', asyn
   await page.goto('/admin/verifications');
 
   await expect(page.getByRole('heading', { name: 'Review verifikasi' })).toBeVisible();
+  if (testInfo.project.name === 'mobile-chrome') {
+    await page.getByRole('button', { name: /Seller Kargo Nusantara KYB Seller/ }).click();
+  }
   await expect(page.getByRole('heading', { name: 'Seller Kargo Nusantara' })).toBeVisible();
   await expect(page.getByText('KYB Seller', { exact: true })).toBeVisible();
-  await expect(page.getByText('4/4 kontrol', { exact: true })).toBeVisible();
+  await expect(page.getByText('4/4 siap', { exact: true })).toBeVisible();
   await expect(page.getByText('Seluruh kontrol awal sudah tersedia')).toBeVisible();
   await expect(page.getByText('legal-seller-kargo.pdf')).toBeVisible();
   await expect(page.getByText('NIB-99887766')).toBeVisible();
@@ -179,7 +182,10 @@ test('admin reviews a KYB request with an authenticated document download', asyn
   await page.getByRole('button', { name: 'Pratinjau dokumen' }).click();
   const previewDialog = page.getByRole('dialog', { name: 'legal-seller-kargo.pdf' });
   await expect(previewDialog).toBeVisible();
-  await expect(previewDialog.locator('iframe')).toBeVisible();
+  await expect(previewDialog.locator('iframe')).toHaveCount(0);
+  const pdfDownload = page.waitForEvent('download');
+  await previewDialog.getByRole('link', { name: 'Unduh legal-seller-kargo.pdf' }).click();
+  expect((await pdfDownload).suggestedFilename()).toBe('legal-seller-kargo.pdf');
   await expectNoHorizontalOverflow(page);
 
   await page.evaluate(() => document.fonts.ready);
@@ -219,6 +225,9 @@ test('admin reviews a KYB request with an authenticated document download', asyn
   });
 
   await page.getByRole('tab', { name: /Ditolak/ }).click();
+  if (testInfo.project.name === 'mobile-chrome') {
+    await page.getByRole('button', { name: /Seller Kargo Nusantara KYB Seller/ }).click();
+  }
   await expect(page.getByRole('heading', { name: 'Seller Kargo Nusantara' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Hasil review' })).toBeVisible();
   await expect(

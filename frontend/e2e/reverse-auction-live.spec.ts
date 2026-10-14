@@ -1,4 +1,5 @@
 import { APIResponse, expect, Page, test, TestInfo } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 import type {
   Asset,
   Auction,
@@ -14,8 +15,10 @@ import type {
   Wallet,
 } from '../src/app/core/models';
 import { environment } from '../src/environments/environment.e2e';
+import { ensureWalletBalance, findFreeWindow } from './support/live-fixtures';
+import { fillDateTime } from './helpers/date-time';
 
-const API = environment.apiBaseUrl;
+const API = process.env['E2E_API_BASE_URL'] || environment.apiBaseUrl;
 const PASSWORD = 'ImaniPrima@2026';
 const LOGISTICS_CATEGORY_ID = 'c0000000-0000-4000-8000-000000000003';
 const VENDOR_1_ASSET_ID = '20000000-0000-4000-8000-000000000001';
@@ -49,8 +52,21 @@ async function loginViaUi(
   page: Page,
   account: 'buyer1' | 'vendor1' | 'vendor2',
 ): Promise<AuthData> {
-  await page.goto('/auth');
-  await page.evaluate(() => localStorage.clear());
+  const origin = new URL(
+    process.env['UAT_BASE_URL'] || (API === environment.apiBaseUrl ? 'http://localhost:4300' : API),
+  ).origin;
+  const cookies = await page.context().cookies();
+  if (
+    cookies.some((cookie) =>
+      ['auction_refresh_session', '__Host-auction_refresh'].includes(cookie.name),
+    )
+  ) {
+    const logout = await page.request.post(`${API}/auth/logout`, {
+      headers: { Origin: origin, 'X-Session-Transport': 'cookie' },
+      data: {},
+    });
+    expect(logout.ok()).toBeTruthy();
+  }
   await page.goto('/auth');
 
   const form = page.locator('form.auth-form');
@@ -64,6 +80,13 @@ async function loginViaUi(
   const session = await data<AuthData>(await loginResponse);
   await expect(page).toHaveURL(account === 'buyer1' ? /\/rentals$/ : /\/assets$/);
   return session;
+}
+
+async function navigateViaUi(page: Page, path: string): Promise<void> {
+  const link = page.locator(`a[href="${path}"]:visible`).first();
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(page).toHaveURL((url) => url.pathname === path);
 }
 
 function localDateTime(value: Date): string {
@@ -132,7 +155,7 @@ async function submitBidViaUi(
   amount: number,
 ): Promise<Bid> {
   await loginViaUi(page, account);
-  await page.goto('/seller/requests');
+  await navigateViaUi(page, '/seller/requests');
   await page.getByRole('searchbox', { name: 'Cari permintaan buyer' }).fill(title);
 
   const opportunity = page.locator('article.opportunity-card').filter({ hasText: title });
@@ -140,21 +163,20 @@ async function submitBidViaUi(
   await opportunity.getByRole('link', { name: 'Tinjau kebutuhan' }).click();
   await page.getByRole('button', { name: 'Ajukan penawaran' }).click();
 
-  const composer = page.locator('form.bid-composer');
-  await composer.getByLabel('Listing layanan').selectOption(assetId);
-  await composer.getByLabel('Nilai penawaran').fill(String(amount));
+  const composer = page.getByRole('dialog', { name: 'Ajukan penawaran' });
+  await composer.getByLabel('Listing yang ditawarkan').selectOption(assetId);
+  await composer.getByLabel('Harga total penawaran').fill(String(amount));
   await composer
-    .getByLabel('Catatan untuk buyer')
+    .getByLabel('Catatan penawaran')
     .fill(`Armada ${account} siap menjalankan jadwal yang diminta.`);
 
   const bidResponse = page.waitForResponse(
     (candidate) => candidate.url() === `${API}/bids` && candidate.request().method() === 'POST',
   );
+  await composer.getByRole('checkbox', { name: /^Saya memastikan/ }).check();
   await composer.getByRole('button', { name: 'Kirim penawaran' }).click();
   const bid = await data<Bid>(await bidResponse);
-  await expect(
-    page.getByRole('heading', { name: 'Buyer sudah menerima penawaran Anda' }),
-  ).toBeVisible();
+  await expect(page.getByText('Penawaran berhasil dikirim kepada buyer.')).toBeVisible();
   return bid;
 }
 
@@ -165,12 +187,7 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
   test.setTimeout(150_000);
 
   const isMobile = testInfo.project.name.includes('mobile');
-  const title = `Distribusi dokumen live ${isMobile ? 'mobile' : 'desktop'}`;
-  const serviceStart = new Date(Date.now() + (isMobile ? 360 : 240) * 3_600_000);
-  const serviceEnd = new Date(serviceStart.getTime() + 8 * 3_600_000);
-  const availabilityStart = new Date(serviceStart.getTime() - 2 * 3_600_000);
-  const availabilityEnd = new Date(serviceEnd.getTime() + 2 * 3_600_000);
-
+  const title = `Distribusi dokumen live ${isMobile ? 'mobile' : 'desktop'} ${randomUUID().slice(0, 8)}`;
   const [adminSession, vendor1Session, vendor2Session] = await Promise.all([
     apiLogin(page, 'admin1'),
     apiLogin(page, 'vendor1'),
@@ -179,6 +196,19 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
   const adminHeaders = authHeaders(adminSession);
   const vendor1Headers = authHeaders(vendor1Session);
   const vendor2Headers = authHeaders(vendor2Session);
+  const availabilityStart = await findFreeWindow(
+    page.request,
+    API,
+    [
+      { assetId: VENDOR_1_ASSET_ID, headers: vendor1Headers },
+      { assetId: VENDOR_2_ASSET_ID, headers: vendor2Headers },
+    ],
+    new Date(Date.now() + (isMobile ? 360 : 240) * 3_600_000),
+    12 * 3_600_000,
+  );
+  const serviceStart = new Date(availabilityStart.getTime() + 2 * 3_600_000);
+  const serviceEnd = new Date(serviceStart.getTime() + 8 * 3_600_000);
+  const availabilityEnd = new Date(serviceEnd.getTime() + 2 * 3_600_000);
 
   const [vendor1Asset, vendor2Asset] = await Promise.all([
     prepareCompatibleListing(page, adminHeaders, VENDOR_1_ASSET_ID, 40),
@@ -209,12 +239,12 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
   expect(vendor2Availability.status).toBe('AVAILABLE');
 
   const buyerSession = await loginViaUi(page, 'buyer1');
-  const buyerHeaders = authHeaders(buyerSession);
-  const walletBefore = await data<Wallet>(
-    await page.request.get(`${API}/wallet/me`, { headers: buyerHeaders }),
-  );
+  let buyerHeaders = authHeaders(buyerSession);
+  const walletBefore = await ensureWalletBalance(page.request, API, buyerHeaders, 450000);
 
-  await page.goto('/buyer/requests/new');
+  await navigateViaUi(page, '/buyer/requests');
+  await page.locator('.heading-action button.primary-action').click();
+  await expect(page).toHaveURL(/\/buyer\/requests\/new$/);
   const editor = page.locator('form.request-editor');
   await editor.getByLabel('Kategori marketplace').selectOption(LOGISTICS_CATEGORY_ID);
   await editor.getByLabel('Service Type').selectOption('CARGO_TRANSPORT');
@@ -231,8 +261,8 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
   await editor.getByLabel('Lokasi awal').fill('Jakarta Selatan');
   await editor.getByLabel('Lokasi tujuan').fill('Jakarta Pusat');
   await page.getByRole('button', { name: 'Lanjut ke jadwal' }).click();
-  await editor.getByLabel('Mulai layanan').fill(localDateTime(serviceStart));
-  await editor.getByLabel('Selesai layanan').fill(localDateTime(serviceEnd));
+  await fillDateTime(editor, 'Mulai layanan', localDateTime(serviceStart));
+  await fillDateTime(editor, 'Selesai layanan', localDateTime(serviceEnd));
   await editor.getByLabel('Anggaran maksimum').fill('500000');
   await page.getByRole('button', { name: 'Review draft' }).click();
   await capture(page, testInfo, 'reverse-request-review');
@@ -256,7 +286,6 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
 
   await page.locator('.detail-heading').getByRole('button', { name: 'Atur lelang balik' }).click();
   const auctionDialog = page.getByRole('dialog', { name: 'Atur lelang balik' });
-  await auctionDialog.getByLabel('Penurunan minimum').fill('10000');
   const auctionResponse = page.waitForResponse(
     (candidate) => candidate.url() === `${API}/auctions` && candidate.request().method() === 'POST',
   );
@@ -280,8 +309,9 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
   expect(vendor1Bid.status).toBe('ACTIVE');
   expect(vendor2Bid.status).toBe('ACTIVE');
 
-  await loginViaUi(page, 'buyer1');
-  await page.goto(`/buyer/requests/${serviceRequest.id}`);
+  buyerHeaders = authHeaders(await loginViaUi(page, 'buyer1'));
+  await navigateViaUi(page, '/buyer/requests');
+  await navigateViaUi(page, `/buyer/requests/${serviceRequest.id}`);
   await expect(page.getByRole('heading', { name: 'Pilih penawaran terbaik' })).toBeVisible();
   const winningOffer = page.locator('article.bid-row').filter({ hasText: 'Vendor Demo 2' });
   await expect(winningOffer.getByText('IDR 450.000')).toBeVisible();
@@ -319,6 +349,12 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
   await expect(page.getByText('Pembayaran tercatat dan pesanan aktif')).toBeVisible();
   await capture(page, testInfo, 'reverse-order-confirmed');
 
+  const reservedSlotQuery = new URLSearchParams({
+    limit: '100',
+    status: 'RESERVED',
+    startFrom: serviceStart.toISOString(),
+    startTo: serviceStart.toISOString(),
+  });
   const [savedRequest, savedAuction, savedBids, savedOrder, walletAfter, receipt, timeline, slots] =
     await Promise.all([
       data<ServiceRequest>(
@@ -345,9 +381,10 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
         await page.request.get(`${API}/orders/${orderId}/timeline`, { headers: buyerHeaders }),
       ),
       data<PageResult<Availability>>(
-        await page.request.get(`${API}/assets/${VENDOR_2_ASSET_ID}/availabilities?limit=100`, {
-          headers: vendor2Headers,
-        }),
+        await page.request.get(
+          `${API}/assets/${VENDOR_2_ASSET_ID}/availabilities?${reservedSlotQuery.toString()}`,
+          { headers: vendor2Headers },
+        ),
       ),
     ]);
 

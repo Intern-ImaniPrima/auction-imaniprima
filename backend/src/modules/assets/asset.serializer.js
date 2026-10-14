@@ -118,6 +118,7 @@ function serializeAsset(asset) {
     assetType: asset.assetType,
     status: asset.status,
     baseLocation: asset.baseLocation,
+    defaultPriceAmount: decimalToNumber(asset.metadata?.rentalPricing?.unitPriceAmount),
     serviceArea: asset.serviceArea,
     capacityValue: decimalToNumber(asset.capacityValue),
     capacityUnit: asset.capacityUnit,

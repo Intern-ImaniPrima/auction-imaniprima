@@ -16,7 +16,14 @@ import {
 } from '@lucide/angular';
 
 import { ApiClientService } from '../../core/api-client.service';
+import { reportNavigationFailure } from '../../core/navigation-result';
 import { SessionService } from '../../core/session.service';
+import { PasswordRequirements } from '../../shared/password-requirements/password-requirements';
+import {
+  newPasswordComposition,
+  newPasswordLength,
+  passwordByteLimit,
+} from '../../core/password-validation';
 
 type AuthView = 'login' | 'register';
 
@@ -24,6 +31,7 @@ type AuthView = 'login' | 'register';
   selector: 'app-auth-page',
   imports: [
     ReactiveFormsModule,
+    PasswordRequirements,
     RouterLink,
     LucideArrowDownUp,
     LucideArrowRight,
@@ -38,7 +46,7 @@ type AuthView = 'login' | 'register';
     LucideUserRound,
   ],
   templateUrl: './auth-page.html',
-  styleUrl: './auth-page.scss',
+  styleUrls: ['./auth-page.scss', './auth-mobile.scss'],
 })
 export class AuthPage implements OnInit {
   private readonly fb = inject(FormBuilder);
@@ -49,18 +57,23 @@ export class AuthPage implements OnInit {
   readonly view = signal<AuthView>('login');
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
+  readonly mfaRequired = signal(false);
   readonly loginPasswordVisible = signal(false);
   readonly registerPasswordVisible = signal(false);
 
   readonly loginForm = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
-    password: ['', [Validators.required, Validators.minLength(8)]],
+    password: ['', [Validators.required, Validators.maxLength(72), passwordByteLimit]],
+    mfaCode: ['', [Validators.pattern(/^(?:\d{6}|[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{8}){3})$/)]],
   });
 
   readonly registerForm = this.fb.nonNullable.group({
     name: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(120)]],
     email: ['', [Validators.required, Validators.email]],
-    password: ['', [Validators.required, Validators.minLength(8)]],
+    password: [
+      '',
+      [Validators.required, newPasswordLength, newPasswordComposition, passwordByteLimit],
+    ],
     role: ['BUYER' as 'BUYER' | 'VENDOR', [Validators.required]],
   });
 
@@ -70,6 +83,8 @@ export class AuthPage implements OnInit {
 
   show(view: AuthView): void {
     this.error.set(null);
+    this.mfaRequired.set(false);
+    this.loginForm.controls.mfaCode.reset();
     this.view.set(view);
   }
 
@@ -82,6 +97,10 @@ export class AuthPage implements OnInit {
   }
 
   login(): void {
+    if (this.mfaRequired() && !this.loginForm.controls.mfaCode.value) {
+      this.error.set('Masukkan kode autentikator atau kode pemulihan.');
+      return;
+    }
     if (this.loginForm.invalid || this.busy()) {
       this.loginForm.markAllAsTouched();
       return;
@@ -91,13 +110,28 @@ export class AuthPage implements OnInit {
     this.busy.set(true);
     this.error.set(null);
 
-    this.session.login(value.email, value.password).subscribe({
-      next: () => {
+    this.session.login(value.email, value.password, value.mfaCode || undefined).subscribe({
+      next: (data) => {
         this.busy.set(false);
-        this.router.navigateByUrl(this.session.homeRoute());
+        if ('mfaRequired' in data) {
+          this.mfaRequired.set(true);
+          return;
+        }
+        this.loginForm.reset();
+        reportNavigationFailure(this.router.navigateByUrl(this.session.homeRoute()), () => {
+          this.error.set(
+            'Anda sudah masuk, tetapi halaman tujuan belum terbuka. Muat ulang halaman.',
+          );
+        });
       },
       error: (error) => {
-        this.error.set(error?.error?.message || 'Email atau password tidak sesuai.');
+        this.error.set(
+          error?.status === 401
+            ? 'Tidak dapat masuk. Periksa email, password, dan kode autentikasi, atau coba lagi nanti.'
+            : error?.status === 429
+              ? 'Terlalu banyak percobaan. Tunggu beberapa saat sebelum mencoba kembali.'
+              : error?.error?.message || 'Login belum berhasil. Coba lagi nanti.',
+        );
         this.busy.set(false);
       },
     });
@@ -116,7 +150,11 @@ export class AuthPage implements OnInit {
     this.session.register(value.name, value.email, value.password, value.role).subscribe({
       next: () => {
         this.busy.set(false);
-        this.router.navigateByUrl('/account/email-verification');
+        reportNavigationFailure(this.router.navigateByUrl('/account/email-verification'), () => {
+          this.error.set(
+            'Akun sudah dibuat, tetapi halaman verifikasi belum terbuka. Masuk untuk melanjutkan.',
+          );
+        });
       },
       error: (error) => {
         this.error.set(error?.error?.message || 'Pendaftaran belum berhasil.');

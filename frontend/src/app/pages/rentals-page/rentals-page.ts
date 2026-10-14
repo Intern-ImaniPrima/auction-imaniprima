@@ -77,10 +77,11 @@ interface RentalListing {
     LucideX,
   ],
   templateUrl: './rentals-page.html',
-  styleUrl: './rentals-page.scss',
+  styleUrls: ['./rentals-page.scss', './rentals-mobile.scss'],
 })
 export class RentalsPage implements OnInit {
   readonly pageSize = 8;
+  readonly mobileFiltersOpen = signal(false);
   private readonly fb = inject(FormBuilder);
   private readonly marketApi = inject(MarketApiService);
   private readonly rentalApi = inject(RentalApiService);
@@ -303,6 +304,7 @@ export class RentalsPage implements OnInit {
   }
 
   applyFilters(): void {
+    this.mobileFiltersOpen.set(false);
     const value = this.filterForm.getRawValue();
     const maxPrice = value.maxPrice ? Number(value.maxPrice) : undefined;
 
@@ -413,7 +415,7 @@ export class RentalsPage implements OnInit {
     ).getTime();
     const dayDifference = Math.round((targetStart - dayStart) / 86_400_000);
 
-    if (dayDifference === 0) return 'hari ini';
+    if (dayDifference <= 0) return 'hari ini';
     if (dayDifference === 1) return 'besok';
 
     return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' }).format(target);
@@ -470,16 +472,16 @@ export class RentalsPage implements OnInit {
   }
 
   private matchesLocalFilters(asset: Asset, slot: Availability, filters: CatalogFilters): boolean {
+    const earliestStart = Math.max(
+      Date.now(),
+      filters.startFrom ? new Date(filters.startFrom).getTime() : 0,
+    );
+    if (new Date(slot.endAt).getTime() <= earliestStart) return false;
     const categoryId = asset.categoryId || asset.category?.id;
     if (filters.categoryId && categoryId !== filters.categoryId) return false;
     if (!filters.attributeFilters.every((filter) => this.matchesAttributeFilter(asset, filter))) {
       return false;
     }
-    if (
-      filters.startFrom &&
-      new Date(slot.startAt).getTime() < new Date(filters.startFrom).getTime()
-    )
-      return false;
     if (filters.maxPrice !== undefined && (slot.priceAmount || 0) > filters.maxPrice) return false;
 
     if (filters.query) {

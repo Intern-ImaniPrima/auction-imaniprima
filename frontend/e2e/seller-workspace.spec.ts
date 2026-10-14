@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { fillDateTime } from './helpers/date-time';
 
 async function loginAsSeller(page: Page): Promise<void> {
   await page.goto('/auth');
@@ -156,8 +157,8 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
 
   await page.getByRole('button', { name: 'Tambah jadwal' }).click();
   const scheduleDialog = page.getByRole('dialog', { name: 'Tambah jadwal' });
-  await scheduleDialog.getByLabel('Mulai').fill('2099-12-01T09:00');
-  await scheduleDialog.getByLabel('Selesai').fill('2099-12-01T17:00');
+  await fillDateTime(scheduleDialog, 'Tersedia mulai', '2099-12-01T09:00');
+  await fillDateTime(scheduleDialog, 'Tersedia sampai', '2099-12-01T17:00');
   await scheduleDialog.getByRole('button', { name: 'Tambah jadwal' }).click();
   await expect(scheduleDialog.getByRole('alert')).toContainText(
     'Tarif jadwal tersedia harus lebih besar dari nol.',

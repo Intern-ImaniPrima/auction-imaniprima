@@ -526,7 +526,8 @@ describe('PostgreSQL reverse auction winner selection', () => {
     await sourceMutation;
     await expect(winnerSelection).rejects.toMatchObject({
       statusCode: 409,
-      message: 'Winning bid asset is no longer available for the requested schedule'
+      message:
+        'Jadwal penawaran tidak lagi tersedia. Pilih penawaran lain atau minta Seller memperbarui jadwal.'
     });
 
     const auction = await prisma.auction.findUnique({

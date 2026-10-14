@@ -233,7 +233,7 @@ export class AuctionOrderDetailPage implements OnInit {
           description: 'Top up untuk pembayaran pesanan lelang',
         }),
       );
-      this.notice.set('Saldo wallet simulasi berhasil ditambahkan.');
+      this.notice.set('Saldo wallet berhasil ditambahkan.');
       this.action.set(null);
       return;
     }
@@ -243,11 +243,11 @@ export class AuctionOrderDetailPage implements OnInit {
       .subscribe({
         next: (wallet) => {
           this.wallet.set(wallet);
-          this.notice.set('Saldo wallet simulasi berhasil ditambahkan.');
+          this.notice.set('Saldo wallet berhasil ditambahkan.');
           this.action.set(null);
         },
         error: (error) => {
-          this.error.set(error?.error?.message || 'Top-up simulasi belum berhasil.');
+          this.error.set(error?.error?.message || 'Top-up belum berhasil.');
           this.action.set(null);
         },
       });
@@ -275,9 +275,7 @@ export class AuctionOrderDetailPage implements OnInit {
         this.order.set(this.store.orders().find((item) => item.id === order.id) || order);
         this.wallet.set(this.store.ensureWallet(this.session.user()));
       } catch (error) {
-        this.error.set(
-          error instanceof Error ? error.message : 'Pembayaran simulasi belum berhasil.',
-        );
+        this.error.set(error instanceof Error ? error.message : 'Pembayaran belum berhasil.');
       } finally {
         this.action.set(null);
       }
@@ -290,7 +288,7 @@ export class AuctionOrderDetailPage implements OnInit {
         this.refreshAfterPayment(order.id);
       },
       error: (error) => {
-        this.error.set(error?.error?.message || 'Pembayaran simulasi belum berhasil.');
+        this.error.set(error?.error?.message || 'Pembayaran belum berhasil.');
         this.action.set(null);
       },
     });
@@ -463,7 +461,7 @@ export class AuctionOrderDetailPage implements OnInit {
           },
           error: (error) => {
             this.loadFailed.set(true);
-            this.error.set(error?.error?.message || 'Wallet simulasi belum dapat dimuat.');
+            this.error.set(error?.error?.message || 'Wallet belum dapat dimuat.');
             this.loading.set(false);
           },
         });

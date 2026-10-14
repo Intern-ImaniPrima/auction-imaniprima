@@ -164,7 +164,7 @@
 .availability-plan-preview {
   margin-top: 18px;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   border-block: 1px solid #dce3e6;
   background: #f6f9f9;
 }
@@ -182,17 +182,18 @@
 
 .availability-plan-preview span {
   color: #697586;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .availability-plan-preview strong {
   overflow-wrap: anywhere;
-  font-size: 14px;
+  font-size: 16px;
 }
 
-.availability-plan-preview .blocked-plan-state {
-  grid-column: span 2;
+.availability-plan-preview .availability-unit-price strong {
+  color: #315d64;
+  font-size: 18px;
 }
 
 .schedule-validation {
@@ -369,9 +370,5 @@
   .availability-plan-preview > div + div {
     border-top: 1px solid #dce3e6;
     border-left: 0;
-  }
-
-  .availability-plan-preview .blocked-plan-state {
-    grid-column: auto;
   }
 }

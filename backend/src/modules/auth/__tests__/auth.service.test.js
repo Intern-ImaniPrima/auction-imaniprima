@@ -31,6 +31,13 @@ jest.mock('../auth-email-outbox.service', () => ({
 
 jest.mock('../../../config/prisma', () => ({
   $transaction: jest.fn(),
+  $queryRaw: jest.fn(),
+  userPasswordThrottle: {
+    findUnique: jest.fn(),
+    upsert: jest.fn(),
+    deleteMany: jest.fn()
+  },
+  auditLog: { create: jest.fn() },
   refreshToken: {
     create: jest.fn(),
     findUnique: jest.fn(),
@@ -99,6 +106,10 @@ function createUser(overrides = {}) {
 describe('Auth service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.userPasswordThrottle.findUnique.mockResolvedValue(null);
+    jwt.sign.mockReset();
+    prisma.$queryRaw.mockResolvedValue([]);
+    prisma.$transaction.mockImplementation((operation) => operation(prisma));
     jwt.sign.mockReturnValueOnce('access-token').mockReturnValueOnce('refresh-token');
     prisma.refreshToken.create.mockResolvedValue({});
     authEmailOutboxService.enqueueEmailVerification.mockResolvedValue({
@@ -120,11 +131,11 @@ describe('Auth service', () => {
     const result = await authService.register({
       name: 'Test User',
       email: 'test@example.com',
-      password: 'password123',
+      password: 'a distinct testing passphrase',
       role: ROLES.BUYER
     });
 
-    expect(bcrypt.hash).toHaveBeenCalledWith('password123', 12);
+    expect(bcrypt.hash).toHaveBeenCalledWith('a distinct testing passphrase', 12);
     expect(prisma.user.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -169,6 +180,15 @@ describe('Auth service', () => {
     expect(prisma.user.create).not.toHaveBeenCalled();
   });
 
+  it('rejects a common password before hashing or creating an account', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+    await expect(
+      authService.register({ name: 'Buyer', email: 'test@example.com', password: 'passwordpassword' })
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(bcrypt.hash).not.toHaveBeenCalled();
+    expect(prisma.user.create).not.toHaveBeenCalled();
+  });
+
   it('logs in an active user with a matching password', async () => {
     prisma.user.findUnique.mockResolvedValue(createUser());
     bcrypt.compare.mockResolvedValue(true);
@@ -197,6 +217,15 @@ describe('Auth service', () => {
       message: 'Invalid email or password'
     });
   });
+  it('performs bcrypt work for unknown emails without creating a session', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+    bcrypt.compare.mockResolvedValue(false);
+    await expect(
+      authService.login({ email: 'unknown@example.test', password: 'wrong-password' })
+    ).rejects.toMatchObject({ statusCode: 401, message: 'Invalid email or password' });
+    expect(bcrypt.compare).toHaveBeenCalledWith('wrong-password', expect.stringMatching(/^\$2b\$12\$/));
+    expect(prisma.refreshToken.create).not.toHaveBeenCalled();
+  });
 
   it('rotates a valid refresh token', async () => {
     const user = createUser();
@@ -210,12 +239,13 @@ describe('Auth service', () => {
 
     jwt.verify.mockReturnValue({
       sub: user.id,
-      type: 'refresh'
+      type: 'refresh',
+      jti: storedToken.id,
+      exp: Math.floor(Date.now() / 1000) + 3600
     });
     prisma.refreshToken.findUnique.mockResolvedValue(storedToken);
     prisma.refreshToken.update.mockReturnValue({ operation: 'update' });
     prisma.refreshToken.create.mockReturnValue({ operation: 'create' });
-    prisma.$transaction.mockResolvedValue([]);
 
     const result = await authService.refresh({
       refreshToken: 'old-refresh-token'
@@ -228,6 +258,7 @@ describe('Auth service', () => {
       include: {
         user: {
           include: {
+            mfa: true,
             roles: {
               include: {
                 role: true
@@ -252,7 +283,7 @@ describe('Auth service', () => {
         expiresAt: expect.any(Date)
       })
     });
-    expect(prisma.$transaction).toHaveBeenCalledWith([{ operation: 'update' }, { operation: 'create' }]);
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function));
     expect(result.tokens.accessToken).toBe('access-token');
     expect(result.tokens.refreshToken).toBe('refresh-token');
   });
@@ -370,14 +401,6 @@ describe('Auth service', () => {
     });
     prisma.emailVerificationToken.update.mockReturnValue({ operation: 'consume' });
     prisma.emailVerificationToken.updateMany.mockReturnValue({ operation: 'consume-many' });
-    prisma.$transaction.mockResolvedValue([
-      {
-        ...user,
-        emailVerifiedAt: new Date('2026-07-08T00:00:00.000Z')
-      },
-      {},
-      {}
-    ]);
 
     const result = await authService.confirmEmailVerification({
       token: 'email-verification-token'
@@ -487,7 +510,6 @@ describe('Auth service', () => {
     prisma.passwordResetToken.update.mockReturnValue({ operation: 'consume-token' });
     prisma.passwordResetToken.updateMany.mockReturnValue({ operation: 'consume-other-tokens' });
     prisma.refreshToken.updateMany.mockReturnValue({ operation: 'revoke-refresh-tokens' });
-    prisma.$transaction.mockResolvedValue([]);
 
     const result = await authService.resetPassword({
       token: 'password-reset-token',
@@ -535,5 +557,16 @@ describe('Auth service', () => {
     });
 
     expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it('does not change the password or consume a recovery token when screening rejects it', async () => {
+    prisma.passwordResetToken.findUnique.mockResolvedValue({ userId: 'user-1' });
+    await expect(
+      authService.resetPassword({ token: 'valid-reset-token', password: 'passwordpassword' })
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(bcrypt.hash).not.toHaveBeenCalled();
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.passwordResetToken.update).not.toHaveBeenCalled();
+    expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
   });
 });

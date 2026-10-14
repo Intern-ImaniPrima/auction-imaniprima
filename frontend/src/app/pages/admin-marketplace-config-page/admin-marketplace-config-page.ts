@@ -139,7 +139,7 @@ const ATTRIBUTE_TYPE_COPY: Readonly<Record<string, { name: string; description: 
     LucideX,
   ],
   templateUrl: './admin-marketplace-config-page.html',
-  styleUrl: './admin-marketplace-config-page.scss',
+  styleUrls: ['./admin-marketplace-config-page.scss', './admin-config-mobile.scss'],
 })
 export class AdminMarketplaceConfigPage implements OnInit {
   private readonly marketplaceApi = inject(AdminMarketplaceApiService);
@@ -922,7 +922,7 @@ export class AdminMarketplaceConfigPage implements OnInit {
   }
 
   paymentModeLabel(mode: PaymentSimulationMode): string {
-    return mode === 'WALLET' ? 'Wallet simulasi' : 'Tandai sudah dibayar';
+    return mode === 'WALLET' ? 'Wallet' : 'Tandai sudah dibayar';
   }
 
   private applyLoadedData(

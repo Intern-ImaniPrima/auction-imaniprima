@@ -1,14 +1,14 @@
-<div class="admin-verification-page admin-review-page" [class.load-failed]="loadFailed()">
+<div
+  class="admin-verification-page admin-review-page"
+  [class.load-failed]="loadFailed()"
+  [class.mobile-review-open]="mobileReviewOpen()"
+>
   <header class="workspace-header">
     <div>
       <p class="eyebrow">Administrasi / Verifikasi akun</p>
       <h1>Review verifikasi</h1>
       <p>Periksa identitas buyer dan legalitas seller sebelum mengaktifkan status terverifikasi.</p>
     </div>
-    <button type="button" class="refresh-button" [disabled]="loading()" (click)="load(true)">
-      <svg lucideRefreshCw size="18"></svg>
-      <span>{{ loading() ? 'Memuat' : 'Perbarui' }}</span>
-    </button>
   </header>
 
   @if (notice()) {
@@ -189,6 +189,15 @@
     </aside>
 
     <article class="review-detail">
+      <button
+        #mobileReviewBack
+        type="button"
+        class="mobile-review-back"
+        (click)="closeMobileReview()"
+        [disabled]="reviewBusy()"
+      >
+        <svg lucideChevronLeft size="18"></svg>Kembali ke antrean
+      </button>
       @if (selectedRequest(); as request) {
         <header class="detail-header">
           <div>
@@ -541,7 +550,11 @@
           @if (isImagePreview(preview)) {
             <img [src]="preview.objectUrl" [alt]="'Pratinjau ' + preview.name" />
           } @else {
-            <iframe [src]="preview.safeUrl" [title]="'Pratinjau ' + preview.name"></iframe>
+            <div class="detail-empty">
+              <span><svg lucideFileText size="29"></svg></span>
+              <h3>Dokumen siap diunduh</h3>
+              <a [href]="preview.objectUrl" [download]="preview.name">Unduh {{ preview.name }}</a>
+            </div>
           }
         </div>
       </section>

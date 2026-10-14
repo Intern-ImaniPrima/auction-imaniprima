@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { APIResponse, expect, Page, test, TestInfo } from '@playwright/test';
+import { fillDateTime } from './helpers/date-time';
 import type {
   Asset,
   AuthData,
@@ -180,8 +181,8 @@ for (const scenario of scenarios) {
         start.setDate(start.getDate() + 7);
         start.setHours(9, 0, 0, 0);
         const end = new Date(start.getTime() + 8 * 60 * 60 * 1000);
-        await schedule.getByLabel('Mulai', { exact: true }).fill(localDateTime(start));
-        await schedule.getByLabel('Selesai', { exact: true }).fill(localDateTime(end));
+        await fillDateTime(schedule, 'Tersedia mulai', localDateTime(start));
+        await fillDateTime(schedule, 'Tersedia sampai', localDateTime(end));
         await schedule.getByLabel(scenario.rateLabel).fill('350000');
         await schedule.getByRole('button', { name: 'Simpan jadwal' }).click();
         await expect(guide).toContainText('2/4 langkah selesai');

@@ -15,14 +15,20 @@ async function loginAsSeller(page: Page): Promise<Record<string, unknown>> {
   await form.getByRole('button', { name: 'Masuk', exact: true }).click();
   await expect(page).toHaveURL(/\/assets$/);
 
-  return page.evaluate(() => {
+  const user = await page.evaluate(() => {
     const storedUser = localStorage.getItem('auction_session_user');
     if (!storedUser) throw new Error('Authenticated seller session was not found.');
     const user = JSON.parse(storedUser);
     user.verificationStatus = 'UNVERIFIED';
-    localStorage.setItem('auction_session_user', JSON.stringify(user));
     return user;
   });
+  await page.route('**/api/v1/auth/session', async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    payload.data.user.verificationStatus = 'UNVERIFIED';
+    await route.fulfill({ response, json: payload });
+  });
+  return user;
 }
 
 function pendingRequest(userId: string) {

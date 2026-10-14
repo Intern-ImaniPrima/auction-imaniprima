@@ -206,6 +206,7 @@ function createAuthEmailService(config = env, mailer = nodemailer) {
         host: config.smtpHost,
         port: config.smtpPort,
         secure: config.smtpSecure,
+        requireTLS: config.nodeEnv === 'production' && config.deploymentProfile === 'public',
         connectionTimeout: config.smtpConnectionTimeoutMs,
         socketTimeout: config.smtpSocketTimeoutMs
       };

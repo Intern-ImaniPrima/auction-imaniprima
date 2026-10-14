@@ -1,5 +1,6 @@
 const path = require('path');
 
+const env = require('../../config/env');
 const prisma = require('../../config/prisma');
 const { VERIFICATION_DECISIONS, VERIFICATION_REQUEST_STATUSES } = require('../../constants/verifications');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
@@ -72,6 +73,9 @@ async function createSubmittedRequest(userId, payload) {
 }
 
 async function submit(userId, payload) {
+  if (env.nodeEnv === 'production') {
+    throw new HttpError(410, 'Verification by document URL is disabled. Upload the document instead');
+  }
   await assertCanSubmit(userId);
   return createSubmittedRequest(userId, payload);
 }

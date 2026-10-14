@@ -1,0 +1,166 @@
+<section class="security-page" [attr.aria-busy]="busy()">
+  <header>
+    <p>{{ session.user().email }}</p>
+    <h1>Keamanan akun</h1>
+  </header>
+  @if (session.mode() !== 'api') {
+    <p role="status">Masuk dengan akun Anda untuk mengelola keamanan.</p>
+  } @else {
+    @if (error()) {
+      <p class="feedback error" role="alert">{{ error() }}</p>
+    }
+    @if (message()) {
+      <p class="feedback success" role="status">{{ message() }}</p>
+    }
+    @if (status(); as current) {
+      <div class="security-status">
+        <svg lucideShieldCheck size="28"></svg>
+        <div>
+          <h2>Autentikasi dua langkah</h2>
+          <p>
+            {{
+              current.enabled
+                ? 'Aktif'
+                : current.required
+                  ? 'Wajib untuk akun Administrator'
+                  : 'Belum aktif'
+            }}
+          </p>
+        </div>
+      </div>
+      @if (recoveryCodes().length) {
+        <section class="recovery" aria-labelledby="recovery-title">
+          <h2 id="recovery-title">Kode pemulihan sekali tampil</h2>
+          <p>
+            Setiap kode hanya berlaku satu kali. Kode ini dapat membuka akun bersama password Anda.
+          </p>
+          <ul class="recovery-codes">
+            @for (code of recoveryCodes(); track code) {
+              <li>
+                <code>{{ code }}</code>
+              </li>
+            }
+          </ul>
+          <div class="actions">
+            <button type="button" class="secondary" (click)="downloadCodes()">
+              <svg lucideDownload size="18"></svg>Unduh kode
+            </button>
+            <button type="button" (click)="acknowledgeCodes()">Saya sudah menyimpan kode</button>
+          </div>
+        </section>
+      } @else if (!current.enabled) {
+        @if (setup(); as enrollment) {
+          <section class="enrollment" aria-label="Pendaftaran autentikator">
+            <div class="authenticator">
+              <img
+                [src]="enrollment.qrCodeDataUrl"
+                alt="QR pendaftaran autentikator"
+                width="224"
+                height="224"
+              />
+              <label>Kunci manual</label
+              ><code data-testid="mfa-secret">{{ enrollment.secret }}</code>
+              <p>Berlaku hingga {{ enrollment.expiresAt | date: 'HH:mm' }}.</p>
+            </div>
+            <form [formGroup]="confirmForm" (ngSubmit)="confirm()">
+              <h2>Konfirmasi autentikator</h2>
+              <label for="mfa-confirm-code">Kode 6 digit</label
+              ><input
+                id="mfa-confirm-code"
+                formControlName="code"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                maxlength="6"
+              />
+              @if (confirmForm.controls.code.touched && confirmForm.controls.code.invalid) {
+                <small class="error">Masukkan kode 6 digit.</small>
+              }
+              <button type="submit" [disabled]="busy()">
+                <svg lucideShieldCheck size="18"></svg>Aktifkan autentikator
+              </button>
+              <button type="button" class="secondary" [disabled]="busy()" (click)="setup.set(null)">
+                Mulai ulang
+              </button>
+            </form>
+          </section>
+        } @else {
+          <form class="security-form" [formGroup]="passwordForm" (ngSubmit)="startSetup()">
+            <label for="mfa-password">Konfirmasi password</label
+            ><input
+              id="mfa-password"
+              type="password"
+              formControlName="password"
+              autocomplete="current-password"
+              maxlength="72"
+            />
+            <button type="submit" [disabled]="busy()">
+              <svg lucideShieldCheck size="18"></svg>Daftarkan autentikator
+            </button>
+          </form>
+        }
+      } @else {
+        <p>{{ current.recoveryCodesRemaining }} kode pemulihan tersedia.</p>
+        <div class="actions">
+          <button
+            type="button"
+            class="secondary"
+            [disabled]="busy()"
+            (click)="action.set('recovery')"
+          >
+            Ganti kode pemulihan
+          </button>
+          @if (!current.required) {
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="busy()"
+              (click)="action.set('disable')"
+            >
+              Nonaktifkan autentikator
+            </button>
+          }
+        </div>
+        @if (action()) {
+          <form class="security-form" [formGroup]="changeForm" (ngSubmit)="change()">
+            <h2>
+              {{ action() === 'disable' ? 'Nonaktifkan autentikator' : 'Ganti kode pemulihan' }}
+            </h2>
+            <label for="mfa-change-password">Password</label
+            ><input
+              id="mfa-change-password"
+              type="password"
+              formControlName="password"
+              autocomplete="current-password"
+              maxlength="72"
+            />
+            <label for="mfa-change-code">Kode autentikator atau pemulihan</label
+            ><input
+              id="mfa-change-code"
+              formControlName="code"
+              autocomplete="one-time-code"
+              maxlength="35"
+            />
+            <div class="actions">
+              <button type="submit" [disabled]="busy()">Konfirmasi</button
+              ><button
+                type="button"
+                class="secondary"
+                [disabled]="busy()"
+                (click)="action.set(null); changeForm.reset()"
+              >
+                Batal
+              </button>
+            </div>
+          </form>
+        }
+      }
+      @if (!session.user().mfaEnrollmentRequired && !recoveryCodes().length) {
+        <a [routerLink]="session.homeRoute()" class="back-link"
+          >Kembali ke aktivitas<svg lucideArrowRight size="18"></svg
+        ></a>
+      }
+    } @else if (busy()) {
+      <p role="status">Memuat keamanan akun...</p>
+    }
+  }
+</section>

@@ -63,7 +63,7 @@ interface LoadOptions {
     LucideX,
   ],
   templateUrl: './finance-page.html',
-  styleUrl: './finance-page.scss',
+  styleUrls: ['./finance-page.scss', './finance-mobile.scss'],
 })
 export class FinancePage implements OnInit {
   private readonly fb = inject(FormBuilder);
@@ -106,7 +106,7 @@ export class FinancePage implements OnInit {
   readonly topUpForm = this.fb.nonNullable.group({
     amount: [1000000, [Validators.required, Validators.min(1)]],
     currency: ['IDR', [Validators.required, Validators.minLength(3), Validators.maxLength(3)]],
-    description: ['Isi saldo wallet simulasi'],
+    description: ['Isi saldo wallet'],
   });
 
   readonly pendingAuctionOrders = computed(() =>
@@ -370,7 +370,7 @@ export class FinancePage implements OnInit {
     }
 
     if (description === 'Simulated wallet top up') {
-      return 'Isi saldo wallet simulasi';
+      return 'Isi saldo wallet';
     }
 
     return description;

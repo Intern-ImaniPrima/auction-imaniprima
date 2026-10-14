@@ -89,6 +89,22 @@ function createDeadlockError() {
 }
 
 describe('Availability service', () => {
+  it('publishes calendar states without private notes or reservation participants', async () => {
+    prisma.asset.findUnique.mockResolvedValue(createAsset());
+    prisma.assetAvailability.count.mockResolvedValue(1);
+    prisma.assetAvailability.findMany.mockResolvedValue([
+      createAvailability({
+        status: 'RESERVED',
+        notes: 'Private handover instructions',
+        rentalOrders: [{ buyerId }]
+      })
+    ]);
+    prisma.$transaction.mockImplementation(async (queries) => Promise.all(queries));
+    const result = await availabilityService.list(assetId, buyerAuth, { view: 'calendar', limit: 100 });
+    expect(result.items[0]).toMatchObject({ status: 'RESERVED', priceAmount: null });
+    expect(result.items[0]).not.toHaveProperty('notes');
+    expect(result.items[0]).not.toHaveProperty('rentalOrders');
+  });
   beforeEach(() => {
     jest.clearAllMocks();
     marketplaceConfigService.ensureConfig.mockResolvedValue({
@@ -135,6 +151,23 @@ describe('Availability service', () => {
       })
     });
     expect(result.id).toBe(availabilityId);
+  });
+
+  it('inherits the listing base tariff only when an availability override is omitted', async () => {
+    prisma.asset.findUnique.mockResolvedValue(
+      createAsset({ metadata: { rentalPricing: { unitPriceAmount: 250000 } } })
+    );
+    prisma.assetAvailability.findFirst.mockResolvedValue(null);
+    prisma.assetAvailability.create.mockResolvedValue(createAvailability());
+    const range = { startAt: new Date('2099-07-02T01:00:00Z'), endAt: new Date('2099-07-03T01:00:00Z') };
+    await availabilityService.create(assetId, vendorAuth, createUser(), range);
+    expect(prisma.assetAvailability.create).toHaveBeenLastCalledWith({
+      data: expect.objectContaining({ priceAmount: 250000 })
+    });
+    await availabilityService.create(assetId, vendorAuth, createUser(), { ...range, priceAmount: 300000 });
+    expect(prisma.assetAvailability.create).toHaveBeenLastCalledWith({
+      data: expect.objectContaining({ priceAmount: 300000 })
+    });
   });
 
   it('uses the configured currency when creating availability without a currency', async () => {

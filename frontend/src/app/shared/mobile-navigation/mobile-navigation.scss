@@ -1,0 +1,144 @@
+:host {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  :host {
+    display: block;
+  }
+
+  .mobile-navigation {
+    position: fixed;
+    z-index: 40;
+    inset: auto 0 0;
+    display: flex;
+    min-height: 68px;
+    padding: 5px 8px calc(5px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--ui-border);
+    background: var(--ui-surface);
+  }
+
+  .mobile-navigation a,
+  .mobile-navigation button {
+    flex: 1;
+    min-width: 0;
+    min-height: 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border: 0;
+    padding: 5px 2px;
+    background: transparent;
+    color: var(--ui-text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .mobile-navigation .active {
+    color: var(--ui-tracking);
+    font-weight: 800;
+  }
+  .mobile-navigation .active svg {
+    stroke-width: 2.5;
+  }
+
+  .mobile-account-dialog {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: 560px;
+    max-height: 85dvh;
+    margin: 0 auto;
+    border: 0;
+    border-radius: 8px 8px 0 0;
+    padding: 0;
+    background: var(--ui-surface);
+    color: var(--ui-ink);
+    overscroll-behavior: contain;
+  }
+
+  .mobile-account-dialog::backdrop {
+    background: rgb(18 36 33 / 45%);
+  }
+  .account-sheet {
+    padding: 24px 20px calc(22px + env(safe-area-inset-bottom, 0px));
+  }
+  .account-sheet header {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  .account-sheet header > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .account-sheet h2 {
+    margin: 0;
+    font-size: 21px;
+    overflow-wrap: anywhere;
+  }
+  .account-sheet p {
+    margin: 5px 0 0;
+    color: var(--ui-text-secondary);
+    font-size: 14px;
+  }
+  .close-account {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    background: transparent;
+    color: var(--ui-text-secondary);
+  }
+  .account-sheet nav {
+    display: grid;
+    margin-top: 24px;
+  }
+  .account-sheet nav a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 56px;
+    border-bottom: 1px solid var(--ui-border);
+    color: var(--ui-ink);
+    font-size: 15px;
+    text-decoration: none;
+  }
+  .account-sheet nav a > svg {
+    flex-shrink: 0;
+    color: var(--ui-brand);
+  }
+  .account-sheet nav a > svg:last-child {
+    margin-left: auto;
+  }
+  .account-sheet .account-email {
+    margin-top: 24px;
+    overflow-wrap: anywhere;
+  }
+  .account-logout {
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    margin-top: 12px;
+    border: 0;
+    border-radius: 6px;
+    padding: 0 14px;
+    color: var(--ui-danger);
+    background: var(--ui-danger-bg);
+    font-weight: 700;
+    cursor: pointer;
+  }
+}
+
+@media print {
+  :host {
+    display: none;
+  }
+}

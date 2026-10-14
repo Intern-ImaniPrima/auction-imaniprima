@@ -1,0 +1,117 @@
+<nav class="mobile-navigation" aria-label="Navigasi mobile">
+  @for (destination of destinations(); track destination.path) {
+    <a
+      [routerLink]="destination.path"
+      [class.active]="isActive(destination)"
+      [attr.aria-current]="isActive(destination) ? 'page' : null"
+    >
+      @switch (destination.icon) {
+        @case ('catalog') {
+          <svg lucideBoxes size="22"></svg>
+        }
+        @case ('requests') {
+          <svg lucideGavel size="22"></svg>
+        }
+        @case ('orders') {
+          <svg lucideClipboardList size="22"></svg>
+        }
+        @case ('wallet') {
+          <svg lucideWalletCards size="22"></svg>
+        }
+        @case ('home') {
+          <svg lucideLayoutDashboard size="22"></svg>
+        }
+        @case ('review') {
+          <svg lucideBoxes size="22"></svg>
+        }
+        @case ('verification') {
+          <svg lucideShieldCheck size="22"></svg>
+        }
+      }
+      <span>{{ destination.label }}</span>
+    </a>
+  }
+  <button
+    type="button"
+    (click)="openAccount()"
+    aria-haspopup="dialog"
+    [class.active]="isAccountActive()"
+  >
+    <svg lucideUserRound size="22"></svg
+    ><span>{{ session.hasRole('ADMIN') ? 'Menu' : 'Akun' }}</span>
+  </button>
+</nav>
+
+<dialog
+  #accountDialog
+  class="mobile-account-dialog"
+  aria-labelledby="mobile-account-title"
+  (click)="onBackdropClick($event)"
+>
+  <section class="account-sheet">
+    <header>
+      <div>
+        <h2 id="mobile-account-title">{{ session.user().name }}</h2>
+        <p>
+          {{
+            session.hasRole('ADMIN')
+              ? 'Administrator'
+              : session.hasRole('VENDOR')
+                ? 'Seller'
+                : 'Buyer'
+          }}
+        </p>
+      </div>
+      <button
+        type="button"
+        class="close-account"
+        (click)="closeAccount()"
+        aria-label="Tutup menu akun"
+        autofocus
+      >
+        <svg lucideX size="22"></svg>
+      </button>
+    </header>
+    <nav aria-label="Menu akun mobile">
+      <a routerLink="/account/security"
+        ><svg lucideShieldCheck size="20"></svg>Keamanan akun<svg lucideChevronRight size="18"></svg
+      ></a>
+      @if (session.hasRole('ADMIN')) {
+        <a routerLink="/dashboard"
+          ><svg lucideLayoutDashboard size="20"></svg>Ringkasan<svg
+            lucideChevronRight
+            size="18"
+          ></svg
+        ></a>
+        <a routerLink="/admin/configuration"
+          ><svg lucideSettings2 size="20"></svg>Konfigurasi marketplace<svg
+            lucideChevronRight
+            size="18"
+          ></svg
+        ></a>
+      } @else {
+        <a routerLink="/verifications"
+          ><svg lucideShieldCheck size="20"></svg>Status verifikasi akun<svg
+            lucideChevronRight
+            size="18"
+          ></svg
+        ></a>
+      }
+      @if (session.mode() === 'api' && !session.user().emailVerifiedAt) {
+        <a routerLink="/account/email-verification"
+          ><svg lucideShieldCheck size="20"></svg>Verifikasi email<svg
+            lucideChevronRight
+            size="18"
+          ></svg
+        ></a>
+      }
+      <a routerLink="/notifications"
+        ><svg lucideBell size="20"></svg>Notifikasi<svg lucideChevronRight size="18"></svg
+      ></a>
+    </nav>
+    <p class="account-email">{{ session.user().email }}</p>
+    <button class="account-logout" type="button" (click)="endSession()">
+      <svg lucideLogOut size="20"></svg>Keluar
+    </button>
+  </section>
+</dialog>

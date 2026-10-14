@@ -21,6 +21,10 @@
       <span>Akun aktif: {{ session.user().name }}</span>
     </div>
 
+    @if (error()) {
+      <p class="feedback error" role="alert">{{ error() }}</p>
+    }
+
     <div class="button-row">
       <button type="button" class="btn secondary" (click)="changeSession()">
         <svg lucideUserRound size="17"></svg>

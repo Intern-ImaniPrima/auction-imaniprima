@@ -1,608 +1,660 @@
 /* Requests and reverse-auction bidding */
 @mixin requests {
-:host {
-  --seller-line: #d7e1de;
-  --seller-soft: #edf4f1;
-  --seller-ink: #122421;
-  --seller-muted: #5d726e;
-}
+  :host {
+    --seller-line: #d7e1de;
+    --seller-soft: #edf4f1;
+    --seller-ink: #122421;
+    --seller-muted: #5d726e;
+  }
 
-:host-context(.seller-shell) .seller-requests-page {
-  gap: 30px;
-}
+  :host-context(.seller-shell) .seller-requests-page {
+    gap: 30px;
+  }
 
-:host-context(.seller-shell) .seller-requests-page .workspace-header h1 {
-  font-size: 36px;
-  line-height: 1.2;
-}
+  :host-context(.seller-shell) .seller-requests-page .workspace-header h1 {
+    font-size: 36px;
+    line-height: 1.2;
+  }
 
-:host-context(.seller-shell) .seller-requests-page .header-copy {
-  margin-top: 10px;
-  font-size: 16px;
-}
+  :host-context(.seller-shell) .seller-requests-page .header-copy {
+    margin-top: 10px;
+    font-size: 16px;
+  }
 
-:host-context(.seller-shell) .seller-requests-page :is(
-    .eyebrow,
-    .detail-kicker > span:first-child,
-    .commercial-summary span,
-    .commercial-summary small
-  ) {
-  font-size: 12px;
-}
+  :host-context(.seller-shell)
+    .seller-requests-page
+    :is(
+      .eyebrow,
+      .detail-kicker > span:first-child,
+      .commercial-summary span,
+      .commercial-summary small
+    ) {
+    font-size: 12px;
+  }
 
-:host-context(.seller-shell) .request-tabs {
-  min-height: 52px;
-  gap: 18px;
-  border: 0;
-  border-bottom: 1px solid var(--seller-line);
-  border-radius: 0;
-  padding: 0;
-  background: transparent;
-}
+  :host-context(.seller-shell) .request-tabs {
+    min-height: 52px;
+    gap: 18px;
+    border: 0;
+    border-bottom: 1px solid var(--seller-line);
+    border-radius: 0;
+    padding: 0;
+    background: transparent;
+  }
 
-:host-context(.seller-shell) .request-tabs button {
-  min-height: 52px;
-  margin-bottom: -1px;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  padding-inline: 8px;
-  font-size: 14px;
-}
+  :host-context(.seller-shell) .request-tabs button {
+    min-height: 52px;
+    margin-bottom: -1px;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    padding-inline: 8px;
+    font-size: 14px;
+  }
 
-:host-context(.seller-shell) .request-tabs button.active {
-  border-bottom-color: #17685d;
-  background: transparent;
-}
+  :host-context(.seller-shell) .request-tabs button.active {
+    border-bottom-color: #17685d;
+    background: transparent;
+  }
 
-:host-context(.seller-shell) .opportunity-tools {
-  gap: 18px;
-}
+  :host-context(.seller-shell) .opportunity-tools {
+    gap: 18px;
+  }
 
-:host-context(.seller-shell) .opportunity-filters {
-  border-color: #cbd8d5;
-}
+  :host-context(.seller-shell) .opportunity-filters {
+    border-color: #cbd8d5;
+  }
 
-:host-context(.seller-shell) .opportunity-card {
-  min-height: 224px;
-  grid-template-columns: minmax(360px, 1.45fr) minmax(220px, 0.7fr) minmax(190px, 0.55fr) minmax(210px, 0.6fr);
-  border-color: #cbd8d5;
-  border-radius: 5px;
-}
+  :host-context(.seller-shell) .opportunity-card {
+    min-height: 224px;
+    grid-template-columns: minmax(360px, 1.45fr) minmax(220px, 0.7fr) minmax(190px, 0.55fr) minmax(
+        210px,
+        0.6fr
+      );
+    border-color: #cbd8d5;
+    border-radius: 5px;
+  }
 
-:host-context(.seller-shell) .opportunity-card::before {
-  width: 4px;
-}
+  :host-context(.seller-shell) .opportunity-card::before {
+    width: 4px;
+  }
 
-:host-context(.seller-shell) .card-topline {
-  padding: 26px 28px 0 30px;
-}
+  :host-context(.seller-shell) .card-topline {
+    padding: 26px 28px 0 30px;
+  }
 
-:host-context(.seller-shell) .opportunity-card h2 {
-  margin: 14px 28px 0 30px;
-  font-size: 22px;
-}
+  :host-context(.seller-shell) .opportunity-card h2 {
+    margin: 14px 28px 0 30px;
+    font-size: 22px;
+  }
 
-:host-context(.seller-shell) .buyer-line {
-  margin-inline: 30px 28px;
-  font-size: 13px;
-}
+  :host-context(.seller-shell) .buyer-line {
+    margin-inline: 30px 28px;
+    font-size: 13px;
+  }
 
-:host-context(.seller-shell) .opportunity-card > p {
-  margin: 15px 28px 26px 30px;
-  font-size: 14px;
-  line-height: 1.6;
-}
+  :host-context(.seller-shell) .opportunity-card > p {
+    margin: 15px 28px 26px 30px;
+    font-size: 14px;
+    line-height: 1.6;
+  }
 
-:host-context(.seller-shell) .card-facts,
-:host-context(.seller-shell) .opportunity-card > footer,
-:host-context(.seller-shell) .card-actions {
-  border-left: 0;
-  background: #fff;
-}
+  :host-context(.seller-shell) .card-facts,
+  :host-context(.seller-shell) .opportunity-card > footer,
+  :host-context(.seller-shell) .card-actions {
+    border-left: 0;
+    background: #fff;
+  }
 
-:host-context(.seller-shell) .card-facts > div {
-  padding-inline: 24px;
-}
+  :host-context(.seller-shell) .card-facts > div {
+    padding-inline: 24px;
+  }
 
-:host-context(.seller-shell) .card-facts > div:first-child {
-  border-bottom-color: #e5ebe9;
-}
+  :host-context(.seller-shell) .card-facts > div:first-child {
+    border-bottom-color: #e5ebe9;
+  }
 
-:host-context(.seller-shell) .opportunity-card > footer {
-  border-left: 1px solid #e2e9e7;
-}
+  :host-context(.seller-shell) .opportunity-card > footer {
+    border-left: 1px solid #e2e9e7;
+  }
 
-:host-context(.seller-shell) .card-actions {
-  padding-inline: 18px 22px;
-}
+  :host-context(.seller-shell) .card-actions {
+    padding-inline: 18px 22px;
+  }
 
-:host-context(.seller-shell) .commercial-summary {
-  border: 0;
-  border-block: 1px solid var(--seller-line);
-  border-radius: 0;
-  background: transparent;
-}
+  :host-context(.seller-shell) .commercial-summary {
+    border: 0;
+    border-block: 1px solid var(--seller-line);
+    border-radius: 0;
+    background: transparent;
+  }
 
-:host-context(.seller-shell) .commercial-summary > div {
-  min-height: 110px;
-  border-right-color: #e1e8e6;
-  padding-inline: 24px;
-}
+  :host-context(.seller-shell) .commercial-summary > div {
+    min-height: 110px;
+    border-right-color: #e1e8e6;
+    padding-inline: 24px;
+  }
 
-:host-context(.seller-shell) .detail-layout {
-  gap: 30px;
-}
+  :host-context(.seller-shell) .detail-layout {
+    gap: 30px;
+  }
 
-:host-context(.seller-shell) .detail-content {
-  border: 0;
-  border-radius: 0;
-}
+  :host-context(.seller-shell) .detail-content {
+    border: 0;
+    border-radius: 0;
+  }
 
-:host-context(.seller-shell) .detail-section {
-  padding: 30px;
-  border-bottom-color: #dfe7e4;
-}
+  :host-context(.seller-shell) .detail-section {
+    padding: 30px;
+    border-bottom-color: #dfe7e4;
+  }
 
-:host-context(.seller-shell) .specification-list {
-  border-inline: 0;
-  border-radius: 0;
-}
+  :host-context(.seller-shell) .specification-list {
+    border-inline: 0;
+    border-radius: 0;
+  }
 
-:host-context(.seller-shell) :is(.match-panel, .own-bid-panel) {
-  border: 0;
-  border-radius: 5px;
-  padding: 24px;
-}
+  :host-context(.seller-shell) :is(.match-panel, .own-bid-panel) {
+    border: 0;
+    border-radius: 5px;
+    padding: 24px;
+  }
 
-:host-context(.seller-shell) .match-panel {
-  background: var(--seller-soft);
-}
+  :host-context(.seller-shell) .match-panel {
+    background: var(--seller-soft);
+  }
 
-:host-context(.seller-shell) .own-bid-panel {
-  border-top: 3px solid #d6a038;
-}
+  :host-context(.seller-shell) .own-bid-panel {
+    border-top: 3px solid #d6a038;
+  }
 
-:host-context(.seller-shell) .bid-composer {
-  border: 0;
-  border-radius: 0;
-}
+  :host-context(.seller-shell) .bid-composer {
+    border: 0;
+    border-radius: 0;
+  }
 
-:host-context(.seller-shell) .bid-composer > section {
-  gap: 22px;
-  padding: 30px;
-  border-bottom-color: #dfe7e4;
-}
+  :host-context(.seller-shell) .bid-composer > section {
+    gap: 22px;
+    padding: 30px;
+    border-bottom-color: #dfe7e4;
+  }
 
-:host-context(.seller-shell) .bid-composer > footer {
-  min-height: 84px;
-  padding-inline: 30px;
-  background: #f0f4f2;
-}
+  :host-context(.seller-shell) .bid-composer > footer {
+    min-height: 84px;
+    padding-inline: 30px;
+    background: #f0f4f2;
+  }
 
-:host-context(.seller-shell) .selected-listing {
-  border: 0;
-  border-left: 4px solid #0c8769;
-  border-radius: 4px;
-  padding: 16px;
-}
+  :host-context(.seller-shell) .selected-listing {
+    border: 0;
+    border-left: 4px solid #0c8769;
+    border-radius: 4px;
+    padding: 16px;
+  }
 
-:host-context(.seller-shell) .bid-review {
-  border: 0;
-  border-top: 4px solid #d6a038;
-  background: #315f62;
-}
+  :host-context(.seller-shell) .bid-review {
+    border: 0;
+    border-top: 4px solid #d6a038;
+    background: #315f62;
+  }
 }
 
 /* Listing detail and publication setup */
 @mixin listing {
-:host {
-  --seller-line: #d7e1de;
-  --seller-soft: #edf4f1;
-  --seller-ink: #122421;
-  --seller-muted: #5d726e;
-}
+  :host {
+    --seller-line: #d7e1de;
+    --seller-soft: #edf4f1;
+    --seller-ink: #122421;
+    --seller-muted: #5d726e;
+  }
 
-:host-context(.seller-shell) .listing-detail-page {
-  gap: 30px;
-}
+  :host-context(.seller-shell) .listing-detail-page {
+    gap: 30px;
+  }
 
-:host-context(.seller-shell) .listing-detail-page .listing-heading h1 {
-  font-size: 34px;
-}
+  :host-context(.seller-shell) .listing-detail-page .listing-heading h1 {
+    font-size: 34px;
+  }
 
-:host-context(.seller-shell) .listing-detail-page .status-band {
-  min-height: 82px;
-  border-left-width: 4px;
-  background: var(--seller-soft);
-}
+  :host-context(.seller-shell) .listing-detail-page .status-band {
+    min-height: 82px;
+    border-left-width: 4px;
+    background: var(--seller-soft);
+  }
 
-:host-context(.seller-shell) .listing-detail-page .overview-layout {
-  gap: 32px;
-}
+  :host-context(.seller-shell) .listing-detail-page .overview-layout {
+    gap: 32px;
+  }
 
-:host-context(.seller-shell) .listing-detail-page :is(.information-section, .listing-editor, .agenda-section) {
-  border: 0;
-  border-radius: 0;
-  padding: 28px 0;
-  background: transparent;
-}
+  :host-context(.seller-shell)
+    .listing-detail-page
+    :is(.information-section, .listing-editor, .agenda-section) {
+    border: 0;
+    border-radius: 0;
+    padding: 28px 0;
+    background: transparent;
+  }
 
-:host-context(.seller-shell) .listing-detail-page .information-section + .information-section {
-  margin-top: 4px;
-  border-top: 1px solid var(--seller-line);
-}
+  :host-context(.seller-shell) .listing-detail-page .information-section + .information-section {
+    margin-top: 4px;
+    border-top: 1px solid var(--seller-line);
+  }
 
-:host-context(.seller-shell) .listing-detail-page :is(.facts-grid, .specification-list) div:nth-child(odd) {
-  border-right: 0;
-}
+  :host-context(.seller-shell)
+    .listing-detail-page
+    :is(.facts-grid, .specification-list)
+    div:nth-child(odd) {
+    border-right: 0;
+  }
 
-:host-context(.seller-shell) .listing-detail-page :is(.facts-grid, .specification-list) div {
-  min-height: 82px;
-  padding-block: 17px;
-}
+  :host-context(.seller-shell) .listing-detail-page :is(.facts-grid, .specification-list) div {
+    min-height: 82px;
+    padding-block: 17px;
+  }
 
-:host-context(.seller-shell) .listing-detail-page .readiness-panel {
-  border: 0;
-  border-top: 4px solid #17685d;
-  padding: 24px;
-  background: #e7f0ed;
-  color: var(--seller-ink);
-}
+  :host-context(.seller-shell) .listing-detail-page .readiness-panel {
+    border: 0;
+    border-top: 4px solid #17685d;
+    padding: 24px;
+    background: #e7f0ed;
+    color: var(--seller-ink);
+  }
 
-:host-context(.seller-shell) .listing-detail-page .readiness-panel :is(header p, header strong, li, li.complete) {
-  color: var(--seller-ink);
-}
+  :host-context(.seller-shell)
+    .listing-detail-page
+    .readiness-panel
+    :is(header p, header strong, li, li.complete) {
+    color: var(--seller-ink);
+  }
 
-:host-context(.seller-shell) .listing-detail-page .readiness-panel .progress-track {
-  background: #cddbd7;
-}
+  :host-context(.seller-shell) .listing-detail-page .readiness-panel .progress-track {
+    background: #cddbd7;
+  }
 
-:host-context(.seller-shell) .listing-detail-page .readiness-panel .progress-track span {
-  background: #17685d;
-}
+  :host-context(.seller-shell) .listing-detail-page .readiness-panel .progress-track span {
+    background: #17685d;
+  }
 
-:host-context(.seller-shell) .listing-detail-page .lifecycle-panel {
-  border: 0;
-  border-top: 1px solid var(--seller-line);
-  border-radius: 0;
-  padding: 24px 0;
-  background: transparent;
-}
+  :host-context(.seller-shell) .listing-detail-page .lifecycle-panel {
+    border: 0;
+    border-top: 1px solid var(--seller-line);
+    border-radius: 0;
+    padding: 24px 0;
+    background: transparent;
+  }
 
-:host-context(.seller-shell) .listing-detail-page .media-item {
-  border-color: #d3dfdc;
-  box-shadow: none;
-}
+  :host-context(.seller-shell) .listing-detail-page .media-item {
+    border-color: #d3dfdc;
+    box-shadow: none;
+  }
 }
 
 /* Incoming orders */
 @mixin orders {
-:host {
-  --seller-line: #d7e1de;
-  --seller-soft: #edf4f1;
-  --seller-ink: #122421;
-  --seller-muted: #5d726e;
-}
+  :host {
+    --seller-line: #d7e1de;
+    --seller-soft: #edf4f1;
+    --seller-ink: #122421;
+    --seller-muted: #5d726e;
+  }
 
-:host-context(.seller-shell) .orders-page.seller-view {
-  max-width: 1280px;
-}
+  :host-context(.seller-shell) .orders-page.seller-view {
+    max-width: 1280px;
+  }
 
-:host-context(.seller-shell) .orders-page.seller-view .orders-header h1 {
-  font-size: 36px;
-  line-height: 1.2;
-}
+  :host-context(.seller-shell) .orders-page.seller-view .orders-header h1 {
+    font-size: 36px;
+    line-height: 1.2;
+  }
 
-:host-context(.seller-shell) .seller-order-brief {
-  min-height: 132px;
-  margin-top: 32px;
-  border: 0;
-  border-left: 4px solid #17685d;
-  border-radius: 0;
-  padding: 26px 30px;
-  background: var(--seller-soft);
-}
+  :host-context(.seller-shell) .seller-order-brief {
+    min-height: 132px;
+    margin-top: 32px;
+    border: 0;
+    border-left: 4px solid #17685d;
+    border-radius: 0;
+    padding: 26px 30px;
+    background: var(--seller-soft);
+  }
 
-:host-context(.seller-shell) .seller-order-brief > div > strong {
-  font-size: 24px;
-}
+  :host-context(.seller-shell) .seller-order-brief > div > strong {
+    font-size: 24px;
+  }
 
-:host-context(.seller-shell) .orders-page.seller-view .order-controls {
-  min-height: 70px;
-  margin-top: 26px;
-  border: 0;
-  border-bottom: 1px solid var(--seller-line);
-  border-radius: 0;
-  padding: 6px 0 12px;
-  background: transparent;
-}
+  :host-context(.seller-shell) .orders-page.seller-view .order-controls {
+    min-height: 70px;
+    margin-top: 26px;
+    border: 0;
+    border-bottom: 1px solid var(--seller-line);
+    border-radius: 0;
+    padding: 6px 0 12px;
+    background: transparent;
+  }
 
-:host-context(.seller-shell) .orders-page.seller-view .status-tabs button.active {
-  background: #e3efeb;
-}
+  :host-context(.seller-shell) .orders-page.seller-view .status-tabs button.active {
+    background: #e3efeb;
+  }
 
-:host-context(.seller-shell) .orders-page.seller-view .order-list {
-  gap: 18px;
-}
+  :host-context(.seller-shell) .orders-page.seller-view .order-list {
+    gap: 18px;
+  }
 
-:host-context(.seller-shell) .orders-page.seller-view .order-card {
-  border-width: 1px;
-  border-left-width: 4px;
-  border-radius: 5px;
-}
+  :host-context(.seller-shell) .orders-page.seller-view .order-card {
+    border-width: 1px;
+    border-left-width: 4px;
+    border-radius: 5px;
+  }
 
-:host-context(.seller-shell) .orders-page.seller-view .card-topline {
-  min-height: 54px;
-  padding-inline: 20px;
-  background: transparent;
-}
+  :host-context(.seller-shell) .orders-page.seller-view .card-topline {
+    min-height: 54px;
+    padding-inline: 20px;
+    background: transparent;
+  }
 
-:host-context(.seller-shell) .orders-page.seller-view .order-card-body {
-  min-height: 132px;
-  padding: 24px 20px;
-}
+  :host-context(.seller-shell) .orders-page.seller-view .order-card-body {
+    min-height: 132px;
+    padding: 24px 20px;
+  }
 
-:host-context(.seller-shell) .orders-page.seller-view .status-context {
-  border-top: 0;
-  padding-block: 14px;
-  background: #edf4f1;
-}
+  :host-context(.seller-shell) .orders-page.seller-view .status-context {
+    border-top: 0;
+    padding-block: 14px;
+    background: #edf4f1;
+  }
 
-:host-context(.seller-shell) .orders-page.seller-view .fulfillment-progress {
-  min-height: 72px;
-  border-top-color: #e2e9e7;
-  background: #fafcfb;
-}
+  :host-context(.seller-shell) .orders-page.seller-view .fulfillment-progress {
+    min-height: 72px;
+    border-top-color: #e2e9e7;
+    background: #fafcfb;
+  }
 }
 
 /* Rental and reverse-auction fulfillment details */
 @mixin details {
-:host {
-  --seller-line: #d7e1de;
-  --seller-soft: #edf4f1;
-  --seller-ink: #122421;
-  --seller-muted: #5d726e;
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) {
-  width: min(100%, 1240px);
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) .order-header h1 {
-  font-size: 34px;
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) .order-flow {
-  min-height: 108px;
-  margin-bottom: 28px;
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) :is(.status-banner, .confirmation-banner) {
-  border-left-width: 4px;
-  border-radius: 4px;
-  background: var(--seller-soft);
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) .order-layout {
-  grid-template-columns: minmax(0, 1fr) 350px;
-  gap: 34px;
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) :is(.order-summary, .timeline-section) {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) .order-summary {
-  padding: 28px 0;
-  border-top: 1px solid var(--seller-line);
-  border-left: 0;
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) .section-heading > span {
-  background: transparent;
-  color: #17685d;
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) :is(.action-panel, .payment-panel) {
-  border: 0;
-  border-top: 4px solid #17685d;
-  padding: 26px;
-  background: #e6efec;
-  color: var(--seller-ink);
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) :is(.action-panel-icon, .seller-status > span) {
-  background: transparent;
-  color: #17685d;
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) :is(
-    .panel-eyebrow,
-    .seller-status > p:first-of-type
-  ) {
-  color: #17685d;
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) :is(
-    .action-panel h2,
-    .seller-status h2,
-    .sidebar-facts dd
-  ) {
-  color: var(--seller-ink);
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) :is(
-    .action-panel > p:not(.panel-eyebrow),
-    .seller-status > p:last-child,
-    .sidebar-facts dt
-  ) {
-  color: var(--seller-muted);
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) :is(.fulfillment-facts, .seller-readiness) {
-  background: #d5e3df;
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) .fulfillment-facts :is(span, svg) {
-  color: #244a4e;
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) :is(.inline-verification, .payment-success) {
-  color: #0c725b !important;
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) .seller-readiness > span {
-  background: transparent;
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) .seller-readiness :is(small, strong) {
-  color: var(--seller-ink);
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) :is(
-    .receipt-action,
-    .admin-receipt-action
-  ) {
-  border-color: #8ba8a0;
-  color: #244a4e;
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) :is(
-    .complete-action,
-    .admin-complete.full
-  ) {
-  border-color: #305e63;
-  background: #305e63;
-  color: #fff;
-}
-
-:host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) :is(
-    .completion-window-note,
-    .simulation-note
-  ) {
-  border-color: #c9d8d4;
-  background: transparent;
-  color: var(--seller-muted);
-}
-}
-
-@mixin responsive {
-@media (max-width: 1120px) {
-  :host-context(.seller-shell) .opportunity-card {
-    grid-template-columns: minmax(0, 1.3fr) minmax(210px, 0.7fr);
+  :host {
+    --seller-line: #d7e1de;
+    --seller-soft: #edf4f1;
+    --seller-ink: #122421;
+    --seller-muted: #5d726e;
   }
 
-  :host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) .order-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 760px) {
-  :host-context(.seller-shell) .seller-requests-page .workspace-header h1,
-  :host-context(.seller-shell) .orders-page.seller-view .orders-header h1,
-  :host-context(.seller-shell) .listing-detail-page .listing-heading h1,
-  :host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) .order-header h1 {
-    font-size: 28px;
+  :host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) {
+    width: min(100%, 1240px);
   }
 
-  :host-context(.seller-shell) .request-tabs {
-    overflow-x: auto;
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    .order-header
+    h1 {
+    font-size: 34px;
   }
 
-  :host-context(.seller-shell) .opportunity-card {
-    display: block;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    .order-flow {
+    min-height: 108px;
+    margin-bottom: 28px;
   }
 
-  :host-context(.seller-shell) :is(
-      .card-topline,
-      .opportunity-card h2,
-      .buyer-line,
-      .opportunity-card > p,
-      .card-facts,
-      .opportunity-card > footer,
-      .card-actions
-    ) {
-    grid-column: 1;
-    grid-row: auto;
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    :is(.status-banner, .confirmation-banner) {
+    border-left-width: 4px;
+    border-radius: 4px;
+    background: var(--seller-soft);
   }
 
-  :host-context(.seller-shell) .card-topline {
-    padding: 22px 22px 0 25px;
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    .order-layout {
+    grid-template-columns: minmax(0, 1fr) 350px;
+    gap: 34px;
   }
 
-  :host-context(.seller-shell) .opportunity-card h2 {
-    margin: 14px 22px 0 25px;
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    :is(.order-summary, .timeline-section) {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
   }
 
-  :host-context(.seller-shell) .buyer-line {
-    margin-inline: 25px 22px;
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    .timeline-section {
+    padding: 24px;
+    border: 1px solid var(--seller-line);
+    border-radius: 6px;
+    background: #ffffff;
   }
 
-  :host-context(.seller-shell) .opportunity-card > p {
-    margin: 15px 22px 22px 25px;
-  }
-
-  :host-context(.seller-shell) .card-facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    margin-inline: 24px;
-    border-block: 1px solid #dfe7e4;
-    border-top-color: #dfe7e4;
-  }
-
-  :host-context(.seller-shell) .card-facts > div {
-    min-height: 92px;
-    padding: 18px 6px;
-  }
-
-  :host-context(.seller-shell) .card-facts > div:first-child {
-    border-right: 1px solid #dfe7e4;
-    border-bottom: 0;
-    padding-right: 18px;
-  }
-
-  :host-context(.seller-shell) .card-facts > div:last-child {
-    padding-left: 18px;
-  }
-
-  :host-context(.seller-shell) .card-facts strong {
-    overflow: visible;
-    line-height: 1.45;
-    text-overflow: clip;
-    white-space: normal;
-  }
-
-  :host-context(.seller-shell) :is(.opportunity-card > footer, .card-actions) {
-    align-items: flex-start;
-    flex-direction: column;
-    padding: 20px 24px;
-  }
-
-  :host-context(.seller-shell) :is(.opportunity-card > footer, .card-actions) {
-    border-top: 0;
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    .order-summary {
+    padding: 28px 0;
+    border-top: 1px solid var(--seller-line);
     border-left: 0;
   }
 
-  :host-context(.seller-shell) .card-actions a {
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    .section-heading
+    > span {
+    background: transparent;
+    color: #17685d;
+  }
+
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    :is(.action-panel, .payment-panel) {
+    border: 0;
+    border-top: 4px solid #17685d;
+    padding: 26px;
+    background: #e6efec;
+    color: var(--seller-ink);
+  }
+
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    :is(.action-panel-icon, .seller-status > span) {
+    background: transparent;
+    color: #17685d;
+  }
+
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    :is(.panel-eyebrow, .seller-status > p:first-of-type) {
+    color: #17685d;
+  }
+
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    :is(.action-panel h2, .seller-status h2, .sidebar-facts dd) {
+    color: var(--seller-ink);
+  }
+
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    :is(.action-panel > p:not(.panel-eyebrow), .seller-status > p:last-child, .sidebar-facts dt) {
+    color: var(--seller-muted);
+  }
+
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    :is(.fulfillment-facts, .seller-readiness) {
+    background: #d5e3df;
+  }
+
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    .fulfillment-facts
+    :is(span, svg) {
+    color: #244a4e;
+  }
+
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    :is(.inline-verification, .payment-success) {
+    color: #0c725b !important;
+  }
+
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    .seller-readiness
+    > span {
+    background: transparent;
+  }
+
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    .seller-readiness
+    :is(small, strong) {
+    color: var(--seller-ink);
+  }
+
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    :is(.receipt-action, .admin-receipt-action) {
+    border-color: #8ba8a0;
+    color: #244a4e;
+  }
+
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    :is(.complete-action, .admin-complete.full) {
     border-color: #305e63;
+    background: #305e63;
+    color: #fff;
   }
 
-  :host-context(.seller-shell) .seller-order-brief {
-    padding: 24px 20px;
-  }
-
-  :host-context(.seller-shell) .orders-page.seller-view .order-controls {
-    padding-bottom: 16px;
-  }
-
-  :host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) :is(
-      .action-panel,
-      .payment-panel
-    ) {
-    padding: 22px;
+  :host-context(.seller-shell)
+    :is(.rental-order-page.seller-view, .order-page.seller-view)
+    :is(.completion-window-note, .simulation-note) {
+    border-color: #c9d8d4;
+    background: transparent;
+    color: var(--seller-muted);
   }
 }
+
+@mixin responsive {
+  @media (max-width: 1120px) {
+    :host-context(.seller-shell) .opportunity-card {
+      grid-template-columns: minmax(0, 1.3fr) minmax(210px, 0.7fr);
+    }
+
+    :host-context(.seller-shell)
+      :is(.rental-order-page.seller-view, .order-page.seller-view)
+      .order-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (max-width: 760px) {
+    :host-context(.seller-shell) .seller-requests-page .workspace-header h1,
+    :host-context(.seller-shell) .orders-page.seller-view .orders-header h1,
+    :host-context(.seller-shell) .listing-detail-page .listing-heading h1,
+    :host-context(.seller-shell)
+      :is(.rental-order-page.seller-view, .order-page.seller-view)
+      .order-header
+      h1 {
+      font-size: 28px;
+    }
+
+    :host-context(.seller-shell) .request-tabs {
+      overflow-x: auto;
+    }
+
+    :host-context(.seller-shell) .opportunity-card {
+      display: block;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto;
+    }
+
+    :host-context(.seller-shell)
+      :is(
+        .card-topline,
+        .opportunity-card h2,
+        .buyer-line,
+        .opportunity-card > p,
+        .card-facts,
+        .opportunity-card > footer,
+        .card-actions
+      ) {
+      grid-column: 1;
+      grid-row: auto;
+    }
+
+    :host-context(.seller-shell) .card-topline {
+      padding: 22px 22px 0 25px;
+    }
+
+    :host-context(.seller-shell) .opportunity-card h2 {
+      margin: 14px 22px 0 25px;
+    }
+
+    :host-context(.seller-shell) .buyer-line {
+      margin-inline: 25px 22px;
+    }
+
+    :host-context(.seller-shell) .opportunity-card > p {
+      margin: 15px 22px 22px 25px;
+    }
+
+    :host-context(.seller-shell) .card-facts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      margin-inline: 24px;
+      border-block: 1px solid #dfe7e4;
+      border-top-color: #dfe7e4;
+    }
+
+    :host-context(.seller-shell) .card-facts > div {
+      min-height: 92px;
+      padding: 18px 6px;
+    }
+
+    :host-context(.seller-shell) .card-facts > div:first-child {
+      border-right: 1px solid #dfe7e4;
+      border-bottom: 0;
+      padding-right: 18px;
+    }
+
+    :host-context(.seller-shell) .card-facts > div:last-child {
+      padding-left: 18px;
+    }
+
+    :host-context(.seller-shell) .card-facts strong {
+      overflow: visible;
+      line-height: 1.45;
+      text-overflow: clip;
+      white-space: normal;
+    }
+
+    :host-context(.seller-shell) :is(.opportunity-card > footer, .card-actions) {
+      align-items: flex-start;
+      flex-direction: column;
+      padding: 20px 24px;
+    }
+
+    :host-context(.seller-shell) :is(.opportunity-card > footer, .card-actions) {
+      border-top: 0;
+      border-left: 0;
+    }
+
+    :host-context(.seller-shell) .card-actions a {
+      border-color: #305e63;
+    }
+
+    :host-context(.seller-shell) .seller-order-brief {
+      padding: 24px 20px;
+    }
+
+    :host-context(.seller-shell) .orders-page.seller-view .order-controls {
+      padding-bottom: 16px;
+    }
+
+    :host-context(.seller-shell)
+      :is(.rental-order-page.seller-view, .order-page.seller-view)
+      :is(.action-panel, .payment-panel) {
+      padding: 22px;
+    }
+  }
 }

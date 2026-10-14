@@ -5,6 +5,7 @@ const sharp = require('sharp');
 const env = require('../config/env');
 const HttpError = require('./http-error');
 const objectStorage = require('./storage/object-storage');
+const uploadScanner = require('./upload-scanner');
 
 const MIME_EXTENSION_MAP = {
   'application/pdf': '.pdf',
@@ -117,6 +118,7 @@ async function saveVerificationDocument(file) {
   }
 
   validateVerificationFileSignature(file);
+  await uploadScanner.scan(file.buffer);
 
   const relativeDirectory = 'verifications';
   const filename = `${crypto.randomUUID()}${extension}`;
@@ -128,7 +130,7 @@ async function saveVerificationDocument(file) {
 
   return {
     filename,
-    originalName: file.originalname,
+    originalName: normalizeOriginalName(file.originalname),
     mimetype: file.mimetype,
     size: file.size,
     storageUrl: storedObject.storageUrl
@@ -147,6 +149,7 @@ async function saveFulfillmentEvidence(file) {
   }
 
   validateFulfillmentEvidenceSignature(file);
+  await uploadScanner.scan(file.buffer);
 
   const filename = `${crypto.randomUUID()}${extension}`;
   const relativePath = `fulfillment-evidence/${filename}`;
@@ -176,6 +179,7 @@ async function saveListingImage(file) {
   }
 
   validateListingImageSignature(file);
+  await uploadScanner.scan(file.buffer);
 
   const config = listingImageProcessingConfig();
   const processed = await processListingImage(file, config);

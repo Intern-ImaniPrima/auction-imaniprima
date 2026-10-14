@@ -5,6 +5,7 @@ const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const { ORDER_TIMELINE_EVENT_TYPES } = require('../../constants/order-timeline');
 const { PAYMENT_TARGET_TYPES } = require('../../constants/payments');
 const { RENTAL_ORDER_STATUSES } = require('../../constants/rentals');
+const ROLES = require('../../constants/roles');
 const { assertCompletionWindow } = require('../../utils/completion-window');
 const HttpError = require('../../utils/http-error');
 const { isAdmin } = require('../assets/asset.service');
@@ -218,8 +219,8 @@ async function listAvailableSlots(auth, query) {
   };
   const where = {
     status: AVAILABILITY_STATUSES.AVAILABLE,
-    startAt: {
-      gte: earliestStartAt
+    endAt: {
+      gt: earliestStartAt
     },
     priceAmount: {
       not: null
@@ -255,7 +256,8 @@ async function listAvailableSlots(auth, query) {
   }
 
   if (query.startTo) {
-    where.startAt.lte = query.startTo;
+    where.startAt = { lte: query.startTo };
+    if (query.startTo < earliestStartAt) where.id = { in: [] };
   }
 
   if (query.minPrice !== undefined) {
@@ -633,7 +635,66 @@ async function complete(id, auth, input = {}) {
   return serializeRentalOrder(rental);
 }
 
+// Readiness is operational acknowledgement, not a second payment or reservation approval.
+async function acknowledge(id, auth, input = {}) {
+  const note = typeof input.note === 'string' ? input.note.trim() : '';
+  if (note.length > 500) throw new HttpError(400, 'Readiness note must not exceed 500 characters');
+
+  const rental = await prisma.$transaction(async (tx) => {
+    const existing = await tx.rentalOrder.findUnique({ where: { id }, include: rentalInclude });
+    if (!existing) throw new HttpError(404, 'Rental not found');
+    if (existing.vendorId !== auth.userId || !auth.roles.includes(ROLES.VENDOR)) {
+      throw new HttpError(403, 'Only the assigned seller can confirm readiness');
+    }
+    if (existing.status !== RENTAL_ORDER_STATUSES.CONFIRMED) {
+      throw new HttpError(409, 'Only paid and confirmed rentals can be acknowledged');
+    }
+    if (existing.sellerAcknowledgedAt) return existing;
+
+    const acknowledgedAt = new Date();
+    const updated = await tx.rentalOrder.updateMany({
+      where: {
+        id,
+        vendorId: auth.userId,
+        status: RENTAL_ORDER_STATUSES.CONFIRMED,
+        sellerAcknowledgedAt: null
+      },
+      data: { sellerAcknowledgedAt: acknowledgedAt, sellerAcknowledgementNote: note || null }
+    });
+    if (updated.count === 1) {
+      await orderTimelineService.createEvent(tx, {
+        targetType: PAYMENT_TARGET_TYPES.RENTAL_ORDER,
+        targetId: id,
+        actorId: auth.userId,
+        eventType: ORDER_TIMELINE_EVENT_TYPES.STATUS_CHANGED,
+        title: 'Seller mengonfirmasi kesiapan',
+        message: note || 'Seller siap memenuhi pesanan sesuai jadwal dan lokasi yang disepakati.',
+        occurredAt: acknowledgedAt,
+        metadata: { reason: 'SELLER_ACKNOWLEDGED' }
+      });
+      await notificationService.createManyForUsers(
+        tx,
+        [existing.buyerId, existing.vendorId].map((userId) => ({
+          userId,
+          type: NOTIFICATION_TYPES.RENTAL_ACKNOWLEDGED,
+          title: 'Seller siap memenuhi pesanan',
+          message: `Kesiapan pesanan ${existing.asset?.name || id} telah dikonfirmasi oleh Seller.`,
+          referenceType: 'RENTAL_ORDER',
+          referenceId: id
+        }))
+      );
+    }
+    const current = await tx.rentalOrder.findUnique({ where: { id }, include: rentalInclude });
+    if (!current || current.status !== RENTAL_ORDER_STATUSES.CONFIRMED) {
+      throw new HttpError(409, 'Rental status has changed; reload the order');
+    }
+    return current;
+  });
+  return serializeRentalOrder(rental);
+}
+
 module.exports = {
+  acknowledge,
   cancel,
   complete,
   create,

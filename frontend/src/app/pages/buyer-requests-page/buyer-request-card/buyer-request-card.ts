@@ -1,15 +1,31 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LucideArrowRight, LucideCheck, LucideClock3 } from '@lucide/angular';
+import {
+  LucideArrowRight,
+  LucideCalendarDays,
+  LucideCheck,
+  LucideClock3,
+  LucideMapPin,
+} from '@lucide/angular';
 
 import { Auction, Bid, ServiceRequest, ServiceRequestStatus } from '../../../core/models';
 
 @Component({
   selector: 'app-buyer-request-card',
-  imports: [DatePipe, DecimalPipe, RouterLink, LucideArrowRight, LucideCheck, LucideClock3],
+  imports: [
+    CurrencyPipe,
+    DatePipe,
+    DecimalPipe,
+    RouterLink,
+    LucideArrowRight,
+    LucideCalendarDays,
+    LucideCheck,
+    LucideClock3,
+    LucideMapPin,
+  ],
   templateUrl: './buyer-request-card.html',
-  styleUrl: './buyer-request-card.scss',
+  styleUrls: ['./buyer-request-card.scss', './buyer-request-card-mobile.scss'],
 })
 export class BuyerRequestCard {
   readonly request = input.required<ServiceRequest>();

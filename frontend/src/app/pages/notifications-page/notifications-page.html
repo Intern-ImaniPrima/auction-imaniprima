@@ -8,16 +8,6 @@
     <div class="header-actions">
       <button
         type="button"
-        class="refresh-button"
-        title="Muat ulang notifikasi"
-        aria-label="Muat ulang notifikasi"
-        [disabled]="loading()"
-        (click)="load()"
-      >
-        <svg lucideRefreshCw size="18"></svg>
-      </button>
-      <button
-        type="button"
         class="mark-all-button"
         [disabled]="unreadCount() === 0 || actionBusy()"
         (click)="markAllRead()"

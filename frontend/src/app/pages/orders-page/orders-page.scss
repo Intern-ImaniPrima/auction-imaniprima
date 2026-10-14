@@ -91,11 +91,8 @@
   align-items: center;
   gap: 28px;
   padding: 23px 25px;
-  border-top: 1px solid #c9bfae;
-  border-right: 1px solid #c9bfae;
-  border-bottom: 1px solid #c9bfae;
-  border-left: 6px solid var(--ui-accent);
-  background: var(--ui-warm);
+  border: 1px solid var(--ui-border);
+  background: var(--ui-surface);
 }
 
 .overview-copy {
@@ -135,7 +132,7 @@
 .overview-metrics > div {
   min-width: 0;
   padding: 3px 20px;
-  border-left: 1px solid #d3c8b8;
+  border-left: 1px solid var(--ui-border);
 }
 
 .overview-metrics dt {
@@ -154,7 +151,7 @@
 }
 
 .overview-metrics .attention dd {
-  color: #a15d00;
+  color: var(--ui-ink);
 }
 
 .order-controls {
@@ -682,8 +679,13 @@
 
 .detail-link.primary {
   border-color: var(--ui-brand-deep);
-  border-bottom: 3px solid var(--ui-action);
   background: var(--ui-brand-deep);
+  color: #ffffff;
+}
+
+.seller-view .detail-link.primary {
+  background: #17685d;
+  border-color: #17685d;
   color: #ffffff;
 }
 
@@ -1175,10 +1177,9 @@
 
 .seller-order-brief li:not(:last-child)::after {
   height: 1px;
-  position: absolute;
-  right: 10px;
-  left: 42px;
-  bottom: -9px;
+  flex: 1;
+  min-width: 12px;
+  margin-inline: 4px 14px;
   background: #bcd8d1;
   content: '';
 }

@@ -7,7 +7,6 @@ import {
   LucideGavel,
   LucidePlay,
   LucidePlus,
-  LucideRefreshCw,
   LucideSend,
   LucideX,
 } from '@lucide/angular';
@@ -29,7 +28,6 @@ import { WorkspaceStoreService } from '../../core/workspace-store.service';
     LucideGavel,
     LucidePlay,
     LucidePlus,
-    LucideRefreshCw,
     LucideSend,
     LucideX,
   ],

@@ -11,6 +11,7 @@ const {
 } = require('../marketplace-config/marketplace-policy.service');
 const notificationService = require('../notifications/notification.service');
 const { assetInclude, serializeAsset } = require('./asset.serializer');
+const { validateAddress, addressLabel } = require('../regions/region.service');
 
 const SUBMITTABLE_ASSET_STATUSES = new Set([
   ASSET_STATUSES.DRAFT,
@@ -52,6 +53,21 @@ function buildAssetData(payload, currentMetadata = null) {
     data.metadata = {
       ...metadata,
       terms: payload.terms
+    };
+  }
+  // Generic metadata edits must not erase validated address or pricing fields.
+  if (data.metadata !== undefined && currentMetadata) {
+    data.metadata = {
+      ...(data.metadata || {}),
+      ...(currentMetadata.address && !payload.address ? { address: currentMetadata.address } : {}),
+      ...(currentMetadata.rentalPricing ? { rentalPricing: currentMetadata.rentalPricing } : {})
+    };
+  }
+  if (payload.defaultPriceAmount !== undefined) {
+    data.metadata = {
+      ...(currentMetadata || {}),
+      ...(data.metadata || {}),
+      rentalPricing: { unitPriceAmount: payload.defaultPriceAmount }
     };
   }
 
@@ -424,6 +440,10 @@ async function upsertAttributeValues(client, assetId, attributeValues) {
 
 async function create(auth, user, payload) {
   await assertSellerEligible(user);
+  if (payload.address) {
+    const address = await validateAddress(payload.address);
+    payload = { ...payload, baseLocation: addressLabel(address), metadata: { ...payload.metadata, address } };
+  }
   const attributeValues = await prepareAttributeValuesForCreate(payload);
 
   const asset = await prisma.$transaction(async (tx) => {
@@ -598,6 +618,14 @@ async function update(id, auth, user, payload) {
   }
 
   const attributeValueUpdate = await prepareAttributeValuesForUpdate(existingAsset, payload);
+  if (payload.address) {
+    const address = await validateAddress(payload.address);
+    payload = {
+      ...payload,
+      baseLocation: addressLabel(address),
+      metadata: { ...existingAsset.metadata, ...payload.metadata, address }
+    };
+  }
   const updateData = buildAssetData(payload, existingAsset.metadata);
 
   if (

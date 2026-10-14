@@ -1580,6 +1580,55 @@ export class WorkspaceStoreService {
     return true;
   }
 
+  acknowledgeRental(user: User, rentalId: string, note: string): boolean {
+    const rental = this.rentals().find((item) => item.id === rentalId);
+    if (
+      !rental ||
+      rental.vendorId !== user.id ||
+      !user.roles.includes('VENDOR') ||
+      rental.status !== 'CONFIRMED' ||
+      note.trim().length > 500
+    )
+      return false;
+    if (rental.sellerAcknowledgedAt) return true;
+    const acknowledgedAt = nowIso();
+    this.rentals.update((items) =>
+      items.map((item) =>
+        item.id !== rentalId
+          ? item
+          : {
+              ...item,
+              sellerAcknowledgedAt: acknowledgedAt,
+              sellerAcknowledgementNote: note.trim() || null,
+              timeline: [
+                ...(item.timeline || []),
+                {
+                  id: id('timeline-rental-ready'),
+                  targetType: 'RENTAL_ORDER',
+                  rentalOrderId: rentalId,
+                  actorId: user.id,
+                  actor: user,
+                  eventType: 'STATUS_CHANGED',
+                  title: 'Seller mengonfirmasi kesiapan',
+                  message: note.trim() || 'Seller siap memenuhi pesanan sesuai jadwal.',
+                  metadata: { reason: 'SELLER_ACKNOWLEDGED' },
+                  occurredAt: acknowledgedAt,
+                  createdAt: acknowledgedAt,
+                },
+              ],
+            },
+      ),
+    );
+    this.notifyOrderParties(rental.buyerId, rental.vendorId, {
+      type: 'RENTAL_ACKNOWLEDGED',
+      title: 'Seller siap memenuhi pesanan',
+      message: 'Seller telah mengonfirmasi kesiapan sesuai jadwal pesanan.',
+      referenceType: 'RENTAL_ORDER',
+      referenceId: rentalId,
+    });
+    return true;
+  }
+
   completeRentalOrder(user: User, rentalId: string, completionNote: string): boolean {
     const rental = this.rentals().find((item) => item.id === rentalId);
     const normalizedNote = completionNote.trim();

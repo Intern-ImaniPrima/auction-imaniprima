@@ -55,13 +55,15 @@ describe('Seller opportunity service', () => {
     expect(assetMatchesRequest(assetFixture(), requestFixture())).toBe(true);
   });
 
-  it('rejects listings with insufficient numeric attributes or schedule coverage', () => {
+  it('keeps same-category opportunities accessible despite different specs or unpublished time', () => {
     const asset = assetFixture();
     asset.attributeValues[0].normalizedNumber = 25;
-    expect(assetMatchesRequest(asset, requestFixture())).toBe(false);
+    expect(assetMatchesRequest(asset, requestFixture())).toBe(true);
 
     asset.attributeValues[0].normalizedNumber = 80;
     asset.availabilities[0].endAt = new Date('2030-01-10T12:00:00.000Z');
+    expect(assetMatchesRequest(asset, requestFixture())).toBe(true);
+    asset.categoryId = 'different-category';
     expect(assetMatchesRequest(asset, requestFixture())).toBe(false);
   });
 

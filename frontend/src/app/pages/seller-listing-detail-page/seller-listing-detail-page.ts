@@ -1,4 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { DateTimeField } from '../../shared/date-time-field/date-time-field';
+import { OperatingHoursEditor } from '../../shared/operating-hours-editor/operating-hours-editor';
 import {
   Component,
   ElementRef,
@@ -28,7 +30,6 @@ import {
   LucideMapPin,
   LucidePencilLine,
   LucidePlus,
-  LucideRefreshCw,
   LucideSave,
   LucideSend,
   LucideShieldCheck,
@@ -41,6 +42,8 @@ import {
 import { finalize, forkJoin } from 'rxjs';
 
 import { listingImageUrl, listingMediaThumbnailUrl } from '../../core/listing-media';
+import { AddressPicker } from '../../shared/address-picker/address-picker';
+import { RegionAddress, regionAddressLabel, storedAddress } from '../../core/region-address';
 import { activeCategoryAttributes as selectActiveCategoryAttributes } from '../../core/category-attributes';
 import { rentalDurationUnitLabel } from '../../core/rental-booking';
 import { planSellerAvailability } from '../../core/seller-availability-plan';
@@ -54,6 +57,7 @@ import {
   CategoryAttribute,
   ListingAttributeValue,
   Notification,
+  OperatingHours,
 } from '../../core/models';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
 import {
@@ -131,6 +135,9 @@ function defaultScheduleRange(date = new Date()): { startAt: string; endAt: stri
 @Component({
   selector: 'app-seller-listing-detail-page',
   imports: [
+    DateTimeField,
+    OperatingHoursEditor,
+    AddressPicker,
     DatePipe,
     DecimalPipe,
     ReactiveFormsModule,
@@ -148,7 +155,6 @@ function defaultScheduleRange(date = new Date()): { startAt: string; endAt: stri
     LucideMapPin,
     LucidePencilLine,
     LucidePlus,
-    LucideRefreshCw,
     LucideSave,
     LucideSend,
     LucideShieldCheck,
@@ -166,6 +172,12 @@ function defaultScheduleRange(date = new Date()): { startAt: string; endAt: stri
   ],
 })
 export class SellerListingDetailPage implements OnInit {
+  readonly address = signal<RegionAddress | null>(null);
+  readonly initialAddress = signal<RegionAddress | null>(null);
+  setAddress(address: RegionAddress | null): void {
+    this.address.set(address);
+    this.listingForm.controls.baseLocation.setValue(address ? regionAddressLabel(address) : '');
+  }
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
@@ -212,9 +224,11 @@ export class SellerListingDetailPage implements OnInit {
     categoryId: ['', [Validators.required]],
     baseLocation: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(180)]],
     serviceArea: ['', [Validators.maxLength(300)]],
+    defaultPriceAmount: [0, [Validators.min(0)]],
   });
 
   readonly scheduleForm = this.fb.nonNullable.group({
+    operatingHours: this.fb.control<OperatingHours | null>(null),
     startAt: ['', [Validators.required]],
     endAt: ['', [Validators.required]],
     priceAmount: [0, [Validators.required, Validators.min(0)]],
@@ -668,6 +682,8 @@ export class SellerListingDetailPage implements OnInit {
         categoryId: category.id,
         assetType: asset.assetType,
         baseLocation: value.baseLocation.trim(),
+        address: this.address() || undefined,
+        defaultPriceAmount: value.defaultPriceAmount > 0 ? value.defaultPriceAmount : undefined,
         serviceArea: value.serviceArea.trim() || undefined,
         attributeValues,
       })
@@ -852,7 +868,8 @@ export class SellerListingDetailPage implements OnInit {
     const range = defaultScheduleRange(baseDate);
     this.scheduleForm.reset({
       ...range,
-      priceAmount: 0,
+      operatingHours: null,
+      priceAmount: this.asset()?.defaultPriceAmount || 0,
       currency: 'IDR',
       status: 'AVAILABLE',
       notes: '',
@@ -867,6 +884,7 @@ export class SellerListingDetailPage implements OnInit {
     if (!this.canManageAvailability(availability)) return;
 
     this.scheduleForm.reset({
+      operatingHours: availability.operatingHours || null,
       startAt: toLocalDateTime(new Date(availability.startAt)),
       endAt: toLocalDateTime(new Date(availability.endAt)),
       priceAmount: availability.priceAmount || 0,
@@ -896,6 +914,7 @@ export class SellerListingDetailPage implements OnInit {
 
     const value = this.scheduleForm.getRawValue();
     const payload: UpdateAvailabilityPayload = {
+      operatingHours: value.operatingHours,
       startAt: plan.startAt,
       endAt: plan.endAt,
       priceAmount: value.priceAmount,
@@ -907,6 +926,7 @@ export class SellerListingDetailPage implements OnInit {
     const request = availabilityId
       ? this.api.updateAvailability(asset.id, availabilityId, payload)
       : this.api.createAvailability(asset.id, {
+          operatingHours: value.operatingHours,
           startAt: plan.startAt,
           endAt: plan.endAt,
           priceAmount: value.priceAmount,
@@ -1063,6 +1083,9 @@ export class SellerListingDetailPage implements OnInit {
   }
 
   private hydrateListingForm(asset: Asset): void {
+    const address = storedAddress(asset.metadata);
+    this.address.set(address);
+    this.initialAddress.set(address);
     this.listingForm.reset({
       name: asset.name,
       description: asset.description || '',
@@ -1070,6 +1093,7 @@ export class SellerListingDetailPage implements OnInit {
       categoryId: asset.categoryId || '',
       baseLocation: asset.baseLocation,
       serviceArea: asset.serviceArea || '',
+      defaultPriceAmount: asset.defaultPriceAmount || 0,
     });
     this.selectedCategoryId.set(asset.categoryId || '');
     this.attributeValues.set(

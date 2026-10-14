@@ -8,6 +8,12 @@ const ROLES = require('../../constants/roles');
 const HttpError = require('../../utils/http-error');
 const logger = require('../../utils/logger');
 const authEmailOutboxService = require('./auth-email-outbox.service');
+const passwordPolicy = require('./password-policy.service');
+const passwordThrottle = require('./password-throttle.service');
+const mfaService = require('./mfa.service');
+const { assertSessionMfa } = require('./mfa-policy');
+const { withUserAuthLock } = require('./auth-session.service');
+const { disconnectSession, disconnectUser } = require('../../realtime/socket');
 const { serializeUser, userWithRolesInclude } = require('./auth.serializer');
 const {
   getRefreshTokenExpiresAt,
@@ -54,7 +60,7 @@ function buildDevDeliveryResponse(token, expiresAt) {
     sent: true
   };
 
-  if (env.authDeliveryPreviewEnabled) {
+  if (env.authDeliveryPreviewEnabled && env.nodeEnv !== 'production') {
     response.expiresAt = expiresAt.toISOString();
     response.devPreview = {
       token,
@@ -119,16 +125,19 @@ function buildAuthResponse(user, tokens) {
   };
 }
 
-async function createTokenPair(user, client = prisma) {
-  const accessToken = signAccessToken(user);
-  const refreshToken = signRefreshToken(user);
+async function createTokenPair(user, client = prisma, mfaVerifiedAt = null) {
+  const sessionId = crypto.randomUUID();
+  const accessToken = signAccessToken(user, sessionId);
+  const refreshToken = signRefreshToken(user, sessionId);
   const refreshTokenExpiresAt = getRefreshTokenExpiresAt();
 
   await client.refreshToken.create({
     data: {
+      id: sessionId,
       userId: user.id,
       tokenHash: hashToken(refreshToken),
-      expiresAt: refreshTokenExpiresAt
+      expiresAt: refreshTokenExpiresAt,
+      mfaVerifiedAt
     }
   });
 
@@ -153,6 +162,7 @@ async function register(payload) {
   if (existingUser) {
     throw new HttpError(409, 'Email is already registered');
   }
+  await passwordPolicy.assertNewPassword(payload.password);
 
   const roleName = payload.role || ROLES.BUYER;
   const role = await prisma.role.findUnique({
@@ -182,7 +192,7 @@ async function register(payload) {
     include: userWithRolesInclude
   });
 
-  const tokens = await createTokenPair(user);
+  const tokens = await withUserAuthLock(user.id, (tx) => createTokenPair(user, tx));
 
   return buildAuthResponse(user, tokens);
 }
@@ -196,22 +206,31 @@ async function login(payload) {
   });
 
   if (!user) {
-    throw new HttpError(401, 'Invalid email or password');
+    throw await passwordThrottle.rejectUnknownPassword(payload.password);
   }
 
-  const passwordMatches = await bcrypt.compare(payload.password, user.passwordHash);
+  const result = await withUserAuthLock(user.id, async (tx) => {
+    const currentUser = await tx.user.findUnique({ where: { id: user.id }, include: userWithRolesInclude });
+    if (!currentUser) throw new HttpError(401, 'Invalid email or password');
+    const passwordError = await passwordThrottle.verifyPassword(tx, currentUser, payload.password);
+    if (passwordError) return { error: passwordError };
 
-  if (!passwordMatches) {
-    throw new HttpError(401, 'Invalid email or password');
-  }
+    if (currentUser.status !== 'ACTIVE') {
+      throw new HttpError(403, 'User account is not active');
+    }
 
-  if (user.status !== 'ACTIVE') {
-    throw new HttpError(403, 'User account is not active');
-  }
-
-  const tokens = await createTokenPair(user);
-
-  return buildAuthResponse(user, tokens);
+    let mfaVerifiedAt = null;
+    if (currentUser.mfa?.enabledAt) {
+      if (!payload.mfaCode) return { mfaRequired: true };
+      const error = await mfaService.verifyFactor(tx, currentUser, payload.mfaCode);
+      if (error) return { error };
+      mfaVerifiedAt = new Date();
+    }
+    const tokens = await createTokenPair(currentUser, tx, mfaVerifiedAt);
+    return buildAuthResponse(currentUser, tokens);
+  });
+  if (result.error) throw result.error;
+  return result;
 }
 
 async function refresh(payload) {
@@ -232,63 +251,52 @@ async function refresh(payload) {
   }
 
   const tokenHash = hashToken(payload.refreshToken);
-  const storedToken = await prisma.refreshToken.findUnique({
-    where: {
-      tokenHash
-    },
-    include: {
-      user: {
-        include: userWithRolesInclude
-      }
-    }
-  });
-
-  if (!storedToken || storedToken.userId !== decoded.sub) {
+  const initialToken = await prisma.refreshToken.findUnique({ where: { tokenHash } });
+  if (!initialToken || initialToken.userId !== decoded.sub || initialToken.id !== decoded.jti) {
     throw new HttpError(401, 'Invalid refresh token');
   }
+  return withUserAuthLock(initialToken.userId, async (tx) => {
+    const storedToken = await tx.refreshToken.findUnique({
+      where: {
+        tokenHash
+      },
+      include: {
+        user: {
+          include: userWithRolesInclude
+        }
+      }
+    });
 
-  if (storedToken.revokedAt || storedToken.expiresAt <= new Date()) {
-    throw new HttpError(401, 'Refresh token is expired or revoked');
-  }
+    if (!storedToken || storedToken.userId !== decoded.sub) {
+      throw new HttpError(401, 'Invalid refresh token');
+    }
 
-  if (storedToken.user.status !== 'ACTIVE') {
-    throw new HttpError(403, 'User account is not active');
-  }
+    if (storedToken.revokedAt || storedToken.expiresAt <= new Date()) {
+      throw new HttpError(401, 'Refresh token is expired or revoked');
+    }
 
-  const accessToken = signAccessToken(storedToken.user);
-  const refreshToken = signRefreshToken(storedToken.user);
-  const refreshTokenExpiresAt = getRefreshTokenExpiresAt();
+    if (storedToken.user.status !== 'ACTIVE') {
+      throw new HttpError(403, 'User account is not active');
+    }
 
-  await prisma.$transaction([
-    prisma.refreshToken.update({
+    assertSessionMfa(storedToken, { allowEnrollment: true });
+    await tx.refreshToken.update({
       where: {
         id: storedToken.id
       },
       data: {
         revokedAt: new Date()
       }
-    }),
-    prisma.refreshToken.create({
-      data: {
-        userId: storedToken.userId,
-        tokenHash: hashToken(refreshToken),
-        expiresAt: refreshTokenExpiresAt
-      }
-    })
-  ]);
-
-  return buildAuthResponse(storedToken.user, {
-    accessToken,
-    refreshToken,
-    tokenType: 'Bearer',
-    expiresIn: {
-      accessToken: env.accessTokenExpiresIn,
-      refreshToken: refreshTokenExpiresAt.toISOString()
-    }
+    });
+    const tokens = await createTokenPair(storedToken.user, tx, storedToken.mfaVerifiedAt || null);
+    return buildAuthResponse(storedToken.user, tokens);
   });
 }
 
 async function logout(payload) {
+  const session = await prisma.refreshToken.findUnique({
+    where: { tokenHash: hashToken(payload.refreshToken) }
+  });
   const result = await prisma.refreshToken.updateMany({
     where: {
       tokenHash: hashToken(payload.refreshToken),
@@ -298,9 +306,43 @@ async function logout(payload) {
       revokedAt: new Date()
     }
   });
+  if (session && result.count > 0) disconnectSession(session.id);
 
   return {
     revoked: result.count > 0
+  };
+}
+
+async function resumeBrowserSession(payload) {
+  let decoded;
+  try {
+    decoded = verifyRefreshToken(payload.refreshToken);
+  } catch {
+    throw new HttpError(401, 'Invalid browser session');
+  }
+  const tokenHash = hashToken(payload.refreshToken);
+  const stored = await prisma.refreshToken.findUnique({
+    where: { tokenHash },
+    include: { user: { include: userWithRolesInclude } }
+  });
+  if (
+    !stored ||
+    stored.id !== decoded.jti ||
+    stored.userId !== decoded.sub ||
+    stored.revokedAt ||
+    stored.expiresAt <= new Date()
+  ) {
+    throw new HttpError(401, 'Browser session is expired or revoked');
+  }
+  if (stored.user.status !== 'ACTIVE') throw new HttpError(401, 'Browser session is not available');
+  assertSessionMfa(stored, { allowEnrollment: true });
+  return {
+    user: serializeUser(stored.user),
+    tokens: {
+      accessToken: signAccessToken(stored.user, stored.id),
+      tokenType: 'Bearer',
+      expiresIn: { accessToken: env.accessTokenExpiresIn, refreshToken: stored.expiresAt.toISOString() }
+    }
   };
 }
 
@@ -337,22 +379,25 @@ async function requestEmailVerification(payload) {
 }
 
 async function confirmEmailVerification(payload) {
-  const storedToken = await prisma.emailVerificationToken.findUnique({
-    where: {
-      tokenHash: hashToken(payload.token)
-    },
-    include: {
-      user: {
-        include: userWithRolesInclude
+  const tokenHash = hashToken(payload.token);
+  const initialToken = await prisma.emailVerificationToken.findUnique({ where: { tokenHash } });
+  if (!initialToken) throw new HttpError(401, 'Invalid or expired email verification token');
+  return withUserAuthLock(initialToken.userId, async (tx) => {
+    const storedToken = await tx.emailVerificationToken.findUnique({
+      where: {
+        tokenHash: hashToken(payload.token)
+      },
+      include: {
+        user: {
+          include: userWithRolesInclude
+        }
       }
-    }
-  });
+    });
 
-  assertTokenUsable(storedToken, 'Invalid or expired email verification token');
+    assertTokenUsable(storedToken, 'Invalid or expired email verification token');
 
-  const now = new Date();
-  const [user] = await prisma.$transaction([
-    prisma.user.update({
+    const now = new Date();
+    const user = await tx.user.update({
       where: {
         id: storedToken.userId
       },
@@ -360,16 +405,16 @@ async function confirmEmailVerification(payload) {
         emailVerifiedAt: storedToken.user.emailVerifiedAt || now
       },
       include: userWithRolesInclude
-    }),
-    prisma.emailVerificationToken.update({
+    });
+    await tx.emailVerificationToken.update({
       where: {
         id: storedToken.id
       },
       data: {
         consumedAt: now
       }
-    }),
-    prisma.emailVerificationToken.updateMany({
+    });
+    await tx.emailVerificationToken.updateMany({
       where: {
         userId: storedToken.userId,
         consumedAt: null,
@@ -380,13 +425,13 @@ async function confirmEmailVerification(payload) {
       data: {
         consumedAt: now
       }
-    })
-  ]);
+    });
 
-  return {
-    verified: true,
-    user: serializeUser(user)
-  };
+    return {
+      verified: true,
+      user: serializeUser(user)
+    };
+  });
 }
 
 async function forgotPassword(payload) {
@@ -422,38 +467,43 @@ async function forgotPassword(payload) {
 }
 
 async function resetPassword(payload) {
-  const storedToken = await prisma.passwordResetToken.findUnique({
-    where: {
-      tokenHash: hashToken(payload.token)
-    },
-    include: {
-      user: true
-    }
-  });
+  const tokenHash = hashToken(payload.token);
+  const initialToken = await prisma.passwordResetToken.findUnique({ where: { tokenHash } });
+  if (!initialToken) throw new HttpError(401, 'Invalid or expired password reset token');
+  await passwordPolicy.assertNewPassword(payload.password);
+  const result = await withUserAuthLock(initialToken.userId, async (tx) => {
+    const storedToken = await tx.passwordResetToken.findUnique({
+      where: {
+        tokenHash: hashToken(payload.token)
+      },
+      include: {
+        user: true
+      }
+    });
 
-  assertTokenUsable(storedToken, 'Invalid or expired password reset token');
+    assertTokenUsable(storedToken, 'Invalid or expired password reset token');
 
-  const passwordHash = await bcrypt.hash(payload.password, PASSWORD_SALT_ROUNDS);
-  const now = new Date();
+    const passwordHash = await bcrypt.hash(payload.password, PASSWORD_SALT_ROUNDS);
+    const now = new Date();
 
-  await prisma.$transaction([
-    prisma.user.update({
+    await tx.user.update({
       where: {
         id: storedToken.userId
       },
       data: {
         passwordHash
       }
-    }),
-    prisma.passwordResetToken.update({
+    });
+    await passwordThrottle.clearFailures(tx, storedToken.userId);
+    await tx.passwordResetToken.update({
       where: {
         id: storedToken.id
       },
       data: {
         consumedAt: now
       }
-    }),
-    prisma.passwordResetToken.updateMany({
+    });
+    await tx.passwordResetToken.updateMany({
       where: {
         userId: storedToken.userId,
         consumedAt: null,
@@ -464,8 +514,8 @@ async function resetPassword(payload) {
       data: {
         consumedAt: now
       }
-    }),
-    prisma.refreshToken.updateMany({
+    });
+    await tx.refreshToken.updateMany({
       where: {
         userId: storedToken.userId,
         revokedAt: null
@@ -473,12 +523,14 @@ async function resetPassword(payload) {
       data: {
         revokedAt: now
       }
-    })
-  ]);
+    });
 
-  return {
-    reset: true
-  };
+    return {
+      reset: true
+    };
+  });
+  disconnectUser(initialToken.userId);
+  return result;
 }
 
 module.exports = {
@@ -489,5 +541,6 @@ module.exports = {
   refresh,
   register,
   requestEmailVerification,
-  resetPassword
+  resetPassword,
+  resumeBrowserSession
 };

@@ -16,13 +16,16 @@ function buildSlotWhere(query) {
 
   const where = {
     status: AVAILABILITY_STATUSES.AVAILABLE,
-    startAt: {
-      gte: earliestStartAt
+    endAt: {
+      gt: earliestStartAt
     },
     priceAmount
   };
 
-  if (query.startTo) where.startAt.lte = query.startTo;
+  if (query.startTo) {
+    where.startAt = { lte: query.startTo };
+    if (query.startTo < earliestStartAt) where.id = { in: [] };
+  }
 
   return where;
 }

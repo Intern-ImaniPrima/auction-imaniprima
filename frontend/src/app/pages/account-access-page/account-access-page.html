@@ -173,14 +173,15 @@
                   [type]="passwordVisible() ? 'text' : 'password'"
                   formControlName="password"
                   autocomplete="new-password"
-                  placeholder="8 sampai 72 karakter"
+                  placeholder="Minimal 8 karakter"
                   [attr.aria-invalid]="
                     passwordForm.controls.password.touched && passwordForm.controls.password.invalid
                   "
                   [attr.aria-describedby]="
-                    passwordForm.controls.password.touched && passwordForm.controls.password.invalid
-                      ? 'new-password-error'
-                      : null
+                    passwordForm.controls.password.touched &&
+                    passwordForm.controls.password.hasError('passwordBytes')
+                      ? 'new-password-requirements new-password-error'
+                      : 'new-password-requirements'
                   "
                 />
                 <button
@@ -199,10 +200,17 @@
                   }
                 </button>
               </span>
+              <app-password-requirements
+                id="new-password-requirements"
+                [password]="passwordForm.controls.password.value"
+              ></app-password-requirements>
               @if (
-                passwordForm.controls.password.touched && passwordForm.controls.password.invalid
+                passwordForm.controls.password.touched &&
+                passwordForm.controls.password.hasError('passwordBytes')
               ) {
-                <small id="new-password-error">Password harus berisi 8 sampai 72 karakter.</small>
+                <small id="new-password-error"
+                  >Password tidak dapat digunakan. Gunakan password lain.</small
+                >
               }
             </div>
 

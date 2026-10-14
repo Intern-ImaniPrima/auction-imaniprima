@@ -17,6 +17,7 @@ const {
   resolveMarketplaceCurrency
 } = require('../marketplace-config/marketplace-policy.service');
 const { serializeServiceRequest, serviceRequestInclude } = require('./service-request.serializer');
+const { validateAddress, addressLabel } = require('../regions/region.service');
 
 const CANCELLABLE_REVERSE_AUCTION_STATUSES = [AUCTION_STATUSES.SCHEDULED, AUCTION_STATUSES.OPEN];
 
@@ -331,6 +332,14 @@ async function upsertRequestedAttributeValues(client, serviceRequestId, requeste
 
 async function create(auth, user, payload) {
   assertBuyerRole(user);
+  if (payload.address) {
+    const address = await validateAddress(payload.address);
+    payload = {
+      ...payload,
+      originLocation: addressLabel(address),
+      metadata: { ...payload.metadata, address }
+    };
+  }
 
   const status = payload.status || SERVICE_REQUEST_STATUSES.DRAFT;
   const openedAt = status === SERVICE_REQUEST_STATUSES.OPEN ? new Date() : null;
@@ -510,6 +519,20 @@ async function update(id, auth, user, payload) {
 
   assertCanManageServiceRequest(auth, existingServiceRequest);
   assertEditableStatus(existingServiceRequest);
+  if (payload.metadata !== undefined && existingServiceRequest.metadata?.address) {
+    payload = {
+      ...payload,
+      metadata: { ...payload.metadata, address: existingServiceRequest.metadata.address }
+    };
+  }
+  if (payload.address) {
+    const address = await validateAddress(payload.address);
+    payload = {
+      ...payload,
+      originLocation: addressLabel(address),
+      metadata: { ...existingServiceRequest.metadata, ...payload.metadata, address }
+    };
+  }
 
   const nextStartAt = payload.startAt || existingServiceRequest.startAt;
   const nextEndAt = payload.endAt || existingServiceRequest.endAt;

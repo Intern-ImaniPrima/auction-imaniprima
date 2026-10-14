@@ -532,6 +532,36 @@ describe('Asset service', () => {
     expect(result.status).toBe(ASSET_STATUSES.PENDING_APPROVAL);
   });
 
+  it('stores the base rate while preserving a validated address during metadata edits', async () => {
+    const address = { provinceCode: '31', street: 'Jalan Contoh 12' };
+    const rentalPricing = { unitPriceAmount: 150000 };
+    prisma.asset.findUnique.mockResolvedValue(createAsset({ metadata: { address, rentalPricing } }));
+    prisma.asset.update.mockResolvedValue(createAsset());
+    await assetService.update(assetId, vendorAuth, createUser(), {
+      metadata: { source: 'edited' },
+      terms: ['Tidak merokok.'],
+      defaultPriceAmount: 175000
+    });
+    expect(prisma.asset.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          metadata: {
+            source: 'edited',
+            terms: ['Tidak merokok.'],
+            address,
+            rentalPricing: { unitPriceAmount: 175000 }
+          }
+        })
+      })
+    );
+    await assetService.update(assetId, vendorAuth, createUser(), { metadata: { source: 'edited again' } });
+    expect(prisma.asset.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ metadata: { source: 'edited again', address, rentalPricing } })
+      })
+    );
+  });
+
   it('updates listing terms without discarding existing metadata', async () => {
     prisma.asset.findUnique
       .mockResolvedValueOnce(createAsset({ metadata: { imageUrl: '/images/courier.jpg', source: 'seed' } }))

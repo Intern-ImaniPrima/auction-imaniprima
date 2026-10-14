@@ -1,0 +1,114 @@
+@mixin layout {
+  @media (max-width: 760px) {
+    html {
+      scroll-padding-block: 76px 88px;
+    }
+    body:has(.mobile-account-dialog[open]) {
+      overflow: hidden;
+    }
+    .app-shell .content,
+    .buyer-shell .buyer-content {
+      overflow-wrap: break-word;
+    }
+    .app-shell .content input,
+    .app-shell .content select,
+    .app-shell .content textarea,
+    .buyer-shell .buyer-content input,
+    .buyer-shell .buyer-content select,
+    .buyer-shell .buyer-content textarea {
+      font-size: 16px;
+    }
+    .app-shell
+      .content
+      :is(
+        .page-title,
+        .seller-header h1,
+        .workspace-header h1,
+        .orders-header h1,
+        .order-header h1,
+        .listing-heading h1
+      ),
+    .buyer-shell
+      .buyer-content
+      :is(.page-title, .requests-header h1, .orders-header h1, .order-header h1) {
+      font-size: 24px;
+      line-height: 1.3;
+    }
+    .app-shell .content :is(.page-kicker, .eyebrow),
+    .buyer-shell .buyer-content .page-kicker {
+      display: none;
+    }
+    .app-shell .content .page-subtitle {
+      font-size: 14px;
+    }
+    .app-shell .content .btn,
+    .buyer-shell .buyer-content .btn {
+      min-height: 44px;
+    }
+    .app-shell .admin-operations-page .operations-brief {
+      margin-top: 0;
+    }
+    .app-shell .admin-operations-page .operations-priority {
+      padding: 20px;
+    }
+    .app-shell .admin-operations-page .operations-priority-copy {
+      display: none;
+    }
+    .app-shell .admin-operations-page .operations-priority-heading {
+      flex-direction: row;
+      align-items: center;
+      gap: 14px;
+    }
+    .app-shell .admin-operations-page .operations-priority-heading > strong {
+      font-size: 36px;
+    }
+    .app-shell .admin-operations-page .operations-priority-heading > span {
+      font-size: 15px;
+    }
+    .app-shell .admin-operations-page .operations-navigation {
+      margin-inline: -16px;
+      padding-inline: 16px;
+      border-inline: 0;
+      border-radius: 0;
+    }
+    .app-shell .admin-operations-page .operations-navigation-copy {
+      display: none;
+    }
+    .app-shell .admin-operations-page .section-tabs {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .app-shell .admin-operations-page .section-tabs .btn {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .buyer-shell .detail-tabs {
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+    .buyer-shell .detail-tabs button {
+      flex-shrink: 0;
+      min-height: 44px;
+    }
+    .buyer-shell .booking-configurator {
+      border: 0;
+      border-radius: 0;
+      padding-inline: 0;
+      background: transparent;
+    }
+    .buyer-shell .order-total {
+      flex-direction: row;
+      align-items: center;
+    }
+    .buyer-shell .buyer-content .availability-panel {
+      min-height: 0;
+    }
+    .buyer-shell .buyer-content .gallery-tag {
+      max-width: calc(100% - 32px);
+      white-space: normal;
+      font-size: 12px;
+      padding: 10px;
+    }
+  }
+}

@@ -5,6 +5,7 @@ import {
   RequestedAttributeValue,
   ServiceRequest,
 } from '../../core/models';
+import { operatingRangeAllowed } from '../../core/operating-hours';
 
 export interface SellerAssetMatch {
   asset: Asset;
@@ -53,7 +54,8 @@ function coversRequestedSchedule(availability: Availability, request: ServiceReq
     availability.status === 'AVAILABLE' &&
     [slotStart, slotEnd, requestStart, requestEnd].every(Number.isFinite) &&
     slotStart <= requestStart &&
-    slotEnd >= requestEnd
+    slotEnd >= requestEnd &&
+    operatingRangeAllowed(availability, new Date(request.startAt), new Date(request.endAt))
   );
 }
 
@@ -92,7 +94,7 @@ export function evaluateSellerAssetMatch(
   );
 
   if (!scheduleMatches) {
-    issues.push('Belum ada jadwal AVAILABLE yang mencakup seluruh waktu permintaan.');
+    issues.push('Jadwal belum tercantum dalam kalender. Pastikan kesiapan waktu penawaran.');
   }
 
   return {
@@ -100,7 +102,7 @@ export function evaluateSellerAssetMatch(
     categoryMatches,
     specificationsMatch,
     scheduleMatches,
-    eligible: categoryMatches && specificationsMatch && scheduleMatches,
+    eligible: categoryMatches && asset.status === 'ACTIVE',
     issues,
   };
 }

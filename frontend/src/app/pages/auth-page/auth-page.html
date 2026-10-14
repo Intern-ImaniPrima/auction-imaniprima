@@ -142,7 +142,7 @@
                 [type]="loginPasswordVisible() ? 'text' : 'password'"
                 formControlName="password"
                 autocomplete="current-password"
-                placeholder="Minimal 8 karakter"
+                placeholder="Password akun Anda"
               />
               <button
                 type="button"
@@ -161,10 +161,29 @@
               </button>
             </div>
             @if (loginForm.controls.password.touched && loginForm.controls.password.invalid) {
-              <small>Password minimal 8 karakter.</small>
+              <small>Masukkan password yang valid.</small>
             }
           </div>
 
+          @if (mfaRequired()) {
+            <div class="field-control">
+              <label for="login-mfa-code">Kode autentikator atau pemulihan</label>
+              <div class="input-wrap">
+                <svg lucideShieldCheck size="18"></svg>
+                <input
+                  id="login-mfa-code"
+                  formControlName="mfaCode"
+                  type="text"
+                  autocomplete="one-time-code"
+                  maxlength="35"
+                  placeholder="Kode autentikasi"
+                />
+              </div>
+              @if (loginForm.controls.mfaCode.touched && loginForm.controls.mfaCode.invalid) {
+                <small>Masukkan kode 6 digit atau kode pemulihan yang lengkap.</small>
+              }
+            </div>
+          }
           <button type="submit" class="submit-button" [disabled]="busy()">
             <span>{{ busy() ? 'Memproses...' : 'Masuk' }}</span>
             <svg lucideArrowRight size="19"></svg>
@@ -224,6 +243,15 @@
                 formControlName="password"
                 autocomplete="new-password"
                 placeholder="Minimal 8 karakter"
+                [attr.aria-invalid]="
+                  registerForm.controls.password.touched && registerForm.controls.password.invalid
+                "
+                [attr.aria-describedby]="
+                  registerForm.controls.password.touched &&
+                  registerForm.controls.password.hasError('passwordBytes')
+                    ? 'register-password-requirements register-password-error'
+                    : 'register-password-requirements'
+                "
               />
               <button
                 type="button"
@@ -243,8 +271,17 @@
                 }
               </button>
             </div>
-            @if (registerForm.controls.password.touched && registerForm.controls.password.invalid) {
-              <small>Password minimal 8 karakter.</small>
+            <app-password-requirements
+              id="register-password-requirements"
+              [password]="registerForm.controls.password.value"
+            ></app-password-requirements>
+            @if (
+              registerForm.controls.password.touched &&
+              registerForm.controls.password.hasError('passwordBytes')
+            ) {
+              <small id="register-password-error"
+                >Password tidak dapat digunakan. Gunakan password lain.</small
+              >
             }
           </div>
 

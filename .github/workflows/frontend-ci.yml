@@ -50,11 +50,14 @@ jobs:
       - name: Run ESLint
         run: npm run lint
 
+      - name: Verify lint policy regression tests
+        run: npm run test:lint-policy
+
       - name: Check formatting
         run: npm run format:check
 
       - name: Run Angular unit tests
-        run: npm run test:ci
+        run: npm run test:all
 
       - name: Build production frontend
         run: npm run build -- --configuration production
@@ -130,3 +133,22 @@ jobs:
       - name: Run Playwright journeys
         run: npm run e2e
         working-directory: frontend
+
+      - name: Verify browser-only unit test boundaries
+        run: npm run test:browser
+        working-directory: frontend
+
+  frontend-container:
+    name: Build production container
+    needs:
+      - frontend-quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Build frontend image
+        run: docker build --target production --tag auction-imaniprima-frontend:ci ./frontend

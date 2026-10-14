@@ -17,7 +17,10 @@ describe('Listing media delivery middleware', () => {
         signedUrl: 'http://localhost:9000/bucket/listings/image.webp?signature=test'
       })
     };
-    const middleware = createListingMediaDelivery({ storage });
+    const middleware = createListingMediaDelivery({
+      storage,
+      config: { nodeEnv: 'test', s3PublicEndpoint: 'http://localhost:9000' }
+    });
     const res = response();
     const next = jest.fn();
 

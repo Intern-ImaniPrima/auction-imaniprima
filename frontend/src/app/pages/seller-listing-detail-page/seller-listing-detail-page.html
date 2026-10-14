@@ -50,15 +50,6 @@
       </div>
 
       <div class="profile-actions">
-        <button
-          type="button"
-          class="icon-button"
-          title="Muat ulang detail"
-          [disabled]="loading()"
-          (click)="load()"
-        >
-          <svg lucideRefreshCw size="17"></svg>
-        </button>
         @if (activeTab() === 'OVERVIEW' && canEditListing() && !editingListing()) {
           <button type="button" class="secondary-button" (click)="startEditing()">
             <svg lucidePencilLine size="17"></svg>
@@ -407,17 +398,26 @@
                   }
                 </label>
 
-                <div class="form-grid two">
-                  <label class="field-control">
-                    <span>Lokasi utama</span>
-                    <input type="text" formControlName="baseLocation" />
-                    @if (
-                      listingForm.controls.baseLocation.touched &&
-                      listingForm.controls.baseLocation.invalid
-                    ) {
-                      <small>Masukkan lokasi utama.</small>
-                    }
-                  </label>
+                <app-address-picker
+                  [initial]="initialAddress()"
+                  [legacyLabel]="listing.baseLocation"
+                  (changed)="setAddress($event)"
+                />
+                <label class="field-control">
+                  <span>Tarif dasar</span>
+                  <input type="number" min="1" formControlName="defaultPriceAmount" />
+                  <small
+                    >Berlaku per satuan durasi kategori untuk ketersediaan baru. Pesanan yang sudah
+                    dibuat tetap memakai harga semula.</small
+                  >
+                </label>
+                @if (
+                  listingForm.controls.baseLocation.touched &&
+                  listingForm.controls.baseLocation.invalid
+                ) {
+                  <p role="alert">Lengkapi wilayah dan alamat jalan.</p>
+                }
+                <div class="form-grid">
                   <label class="field-control">
                     <span>Area layanan</span>
                     <input type="text" formControlName="serviceArea" />
@@ -1065,36 +1065,32 @@
       <form [formGroup]="scheduleForm" (ngSubmit)="saveAvailability()">
         <div class="dialog-body">
           <div class="form-grid two">
-            <label
+            <div
               class="field-control"
               [class.invalid]="scheduleFormSubmitted() && scheduleForm.controls.startAt.invalid"
             >
-              <span>Mulai</span>
-              <input
-                type="datetime-local"
-                step="1800"
+              <app-date-time-field
+                label="Tersedia mulai"
                 formControlName="startAt"
                 [min]="editingAvailabilityId() ? null : minimumScheduleStart()"
               />
               @if (scheduleFormSubmitted() && scheduleForm.controls.startAt.invalid) {
                 <small>Masukkan waktu mulai.</small>
               }
-            </label>
-            <label
+            </div>
+            <div
               class="field-control"
               [class.invalid]="scheduleFormSubmitted() && scheduleForm.controls.endAt.invalid"
             >
-              <span>Selesai</span>
-              <input
-                type="datetime-local"
-                step="1800"
+              <app-date-time-field
+                label="Tersedia sampai"
                 formControlName="endAt"
                 [min]="scheduleForm.controls.startAt.value"
               />
               @if (scheduleFormSubmitted() && scheduleForm.controls.endAt.invalid) {
-                <small>Masukkan waktu selesai.</small>
+                <small>Masukkan waktu selesai yang valid setelah waktu mulai.</small>
               }
-            </label>
+            </div>
             <label
               class="field-control"
               [class.invalid]="scheduleFormSubmitted() && scheduleForm.controls.priceAmount.invalid"
@@ -1148,22 +1144,25 @@
             </label>
           </div>
 
+          <app-operating-hours-editor formControlName="operatingHours" />
+
           @if (schedulePlanResult().plan; as plan) {
-            <section class="availability-plan-preview" aria-label="Ringkasan jadwal">
+            <section class="availability-plan-preview" aria-label="Ringkasan ketersediaan">
               <div>
-                <span>Durasi slot</span>
-                <strong>{{ plan.durationHours | number: '1.0-1' }} jam</strong>
+                <span>Periode ketersediaan</span>
+                <strong>{{ plan.startAt | date: 'dd MMM y, HH:mm' }}</strong>
+                <span>sampai {{ plan.endAt | date: 'dd MMM y, HH:mm' }}</span>
               </div>
               @if (scheduleStatusValue() === 'AVAILABLE') {
-                <div>
-                  <span>Unit tagihan</span>
-                  <strong>{{ plan.billableUnits || '-' }} {{ pricingUnitLabel() }}</strong>
-                </div>
-                <div>
-                  <span>Estimasi nilai slot</span>
+                <div class="availability-unit-price">
+                  <span>Tarif sewa</span>
                   <strong>
-                    {{ scheduleForm.controls.currency.value.toUpperCase() }}
-                    {{ plan.estimatedTotalAmount || 0 | number: '1.0-0' }}
+                    {{
+                      scheduleForm.controls.currency.value.toUpperCase() === 'IDR'
+                        ? 'Rp'
+                        : scheduleForm.controls.currency.value.toUpperCase()
+                    }}
+                    {{ plan.unitPriceAmount || 0 | number: '1.0-0' }} / {{ pricingUnitLabel() }}
                   </strong>
                 </div>
               } @else {

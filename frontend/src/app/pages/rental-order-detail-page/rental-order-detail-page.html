@@ -75,7 +75,7 @@
         </span>
         <div>
           <strong>Pembayaran</strong>
-          <small>Wallet simulasi</small>
+          <small>Wallet</small>
         </div>
       </li>
       <li
@@ -96,7 +96,9 @@
               currentRental.status === 'COMPLETED'
                 ? 'Layanan dipenuhi'
                 : currentRental.status === 'CONFIRMED'
-                  ? 'Layanan terjadwal'
+                  ? currentRental.sellerAcknowledgedAt
+                    ? 'Seller siap melayani'
+                    : 'Menunggu kesiapan seller'
                   : 'Menunggu konfirmasi'
             }}
           </small>
@@ -134,10 +136,16 @@
       <div class="status-banner-copy">
         @if (currentRental.status === 'PENDING_PAYMENT') {
           <strong>Booking menunggu pembayaran</strong>
-          <p>Selesaikan pembayaran wallet simulasi agar jadwal seller dapat dikunci.</p>
+          <p>Selesaikan pembayaran wallet agar jadwal seller dapat dikunci.</p>
         } @else if (currentRental.status === 'CONFIRMED') {
           <strong>Booking telah dikonfirmasi</strong>
-          <p>Pembayaran berhasil. Seller akan memenuhi layanan sesuai jadwal.</p>
+          <p>
+            {{
+              currentRental.sellerAcknowledgedAt
+                ? 'Seller telah mengonfirmasi kesiapan untuk jadwal pesanan ini.'
+                : 'Pembayaran berhasil dan jadwal sudah dipesan. Menunggu konfirmasi kesiapan seller.'
+            }}
+          </p>
         } @else if (currentRental.status === 'COMPLETED') {
           <strong>Pesanan sewa telah selesai</strong>
           <p>Layanan telah ditandai selesai. Riwayat transaksi tetap tersimpan.</p>
@@ -186,7 +194,10 @@
                   | date: 'dd MMM y, HH.mm'
               }}
               -
-              {{ currentRental.bookingEndAt || currentRental.availability?.endAt | date: 'HH.mm' }}
+              {{
+                currentRental.bookingEndAt || currentRental.availability?.endAt
+                  | date: 'dd MMM y, HH.mm'
+              }}
               WIB
             } @else {
               Jadwal belum tersedia
@@ -249,7 +260,8 @@
                   }}
                   -
                   {{
-                    currentRental.bookingEndAt || currentRental.availability?.endAt | date: 'HH.mm'
+                    currentRental.bookingEndAt || currentRental.availability?.endAt
+                      | date: 'dd MMM y, HH.mm'
                   }}
                   WIB
                 } @else {
@@ -374,9 +386,15 @@
             <p class="panel-eyebrow">Tindakan seller</p>
             @if (currentRental.status === 'PENDING_PAYMENT') {
               <h2>Menunggu pembayaran buyer</h2>
-              <p>Jadwal baru siap dipenuhi setelah pembayaran simulasi berhasil.</p>
+              <p>Jadwal baru siap dipenuhi setelah pembayaran berhasil.</p>
             } @else if (currentRental.status === 'CONFIRMED') {
-              @if (completionReadiness().blockReason === 'SCHEDULE') {
+              @if (!currentRental.sellerAcknowledgedAt) {
+                <h2>Konfirmasi kesiapan Anda</h2>
+                <p>
+                  Buyer sudah membayar. Pastikan layanan siap dipenuhi sesuai jadwal dan lokasi
+                  pesanan.
+                </p>
+              } @else if (completionReadiness().blockReason === 'SCHEDULE') {
                 <h2>Layanan masih terjadwal</h2>
                 <p>Pastikan layanan dijalankan pada jadwal dan lokasi yang tercantum.</p>
               } @else {
@@ -398,10 +416,22 @@
             <p class="panel-eyebrow">Status buyer</p>
             @if (currentRental.status === 'PENDING_PAYMENT') {
               <h2>Selesaikan pembayaran</h2>
-              <p>Booking belum aktif sebelum pembayaran wallet simulasi dikonfirmasi.</p>
+              <p>Booking belum aktif sebelum pembayaran wallet dikonfirmasi.</p>
             } @else if (currentRental.status === 'CONFIRMED') {
-              <h2>Layanan terjadwal</h2>
-              <p>Seller akan memenuhi layanan sesuai jadwal yang telah dikonfirmasi.</p>
+              <h2>
+                {{
+                  currentRental.sellerAcknowledgedAt
+                    ? 'Seller siap melayani'
+                    : 'Menunggu kesiapan seller'
+                }}
+              </h2>
+              <p>
+                {{
+                  currentRental.sellerAcknowledgedAt
+                    ? 'Kesiapan layanan sudah dikonfirmasi. Gunakan bukti transaksi sebagai referensi saat layanan dimulai.'
+                    : 'Pembayaran Anda sudah diterima. Seller akan mengonfirmasi kesiapan di halaman ini.'
+                }}
+              </p>
             } @else if (currentRental.status === 'COMPLETED') {
               <h2>Pesanan selesai</h2>
               <p>
@@ -411,6 +441,37 @@
               <h2>Pesanan dibatalkan</h2>
               <p>Booking ini tidak lagi aktif.</p>
             }
+          }
+
+          @if (currentRental.sellerAcknowledgedAt) {
+            <div class="readiness-confirmed" role="status">
+              <strong><svg lucideBadgeCheck size="18"></svg>Kesiapan dikonfirmasi</strong>
+              <small>{{ currentRental.sellerAcknowledgedAt | date: 'dd MMM y, HH.mm' }} WIB</small>
+              @if (currentRental.sellerAcknowledgementNote) {
+                <p>{{ currentRental.sellerAcknowledgementNote }}</p>
+              }
+            </div>
+          } @else if (isSeller() && currentRental.status === 'CONFIRMED') {
+            <form class="readiness-form" (ngSubmit)="acknowledgeReadiness()">
+              <label for="readiness-note">Catatan untuk buyer <small>Opsional</small></label>
+              <textarea
+                id="readiness-note"
+                name="readinessNote"
+                rows="3"
+                maxlength="500"
+                placeholder="Contoh: Alat dan operator siap di lokasi sesuai jadwal."
+                [(ngModel)]="acknowledgementNote"
+                [disabled]="acknowledgementBusy()"
+              ></textarea>
+              <button
+                type="submit"
+                class="primary-action"
+                [disabled]="acknowledgementBusy() || actionBusy() !== null"
+              >
+                <svg lucideCheckCircle2 size="18"></svg>
+                {{ acknowledgementBusy() ? 'Menyimpan...' : 'Konfirmasi kesiapan' }}
+              </button>
+            </form>
           }
 
           <dl class="sidebar-facts">
@@ -424,7 +485,8 @@
                   }}
                   -
                   {{
-                    currentRental.bookingEndAt || currentRental.availability?.endAt | date: 'HH.mm'
+                    currentRental.bookingEndAt || currentRental.availability?.endAt
+                      | date: 'dd MMM y, HH.mm'
                   }}
                   WIB
                 } @else {
@@ -474,7 +536,7 @@
                       ? 'Tidak dilanjutkan'
                       : currentRental.status === 'COMPLETED'
                         ? 'Lunas / transaksi selesai'
-                        : 'Lunas melalui wallet simulasi'
+                        : 'Lunas melalui wallet'
                 }}
               </dd>
             </div>
@@ -501,7 +563,7 @@
             <button
               type="button"
               class="complete-action full"
-              [disabled]="actionBusy() !== null || !canComplete()"
+              [disabled]="actionBusy() !== null || acknowledgementBusy() || !canComplete()"
               (click)="requestAction('COMPLETE')"
             >
               @if (completionReadiness().blockReason === 'SCHEDULE') {
@@ -537,13 +599,6 @@
               Batalkan pesanan
             </button>
           }
-
-          <div class="simulation-note">
-            <svg lucideShieldCheck size="17"></svg>
-            <span
-              >Pembayaran pada prototype ini hanya simulasi dan tidak memindahkan uang nyata.</span
-            >
-          </div>
         </aside>
 
         <section class="help-panel">

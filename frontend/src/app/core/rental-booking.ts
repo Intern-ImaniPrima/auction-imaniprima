@@ -1,4 +1,5 @@
 import { Availability, RentalDurationUnit } from './models';
+import { operatingRangeAllowed } from './operating-hours';
 
 const DURATION_UNIT_MILLISECONDS: Record<Exclude<RentalDurationUnit, 'booking'>, number> = {
   hour: 60 * 60 * 1000,
@@ -8,7 +9,11 @@ const DURATION_UNIT_MILLISECONDS: Record<Exclude<RentalDurationUnit, 'booking'>,
 };
 
 export type RentalBookingEstimateError =
-  'INVALID_RANGE' | 'OUTSIDE_AVAILABILITY' | 'INVALID_PRICE' | 'UNSUPPORTED_DURATION_UNIT';
+  | 'INVALID_RANGE'
+  | 'OUTSIDE_AVAILABILITY'
+  | 'OUTSIDE_OPERATING_HOURS'
+  | 'INVALID_PRICE'
+  | 'UNSUPPORTED_DURATION_UNIT';
 
 export interface RentalBookingEstimate {
   startAt: string;
@@ -111,6 +116,9 @@ export function calculateRentalBookingEstimate(
   }
 
   const unitPriceAmount = Number(availability.priceAmount);
+  if (!operatingRangeAllowed(availability, startAt, endAt)) {
+    return { estimate: null, error: 'OUTSIDE_OPERATING_HOURS' };
+  }
   if (!Number.isFinite(unitPriceAmount) || unitPriceAmount <= 0) {
     return { estimate: null, error: 'INVALID_PRICE' };
   }

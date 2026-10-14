@@ -24,7 +24,23 @@
     </header>
 
     <div class="catalog-main">
-      <aside class="filter-rail" aria-label="Filter pencarian">
+      <button
+        type="button"
+        class="mobile-filter-trigger"
+        [attr.aria-expanded]="mobileFiltersOpen()"
+        aria-controls="catalog-filters"
+        (click)="mobileFiltersOpen.set(!mobileFiltersOpen())"
+      >
+        <svg lucideListFilter size="18"></svg>
+        Filter{{ activeFilterCount() ? ' (' + activeFilterCount() + ')' : '' }}
+        <span>{{ mobileFiltersOpen() ? 'Tutup' : 'Jadwal, harga & spesifikasi' }}</span>
+      </button>
+      <aside
+        id="catalog-filters"
+        class="filter-rail"
+        [class.mobile-open]="mobileFiltersOpen()"
+        aria-label="Filter pencarian"
+      >
         <header class="filter-head">
           <h2>Filter pencarian</h2>
           <button type="button" (click)="clearFilters()">Reset</button>
@@ -184,15 +200,6 @@
                 <option value="PRICE_DESC">Harga tertinggi</option>
               </select>
             </label>
-            <button
-              type="button"
-              class="refresh-button"
-              title="Muat ulang katalog"
-              [disabled]="loading()"
-              (click)="load()"
-            >
-              <svg lucideRefreshCw size="18"></svg>
-            </button>
           </div>
         </header>
 
@@ -338,8 +345,7 @@
                             >Tersedia {{ availabilityDayLabel(listing.nextSlot.startAt) }}</strong
                           >
                           <small>
-                            Slot terdekat {{ listing.nextSlot.startAt | date: 'HH.mm' }} -
-                            {{ listing.nextSlot.endAt | date: 'HH.mm' }}
+                            Hingga {{ listing.nextSlot.endAt | date: 'dd MMM y, HH.mm' }}
                           </small>
                         </span>
                       </div>

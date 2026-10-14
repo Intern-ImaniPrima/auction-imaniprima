@@ -1,4 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
@@ -46,6 +47,7 @@ type StepState = 'complete' | 'active' | 'upcoming';
 @Component({
   selector: 'app-rental-order-detail-page',
   imports: [
+    FormsModule,
     DatePipe,
     DecimalPipe,
     RouterLink,
@@ -81,6 +83,8 @@ export class RentalOrderDetailPage implements OnInit {
   readonly loadFailed = signal(false);
   readonly actionBusy = signal<AdminOrderAction | null>(null);
   readonly confirmation = signal<AdminOrderAction | null>(null);
+  readonly acknowledgementBusy = signal(false);
+  acknowledgementNote = '';
   readonly notice = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   private readonly brokenListingImageUrl = signal<string | null>(null);
@@ -166,7 +170,7 @@ export class RentalOrderDetailPage implements OnInit {
     }
 
     if (paymentCompleted) {
-      this.notice.set('Pembayaran simulasi berhasil. Booking Anda sudah dikonfirmasi.');
+      this.notice.set('Pembayaran berhasil. Booking Anda sudah dikonfirmasi.');
     }
 
     this.load(rentalId);
@@ -230,6 +234,49 @@ export class RentalOrderDetailPage implements OnInit {
 
   canComplete(): boolean {
     return this.completionReadiness().allowed;
+  }
+
+  acknowledgeReadiness(): void {
+    const rental = this.rental();
+    if (
+      !rental ||
+      !this.isSeller() ||
+      rental.status !== 'CONFIRMED' ||
+      rental.sellerAcknowledgedAt ||
+      this.acknowledgementBusy() ||
+      this.actionBusy()
+    )
+      return;
+    if (this.acknowledgementNote.trim().length > 500) {
+      this.error.set('Catatan kesiapan maksimal 500 karakter.');
+      return;
+    }
+    this.clearFeedback();
+    this.acknowledgementBusy.set(true);
+    if (this.session.mode() === 'demo') {
+      const successful = this.store.acknowledgeRental(
+        this.session.user(),
+        rental.id,
+        this.acknowledgementNote,
+      );
+      if (successful) {
+        this.rental.set(this.getDemoRental(rental.id));
+        this.notice.set('Kesiapan dikonfirmasi. Buyer telah diberi tahu.');
+      } else this.error.set('Kesiapan belum dapat dikonfirmasi.');
+      this.acknowledgementBusy.set(false);
+      return;
+    }
+    this.rentalApi.acknowledge(rental.id, this.acknowledgementNote.trim()).subscribe({
+      next: (updated) => {
+        this.rental.set(updated);
+        this.notice.set('Kesiapan dikonfirmasi. Buyer telah diberi tahu.');
+        this.acknowledgementBusy.set(false);
+      },
+      error: (error) => {
+        this.error.set(error?.error?.message || 'Kesiapan belum tersimpan. Silakan coba lagi.');
+        this.acknowledgementBusy.set(false);
+      },
+    });
   }
 
   updateFulfillmentEvidence(evidence: FulfillmentEvidence[]): void {

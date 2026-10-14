@@ -1,7 +1,9 @@
 const http = require('http');
 const { Server } = require('socket.io');
 
-const { verifyAccessToken } = require('../modules/auth/token.service');
+const env = require('../config/env');
+const { createOriginPolicy } = require('../config/security-policy');
+const { authenticateAccessToken } = require('../modules/auth/auth-session.service');
 const { serializeNotification } = require('../modules/notifications/notification.serializer');
 
 let io = null;
@@ -31,13 +33,16 @@ function createHttpServer(app) {
 }
 
 function initializeRealtime(server) {
+  const policy = createOriginPolicy(env);
   io = new Server(server, {
     cors: {
-      origin: '*'
-    }
+      origin: policy.corsOrigin
+    },
+    allowRequest: (req, callback) => callback(null, policy.isAllowed(req.headers.origin)),
+    maxHttpBufferSize: 64 * 1024
   });
 
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     try {
       const token = getHandshakeToken(socket);
 
@@ -45,9 +50,11 @@ function initializeRealtime(server) {
         return next(new Error('Access token is required'));
       }
 
-      const payload = verifyAccessToken(token);
-      socket.data.userId = payload.sub;
-      socket.data.roles = payload.roles || [];
+      const { user, payload, sessionId } = await authenticateAccessToken(token);
+      socket.data.userId = user.id;
+      socket.data.roles = user.roles;
+      socket.data.sessionId = sessionId;
+      socket.data.expiresAt = payload.exp * 1000;
 
       return next();
     } catch {
@@ -56,6 +63,25 @@ function initializeRealtime(server) {
   });
 
   io.on('connection', (socket) => {
+    const expiry = setTimeout(() => socket.disconnect(true), Math.max(0, socket.data.expiresAt - Date.now()));
+    expiry.unref?.();
+    let checking = false;
+    const sessionCheck = setInterval(async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        await authenticateAccessToken(getHandshakeToken(socket));
+      } catch {
+        socket.disconnect(true);
+      } finally {
+        checking = false;
+      }
+    }, 30_000);
+    sessionCheck.unref?.();
+    socket.on('disconnect', () => {
+      clearTimeout(expiry);
+      clearInterval(sessionCheck);
+    });
     socket.join(userRoom(socket.data.userId));
     socket.emit('notifications:ready', {
       userId: socket.data.userId
@@ -63,6 +89,16 @@ function initializeRealtime(server) {
   });
 
   return io;
+}
+
+function disconnectSession(sessionId) {
+  for (const socket of io?.sockets.sockets.values() || []) {
+    if (socket.data.sessionId === sessionId) socket.disconnect(true);
+  }
+}
+
+function disconnectUser(userId) {
+  io?.in(userRoom(userId)).disconnectSockets(true);
 }
 
 async function closeRealtime() {
@@ -103,6 +139,8 @@ function emitAllNotificationsRead(userId, payload) {
 
 module.exports = {
   closeRealtime,
+  disconnectSession,
+  disconnectUser,
   createHttpServer,
   emitAllNotificationsRead,
   emitNotificationCreated,

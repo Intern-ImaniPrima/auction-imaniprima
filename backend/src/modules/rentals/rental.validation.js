@@ -109,7 +109,14 @@ const completeRentalSchema = z.object({
   completionNote: z.string().trim().min(10).max(1000)
 });
 
+const acknowledgeRentalSchema = z
+  .object({
+    note: z.string().trim().max(500).optional()
+  })
+  .strict();
+
 module.exports = {
+  acknowledgeRentalSchema,
   adminListRentalQuerySchema,
   cancelRentalSchema,
   completeRentalSchema,

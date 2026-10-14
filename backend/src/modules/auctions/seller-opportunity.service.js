@@ -1,58 +1,14 @@
 const prisma = require('../../config/prisma');
-const { ASSET_STATUSES, AVAILABILITY_STATUSES } = require('../../constants/assets');
+const { ASSET_STATUSES } = require('../../constants/assets');
 const { AUCTION_STATUSES, AUCTION_TYPES } = require('../../constants/auctions');
 const { assetInclude } = require('../assets/asset.serializer');
 const { auctionInclude, serializeAuction } = require('./auction.serializer');
 
-function comparableText(value) {
-  if (value === null || value === undefined) return '';
-  return String(value).trim().toLowerCase();
-}
-
-function attributeMatches(listingValue, requestedValue) {
-  const valueType = requestedValue.categoryAttribute?.attributeType?.valueType;
-
-  if (valueType === 'NUMBER') {
-    const available = Number(listingValue.normalizedNumber ?? listingValue.value);
-    const required = Number(requestedValue.normalizedNumber ?? requestedValue.value);
-    return Number.isFinite(available) && Number.isFinite(required) && available >= required;
-  }
-
-  if (valueType === 'BOOLEAN') {
-    return listingValue.normalizedBoolean === requestedValue.normalizedBoolean;
-  }
-
-  const available = comparableText(listingValue.normalizedText ?? listingValue.value);
-  const required = comparableText(requestedValue.normalizedText ?? requestedValue.value);
-  return Boolean(available && required && (available.includes(required) || required.includes(available)));
-}
-
-function availabilityCoversRequest(availability, request) {
-  return (
-    availability.status === AVAILABILITY_STATUSES.AVAILABLE &&
-    availability.startAt <= request.startAt &&
-    availability.endAt >= request.endAt
-  );
-}
-
 function assetMatchesRequest(asset, request) {
-  const categoryMatches = request.categoryId
+  if (!request) return false;
+  return request.categoryId
     ? asset.categoryId === request.categoryId
     : asset.assetType === request.requestType;
-  if (!categoryMatches) return false;
-
-  const listingValues = new Map(
-    (asset.attributeValues || []).map((value) => [value.categoryAttributeId, value])
-  );
-  const specificationsMatch = (request.requestedAttributeValues || []).every((requestedValue) => {
-    const listingValue = listingValues.get(requestedValue.categoryAttributeId);
-    return listingValue && attributeMatches(listingValue, requestedValue);
-  });
-  if (!specificationsMatch) return false;
-
-  return (asset.availabilities || []).some((availability) =>
-    availabilityCoversRequest(availability, request)
-  );
 }
 
 function isUrgent(auction, now) {
@@ -122,14 +78,7 @@ async function list(auth, query) {
         ownerId: auth.userId,
         status: ASSET_STATUSES.ACTIVE
       },
-      include: {
-        ...assetInclude,
-        availabilities: {
-          where: {
-            status: AVAILABILITY_STATUSES.AVAILABLE
-          }
-        }
-      }
+      include: assetInclude
     })
   ]);
 

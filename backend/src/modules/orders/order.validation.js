@@ -18,9 +18,7 @@ const adminListOrderQuerySchema = listOrderQuerySchema.extend({
 
 const listOrderWorkspaceQuerySchema = z.object({
   q: z.string().trim().min(1).max(120).optional(),
-  statusGroup: z
-    .enum(['ALL', 'ACTION_REQUIRED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'])
-    .default('ALL'),
+  statusGroup: z.enum(['ALL', 'ACTION_REQUIRED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']).default('ALL'),
   kind: z.enum(['ALL', 'AUCTION', 'RENTAL']).default('ALL'),
   sort: z.enum(['PRIORITY', 'NEWEST', 'SERVICE_ASC', 'AMOUNT_DESC']).default('PRIORITY'),
   page: z.coerce.number().int().min(1).default(1),

@@ -1,4 +1,4 @@
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, Route, test } from '@playwright/test';
 
 const PASSWORD = 'ImaniPrima@2026';
 
@@ -242,7 +242,7 @@ test('admin previews orphan files before confirmed storage cleanup', async ({ pa
   await expectNoHorizontalOverflow(page);
 });
 
-test('admin can retry storage diagnostics after a temporary API failure', async ({ page }) => {
+test('admin can recover storage diagnostics after a page reload', async ({ page }) => {
   let attempts = 0;
   await page.route('**/api/v1/admin/dashboard/operations/storage/cleanup-runs?**', (route) =>
     route.fulfill({ json: apiData(pageData([])) }),
@@ -258,14 +258,15 @@ test('admin can retry storage diagnostics after a temporary API failure', async 
   await page.getByRole('tab', { name: 'Penyimpanan', exact: true }).click();
   await expect(page.getByText('Status storage tidak dapat dimuat dari backend.')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Perbarui' }).click();
+  await page.reload();
+  await page.getByRole('tab', { name: 'Penyimpanan', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Integritas penyimpanan' })).toBeVisible();
   await expect(page.getByText('Status storage tidak dapat dimuat dari backend.')).toHaveCount(0);
   expect(attempts).toBe(2);
   await expectNoHorizontalOverflow(page);
 });
 
-test('admin can inspect diagnostics and retry when cleanup history fails', async ({ page }) => {
+test('admin can recover cleanup history after a page reload', async ({ page }) => {
   let attempts = 0;
   await page.route('**/api/v1/admin/dashboard/operations/storage/cleanup-runs?**', (route) => {
     attempts += 1;
@@ -284,10 +285,137 @@ test('admin can inspect diagnostics and retry when cleanup history fails', async
     'Riwayat cleanup tidak dapat dimuat. Coba perbarui.',
   );
 
-  await page.getByRole('button', { name: 'Perbarui' }).click();
+  await page.reload();
+  await page.getByRole('tab', { name: 'Penyimpanan', exact: true }).click();
   await expect(page.locator('.storage-history-table tbody tr').first()).toContainText('Pratinjau');
   await expect(page.getByText('Riwayat cleanup tidak dapat dimuat. Coba perbarui.')).toHaveCount(0);
   expect(attempts).toBe(2);
+  await expectNoHorizontalOverflow(page);
+});
+
+test('latest history filter remains visible after an obsolete request fails', async ({ page }) => {
+  let obsoleteRequest: Route | undefined;
+  await page.route(/\/api\/v1\/admin\/dashboard\/operations\/storage$/, (route) =>
+    route.fulfill({ json: apiData(diagnostics()) }),
+  );
+  await page.route('**/api/v1/admin/dashboard/operations/storage/cleanup-runs?**', (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (query.get('mode') === 'DELETE' && !query.get('status')) {
+      obsoleteRequest = route;
+      return;
+    }
+    const runs =
+      query.get('status') === 'FAILED'
+        ? [cleanupRun({ mode: 'DELETE', status: 'FAILED', failureCode: 'LATEST_FILTER_RESULT' })]
+        : [cleanupRun()];
+    return route.fulfill({ json: apiData(pageData(runs)) });
+  });
+
+  await loginAsAdmin(page);
+  await page.getByRole('tab', { name: 'Penyimpanan', exact: true }).click();
+  const history = page.locator('.history-panel');
+  await expect(history.locator('tbody tr').first()).toContainText('Pratinjau');
+  await history.getByRole('combobox', { name: 'Mode', exact: true }).selectOption('DELETE');
+  await expect.poll(() => Boolean(obsoleteRequest)).toBe(true);
+  await history.getByRole('combobox', { name: 'Status', exact: true }).selectOption('FAILED');
+  await expect(history.locator('tbody tr').first()).toContainText('LATEST_FILTER_RESULT');
+
+  if (!obsoleteRequest) throw new Error('Expected a pending obsolete history request');
+  await obsoleteRequest.abort();
+  await expect(history.locator('[role="alert"]')).toHaveCount(0);
+  await expect(history.locator('tbody tr')).toHaveCount(1);
+  await expect(history.locator('tbody tr').first()).toContainText('Gagal');
+  await expectNoHorizontalOverflow(page);
+});
+
+test('leaving a pending dry-run requires a new preview before cleanup', async ({ page }) => {
+  let pendingPreview: Route | undefined;
+  let previews = 0;
+  let cleanupRequests = 0;
+  await page.route(/\/api\/v1\/admin\/dashboard\/operations\/storage$/, (route) =>
+    route.fulfill({ json: apiData(diagnostics()) }),
+  );
+  await page.route('**/api/v1/admin/dashboard/operations/storage/cleanup-runs?**', (route) =>
+    route.fulfill({ json: apiData(pageData([])) }),
+  );
+  await page.route('**/api/v1/admin/dashboard/operations/storage/cleanup/dry-run', (route) => {
+    previews += 1;
+    if (previews === 1) {
+      pendingPreview = route;
+      return;
+    }
+    return route.fulfill({ status: 201, json: apiData(cleanupRun()) });
+  });
+  await page.route('**/api/v1/admin/dashboard/operations/storage/cleanup', (route) => {
+    cleanupRequests += 1;
+    return route.fulfill({ json: apiData(cleanupRun({ mode: 'DELETE' })) });
+  });
+
+  await loginAsAdmin(page);
+  await page.getByRole('tab', { name: 'Penyimpanan', exact: true }).click();
+  await page.getByRole('button', { name: 'Jalankan dry-run' }).click();
+  await expect.poll(() => Boolean(pendingPreview)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Memeriksa...' })).toBeDisabled();
+  await page.getByRole('tab', { name: 'Ringkasan', exact: true }).click();
+  await page.getByRole('tab', { name: 'Penyimpanan', exact: true }).click();
+  if (!pendingPreview) throw new Error('Expected a pending dry-run request');
+  await pendingPreview.abort();
+
+  await expect(page.getByRole('button', { name: 'Jalankan dry-run' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Bersihkan file' })).toBeDisabled();
+  await expect(page.locator('.preview-result')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Jalankan dry-run' }).click();
+  await expect(page.getByRole('button', { name: 'Bersihkan file' })).toBeEnabled();
+  expect(previews).toBe(2);
+  expect(cleanupRequests).toBe(0);
+  await expectNoHorizontalOverflow(page);
+});
+
+test('manual cleanup retry keeps its payload and idempotency key after a network failure', async ({
+  page,
+}) => {
+  const attempts: { key?: string; payload: unknown }[] = [];
+  await page.route(/\/api\/v1\/admin\/dashboard\/operations\/storage$/, (route) =>
+    route.fulfill({ json: apiData(diagnostics()) }),
+  );
+  await page.route('**/api/v1/admin/dashboard/operations/storage/cleanup-runs?**', (route) =>
+    route.fulfill({ json: apiData(pageData([])) }),
+  );
+  await page.route('**/api/v1/admin/dashboard/operations/storage/cleanup/dry-run', (route) =>
+    route.fulfill({ status: 201, json: apiData(cleanupRun()) }),
+  );
+  await page.route('**/api/v1/admin/dashboard/operations/storage/cleanup', (route) => {
+    attempts.push({
+      key: route.request().headers()['idempotency-key'],
+      payload: route.request().postDataJSON(),
+    });
+    if (attempts.length === 1) return route.abort('failed');
+    return route.fulfill({
+      status: 201,
+      json: apiData(
+        cleanupRun({ mode: 'DELETE', result: cleanupResult({ attempted: 2, deleted: 2 }) }),
+      ),
+    });
+  });
+
+  await loginAsAdmin(page);
+  await page.getByRole('tab', { name: 'Penyimpanan', exact: true }).click();
+  await page.getByRole('button', { name: 'Jalankan dry-run' }).click();
+  await page.getByRole('button', { name: 'Bersihkan file' }).click();
+  await page.getByRole('button', { name: 'Ya, hapus file' }).click();
+  await expect(
+    page.getByText('Backend tidak dapat dijangkau. Periksa status API lalu coba lagi.'),
+  ).toBeVisible();
+  expect(attempts).toHaveLength(1);
+  await expect(page.getByRole('button', { name: 'Bersihkan file' })).toBeEnabled();
+
+  await page.getByRole('button', { name: 'Bersihkan file' }).click();
+  await page.getByRole('button', { name: 'Ya, hapus file' }).click();
+  await expect(page.getByText('Cleanup selesai. 2 objek dihapus, 0 gagal.')).toBeVisible();
+  expect(attempts).toHaveLength(2);
+  expect(attempts[0].key).toBeTruthy();
+  expect(attempts[1]).toEqual(attempts[0]);
+  await expect(page.getByRole('button', { name: 'Bersihkan file' })).toBeDisabled();
   await expectNoHorizontalOverflow(page);
 });
 

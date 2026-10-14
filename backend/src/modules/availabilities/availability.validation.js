@@ -1,6 +1,7 @@
 const { z } = require('zod');
 
 const { AVAILABILITY_STATUSES } = require('../../constants/assets');
+const { operatingHoursSchema } = require('./operating-hours');
 
 const availabilityStatusValues = Object.values(AVAILABILITY_STATUSES);
 
@@ -26,6 +27,7 @@ const availabilityDateFields = {
 const createAvailabilitySchema = z
   .object({
     ...availabilityDateFields,
+    operatingHours: operatingHoursSchema.nullable().optional(),
     status: z.enum([AVAILABILITY_STATUSES.AVAILABLE, AVAILABILITY_STATUSES.BLOCKED]).optional(),
     priceAmount: z.coerce.number().nonnegative().max(999999999999.99).optional(),
     currency: z.string().trim().length(3).transform(normalizeCurrency).optional(),
@@ -36,6 +38,7 @@ const createAvailabilitySchema = z
 const updateAvailabilitySchema = z
   .object({
     startAt: z.coerce.date().optional(),
+    operatingHours: operatingHoursSchema.nullable().optional(),
     endAt: z.coerce.date().optional(),
     status: z.enum(availabilityStatusValues).optional(),
     priceAmount: z.coerce.number().nonnegative().max(999999999999.99).optional(),
@@ -48,6 +51,7 @@ const updateAvailabilitySchema = z
   .superRefine(validateDateRange);
 
 const listAvailabilityQuerySchema = z.object({
+  view: z.literal('calendar').optional(),
   status: z.enum(availabilityStatusValues).optional(),
   startFrom: z.coerce.date().optional(),
   startTo: z.coerce.date().optional(),

@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { fillDateTime } from './helpers/date-time';
 
 const PASSWORD = 'ImaniPrima@2026';
 const LISTING_ID = '20000000-0000-4000-8000-000000000091';
@@ -429,17 +430,18 @@ test('seller edits a listing and manages its availability calendar', async ({ pa
 
   await availableRow.getByTitle('Edit jadwal').click();
   const dialog = page.getByRole('dialog', { name: 'Edit jadwal' });
-  const startInput = dialog.getByLabel('Mulai');
-  const endInput = dialog.getByLabel('Selesai');
+  const startInput = dialog.getByLabel('Tersedia mulai', { exact: true });
+  const endInput = dialog.getByLabel('Tersedia sampai', { exact: true });
   const saveButton = dialog.getByRole('button', { name: 'Simpan jadwal' });
-  const originalStart = await startInput.inputValue();
-  const originalEnd = await endInput.inputValue();
+  const originalStart = `${await startInput.inputValue()}T${await dialog.getByLabel('Jam Tersedia mulai', { exact: true }).inputValue()}:${await dialog.getByLabel('Menit Tersedia mulai', { exact: true }).inputValue()}`;
+  const originalEnd = `${await endInput.inputValue()}T${await dialog.getByLabel('Jam Tersedia sampai', { exact: true }).inputValue()}:${await dialog.getByLabel('Menit Tersedia sampai', { exact: true }).inputValue()}`;
 
-  await expect(dialog.getByText('1 hari', { exact: true })).toBeVisible();
-  await expect(dialog.getByText('IDR 480.000', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('region', { name: 'Ringkasan ketersediaan' })).toContainText(
+    /480[.,]000\s*\/ hari/,
+  );
 
-  await startInput.fill(toDatetimeLocalValue('2026-07-30T03:00:00.000Z'));
-  await endInput.fill(toDatetimeLocalValue('2026-07-30T05:00:00.000Z'));
+  await fillDateTime(dialog, 'Tersedia mulai', toDatetimeLocalValue('2026-07-30T03:00:00.000Z'));
+  await fillDateTime(dialog, 'Tersedia sampai', toDatetimeLocalValue('2026-07-30T05:00:00.000Z'));
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await expect(saveButton).toBeEnabled();
   await saveButton.click();
@@ -449,8 +451,8 @@ test('seller edits a listing and manages its availability calendar', async ({ pa
   await expect(saveButton).toBeInViewport();
   await capture(page, testInfo.outputPath('seller-availability-conflict.png'));
 
-  await startInput.fill(originalStart);
-  await endInput.fill(originalEnd);
+  await fillDateTime(dialog, 'Tersedia mulai', originalStart);
+  await fillDateTime(dialog, 'Tersedia sampai', originalEnd);
   await dialog.getByLabel('Tarif per hari').fill('525000');
   await dialog.getByLabel('Catatan').fill('Armada pagi dan petugas cadangan tersedia.');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
@@ -537,8 +539,8 @@ test('seller completes draft setup and resumes saved progress', async ({ page },
   await expect(page.getByRole('region', { name: 'Jadwal dan harga listing' })).toBeFocused();
   await page.getByRole('button', { name: 'Tambah jadwal', exact: true }).first().click();
   const schedule = page.getByRole('dialog');
-  await schedule.getByLabel('Mulai').fill(toDatetimeLocalValue('2026-07-29T02:00:00.000Z'));
-  await schedule.getByLabel('Selesai').fill(toDatetimeLocalValue('2026-07-29T10:00:00.000Z'));
+  await fillDateTime(schedule, 'Tersedia mulai', toDatetimeLocalValue('2026-07-29T02:00:00.000Z'));
+  await fillDateTime(schedule, 'Tersedia sampai', toDatetimeLocalValue('2026-07-29T10:00:00.000Z'));
   await schedule.getByLabel('Tarif per hari').fill('480000');
   await schedule.getByRole('button', { name: 'Simpan jadwal' }).click();
   await expect(guide).toContainText('2/4 langkah selesai');

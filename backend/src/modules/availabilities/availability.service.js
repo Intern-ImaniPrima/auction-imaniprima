@@ -1,4 +1,5 @@
 const prisma = require('../../config/prisma');
+const { Prisma } = require('@prisma/client');
 const { ASSET_STATUSES, AVAILABILITY_STATUSES } = require('../../constants/assets');
 const { ORDER_STATUSES } = require('../../constants/orders');
 const { RENTAL_ORDER_STATUSES } = require('../../constants/rentals');
@@ -10,6 +11,7 @@ const {
   resolveMarketplaceCurrency
 } = require('../marketplace-config/marketplace-policy.service');
 const { serializeAvailability } = require('./availability.serializer');
+const { assertOperatingWindow } = require('./operating-hours');
 
 const NON_OVERLAP_STATUSES = [
   AVAILABILITY_STATUSES.AVAILABLE,
@@ -126,6 +128,7 @@ function buildAvailabilityData(payload) {
   if (payload.priceAmount !== undefined) data.priceAmount = payload.priceAmount;
   if (payload.currency !== undefined) data.currency = payload.currency;
   if (payload.notes !== undefined) data.notes = payload.notes || null;
+  if (payload.operatingHours !== undefined) data.operatingHours = payload.operatingHours || Prisma.DbNull;
 
   return data;
 }
@@ -169,7 +172,9 @@ async function create(assetId, auth, user, payload) {
   }
 
   const status = payload.status || AVAILABILITY_STATUSES.AVAILABLE;
-  assertAvailabilityHasUsablePrice(status, payload.priceAmount);
+  const priceAmount = payload.priceAmount ?? asset.metadata?.rentalPricing?.unitPriceAmount;
+  assertAvailabilityHasUsablePrice(status, priceAmount);
+  assertOperatingWindow(payload.operatingHours, payload.startAt, payload.endAt);
   await assertNoOverlap(assetId, payload.startAt, payload.endAt);
 
   let availability;
@@ -178,10 +183,11 @@ async function create(assetId, auth, user, payload) {
     availability = await prisma.assetAvailability.create({
       data: {
         assetId,
+        ...(payload.operatingHours ? { operatingHours: payload.operatingHours } : {}),
         status,
         startAt: payload.startAt,
         endAt: payload.endAt,
-        priceAmount: payload.priceAmount,
+        priceAmount,
         currency,
         notes: payload.notes || null
       }
@@ -207,7 +213,12 @@ async function list(assetId, auth, query) {
     assetId
   };
 
-  if (query.status) {
+  if (query.view === 'calendar') {
+    where.status = {
+      in: [AVAILABILITY_STATUSES.AVAILABLE, AVAILABILITY_STATUSES.RESERVED, AVAILABILITY_STATUSES.BLOCKED]
+    };
+    where.endAt = { gt: new Date() };
+  } else if (query.status) {
     where.status = query.status;
   } else if (!canViewPrivate) {
     where.status = AVAILABILITY_STATUSES.AVAILABLE;
@@ -240,7 +251,20 @@ async function list(assetId, auth, query) {
   ]);
 
   return {
-    items: availabilities.map(serializeAvailability),
+    items: availabilities.map((item) => {
+      if (query.view !== 'calendar' && canViewPrivate) return serializeAvailability(item);
+      // Public calendar exposes supply states only, never reservation notes or participants.
+      return {
+        id: item.id,
+        assetId: item.assetId,
+        status: item.status,
+        startAt: item.startAt,
+        endAt: item.endAt,
+        priceAmount: item.status === AVAILABILITY_STATUSES.AVAILABLE ? Number(item.priceAmount) : null,
+        currency: item.currency,
+        operatingHours: item.status === AVAILABILITY_STATUSES.AVAILABLE ? item.operatingHours || null : null
+      };
+    }),
     meta: {
       page,
       limit,
@@ -281,6 +305,11 @@ async function update(assetId, availabilityId, auth, user, payload) {
   }
 
   assertAvailabilityHasUsablePrice(nextStatus, nextPriceAmount);
+  assertOperatingWindow(
+    payload.operatingHours === undefined ? availability.operatingHours : payload.operatingHours,
+    nextStartAt,
+    nextEndAt
+  );
 
   if (payload.currency !== undefined || payload.priceAmount !== undefined) {
     await resolveMarketplaceCurrency(payload.currency || availability.currency, marketplaceConfig);

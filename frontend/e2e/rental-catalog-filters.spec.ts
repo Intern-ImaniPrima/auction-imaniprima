@@ -303,11 +303,11 @@ test('buyer filters the rental catalog using category-defined attributes', async
   await expect(page.getByRole('button', { name: /Semua/ })).toHaveClass(/active/);
   await expect(page.locator('article.listing-card')).toHaveCount(2);
   await expect(
-    page
-      .locator('article.listing-card')
-      .filter({ hasText: 'Ruang Pertemuan Arunika' })
-      .locator('.category-label'),
+    page.locator('article.listing-card').filter({ hasText: 'Ruang Pertemuan Arunika' }),
   ).toBeVisible();
+  if (testInfo.project.name.includes('mobile')) {
+    await page.getByRole('button', { name: /^Filter/ }).click();
+  }
 
   await page.locator('select[formcontrolname="categoryId"]').selectOption(CATEGORY_ID);
   await expect(page.getByText('Spesifikasi Layanan Kurir')).toBeVisible();
@@ -335,8 +335,12 @@ test('buyer filters the rental catalog using category-defined attributes', async
   await expect(page.locator('article.listing-card')).toHaveCount(1);
   await expect(page.getByRole('heading', { name: 'Secure Document Courier' })).toBeVisible();
   await expect(page.getByText('3 filter aktif')).toBeVisible();
-  await expect(page.getByText('Kapasitas Dokumen Harian', { exact: true }).last()).toBeVisible();
-  await expect(page.getByLabel('Katalog sewa').getByText('Secure', { exact: true })).toBeVisible();
+  if (!testInfo.project.name.includes('mobile')) {
+    await expect(page.getByText('Kapasitas Dokumen Harian', { exact: true }).last()).toBeVisible();
+    await expect(
+      page.getByLabel('Katalog sewa').getByText('Secure', { exact: true }),
+    ).toBeVisible();
+  }
 
   const horizontalOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

@@ -95,7 +95,7 @@ export class TransactionReceiptPage implements OnInit {
   }
 
   paymentModeLabel(mode: PaymentSimulationMode): string {
-    return mode === 'MARK_AS_PAID' ? 'Ditandai lunas oleh admin' : 'Wallet simulasi';
+    return mode === 'MARK_AS_PAID' ? 'Ditandai lunas oleh admin' : 'Wallet';
   }
 
   currencyPrefix(currency?: string | null): string {
@@ -155,7 +155,7 @@ export class TransactionReceiptPage implements OnInit {
     if (!canView) {
       this.error.set('Anda tidak memiliki akses ke bukti transaksi ini.');
     } else if (!payment?.receiptSnapshot) {
-      this.error.set('Bukti transaksi tersedia setelah pembayaran simulasi berhasil.');
+      this.error.set('Bukti transaksi tersedia setelah pembayaran berhasil.');
     } else {
       this.receipt.set(payment.receiptSnapshot);
     }

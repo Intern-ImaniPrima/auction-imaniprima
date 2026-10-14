@@ -181,6 +181,63 @@ describe('Rental service', () => {
     });
   });
 
+  it('acknowledges seller readiness without changing reservation, pricing or status', async () => {
+    const existing = createRental({ status: 'CONFIRMED' });
+    const acknowledged = {
+      ...existing,
+      sellerAcknowledgedAt: new Date(),
+      sellerAcknowledgementNote: 'Operator siap'
+    };
+    prisma.rentalOrder.findUnique.mockResolvedValueOnce(existing).mockResolvedValueOnce(acknowledged);
+    prisma.rentalOrder.updateMany.mockResolvedValue({ count: 1 });
+    const result = await rentalService.acknowledge(rentalId, vendorAuth, { note: 'Operator siap' });
+    expect(result.sellerAcknowledgedAt).toEqual(acknowledged.sellerAcknowledgedAt);
+    expect(result.status).toBe('CONFIRMED');
+    expect(prisma.rentalOrder.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: rentalId, vendorId, status: 'CONFIRMED', sellerAcknowledgedAt: null },
+        data: { sellerAcknowledgedAt: expect.any(Date), sellerAcknowledgementNote: 'Operator siap' }
+      })
+    );
+    expect(prisma.orderTimelineEvent.create).toHaveBeenCalledTimes(1);
+    expect(prisma.notification.create).toHaveBeenCalledTimes(2);
+    expect(prisma.assetAvailability.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('does not duplicate readiness events on retry', async () => {
+    prisma.rentalOrder.findUnique.mockResolvedValue(
+      createRental({ status: 'CONFIRMED', sellerAcknowledgedAt: new Date() })
+    );
+    await rentalService.acknowledge(rentalId, vendorAuth, {});
+    expect(prisma.rentalOrder.updateMany).not.toHaveBeenCalled();
+    expect(prisma.orderTimelineEvent.create).not.toHaveBeenCalled();
+    expect(prisma.notification.create).not.toHaveBeenCalled();
+  });
+
+  it('returns the concurrent acknowledgement without duplicate events', async () => {
+    prisma.rentalOrder.findUnique
+      .mockResolvedValueOnce(createRental({ status: 'CONFIRMED' }))
+      .mockResolvedValueOnce(createRental({ status: 'CONFIRMED', sellerAcknowledgedAt: new Date() }));
+    prisma.rentalOrder.updateMany.mockResolvedValue({ count: 0 });
+    await rentalService.acknowledge(rentalId, vendorAuth, {});
+    expect(prisma.orderTimelineEvent.create).not.toHaveBeenCalled();
+  });
+
+  it.each(['PENDING_PAYMENT', 'COMPLETED', 'CANCELLED'])('rejects readiness on %s', async (status) => {
+    prisma.rentalOrder.findUnique.mockResolvedValue(createRental({ status }));
+    await expect(rentalService.acknowledge(rentalId, vendorAuth, {})).rejects.toMatchObject({
+      statusCode: 409
+    });
+  });
+
+  it.each([buyerAuth, adminAuth, { userId: buyerId, roles: ['VENDOR'] }])(
+    'rejects readiness from an unassigned actor',
+    async (auth) => {
+      prisma.rentalOrder.findUnique.mockResolvedValue(createRental({ status: 'CONFIRMED' }));
+      await expect(rentalService.acknowledge(rentalId, auth, {})).rejects.toMatchObject({ statusCode: 403 });
+    }
+  );
+
   it('creates rental and reserves availability', async () => {
     prisma.assetAvailability.findUnique.mockResolvedValue(createAvailability());
     prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
@@ -504,8 +561,8 @@ describe('Rental service', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           status: AVAILABILITY_STATUSES.AVAILABLE,
-          startAt: {
-            gte: expect.any(Date)
+          endAt: {
+            gt: expect.any(Date)
           },
           priceAmount: {
             not: null,

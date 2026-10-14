@@ -3,6 +3,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 
 const env = require('./config/env');
+const { createOriginPolicy } = require('./config/security-policy');
 const { API_PREFIX, routeMounts } = require('./contracts/route-mounts');
 const auditMiddleware = require('./middlewares/audit.middleware');
 const notFoundMiddleware = require('./middlewares/not-found.middleware');
@@ -17,8 +18,14 @@ const app = express();
 app.set('trust proxy', env.trustProxyHops);
 app.use(requestContextMiddleware);
 app.use(helmet());
+app.use('/api/', (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
 app.use(
   cors({
+    origin: createOriginPolicy(env).corsOrigin,
+    credentials: true,
     exposedHeaders: ['Idempotency-Replayed', 'X-Request-Id']
   })
 );

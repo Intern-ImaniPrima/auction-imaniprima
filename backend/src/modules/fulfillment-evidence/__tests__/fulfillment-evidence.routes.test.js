@@ -1,9 +1,13 @@
+process.env.S3_PUBLIC_ENDPOINT = 'http://localhost:9000';
+
 const mockAuthState = {
   userId: '11111111-1111-4111-8111-111111111111',
   roles: ['VENDOR']
 };
 
 jest.mock('../../../middlewares/auth.middleware', () => ({
+  authenticateMfaEnrollment: jest.requireActual('../../../middlewares/auth.middleware')
+    .authenticateMfaEnrollment,
   authenticate: (req, res, next) => {
     req.auth = {
       userId: mockAuthState.userId,

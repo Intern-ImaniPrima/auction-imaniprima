@@ -2,7 +2,6 @@ const prisma = require('../../config/prisma');
 const { ASSET_STATUSES, AVAILABILITY_STATUSES } = require('../../constants/assets');
 const { AUCTION_STATUSES, AUCTION_TYPES } = require('../../constants/auctions');
 const { BID_STATUSES } = require('../../constants/bids');
-const { ATTRIBUTE_VALUE_TYPES } = require('../../constants/marketplace');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const HttpError = require('../../utils/http-error');
 const { withAuctionLock } = require('../../utils/transaction-lock');
@@ -14,6 +13,8 @@ const {
 } = require('../marketplace-config/marketplace-policy.service');
 const notificationService = require('../notifications/notification.service');
 const { bidAuctionInclude, bidInclude, serializeBid } = require('./bid.serializer');
+const { buildOfferSnapshot, resolveOfferSchedule } = require('./reverse-offer');
+const { assertOperatingRange } = require('../availabilities/operating-hours');
 
 const MIN_PRICE_INCREMENT = 0.01;
 
@@ -99,21 +100,13 @@ function assertForwardBidAmount(amount, auction, bestBid) {
   }
 }
 
-function assertReverseBidAmount(amount, auction, bestBid) {
-  if (!bestBid) {
-    const startingPrice = toNumber(auction.startingPrice);
-
-    if (amount > startingPrice) {
-      throw new HttpError(409, `Reverse bid must be at most ${formatMoney(startingPrice)}`);
-    }
-
-    return;
-  }
-
-  const maximumAmount = toNumber(bestBid.amount) - resolveBidStep(auction);
-
-  if (amount > maximumAmount) {
-    throw new HttpError(409, `Reverse bid must be at most ${formatMoney(maximumAmount)}`);
+function assertReverseBidAmount(amount, auction) {
+  const ceiling = toNumber(auction.startingPrice);
+  if (amount > ceiling) {
+    throw new HttpError(
+      409,
+      `Harga penawaran tidak boleh melebihi anggaran ${auction.currency} ${formatMoney(ceiling)}.`
+    );
   }
 }
 
@@ -125,63 +118,7 @@ function assertBidAmount(payload, auction, bestBid) {
     return;
   }
 
-  assertReverseBidAmount(amount, auction, bestBid);
-}
-
-function normalizeComparableText(value) {
-  if (value === null || value === undefined) {
-    return '';
-  }
-
-  return String(value).trim().toLowerCase();
-}
-
-function assertTextCompatible(assetValue, requestedValue, label) {
-  const assetText = normalizeComparableText(assetValue.normalizedText ?? assetValue.value);
-  const requestedText = normalizeComparableText(requestedValue.normalizedText ?? requestedValue.value);
-
-  if (
-    !assetText ||
-    !requestedText ||
-    (!assetText.includes(requestedText) && !requestedText.includes(assetText))
-  ) {
-    throw new HttpError(409, `Bid asset does not satisfy requested attribute "${label}"`);
-  }
-}
-
-function assertNumberCompatible(assetValue, requestedValue, label) {
-  const assetNumber = toNumber(assetValue.normalizedNumber ?? assetValue.value);
-  const requestedNumber = toNumber(requestedValue.normalizedNumber ?? requestedValue.value);
-
-  if (!Number.isFinite(assetNumber) || !Number.isFinite(requestedNumber) || assetNumber < requestedNumber) {
-    throw new HttpError(409, `Bid asset does not satisfy requested attribute "${label}"`);
-  }
-}
-
-function assertBooleanCompatible(assetValue, requestedValue, label) {
-  const assetBoolean = assetValue.normalizedBoolean;
-  const requestedBoolean = requestedValue.normalizedBoolean;
-
-  if (assetBoolean !== requestedBoolean) {
-    throw new HttpError(409, `Bid asset does not satisfy requested attribute "${label}"`);
-  }
-}
-
-function assertAssetAttributeCompatible(assetAttributeValue, requestedAttributeValue) {
-  const categoryAttribute = requestedAttributeValue.categoryAttribute;
-  const valueType = categoryAttribute.attributeType.valueType;
-
-  if (valueType === ATTRIBUTE_VALUE_TYPES.NUMBER) {
-    assertNumberCompatible(assetAttributeValue, requestedAttributeValue, categoryAttribute.label);
-    return;
-  }
-
-  if (valueType === ATTRIBUTE_VALUE_TYPES.BOOLEAN) {
-    assertBooleanCompatible(assetAttributeValue, requestedAttributeValue, categoryAttribute.label);
-    return;
-  }
-
-  assertTextCompatible(assetAttributeValue, requestedAttributeValue, categoryAttribute.label);
+  assertReverseBidAmount(amount, auction);
 }
 
 function assertAssetMatchesServiceRequest(asset, serviceRequest) {
@@ -192,42 +129,29 @@ function assertAssetMatchesServiceRequest(asset, serviceRequest) {
   if (asset.categoryId !== serviceRequest.categoryId) {
     throw new HttpError(409, 'Bid asset category must match service request category');
   }
-
-  const assetValuesByAttributeId = new Map(
-    asset.attributeValues.map((attributeValue) => [attributeValue.categoryAttributeId, attributeValue])
-  );
-
-  for (const requestedAttributeValue of serviceRequest.requestedAttributeValues || []) {
-    const assetAttributeValue = assetValuesByAttributeId.get(requestedAttributeValue.categoryAttributeId);
-
-    if (!assetAttributeValue) {
-      throw new HttpError(
-        409,
-        `Bid asset does not provide requested attribute "${requestedAttributeValue.categoryAttribute.label}"`
-      );
-    }
-
-    assertAssetAttributeCompatible(assetAttributeValue, requestedAttributeValue);
-  }
 }
 
-async function assertAssetAvailableForServiceRequest(asset, serviceRequest, client = prisma) {
-  const matchingAvailability = await client.assetAvailability.findFirst({
+async function assertNoScheduleConflict(asset, schedule, client) {
+  if (!schedule) return;
+  const conflict = await client.assetAvailability.findFirst({
+    where: {
+      assetId: asset.id,
+      status: { in: [AVAILABILITY_STATUSES.RESERVED, AVAILABILITY_STATUSES.BLOCKED] },
+      startAt: { lt: schedule.endAt },
+      endAt: { gt: schedule.startAt }
+    }
+  });
+  if (conflict)
+    throw new HttpError(409, 'Jadwal penawaran bertabrakan dengan pesanan atau waktu yang diblokir.');
+  const calendar = await client.assetAvailability.findMany({
     where: {
       assetId: asset.id,
       status: AVAILABILITY_STATUSES.AVAILABLE,
-      startAt: {
-        lte: serviceRequest.startAt
-      },
-      endAt: {
-        gte: serviceRequest.endAt
-      }
+      startAt: { lt: schedule.endAt },
+      endAt: { gt: schedule.startAt }
     }
   });
-
-  if (!matchingAvailability) {
-    throw new HttpError(409, 'Bid asset is not available for the requested schedule');
-  }
+  for (const slot of calendar) assertOperatingRange(slot.operatingHours, schedule.startAt, schedule.endAt);
 }
 
 async function getBidAssetForReverseAuction(auth, payload, auction, client = prisma) {
@@ -277,7 +201,6 @@ async function getBidAssetForReverseAuction(auth, payload, auction, client = pri
   }
 
   assertAssetMatchesServiceRequest(asset, auction.serviceRequest);
-  await assertAssetAvailableForServiceRequest(asset, auction.serviceRequest, client);
 
   return asset;
 }
@@ -333,6 +256,9 @@ async function create(auth, user, payload) {
     }
 
     const bidAsset = await getBidAssetForReverseAuction(auth, payload, auction, tx);
+    const schedule = resolveOfferSchedule(payload, auction);
+    if (bidAsset) await assertNoScheduleConflict(bidAsset, schedule, tx);
+    const offerSnapshot = buildOfferSnapshot(bidAsset, auction.serviceRequest);
     const bestBid = await getBestActiveBid(auction, tx);
     assertBidAmount(payload, auction, bestBid);
 
@@ -343,7 +269,9 @@ async function create(auth, user, payload) {
         assetId: bidAsset?.id || null,
         amount: payload.amount,
         currency,
-        notes: payload.notes || null
+        notes: payload.notes || null,
+        ...(schedule ? { offeredStartAt: schedule.startAt, offeredEndAt: schedule.endAt } : {}),
+        ...(offerSnapshot ? { offerSnapshot } : {})
       },
       include: bidInclude
     });
@@ -539,7 +467,12 @@ async function withdraw(id, auth) {
 
   assertAuctionAcceptsBids(existingBid.auction);
 
-  const bid = await prisma.$transaction(async (tx) => {
+  const bid = await withAuctionLock(prisma, existingBid.auctionId, async (tx) => {
+    const current = await tx.bid.findUnique({ where: { id }, include: bidInclude });
+    if (!current || current.status !== BID_STATUSES.ACTIVE) {
+      throw new HttpError(409, 'Only active bids can be withdrawn');
+    }
+    assertAuctionAcceptsBids(current.auction);
     const updatedBid = await tx.bid.update({
       where: {
         id

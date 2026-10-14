@@ -123,6 +123,8 @@ rules:
           - pattern: $REQ.params
     pattern-sinks:
       - pattern: $RES.redirect(...)
+    pattern-sanitizers:
+      - pattern: validateStorageRedirect(...)
 
   - id: no-prisma-request-body-mass-assignment
     message: Map validated fields explicitly before passing data to Prisma mutations.

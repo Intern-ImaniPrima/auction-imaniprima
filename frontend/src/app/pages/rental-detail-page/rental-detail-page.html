@@ -140,29 +140,35 @@
         </div>
 
         <form [formGroup]="form" (ngSubmit)="createBooking()">
+          <app-availability-calendar
+            [slots]="calendarSlots()"
+            [startAt]="form.controls.startAt.value"
+            [endAt]="form.controls.endAt.value"
+            [durationUnit]="listing.category?.durationUnit"
+            (rangeSelected)="selectCalendarRange($event)"
+          />
+          @if (selectedSlot()?.operatingHours; as hours) {
+            <p class="operating-hours-summary">
+              <strong>Jam operasional</strong>{{ operatingHoursLabel(hours) }}
+            </p>
+          }
           <div class="booking-range-fields">
-            <label for="booking-start">
-              <span>Mulai sewa</span>
-              <input
-                id="booking-start"
-                type="datetime-local"
-                step="1800"
-                formControlName="startAt"
-                [min]="bookingMin()"
-                [max]="bookingMax()"
-              />
-            </label>
-            <label for="booking-end">
-              <span>Selesai sewa</span>
-              <input
-                id="booking-end"
-                type="datetime-local"
-                step="1800"
-                formControlName="endAt"
-                [min]="bookingMin()"
-                [max]="bookingMax()"
-              />
-            </label>
+            <app-date-time-field
+              label="Mulai sewa"
+              [minTime]="selectedSlot()?.operatingHours?.opensAt || null"
+              [maxTime]="selectedSlot()?.operatingHours?.closesAt || null"
+              formControlName="startAt"
+              [min]="bookingMin()"
+              [max]="bookingMax()"
+            />
+            <app-date-time-field
+              label="Selesai sewa"
+              [minTime]="selectedSlot()?.operatingHours?.opensAt || null"
+              [maxTime]="selectedSlot()?.operatingHours?.closesAt || null"
+              formControlName="endAt"
+              [min]="bookingMin()"
+              [max]="bookingMax()"
+            />
           </div>
 
           @if (bookingRangeError()) {
@@ -172,8 +178,13 @@
           @if (bookingEstimate(); as estimate) {
             <div class="duration-row">
               <span>Durasi penggunaan</span>
-              <strong>{{ selectedDurationHours() | number: '1.0-1' }} jam</strong>
+              <strong>{{ selectedDurationLabel() }}</strong>
             </div>
+            @if (estimate.durationUnit === 'day') {
+              <p class="booking-note">
+                Tarif harian berlaku per 24 jam. Kelebihan waktu dibulatkan ke hari berikutnya.
+              </p>
+            }
 
             <div class="selected-summary" aria-label="Rincian harga booking">
               <div>
@@ -227,12 +238,20 @@
           <button
             type="submit"
             aria-label="Lanjutkan pemesanan"
-            [disabled]="!bookingEstimate() || booking() || form.invalid"
+            [disabled]="booking() || (!createdRentalId() && (!bookingEstimate() || form.invalid))"
           >
-            <span>{{ booking() ? 'Membuat pesanan...' : 'Tinjau pesanan' }}</span>
+            <span>{{
+              booking()
+                ? 'Memproses...'
+                : createdRentalId()
+                  ? 'Lanjutkan ke checkout'
+                  : 'Tinjau pesanan'
+            }}</span>
             <svg lucideArrowRight size="18"></svg>
           </button>
-          <p class="booking-note">Jadwal baru dikunci setelah pembayaran simulasi berhasil.</p>
+          <p class="booking-note">
+            Jadwal ditahan saat pesanan dibuat dan dikonfirmasi setelah pembayaran berhasil.
+          </p>
         </form>
       </aside>
     </section>
@@ -380,8 +399,10 @@
                 <h3>Hal yang perlu diketahui sebelum melanjutkan</h3>
               }
               <ul class="terms-list">
-                <li>Pembayaran pada prototype ini hanya berupa simulasi tanpa transaksi bank.</li>
-                <li>Jadwal dikunci setelah pembayaran simulasi berhasil.</li>
+                <li>Tidak ada transaksi bank yang diproses.</li>
+                <li>
+                  Jadwal ditahan saat pesanan dibuat dan dikonfirmasi setelah pembayaran berhasil.
+                </li>
                 <li>Sistem memeriksa benturan jadwal sebelum pesanan dibuat.</li>
                 <li>Rincian pesanan dan perubahan status dapat dipantau dari menu Pesanan.</li>
               </ul>
@@ -410,7 +431,7 @@
           <span class="availability-icon"><svg lucideCalendarDays size="28"></svg></span>
           <div>
             <p>Ketersediaan</p>
-            <h3>Pilih slot yang masih terbuka</h3>
+            <h3>Periode yang tersedia</h3>
           </div>
         </header>
 
@@ -431,7 +452,15 @@
                 />
                 <span>
                   {{ slot.startAt | date: 'dd MMM y, HH.mm' }} -
-                  {{ slot.endAt | date: 'HH.mm' }}
+                  {{ slot.endAt | date: 'dd MMM y, HH.mm' }}
+                  <small
+                    >{{ slot.currency === 'IDR' ? 'Rp' : slot.currency }}
+                    {{ slot.priceAmount || 0 | number: '1.0-0' }} /
+                    {{ durationUnitLabel(listing.category?.durationUnit) }}</small
+                  >
+                  @if (slot.operatingHours; as hours) {
+                    <small>{{ operatingHoursLabel(hours) }}</small>
+                  }
                 </span>
                 <strong>{{ selectedSlotId() === slot.id ? 'Dipilih' : 'Tersedia' }}</strong>
               </label>

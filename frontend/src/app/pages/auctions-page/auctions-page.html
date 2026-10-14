@@ -8,10 +8,6 @@
         {{ bids().length }} bids
       </p>
     </div>
-    <button type="button" class="btn secondary" [disabled]="loading()" (click)="load()">
-      <svg lucideRefreshCw size="17"></svg>
-      Refresh
-    </button>
   </header>
 
   @if (notice()) {

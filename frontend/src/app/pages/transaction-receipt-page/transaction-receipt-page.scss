@@ -60,7 +60,7 @@
   border: 1px solid #d7dee3;
   border-radius: 8px;
   background: #ffffff;
-  box-shadow: 0 14px 34px rgb(24 34 48 / 9%);
+  box-shadow: 0 4px 16px rgb(24 34 48 / 5%);
 }
 
 .receipt-header {
@@ -70,8 +70,8 @@
   justify-content: space-between;
   gap: 32px;
   padding: 34px 40px 28px;
-  border-top: 7px solid #ddf247;
-  background: #142420;
+  border-top: 4px solid #168273;
+  background: #305e63;
   color: #ffffff;
 }
 
@@ -79,19 +79,15 @@
   display: flex;
   align-items: center;
   gap: 13px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
 
-.issuer-mark {
-  width: 48px;
-  height: 48px;
-  display: grid;
-  place-items: center;
+.issuer-logo {
+  width: 136px;
+  height: 54px;
+  object-fit: contain;
   flex: 0 0 auto;
-  border-radius: 7px;
-  background: #ddf247;
-  color: #142420;
-  font-size: 17px;
-  font-weight: 900;
 }
 
 .issuer strong,
@@ -105,7 +101,7 @@
 
 .issuer div > span {
   margin-top: 3px;
-  color: #b9c8c4;
+  color: #e0edeb;
   font-size: 14px;
 }
 
@@ -115,7 +111,7 @@
 
 .receipt-heading p {
   margin: 0 0 4px;
-  color: #b9c8c4;
+  color: #e0edeb;
   font-size: 14px;
   font-weight: 750;
   text-transform: none;
@@ -134,10 +130,11 @@
   align-items: center;
   gap: 7px;
   margin-top: 15px;
-  border: 1px solid #557069;
+  border: 1px solid #c2e1d6;
+  background: #e4f4ed;
   border-radius: 5px;
   padding: 3px 9px;
-  color: #ddf247;
+  color: #14594d;
   font-size: 14px;
   font-weight: 800;
 }
@@ -452,10 +449,10 @@
   align-items: flex-start;
   gap: 11px;
   padding: 16px 18px;
-  border: 1px solid #f0cc8a;
+  border: 1px solid #c8d9d4;
   border-radius: 7px;
-  background: #fff8e8;
-  color: #7c4a0a;
+  background: #eef5f3;
+  color: #315d64;
 }
 
 .simulation-disclaimer > svg {

@@ -1,0 +1,148 @@
+@media (max-width: 760px) {
+  :host-context(.seller-shell) {
+    .seller-requests-page {
+      gap: 20px;
+    }
+    .seller-requests-page .workspace-header h1 {
+      font-size: 24px;
+      line-height: 1.3;
+    }
+    .workspace-header {
+      gap: 12px;
+    }
+    .workspace-header .header-copy {
+      display: none;
+    }
+    .seller-requests-page .request-tabs {
+      border: 0;
+      border-bottom: 1px solid var(--ui-border);
+      border-radius: 0;
+      padding: 0;
+      background: transparent;
+      gap: 0;
+    }
+    .seller-requests-page .request-tabs button {
+      padding: 10px 12px;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      font-size: 14px;
+    }
+    .seller-requests-page .request-tabs button.active {
+      border-bottom-color: var(--ui-brand);
+      background: transparent;
+    }
+    .seller-requests-page .opportunity-tools {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .seller-requests-page .opportunity-filters {
+      border: 0;
+      border-radius: 0;
+      padding: 0;
+      background: transparent;
+      gap: 8px;
+    }
+    .seller-requests-page .opportunity-filters button {
+      border: 1px solid var(--ui-border);
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 12px;
+    }
+    .opportunity-heading span {
+      display: none;
+    }
+    .seller-requests-page .opportunity-card {
+      border-left: 1px solid var(--ui-border);
+      border-radius: 6px;
+      padding: 16px;
+    }
+    .opportunity-card::before {
+      display: none;
+    }
+    .opportunity-card > footer {
+      padding-inline: 0;
+      gap: 12px;
+    }
+    .card-topline,
+    .opportunity-card h2,
+    .buyer-line,
+    .opportunity-card > p,
+    .card-facts,
+    .card-actions {
+      padding-inline: 0;
+    }
+    .card-topline {
+      padding-top: 0;
+    }
+    .opportunity-card h2,
+    .opportunity-card .buyer-line,
+    .opportunity-card > p {
+      margin-inline: 0;
+    }
+    .opportunity-card h2 {
+      margin-top: 12px;
+    }
+    .card-facts > div {
+      padding: 12px 0;
+      border: 0;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .card-facts > div:first-child {
+      border-right: 0;
+    }
+    .card-facts svg {
+      display: none;
+    }
+    .card-facts {
+      gap: 12px;
+      background: transparent;
+    }
+    .card-facts strong {
+      white-space: normal;
+      line-height: 1.5;
+      font-size: 13px;
+    }
+    .opportunity-card .card-actions {
+      padding: 12px 0 0;
+      gap: 12px;
+    }
+    .card-actions a {
+      min-height: 44px;
+    }
+    .card-topline > span {
+      max-width: 65%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .opportunity-card > p {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .workspace-header .icon-action {
+      width: 44px;
+      height: 44px;
+    }
+    .seller-requests-page .request-tabs,
+    .seller-requests-page .opportunity-filters {
+      overflow-x: auto;
+      flex-wrap: nowrap;
+      scrollbar-width: none;
+    }
+    .seller-requests-page .request-tabs button,
+    .seller-requests-page .opportunity-filters button {
+      flex: 0 0 auto;
+      min-height: 44px;
+      white-space: nowrap;
+    }
+    .seller-requests-page .opportunity-tools {
+      gap: 12px;
+    }
+    .opportunity-card h2 {
+      font-size: 19px;
+      line-height: 1.35;
+    }
+  }
+}

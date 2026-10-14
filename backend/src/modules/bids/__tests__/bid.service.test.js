@@ -8,7 +8,8 @@ jest.mock('../../../config/prisma', () => ({
     findUnique: jest.fn()
   },
   assetAvailability: {
-    findFirst: jest.fn()
+    findFirst: jest.fn(),
+    findMany: jest.fn()
   },
   bid: {
     count: jest.fn(),
@@ -238,11 +239,10 @@ describe('Bid service', () => {
 
       return Promise.all(operationsOrCallback);
     });
-    prisma.assetAvailability.findFirst.mockResolvedValue({
-      id: '88888888-8888-4888-8888-888888888888',
-      assetId,
-      status: 'AVAILABLE'
-    });
+    prisma.assetAvailability.findFirst.mockResolvedValue(null);
+    prisma.assetAvailability.findMany.mockResolvedValue([]);
+    prisma.bid.findFirst.mockResolvedValue(null);
+    prisma.bid.create.mockResolvedValue(createBid());
     prisma.$queryRaw.mockResolvedValue([]);
   });
 
@@ -482,12 +482,12 @@ describe('Bid service', () => {
     expect(prisma.assetAvailability.findFirst).toHaveBeenCalledWith({
       where: {
         assetId,
-        status: 'AVAILABLE',
+        status: { in: ['RESERVED', 'BLOCKED'] },
         startAt: {
-          lte: expect.any(Date)
+          lt: expect.any(Date)
         },
         endAt: {
-          gte: expect.any(Date)
+          gt: expect.any(Date)
         }
       }
     });
@@ -529,35 +529,94 @@ describe('Bid service', () => {
     expect(prisma.bid.create).not.toHaveBeenCalled();
   });
 
-  it('rejects a reverse bid when the proposed asset is unavailable for the requested schedule', async () => {
+  it('allows a category-relevant bid before the seller publishes availability', async () => {
     prisma.auction.findUnique.mockResolvedValue(createCategorizedReverseAuction());
     prisma.asset.findUnique.mockResolvedValue(createAsset());
     prisma.assetAvailability.findFirst.mockResolvedValue(null);
 
+    await bidService.create(
+      vendorBidderAuth,
+      createUser({
+        id: vendorBidderId,
+        roles: [ROLES.VENDOR],
+        verificationStatus: 'VERIFIED'
+      }),
+      {
+        auctionId,
+        assetId,
+        amount: 480000,
+        currency: 'IDR'
+      }
+    );
+    expect(prisma.bid.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          offeredStartAt: expect.any(Date),
+          offeredEndAt: expect.any(Date),
+          offerSnapshot: expect.objectContaining({ version: 1 })
+        })
+      })
+    );
+  });
+
+  it('rejects a reverse bid for an already reserved or blocked interval', async () => {
+    prisma.auction.findUnique.mockResolvedValue(
+      createCategorizedReverseAuction({
+        serviceRequest: {
+          id: serviceRequestId,
+          categoryId,
+          startAt: new Date('2099-10-15T01:00:00Z'),
+          endAt: new Date('2099-10-15T03:00:00Z'),
+          requestedAttributeValues: []
+        }
+      })
+    );
+    prisma.asset.findUnique.mockResolvedValue(createAsset());
+    prisma.assetAvailability.findFirst.mockResolvedValue({ status: 'RESERVED' });
     await expect(
       bidService.create(
         vendorBidderAuth,
-        createUser({
-          id: vendorBidderId,
-          roles: [ROLES.VENDOR],
-          verificationStatus: 'VERIFIED'
-        }),
-        {
-          auctionId,
-          assetId,
-          amount: 480000,
-          currency: 'IDR'
-        }
+        createUser({ id: vendorBidderId, roles: [ROLES.VENDOR], verificationStatus: 'VERIFIED' }),
+        { auctionId, assetId, amount: 480000, currency: 'IDR' }
       )
-    ).rejects.toMatchObject({
-      statusCode: 409,
-      message: 'Bid asset is not available for the requested schedule'
-    });
-
+    ).rejects.toMatchObject({ statusCode: 409 });
     expect(prisma.bid.create).not.toHaveBeenCalled();
   });
 
-  it('rejects a categorized reverse bid when the vendor asset does not satisfy request specs', async () => {
+  it('still respects existing operating hours without requiring a published calendar', async () => {
+    prisma.auction.findUnique.mockResolvedValue(
+      createCategorizedReverseAuction({
+        serviceRequest: {
+          id: serviceRequestId,
+          categoryId,
+          startAt: new Date('2099-10-15T01:00:00Z'),
+          endAt: new Date('2099-10-15T10:00:00Z'),
+          requestedAttributeValues: []
+        }
+      })
+    );
+    prisma.asset.findUnique.mockResolvedValue(createAsset());
+    prisma.assetAvailability.findMany.mockResolvedValue([
+      {
+        operatingHours: {
+          timeZone: 'Asia/Jakarta',
+          daysOfWeek: [1, 2, 3, 4, 5, 6, 7],
+          opensAt: '09:00',
+          closesAt: '17:00'
+        }
+      }
+    ]);
+    await expect(
+      bidService.create(
+        vendorBidderAuth,
+        createUser({ id: vendorBidderId, roles: [ROLES.VENDOR], verificationStatus: 'VERIFIED' }),
+        { auctionId, assetId, amount: 480000 }
+      )
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(prisma.bid.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps notes optional and discloses actual specification differences in the snapshot', async () => {
     prisma.auction.findUnique.mockResolvedValue(createCategorizedReverseAuction());
     prisma.asset.findUnique.mockResolvedValue(
       createAsset({
@@ -575,30 +634,86 @@ describe('Bid service', () => {
       })
     );
 
+    await bidService.create(
+      vendorBidderAuth,
+      createUser({
+        id: vendorBidderId,
+        roles: [ROLES.VENDOR],
+        verificationStatus: 'VERIFIED'
+      }),
+      {
+        auctionId,
+        assetId,
+        amount: 480000,
+        currency: 'IDR'
+      }
+    );
+    expect(prisma.bid.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          notes: null,
+          offerSnapshot: expect.objectContaining({
+            attributes: expect.arrayContaining([
+              expect.objectContaining({ requested: 20, offered: 10, needsReview: true })
+            ])
+          })
+        })
+      })
+    );
+  });
+
+  it('saves disclosed specification differences and an alternative time without changing the request', async () => {
+    const auction = createCategorizedReverseAuction();
+    prisma.auction.findUnique.mockResolvedValue(auction);
+    prisma.asset.findUnique.mockResolvedValue(createAsset({ attributeValues: [] }));
+    const offeredStartAt = new Date(Date.now() + 86400000);
+    const offeredEndAt = new Date(offeredStartAt.getTime() + 3600000);
+    await bidService.create(
+      vendorBidderAuth,
+      createUser({ id: vendorBidderId, roles: [ROLES.VENDOR], verificationStatus: 'VERIFIED' }),
+      {
+        auctionId,
+        assetId,
+        amount: 480000,
+        notes: 'Menawarkan alternatif layanan sesuai rincian katalog, bukan kapasitas permintaan awal.',
+        offeredStartAt,
+        offeredEndAt
+      }
+    );
+    expect(prisma.bid.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          offeredStartAt,
+          offeredEndAt,
+          offerSnapshot: expect.objectContaining({
+            attributes: expect.arrayContaining([
+              expect.objectContaining({ needsReview: true, offered: null, requested: 20 })
+            ])
+          })
+        })
+      })
+    );
+    expect(auction.serviceRequest.startAt).not.toEqual(offeredStartAt);
+  });
+
+  it.each([
+    [{ categoryId: 'other-category' }, 409],
+    [{ ownerId: buyerId }, 403],
+    [{ status: 'PENDING_APPROVAL' }, 409]
+  ])('does not bypass category, ownership or publication policy: %j', async (override, statusCode) => {
+    prisma.auction.findUnique.mockResolvedValue(createCategorizedReverseAuction());
+    prisma.asset.findUnique.mockResolvedValue(createAsset(override));
     await expect(
       bidService.create(
         vendorBidderAuth,
-        createUser({
-          id: vendorBidderId,
-          roles: [ROLES.VENDOR],
-          verificationStatus: 'VERIFIED'
-        }),
-        {
-          auctionId,
-          assetId,
-          amount: 480000,
-          currency: 'IDR'
-        }
+        createUser({ id: vendorBidderId, roles: [ROLES.VENDOR], verificationStatus: 'VERIFIED' }),
+        { auctionId, assetId, amount: 480000 }
       )
-    ).rejects.toMatchObject({
-      statusCode: 409,
-      message: 'Bid asset does not satisfy requested attribute "Daily Document Capacity"'
-    });
-
+    ).rejects.toMatchObject({ statusCode });
     expect(prisma.bid.create).not.toHaveBeenCalled();
   });
 
-  it('rejects reverse bid that does not undercut the current best amount plus step', async () => {
+  it('accepts another proposal within budget without a hidden undercut requirement', async () => {
     prisma.auction.findUnique.mockResolvedValue(createReverseAuction());
     prisma.bid.findFirst.mockResolvedValue(
       createBid({
@@ -607,29 +722,23 @@ describe('Bid service', () => {
       })
     );
 
-    await expect(
-      bidService.create(
-        vendorBidderAuth,
-        createUser({
-          id: vendorBidderId,
-          roles: [ROLES.VENDOR],
-          verificationStatus: 'VERIFIED'
-        }),
-        {
-          auctionId,
-          amount: 445000,
-          currency: 'IDR'
-        }
-      )
-    ).rejects.toMatchObject({
-      statusCode: 409,
-      message: 'Reverse bid must be at most 440000.00'
-    });
-
-    expect(prisma.bid.create).not.toHaveBeenCalled();
+    await bidService.create(
+      vendorBidderAuth,
+      createUser({
+        id: vendorBidderId,
+        roles: [ROLES.VENDOR],
+        verificationStatus: 'VERIFIED'
+      }),
+      {
+        auctionId,
+        amount: 480000,
+        currency: 'IDR'
+      }
+    );
+    expect(prisma.bid.create).toHaveBeenCalled();
   });
 
-  it('reads the latest best bid only after locking the auction row', async () => {
+  it('rejects proposals above the buyer budget while holding the auction lock', async () => {
     prisma.auction.findUnique.mockResolvedValue(createReverseAuction());
     prisma.bid.findFirst.mockResolvedValue(
       createBid({
@@ -648,13 +757,13 @@ describe('Bid service', () => {
         }),
         {
           auctionId,
-          amount: 475000,
+          amount: 500001,
           currency: 'IDR'
         }
       )
     ).rejects.toMatchObject({
       statusCode: 409,
-      message: 'Reverse bid must be at most 470000.00'
+      message: 'Harga penawaran tidak boleh melebihi anggaran IDR 500000.00.'
     });
 
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);

@@ -17,6 +17,7 @@ const UPDATE_MESSAGES: Partial<Record<Notification['type'], string>> = {
     'Bukti pemenuhan baru tersedia. Detail pesanan diperbarui secara realtime.',
   RENTAL_CANCELLED: 'Pesanan sewa dibatalkan. Status terbaru sudah ditampilkan.',
   RENTAL_COMPLETED: 'Layanan sewa selesai. Timeline diperbarui secara realtime.',
+  RENTAL_ACKNOWLEDGED: 'Seller telah mengonfirmasi kesiapan pesanan Anda.',
 };
 
 export function realtimeOrderUpdate(notification: Notification | null): RealtimeOrderUpdate | null {
@@ -27,6 +28,7 @@ export function realtimeOrderUpdate(notification: Notification | null): Realtime
   if (
     notification.type === 'RENTAL_CANCELLED' ||
     notification.type === 'RENTAL_COMPLETED' ||
+    notification.type === 'RENTAL_ACKNOWLEDGED' ||
     (notification.type === 'FULFILLMENT_EVIDENCE_ADDED' &&
       notification.referenceType === 'RENTAL_ORDER') ||
     (notification.type === 'PAYMENT_SUCCEEDED' && notification.referenceType === 'RENTAL_ORDER')

@@ -1,0 +1,74 @@
+<section aria-label="Kalender ketersediaan">
+  <header>
+    <strong>{{ month() | date: 'MMMM yyyy' }}</strong>
+    <div>
+      <button type="button" aria-label="Bulan sebelumnya" (click)="moveMonth(-1)">
+        <svg lucideChevronLeft size="19"></svg></button
+      ><button type="button" aria-label="Bulan berikutnya" (click)="moveMonth(1)">
+        <svg lucideChevronRight size="19"></svg>
+      </button>
+    </div>
+  </header>
+  <div class="date-mode" aria-label="Tanggal yang dipilih">
+    <button
+      type="button"
+      [class.active]="sessionOnly() || mode() === 'start'"
+      [attr.aria-pressed]="sessionOnly() || mode() === 'start'"
+      (click)="mode.set('start')"
+    >
+      {{ sessionOnly() ? 'Tanggal sewa' : 'Mulai sewa' }}
+    </button>
+    @if (!sessionOnly()) {
+      <button
+        type="button"
+        [class.active]="mode() === 'end'"
+        [attr.aria-pressed]="mode() === 'end'"
+        (click)="mode.set('end')"
+      >
+        Selesai sewa
+      </button>
+    }
+  </div>
+  <div class="calendar-grid">
+    @for (day of weekdays; track day) {
+      <span class="weekday">{{ day }}</span>
+    }
+    @for (day of days(); track day.date.getTime()) {
+      <button
+        type="button"
+        [disabled]="!day.available"
+        [class.outside]="!day.current"
+        [class.selected]="day.selected"
+        [class.reserved]="day.reserved && !day.available"
+        [class.partial]="day.reserved && day.available"
+        [attr.aria-label]="
+          (day.date | date: 'd MMMM yyyy') +
+          (day.available
+            ? day.reserved
+              ? ', tersedia sebagian'
+              : ', tersedia'
+            : day.reserved
+              ? ', dipesan'
+              : ', tidak tersedia')
+        "
+        [attr.aria-pressed]="day.selected"
+        (click)="choose(day.date)"
+      >
+        {{ day.date.getDate() }}
+        @if (day.reserved) {
+          <svg lucideLockKeyhole size="11" class="day-symbol"></svg>
+        } @else if (day.selected) {
+          <svg lucideCheck size="11" class="day-symbol"></svg>
+        }
+      </button>
+    }
+  </div>
+  <div class="legend">
+    <span><i class="available"></i>Tersedia</span><span><i class="reserved-key"></i>Dipesan</span
+    ><span><i class="unavailable"></i>Tidak tersedia</span
+    ><span><i class="selection"></i>Pilihan Anda</span>
+  </div>
+  @if (message()) {
+    <p role="alert">{{ message() }}</p>
+  }
+</section>

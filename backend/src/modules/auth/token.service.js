@@ -3,7 +3,6 @@ const jwt = require('jsonwebtoken');
 
 const env = require('../../config/env');
 const HttpError = require('../../utils/http-error');
-const { getUserRoleNames } = require('./auth.serializer');
 
 function getRequiredSecret(secret, name) {
   if (!secret) {
@@ -44,36 +43,58 @@ function getRefreshTokenExpiresAt() {
   return new Date(Date.now() + parseExpiresIn(env.refreshTokenExpiresIn));
 }
 
-function signAccessToken(user) {
+function signAccessToken(user, sessionId) {
   return jwt.sign(
     {
       sub: user.id,
       type: 'access',
-      email: user.email,
-      roles: getUserRoleNames(user),
+      sid: sessionId,
       jti: crypto.randomUUID()
     },
     getRequiredSecret(env.jwtAccessSecret, 'JWT_ACCESS_SECRET'),
-    { expiresIn: env.accessTokenExpiresIn }
+    {
+      algorithm: 'HS256',
+      issuer: env.jwtIssuer,
+      audience: env.jwtAccessAudience,
+      expiresIn: env.accessTokenExpiresIn
+    }
   );
 }
 
-function signRefreshToken(user) {
+function signRefreshToken(user, sessionId) {
   return jwt.sign(
     {
       sub: user.id,
       type: 'refresh',
-      jti: crypto.randomUUID()
+      jti: sessionId
     },
     getRequiredSecret(env.jwtRefreshSecret, 'JWT_REFRESH_SECRET'),
-    { expiresIn: env.refreshTokenExpiresIn }
+    {
+      algorithm: 'HS256',
+      issuer: env.jwtIssuer,
+      audience: env.jwtRefreshAudience,
+      expiresIn: env.refreshTokenExpiresIn
+    }
   );
 }
 
 function verifyAccessToken(token) {
-  const payload = jwt.verify(token, getRequiredSecret(env.jwtAccessSecret, 'JWT_ACCESS_SECRET'));
+  const payload = jwt.verify(token, getRequiredSecret(env.jwtAccessSecret, 'JWT_ACCESS_SECRET'), {
+    algorithms: ['HS256'],
+    issuer: env.jwtIssuer,
+    audience: env.jwtAccessAudience
+  });
 
-  if (payload.type !== 'access') {
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    payload.type !== 'access' ||
+    typeof payload.sub !== 'string' ||
+    !payload.sub ||
+    typeof payload.sid !== 'string' ||
+    !payload.sid ||
+    !Number.isFinite(payload.exp)
+  ) {
     throw new HttpError(401, 'Invalid access token');
   }
 
@@ -81,9 +102,22 @@ function verifyAccessToken(token) {
 }
 
 function verifyRefreshToken(token) {
-  const payload = jwt.verify(token, getRequiredSecret(env.jwtRefreshSecret, 'JWT_REFRESH_SECRET'));
+  const payload = jwt.verify(token, getRequiredSecret(env.jwtRefreshSecret, 'JWT_REFRESH_SECRET'), {
+    algorithms: ['HS256'],
+    issuer: env.jwtIssuer,
+    audience: env.jwtRefreshAudience
+  });
 
-  if (payload.type !== 'refresh') {
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    payload.type !== 'refresh' ||
+    typeof payload.sub !== 'string' ||
+    !payload.sub ||
+    typeof payload.jti !== 'string' ||
+    !payload.jti ||
+    !Number.isFinite(payload.exp)
+  ) {
     throw new HttpError(401, 'Invalid refresh token');
   }
 

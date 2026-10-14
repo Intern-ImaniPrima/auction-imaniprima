@@ -18,7 +18,7 @@ const { SERVICE_REQUEST_STATUSES } = require('../../constants/service-requests')
 const HttpError = require('../../utils/http-error');
 const { withAuctionLock } = require('../../utils/transaction-lock');
 const { assertCanManageAsset, isAdmin } = require('../assets/asset.service');
-const { reserveAvailabilityRange } = require('../availabilities/availability-reservation.service');
+const { reserveReverseOfferRange } = require('../availabilities/availability-reservation.service');
 const {
   assertBuyerEligible,
   assertBuyerRole,
@@ -88,7 +88,11 @@ function buildOrderData(
   paymentExpiresAt = createAuctionOrderPaymentDeadline()
 ) {
   const isForwardAuction = auction.auctionType === AUCTION_TYPES.FORWARD;
-  const bookingSchedule = isForwardAuction ? auction.availability : auction.serviceRequest;
+  const bookingSchedule = isForwardAuction
+    ? auction.availability
+    : winningBid.offeredStartAt && winningBid.offeredEndAt
+      ? { startAt: winningBid.offeredStartAt, endAt: winningBid.offeredEndAt }
+      : auction.serviceRequest;
 
   if (!bookingSchedule) {
     throw new HttpError(409, 'Auction order schedule is unavailable');
@@ -1146,36 +1150,32 @@ async function selectWinner(id, auth, bidId) {
     let availabilityId = null;
     let selectedAvailability = null;
 
+    if ((winningBid.offeredStartAt || existingAuction.serviceRequest.startAt) <= now) {
+      throw new HttpError(
+        409,
+        'Waktu layanan telah lewat. Minta Seller mengajukan waktu penawaran yang baru.'
+      );
+    }
+
     if (winningBid.assetId) {
-      const matchingAvailability = await tx.assetAvailability.findFirst({
-        where: {
-          assetId: winningBid.assetId,
-          status: AVAILABILITY_STATUSES.AVAILABLE,
-          startAt: {
-            lte: existingAuction.serviceRequest.startAt
-          },
-          endAt: {
-            gte: existingAuction.serviceRequest.endAt
-          }
-        },
-        orderBy: {
-          startAt: 'desc'
-        }
-      });
-
-      if (!matchingAvailability) {
-        throw new HttpError(409, 'Winning bid asset is no longer available for the requested schedule');
+      if (
+        !winningBid.asset ||
+        winningBid.asset.ownerId !== winningBid.bidderId ||
+        winningBid.asset.status !== ASSET_STATUSES.ACTIVE ||
+        (existingAuction.serviceRequest.categoryId &&
+          winningBid.asset.categoryId !== existingAuction.serviceRequest.categoryId)
+      ) {
+        throw new HttpError(409, 'Listing penawaran tidak lagi aktif atau kategorinya telah berubah.');
       }
-
-      selectedAvailability = await reserveAvailabilityRange(
+      selectedAvailability = await reserveReverseOfferRange(
         tx,
-        matchingAvailability,
-        existingAuction.serviceRequest.startAt,
-        existingAuction.serviceRequest.endAt,
-        'Winning bid asset is no longer available for the requested schedule'
+        winningBid.asset,
+        winningBid.offeredStartAt || existingAuction.serviceRequest.startAt,
+        winningBid.offeredEndAt || existingAuction.serviceRequest.endAt,
+        winningBid.currency
       );
 
-      availabilityId = matchingAvailability.id;
+      availabilityId = selectedAvailability.id;
     }
 
     const closedAuction = await tx.auction.updateMany({
@@ -1247,6 +1247,14 @@ async function selectWinner(id, auth, bidId) {
           listing: winningBid.asset,
           serviceRequest: existingAuction.serviceRequest,
           availability: selectedAvailability,
+          offer: winningBid.offerSnapshot
+            ? {
+                ...winningBid.offerSnapshot,
+                notes: winningBid.notes,
+                startAt: winningBid.offeredStartAt?.toISOString(),
+                endAt: winningBid.offeredEndAt?.toISOString()
+              }
+            : null,
           capturedAt: now
         }),
         timeline: {

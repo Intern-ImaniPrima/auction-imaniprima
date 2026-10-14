@@ -35,6 +35,7 @@ export type NotificationType =
   | 'ORDER_COMPLETED'
   | 'RENTAL_CANCELLED'
   | 'RENTAL_COMPLETED'
+  | 'RENTAL_ACKNOWLEDGED'
   | 'VERIFICATION_APPROVED'
   | 'VERIFICATION_REJECTED'
   | 'LISTING_APPROVED'
@@ -53,7 +54,11 @@ export interface User {
   verificationStatus: VerificationStatus;
   status: UserStatus;
   roles: RoleName[];
+  mfaEnabled?: boolean;
+  mfaEnrollmentRequired?: boolean;
 }
+
+export type LoginResult = AuthData | { mfaRequired: true };
 
 export interface ApiResponse<T> {
   success: boolean;
@@ -65,7 +70,7 @@ export interface AuthData {
   user: User;
   tokens: {
     accessToken: string;
-    refreshToken: string;
+    refreshToken?: string;
     tokenType: 'Bearer';
   };
 }
@@ -117,6 +122,7 @@ export interface Asset {
   assetType: AssetType;
   status: AssetStatus;
   baseLocation: string;
+  defaultPriceAmount?: number | null;
   serviceArea?: string | null;
   capacityValue?: number | null;
   capacityUnit?: string | null;
@@ -204,7 +210,15 @@ export interface ListingAttributeValue {
   categoryAttribute?: CategoryAttribute | null;
 }
 
+export interface OperatingHours {
+  timeZone: 'Asia/Jakarta';
+  daysOfWeek: number[];
+  opensAt: string;
+  closesAt: string;
+}
+
 export interface Availability {
+  operatingHours?: OperatingHours | null;
   id: string;
   assetId: string;
   status: AvailabilityStatus;
@@ -282,6 +296,20 @@ export interface Bid {
   currency: string;
   status: BidStatus;
   notes?: string | null;
+  offeredStartAt?: string | null;
+  offeredEndAt?: string | null;
+  offerSnapshot?: {
+    version: number;
+    listingName: string;
+    baseLocation?: string;
+    attributes: {
+      categoryAttributeId: string;
+      label: string;
+      requested: unknown;
+      offered: unknown;
+      needsReview: boolean;
+    }[];
+  } | null;
   submittedAt: string;
   withdrawnAt?: string | null;
   createdAt?: string;
@@ -427,6 +455,11 @@ export interface OrderSpecificationSnapshot {
   listing?: SpecificationSnapshotListing | null;
   request?: SpecificationSnapshotRequest | null;
   availability?: SpecificationSnapshotAvailability | null;
+  offer?: NonNullable<Bid['offerSnapshot']> & {
+    notes?: string | null;
+    startAt?: string;
+    endAt?: string;
+  };
 }
 
 export interface FulfillmentEvidence {
@@ -525,6 +558,8 @@ export interface RentalOrder {
   priceAmount: number;
   currency: string;
   status: RentalOrderStatus;
+  sellerAcknowledgedAt?: string | null;
+  sellerAcknowledgementNote?: string | null;
   notes?: string | null;
   specificationSnapshot?: OrderSpecificationSnapshot | null;
   paymentExpiresAt?: string | null;

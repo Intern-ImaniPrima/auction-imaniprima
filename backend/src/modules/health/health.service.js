@@ -1,6 +1,7 @@
 const env = require('../../config/env');
 const prisma = require('../../config/prisma');
 const objectStorage = require('../../utils/storage/object-storage');
+const uploadScanner = require('../../utils/upload-scanner');
 const { getEncryptionConfigurationStatus } = require('../auth/auth-email-outbox-crypto');
 const authEmailService = require('../auth/auth-email.service');
 
@@ -74,14 +75,19 @@ async function checkStorage({ timeoutMs = env.healthStorageTimeoutMs, storage = 
 }
 
 async function getReadiness(options = {}) {
-  const [database, storage] = await Promise.all([checkDatabase(options), checkStorage(options)]);
+  const [database, storage, fileScanner] = await Promise.all([
+    checkDatabase(options),
+    checkStorage(options),
+    uploadScanner.checkHealth()
+  ]);
   const authEmail = authEmailService.getConfigurationStatus();
   const authEmailOutbox = getEncryptionConfigurationStatus();
   const ready =
     database.status === 'ok' &&
     storage.status === 'ok' &&
     authEmail.status === 'ok' &&
-    authEmailOutbox.status === 'ok';
+    authEmailOutbox.status === 'ok' &&
+    ['ok', 'disabled'].includes(fileScanner.status);
 
   return {
     ready,
@@ -91,6 +97,7 @@ async function getReadiness(options = {}) {
       checks: {
         database,
         storage,
+        fileScanner,
         authEmail,
         authEmailOutbox
       },

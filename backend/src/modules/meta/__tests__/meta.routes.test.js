@@ -4,6 +4,21 @@ const app = require('../../../app');
 const { API_ENDPOINTS, CONTRACT_VERSION } = require('../../../contracts/api-contract');
 
 describe('API metadata routes', () => {
+  it('serves region options and rejects malformed parent parameters', async () => {
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue({ ok: true, json: async () => ({ data: [{ code: '31', name: 'DKI Jakarta' }] }) });
+    try {
+      const response = await request(app).get('/api/v1/meta/regions/provinces');
+      expect(response.status).toBe(200);
+      expect(response.body.data).toEqual([{ code: '31', name: 'DKI Jakarta' }]);
+      const invalid = await request(app).get('/api/v1/meta/regions/regencies?parent[]=31');
+      expect(invalid.status).toBe(400);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
   it('returns product capabilities and contract links publicly', async () => {
     const response = await request(app).get('/api/v1/meta');
 
@@ -39,6 +54,15 @@ describe('API metadata routes', () => {
     expect(response.status).toBe(200);
     expect(response.body.openapi).toBe('3.1.0');
     expect(response.body.info.version).toBe(CONTRACT_VERSION);
+    expect(response.body.paths['/meta/regions/{level}'].get.parameters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'level',
+          schema: { type: 'string', enum: ['provinces', 'regencies', 'districts', 'villages'] }
+        }),
+        expect.objectContaining({ name: 'parent', in: 'query' })
+      ])
+    );
     expect(response.body.paths['/auctions/{id}/select-winner'].patch).toEqual(
       expect.objectContaining({
         operationId: 'selectReverseAuctionWinner',

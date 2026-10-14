@@ -1,4 +1,5 @@
 @use './app/shared/styles/admin-operations-theme';
+@use './mobile';
 
 @import '@fontsource-variable/plus-jakarta-sans/index.css';
 
@@ -421,6 +422,8 @@ textarea {
   }
 
   .app-shell,
+  .buyer-shell,
+  .buyer-content,
   .workspace,
   .content {
     width: auto !important;
@@ -433,7 +436,11 @@ textarea {
   }
 
   .sidebar,
-  .topbar {
+  .topbar,
+  .marketplace-header,
+  app-mobile-navigation {
     display: none !important;
   }
 }
+
+@include mobile.layout;

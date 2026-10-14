@@ -78,6 +78,34 @@ describe('rental catalog service', () => {
         }
       }
     ]);
+    prisma.asset.count.mockResolvedValue(0);
+    prisma.assetAvailability.groupBy.mockResolvedValue([]);
+    prisma.assetAvailability.count.mockResolvedValue(0);
+    prisma.asset.groupBy.mockResolvedValue([]);
+  });
+
+  it('includes windows opened before the requested date when they still have remaining availability', async () => {
+    const startFrom = new Date('2099-11-10T00:00:00Z');
+    const startTo = new Date('2099-11-13T00:00:00Z');
+    await rentalCatalogService.list({ userId: buyerId, roles: ['BUYER'] }, { startFrom, startTo });
+    const where = prisma.assetAvailability.groupBy.mock.calls[0][0].where;
+    expect(where.endAt).toEqual({ gt: startFrom });
+    expect(where.startAt).toEqual({ lte: startTo });
+  });
+
+  it('excludes elapsed windows using their end time rather than their opening time', async () => {
+    await rentalCatalogService.list({ userId: buyerId, roles: ['BUYER'] }, {});
+    const where = prisma.assetAvailability.groupBy.mock.calls[0][0].where;
+    expect(where.endAt.gt).toBeInstanceOf(Date);
+    expect(where.startAt).toBeUndefined();
+  });
+
+  it('returns no matches when the entire requested search window is in the past', async () => {
+    await rentalCatalogService.list(
+      { userId: buyerId, roles: ['BUYER'] },
+      { startTo: new Date('2000-01-01T00:00:00Z') }
+    );
+    expect(prisma.assetAvailability.groupBy.mock.calls[0][0].where.id).toEqual({ in: [] });
   });
 
   it('paginates listings by minimum price and preserves database order', async () => {

@@ -1,4 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { DateTimeField } from '../../shared/date-time-field/date-time-field';
+import { OperatingHoursEditor } from '../../shared/operating-hours-editor/operating-hours-editor';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -32,10 +34,14 @@ import {
   Category,
   CategoryAttribute,
   PageResult,
+  OperatingHours,
 } from '../../core/models';
 import { CreateListingPayload, SellerApiService } from '../../core/seller-api.service';
 import { activeCategoryAttributes as selectActiveCategoryAttributes } from '../../core/category-attributes';
 import { rentalDurationUnitLabel, toDatetimeLocalValue } from '../../core/rental-booking';
+import { listingThumbnailUrl } from '../../core/listing-media';
+import { AddressPicker } from '../../shared/address-picker/address-picker';
+import { RegionAddress, regionAddressLabel } from '../../core/region-address';
 import { planSellerAvailability } from '../../core/seller-availability-plan';
 import type { SellerAvailabilityPlanError } from '../../core/seller-availability-plan';
 
@@ -76,6 +82,9 @@ function listingTermsValidator(control: AbstractControl<string>) {
 @Component({
   selector: 'app-assets-page',
   imports: [
+    DateTimeField,
+    OperatingHoursEditor,
+    AddressPicker,
     DatePipe,
     DecimalPipe,
     ReactiveFormsModule,
@@ -100,9 +109,21 @@ function listingTermsValidator(control: AbstractControl<string>) {
     LucideXCircle,
   ],
   templateUrl: './assets-page.html',
-  styleUrls: ['./assets-page.scss', './assets-listing-wizard.scss'],
+  styleUrls: ['./assets-page.scss', './assets-listing-wizard.scss', './assets-mobile.scss'],
 })
 export class AssetsPage implements OnInit {
+  readonly address = signal<RegionAddress | null>(null);
+  setAddress(address: RegionAddress | null): void {
+    this.address.set(address);
+    this.listingForm.controls.baseLocation.setValue(address ? regionAddressLabel(address) : '');
+  }
+  readonly brokenThumbnailIds = signal(new Set<string>());
+  thumbnailFor(asset: Asset): string | null {
+    return this.brokenThumbnailIds().has(asset.id) ? null : listingThumbnailUrl(asset);
+  }
+  markThumbnailBroken(assetId: string): void {
+    this.brokenThumbnailIds.update((ids) => new Set([...ids, assetId]));
+  }
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(SellerApiService);
   private readonly router = inject(Router);
@@ -145,9 +166,11 @@ export class AssetsPage implements OnInit {
     categoryId: ['', [Validators.required]],
     baseLocation: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(180)]],
     serviceArea: ['', [Validators.maxLength(300)]],
+    defaultPriceAmount: [0, [Validators.min(0)]],
   });
 
   readonly scheduleForm = this.fb.nonNullable.group({
+    operatingHours: this.fb.control<OperatingHours | null>(null),
     startAt: [toLocalDateTime(1, 9), [Validators.required]],
     endAt: [toLocalDateTime(1, 17), [Validators.required]],
     priceAmount: [0, [Validators.required, Validators.min(0)]],
@@ -334,6 +357,7 @@ export class AssetsPage implements OnInit {
   }
 
   openListingForm(): void {
+    this.address.set(null);
     this.listingForm.reset({
       name: '',
       description: '',
@@ -341,6 +365,7 @@ export class AssetsPage implements OnInit {
       categoryId: '',
       baseLocation: '',
       serviceArea: '',
+      defaultPriceAmount: 0,
     });
     this.selectedCategoryId.set('');
     this.attributeValues.set({});
@@ -458,6 +483,8 @@ export class AssetsPage implements OnInit {
         categoryId: category.id,
         assetType: matchingAssetType,
         baseLocation: value.baseLocation.trim(),
+        address: this.address() || undefined,
+        defaultPriceAmount: value.defaultPriceAmount > 0 ? value.defaultPriceAmount : undefined,
         serviceArea: value.serviceArea.trim() || undefined,
         attributeValues,
       })
@@ -528,9 +555,11 @@ export class AssetsPage implements OnInit {
     if (!asset || asset.status === 'ARCHIVED') return;
 
     this.scheduleForm.reset({
+      operatingHours: null,
       startAt: toLocalDateTime(1, 9),
       endAt: toLocalDateTime(1, 17),
-      priceAmount: 0,
+      priceAmount:
+        this.assets().find((asset) => asset.id === this.selectedAssetId())?.defaultPriceAmount || 0,
       currency: 'IDR',
       status: 'AVAILABLE',
       notes: '',
@@ -557,6 +586,7 @@ export class AssetsPage implements OnInit {
     this.clearFeedback();
     this.api
       .createAvailability(asset.id, {
+        operatingHours: value.operatingHours,
         startAt: plan.startAt,
         endAt: plan.endAt,
         priceAmount: value.priceAmount,

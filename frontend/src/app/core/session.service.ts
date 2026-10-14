@@ -1,8 +1,8 @@
 import { Injectable, effect, inject, signal } from '@angular/core';
-import { Observable, catchError, map, of, tap } from 'rxjs';
+import { Observable, catchError, finalize, map, of, shareReplay, tap } from 'rxjs';
 
 import { ApiClientService } from './api-client.service';
-import { AuthData, RoleName, User, VerificationStatus } from './models';
+import { AuthData, LoginResult, RoleName, User, VerificationStatus } from './models';
 
 export type SessionMode = 'guest' | 'demo' | 'api';
 
@@ -52,18 +52,13 @@ const SESSION_MODE_KEY = 'auction_session_mode';
 })
 export class SessionService {
   private readonly api = inject(ApiClientService);
-  private readonly storedUser = this.readStoredUser();
-  private readonly hasStoredToken = Boolean(this.api.getAccessToken());
-
-  readonly user = signal<User>(
-    this.hasStoredToken && this.storedUser ? this.storedUser : GUEST_USER,
-  );
-  readonly mode = signal<SessionMode>(this.hasStoredToken && this.storedUser ? 'api' : 'guest');
+  private restored = false;
+  private restoration$: Observable<boolean> | null = null;
+  readonly user = signal<User>(GUEST_USER);
+  readonly mode = signal<SessionMode>('guest');
 
   constructor() {
-    if (!this.hasStoredToken || !this.storedUser) {
-      this.clearApiSessionStorage();
-    }
+    this.clearApiSessionStorage();
 
     effect(() => {
       const refreshedSession = this.api.refreshedSession();
@@ -77,12 +72,45 @@ export class SessionService {
         this.setGuestSession();
       }
     });
+    effect(() => {
+      const change = this.api.crossTabChange();
+      if (change) {
+        this.restored = !change.startsWith('login:');
+        this.setGuestSession();
+      }
+    });
   }
 
-  login(email: string, password: string): Observable<AuthData> {
+  ensureRestored(): Observable<boolean> {
+    if (this.restored || this.isActiveSession()) return of(true);
+    if (!this.restoration$) {
+      this.restoration$ = this.api.resumeSession().pipe(
+        tap((data) => this.setApiSession(data, false)),
+        map(() => true),
+        catchError(() => {
+          this.setGuestSession();
+          return of(true);
+        }),
+        tap(() => {
+          this.restored = true;
+        }),
+        finalize(() => {
+          this.restoration$ = null;
+        }),
+        shareReplay({ bufferSize: 1, refCount: false }),
+      );
+    }
+    return this.restoration$;
+  }
+
+  login(email: string, password: string, mfaCode?: string): Observable<LoginResult> {
     return this.api
-      .post<AuthData>('/auth/login', { email, password })
-      .pipe(tap((data) => this.setApiSession(data)));
+      .post<LoginResult>('/auth/login', { email, password, ...(mfaCode ? { mfaCode } : {}) })
+      .pipe(
+        tap((data) => {
+          if ('tokens' in data) this.setApiSession(data);
+        }),
+      );
   }
 
   register(
@@ -112,18 +140,18 @@ export class SessionService {
   }
 
   useDemo(role: RoleName): void {
+    this.restored = true;
     this.clearApiSessionStorage();
     this.mode.set('demo');
     this.user.set(DEMO_USERS[role]);
   }
 
   logout(): Observable<void> {
-    const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
-
-    if (this.mode() === 'api' && refreshToken) {
-      return this.api.post<{ revoked: boolean }>('/auth/logout', { refreshToken }).pipe(
-        catchError(() => of({ revoked: false })),
-        tap(() => this.setGuestSession()),
+    if (this.mode() === 'api') {
+      return this.api.post<{ revoked: boolean }>('/auth/logout', {}).pipe(
+        tap(() => {
+          this.clearLocalSession();
+        }),
         map(() => undefined),
       );
     }
@@ -136,23 +164,32 @@ export class SessionService {
     return this.user().roles.includes(role);
   }
 
+  // Also used after the server confirms credential revocation but logout is unavailable.
+  clearLocalSession(): void {
+    this.restored = true;
+    this.setGuestSession();
+    this.api.announceSession('logout');
+  }
+
   isActiveSession(): boolean {
     return this.mode() !== 'guest';
   }
 
   homeRoute(): string {
+    if (this.user().mfaEnrollmentRequired) return '/account/security';
     if (this.hasRole('BUYER')) return '/rentals';
     if (this.hasRole('VENDOR')) return '/assets';
     if (this.hasRole('ADMIN')) return '/admin';
     return '/dashboard';
   }
 
-  private setApiSession(data: AuthData): void {
+  private setApiSession(data: AuthData, announce = true): void {
+    this.restored = true;
     this.api.setAccessToken(data.tokens.accessToken);
-    localStorage.setItem(REFRESH_TOKEN_KEY, data.tokens.refreshToken);
     localStorage.setItem(SESSION_MODE_KEY, 'api');
     this.mode.set('api');
     this.storeCurrentUser(data.user);
+    if (announce) this.api.announceSession('login');
   }
 
   private storeCurrentUser(user: User): void {
@@ -161,6 +198,10 @@ export class SessionService {
     if (this.mode() === 'api') {
       localStorage.setItem(SESSION_USER_KEY, JSON.stringify(user));
     }
+  }
+
+  updateSecurityUser(user: User): void {
+    if (this.mode() === 'api' && user.id === this.user().id) this.storeCurrentUser(user);
   }
 
   private setDemoSession(role: RoleName): void {
@@ -176,26 +217,10 @@ export class SessionService {
   }
 
   private clearApiSessionStorage(): void {
-    this.api.setAccessToken(null);
+    this.api.clearSession();
     localStorage.removeItem(ACCESS_TOKEN_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);
     localStorage.removeItem(SESSION_USER_KEY);
     localStorage.removeItem(SESSION_MODE_KEY);
-  }
-
-  private readStoredUser(): User | null {
-    const storedMode = localStorage.getItem(SESSION_MODE_KEY);
-    const storedUser = localStorage.getItem(SESSION_USER_KEY);
-
-    if (storedMode !== 'api' || !storedUser) {
-      return null;
-    }
-
-    try {
-      const parsed = JSON.parse(storedUser) as User;
-      return Array.isArray(parsed.roles) && parsed.roles.length > 0 ? parsed : null;
-    } catch {
-      return null;
-    }
   }
 }

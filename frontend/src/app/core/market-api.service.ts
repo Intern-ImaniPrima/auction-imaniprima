@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { EMPTY, Observable, expand, reduce, throwError } from 'rxjs';
 
 import {
   AssetType,
@@ -14,6 +14,7 @@ import {
   ServiceRequestStatus,
 } from './models';
 import { ApiClientService } from './api-client.service';
+import { RegionAddress } from './region-address';
 
 export interface CreateServiceRequestPayload {
   categoryId?: string;
@@ -21,6 +22,7 @@ export interface CreateServiceRequestPayload {
   title: string;
   description?: string | null;
   originLocation?: string | null;
+  address?: RegionAddress;
   destinationLocation?: string | null;
   startAt: string;
   endAt: string;
@@ -55,6 +57,8 @@ export interface CreateBidPayload {
   amount: number;
   currency: string;
   notes?: string | null;
+  offeredStartAt?: string;
+  offeredEndAt?: string;
 }
 
 export type BuyerRequestWorkspaceStatus =
@@ -245,12 +249,24 @@ export class MarketApiService {
     return this.api.patch<ServiceRequest>(`/service-requests/${id}/cancel`);
   }
 
-  listBids(auctionId?: string): Observable<PageResult<Bid>> {
-    const params = new URLSearchParams({ limit: '50' });
+  listBids(auctionId?: string, page = 1): Observable<PageResult<Bid>> {
+    const params = new URLSearchParams({ limit: '50', page: String(page) });
 
     if (auctionId) params.set('auctionId', auctionId);
 
     return this.api.get<PageResult<Bid>>(`/bids?${params.toString()}`);
+  }
+
+  listAllAuctionBids(auctionId: string): Observable<Bid[]> {
+    return this.listBids(auctionId).pipe(
+      expand((result) => {
+        if (result.meta.page >= result.meta.totalPages) return EMPTY;
+        if (result.meta.page >= 100)
+          return throwError(() => new Error('Jumlah halaman penawaran melampaui batas pemuatan.'));
+        return this.listBids(auctionId, result.meta.page + 1);
+      }, 1),
+      reduce((bids, result) => [...bids, ...result.items], [] as Bid[]),
+    );
   }
 
   listMyBids(filters: SellerBidHistoryFilters = {}): Observable<SellerBidHistoryPage> {

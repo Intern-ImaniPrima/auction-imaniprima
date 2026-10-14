@@ -7,85 +7,7 @@
         Pantau transaksi marketplace, antrean verifikasi, aktivitas, dan kesehatan penyimpanan.
       </p>
     </div>
-    <button
-      type="button"
-      class="btn secondary"
-      [disabled]="loading() || auditLoading() || storageLoading()"
-      (click)="refreshActiveSection()"
-    >
-      <svg lucideRefreshCw size="17"></svg>
-      Perbarui
-    </button>
   </header>
-
-  @if (activeSection() !== 'storage') {
-    @if (notice()) {
-      <div class="alert ok">{{ notice() }}</div>
-    }
-    @if (error()) {
-      <div class="alert stop">{{ error() }}</div>
-    }
-
-    @if (activeSection() === 'overview') {
-      <section class="operations-brief" aria-label="Briefing operasional admin">
-        <div class="operations-priority">
-          <p>Antrean hari ini</p>
-          <div class="operations-priority-heading">
-            <strong>{{ priorityWorkCount() }}</strong>
-            <span>item membutuhkan tindak lanjut</span>
-          </div>
-          <p class="operations-priority-copy">
-            Selesaikan keputusan akun dan supply lebih dahulu, kemudian lanjutkan transaksi yang
-            masih tertahan.
-          </p>
-
-          <div class="operations-priority-links">
-            <a routerLink="/admin/verifications">
-              <span><svg lucideShieldCheck size="17"></svg> Verifikasi akun</span>
-              <strong>{{ pendingVerifications() }}</strong>
-            </a>
-            <a routerLink="/admin/listings">
-              <span><svg lucideBoxes size="17"></svg> Review listing</span>
-              <strong>{{ pendingListings() }}</strong>
-            </a>
-            <button type="button" (click)="setSection('orders')">
-              <span><svg lucideGavel size="17"></svg> Transaksi diproses</span>
-              <strong>{{ pendingFulfillment() }}</strong>
-            </button>
-          </div>
-        </div>
-
-        <div class="operations-pulse">
-          <header>
-            <div>
-              <p>Aliran marketplace</p>
-              <h2>Kondisi operasional terbaru</h2>
-            </div>
-            <span><i aria-hidden="true"></i> Data terbaru</span>
-          </header>
-
-          <dl>
-            <div>
-              <dt>Lelang aktif</dt>
-              <dd>{{ openAuctions() }}</dd>
-            </div>
-            <div>
-              <dt>Notifikasi baru</dt>
-              <dd>{{ unreadNotifications() }}</dd>
-            </div>
-            <div class="operations-money">
-              <dt>Pembayaran simulasi berhasil</dt>
-              <dd>Rp{{ successfulPaymentAmount() | number: '1.0-0' }}</dd>
-            </div>
-            <div class="operations-money">
-              <dt>Top up wallet simulasi</dt>
-              <dd>Rp{{ topUpAmount() | number: '1.0-0' }}</dd>
-            </div>
-          </dl>
-        </div>
-      </section>
-    }
-  }
 
   <nav class="operations-navigation" aria-label="Area operasional">
     <div class="operations-navigation-copy">
@@ -155,6 +77,75 @@
       </button>
     </div>
   </nav>
+
+  @if (activeSection() !== 'storage') {
+    @if (notice()) {
+      <div class="alert ok">{{ notice() }}</div>
+    }
+    @if (error()) {
+      <div class="alert stop">{{ error() }}</div>
+    }
+
+    @if (activeSection() === 'overview') {
+      <section class="operations-brief" aria-label="Briefing operasional admin">
+        <div class="operations-priority">
+          <p>Antrean hari ini</p>
+          <div class="operations-priority-heading">
+            <strong>{{ priorityWorkCount() }}</strong>
+            <span>item membutuhkan tindak lanjut</span>
+          </div>
+          <p class="operations-priority-copy">
+            Selesaikan keputusan akun dan supply lebih dahulu, kemudian lanjutkan transaksi yang
+            masih tertahan.
+          </p>
+
+          <div class="operations-priority-links">
+            <a routerLink="/admin/verifications">
+              <span><svg lucideShieldCheck size="17"></svg> Verifikasi akun</span>
+              <strong>{{ pendingVerifications() }}</strong>
+            </a>
+            <a routerLink="/admin/listings">
+              <span><svg lucideBoxes size="17"></svg> Review listing</span>
+              <strong>{{ pendingListings() }}</strong>
+            </a>
+            <button type="button" (click)="setSection('orders')">
+              <span><svg lucideGavel size="17"></svg> Transaksi diproses</span>
+              <strong>{{ pendingFulfillment() }}</strong>
+            </button>
+          </div>
+        </div>
+
+        <div class="operations-pulse">
+          <header>
+            <div>
+              <p>Aliran marketplace</p>
+              <h2>Kondisi operasional terbaru</h2>
+            </div>
+            <span><i aria-hidden="true"></i> Data terbaru</span>
+          </header>
+
+          <dl>
+            <div>
+              <dt>Lelang aktif</dt>
+              <dd>{{ openAuctions() }}</dd>
+            </div>
+            <div>
+              <dt>Notifikasi baru</dt>
+              <dd>{{ unreadNotifications() }}</dd>
+            </div>
+            <div class="operations-money">
+              <dt>Pembayaran berhasil</dt>
+              <dd>Rp{{ successfulPaymentAmount() | number: '1.0-0' }}</dd>
+            </div>
+            <div class="operations-money">
+              <dt>Top up wallet</dt>
+              <dd>Rp{{ topUpAmount() | number: '1.0-0' }}</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+    }
+  }
 
   @if (activeSection() === 'overview') {
     <section class="grid two operations-overview-grid operations-overview-primary">
@@ -753,16 +744,9 @@
             Cocokkan pembayaran transaksi dengan mutasi wallet dan bukti yang diterbitkan sistem.
           </span>
         </div>
-        <div class="finance-simulation-notice">
-          <svg lucideCreditCard size="20"></svg>
-          <div>
-            <strong>Lingkungan pembayaran simulasi</strong>
-            <span>Tidak ada dana bank atau payment gateway nyata yang diproses.</span>
-          </div>
-        </div>
       </header>
 
-      <div class="finance-summary" aria-label="Ringkasan keuangan simulasi">
+      <div class="finance-summary" aria-label="Ringkasan keuangan">
         <div class="finance-summary-primary">
           <span>Pembayaran berhasil</span>
           <strong>Rp{{ successfulPaymentAmount() | number: '1.0-0' }}</strong>
@@ -776,12 +760,12 @@
         <div>
           <span>Top up wallet</span>
           <strong>Rp{{ topUpAmount() | number: '1.0-0' }}</strong>
-          <small>Saldo simulasi masuk</small>
+          <small>Saldo masuk</small>
         </div>
         <div>
           <span>Pembayaran wallet</span>
           <strong>Rp{{ walletPaymentAmount() | number: '1.0-0' }}</strong>
-          <small>Saldo simulasi terpakai</small>
+          <small>Saldo terpakai</small>
         </div>
       </div>
 
@@ -954,7 +938,7 @@
           <div class="finance-empty">
             <svg lucideCreditCard size="25"></svg>
             <strong>Belum ada pembayaran</strong>
-            <span>Catatan akan muncul setelah Buyer memulai pembayaran simulasi.</span>
+            <span>Catatan akan muncul setelah Buyer memulai pembayaran.</span>
           </div>
         }
       </article>
@@ -964,7 +948,7 @@
           <div>
             <p class="page-kicker">Buku mutasi</p>
             <h2 class="panel-title">Aktivitas wallet terbaru</h2>
-            <p class="panel-caption">Saldo sebelum dan sesudah setiap mutasi simulasi</p>
+            <p class="panel-caption">Saldo sebelum dan sesudah setiap mutasi</p>
           </div>
           <svg lucideWalletCards size="20"></svg>
         </div>
@@ -997,7 +981,7 @@
                       }}</span>
                     </td>
                     <td data-label="Keterangan">
-                      <strong>{{ transaction.description || 'Mutasi wallet simulasi' }}</strong>
+                      <strong>{{ transaction.description || 'Mutasi wallet' }}</strong>
                       <span>{{
                         walletReference(transaction.referenceType, transaction.referenceId)
                       }}</span>
@@ -1033,7 +1017,7 @@
           <div class="finance-empty">
             <svg lucideWalletCards size="25"></svg>
             <strong>Belum ada mutasi wallet</strong>
-            <span>Top up dan pembayaran wallet simulasi akan tercatat di sini.</span>
+            <span>Top up dan pembayaran wallet akan tercatat di sini.</span>
           </div>
         }
       </article>
@@ -1950,7 +1934,7 @@
         </button>
       </header>
       <div class="payment-confirmation-body">
-        <p>Konfirmasi pembayaran simulasi</p>
+        <p>Konfirmasi pembayaran</p>
         <h2 id="payment-confirmation-title">Tandai transaksi ini sebagai lunas?</h2>
         <p id="payment-confirmation-description">
           Tindakan ini akan membuat bukti pembayaran, mengonfirmasi pesanan, mencatat audit trail,
@@ -1977,7 +1961,7 @@
           <textarea
             rows="4"
             maxlength="1000"
-            placeholder="Contoh: pembayaran simulasi telah diverifikasi oleh Admin"
+            placeholder="Contoh: pembayaran telah diverifikasi oleh Admin"
             [value]="markAsPaidNote()"
             [attr.aria-invalid]="markAsPaidNoteTouched() && markAsPaidNoteError() ? true : null"
             (input)="updateMarkAsPaidNote($event)"
@@ -1990,7 +1974,7 @@
 
         <div class="payment-simulation-warning">
           <svg lucideCreditCard size="18"></svg>
-          Tidak ada perpindahan dana bank. Status ini hanya berlaku di lingkungan simulasi.
+          Tidak ada perpindahan dana bank.
         </div>
       </div>
       <footer>

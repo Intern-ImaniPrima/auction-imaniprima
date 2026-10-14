@@ -135,7 +135,7 @@ export class RentalCheckoutPage implements OnInit {
           description: 'Top up untuk pembayaran sewa',
         }),
       );
-      this.notice.set('Saldo simulasi berhasil ditambahkan.');
+      this.notice.set('Saldo berhasil ditambahkan.');
       this.topUpCompleted.set(true);
       this.action.set(null);
       return;
@@ -146,12 +146,12 @@ export class RentalCheckoutPage implements OnInit {
       .subscribe({
         next: (wallet) => {
           this.wallet.set(wallet);
-          this.notice.set('Saldo simulasi berhasil ditambahkan.');
+          this.notice.set('Saldo berhasil ditambahkan.');
           this.topUpCompleted.set(true);
           this.action.set(null);
         },
         error: (error) => {
-          this.error.set(error?.error?.message || 'Top-up simulasi belum berhasil.');
+          this.error.set(error?.error?.message || 'Top-up belum berhasil.');
           this.action.set(null);
         },
       });
@@ -181,9 +181,7 @@ export class RentalCheckoutPage implements OnInit {
         this.paymentModalOpen.set(false);
         this.paymentCompleted.set(true);
       } catch (error) {
-        this.error.set(
-          error instanceof Error ? error.message : 'Pembayaran simulasi belum berhasil.',
-        );
+        this.error.set(error instanceof Error ? error.message : 'Pembayaran belum berhasil.');
       } finally {
         this.action.set(null);
       }
@@ -196,7 +194,7 @@ export class RentalCheckoutPage implements OnInit {
         this.refreshAfterPayment(rental.id);
       },
       error: (error) => {
-        this.error.set(error?.error?.message || 'Pembayaran simulasi belum berhasil.');
+        this.error.set(error?.error?.message || 'Pembayaran belum berhasil.');
         this.action.set(null);
       },
     });
@@ -349,7 +347,7 @@ export class RentalCheckoutPage implements OnInit {
           },
           error: (error) => {
             this.loadFailed.set(true);
-            this.error.set(error?.error?.message || 'Wallet simulasi belum dapat dimuat.');
+            this.error.set(error?.error?.message || 'Wallet belum dapat dimuat.');
             this.loading.set(false);
           },
         });

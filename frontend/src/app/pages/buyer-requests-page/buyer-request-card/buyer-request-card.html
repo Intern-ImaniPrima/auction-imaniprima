@@ -1,4 +1,8 @@
-<article class="requirement-card" [attr.data-status]="request().status" [class.has-order]="hasOrder()">
+<article
+  class="requirement-card"
+  [attr.data-status]="request().status"
+  [class.has-order]="hasOrder()"
+>
   <span class="status-rail" aria-hidden="true"></span>
 
   <div class="requirement-main">
@@ -8,26 +12,57 @@
         <span class="category-badge">{{ request().category?.name || request().requestType }}</span>
         <span class="updated-copy">
           <svg lucideClock3 size="13"></svg>
-          Diperbarui {{ request().updatedAt || request().createdAt | date: 'dd MMM, HH.mm' }}
+          <span class="updated-label">Diperbarui</span>
+          {{ request().updatedAt || request().createdAt | date: 'dd MMM, HH.mm' }}
         </span>
       </div>
 
       <h3>{{ request().title }}</h3>
       <p>{{ request().description || 'Tidak ada catatan tambahan.' }}</p>
 
-      <div class="requirement-facts">
-        <span>{{ request().startAt | date: 'dd MMM yyyy' }} · {{ request().startAt | date: 'HH.mm' }}–{{ request().endAt | date: 'HH.mm' }}</span>
-        <span>{{ request().originLocation || 'Lokasi fleksibel' }}</span>
-        <span>Anggaran {{ request().currency }} {{ request().maxBudget || 0 | number: '1.0-0' }}</span>
-      </div>
+      <dl class="requirement-facts">
+        <div class="schedule-fact">
+          <dt><svg lucideCalendarDays size="16" aria-hidden="true"></svg><span>Jadwal</span></dt>
+          <dd>
+            <span class="schedule-date">{{ request().startAt | date: 'dd MMM yyyy' }}</span>
+            <span class="schedule-time">
+              {{ request().startAt | date: 'HH.mm' }} -
+              @if (
+                (request().startAt | date: 'yyyy-MM-dd') !== (request().endAt | date: 'yyyy-MM-dd')
+              ) {
+                {{ request().endAt | date: 'dd MMM yyyy' }},
+              }
+              {{ request().endAt | date: 'HH.mm' }}
+            </span>
+          </dd>
+        </div>
+        <div class="location-fact">
+          <dt><svg lucideMapPin size="16" aria-hidden="true"></svg><span>Lokasi</span></dt>
+          <dd>{{ request().originLocation || 'Lokasi fleksibel' }}</dd>
+        </div>
+        <div class="budget-fact">
+          <dt>Anggaran maksimum</dt>
+          <dd>
+            {{
+              request().maxBudget || 0 | currency: request().currency : 'symbol-narrow' : '1.0-0'
+            }}
+          </dd>
+        </div>
+      </dl>
     </div>
 
     @if (hasOrder()) {
       <div class="seller-summary">
         <small>SELLER TERPILIH</small>
-        <strong><svg lucideCheck size="16"></svg>{{ selectedBid()?.bidder?.name || 'Seller terpilih' }}</strong>
+        <strong
+          ><svg lucideCheck size="16"></svg
+          >{{ selectedBid()?.bidder?.name || 'Seller terpilih' }}</strong
+        >
         <span>{{ selectedBid()?.asset?.name || 'Listing layanan terpilih' }}</span>
-        <b>{{ selectedBid()?.currency || auction()?.order?.currency }} {{ selectedBid()?.amount || auction()?.order?.amount || 0 | number: '1.0-0' }}</b>
+        <b
+          >{{ selectedBid()?.currency || auction()?.order?.currency }}
+          {{ selectedBid()?.amount || auction()?.order?.amount || 0 | number: '1.0-0' }}</b
+        >
       </div>
     } @else if (request().status === 'DRAFT') {
       <div class="draft-completeness">
@@ -36,13 +71,13 @@
         <p>Spesifikasi tersimpan dan siap diperiksa sebelum dibuka.</p>
       </div>
     } @else {
-      <div class="offer-summary">
-        <small>{{ bestBid() ? 'PENAWARAN TERBAIK' : 'STATUS PENAWARAN' }}</small>
+      <div class="offer-summary" [class.is-empty]="!bestBid()">
+        <small>{{ bestBid() ? 'Penawaran terbaik' : 'Penawaran seller' }}</small>
         @if (bestBid(); as bid) {
-          <strong>{{ bid.currency }} {{ bid.amount | number: '1.0-0' }}</strong>
+          <strong>{{ bid.amount | currency: bid.currency : 'symbol-narrow' : '1.0-0' }}</strong>
           <span>{{ activeBidCount() }} seller masih mengajukan bid</span>
         } @else {
-          <strong>Belum ada bid</strong>
+          <strong>Belum ada penawaran</strong>
           <span>Seller dapat mengirim penawaran saat lelang aktif.</span>
         }
       </div>
@@ -50,7 +85,7 @@
 
     <div class="requirement-actions">
       @if (hasOrder()) {
-        <span class="payment-state">MENUNGGU PEMBAYARAN SIMULASI</span>
+        <span class="payment-state">MENUNGGU PEMBAYARAN</span>
       }
       <a
         [routerLink]="actionRoute()"

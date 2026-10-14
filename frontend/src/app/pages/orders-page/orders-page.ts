@@ -90,7 +90,7 @@ interface OrderListItem {
     AdminOrderActionDialog,
   ],
   templateUrl: './orders-page.html',
-  styleUrl: './orders-page.scss',
+  styleUrls: ['./orders-page.scss', './orders-seller-mobile.scss', './orders-buyer-mobile.scss'],
 })
 export class OrdersPage implements OnInit, OnDestroy {
   readonly pageSize = 6;
@@ -137,9 +137,9 @@ export class OrdersPage implements OnInit, OnDestroy {
 
     const items = [
       ...this.store.ordersForUser(this.session.user()).map((order) => this.mapAuctionOrder(order)),
-      ...this.store.rentalsForUser(this.session.user()).map((rental) =>
-        this.mapRentalOrder(rental),
-      ),
+      ...this.store
+        .rentalsForUser(this.session.user())
+        .map((rental) => this.mapRentalOrder(rental)),
     ];
 
     return items.sort((left, right) => {
@@ -357,6 +357,7 @@ export class OrdersPage implements OnInit, OnDestroy {
   }
 
   sellerDetailActionLabel(item: OrderListItem): string {
+    if (this.needsSellerReadiness(item)) return 'Konfirmasi kesiapan';
     if (item.status === 'CONFIRMED') return 'Tinjau pemenuhan';
     if (item.status === 'COMPLETED') return 'Lihat hasil';
     return 'Tinjau pesanan';
@@ -366,9 +367,14 @@ export class OrdersPage implements OnInit, OnDestroy {
     if (item.status === 'PENDING_PAYMENT') {
       return this.isBuyerSide(item)
         ? 'Pembayaran diperlukan agar seller dapat mulai memenuhi layanan.'
-        : 'Menunggu buyer menyelesaikan pembayaran simulasi.';
+        : 'Menunggu buyer menyelesaikan pembayaran.';
     }
     if (item.status === 'CONFIRMED') {
+      if (item.kind === 'RENTAL' && !item.rental?.sellerAcknowledgedAt) {
+        return this.isBuyerSide(item)
+          ? 'Pembayaran diterima. Menunggu konfirmasi kesiapan seller.'
+          : 'Buyer sudah membayar. Konfirmasikan kesiapan layanan Anda.';
+      }
       const readiness = this.completionReadiness(item);
       if (!this.isBuyerSide(item) && readiness.blockReason === 'SCHEDULE' && readiness.allowedAt) {
         return `Layanan aktif. Penyelesaian tersedia setelah ${this.formatSchedule(
@@ -567,9 +573,21 @@ export class OrdersPage implements OnInit, OnDestroy {
     return item.status === 'CANCELLED';
   }
 
+  needsSellerReadiness(item: OrderListItem): boolean {
+    return (
+      item.kind === 'RENTAL' &&
+      item.status === 'CONFIRMED' &&
+      !item.rental?.sellerAcknowledgedAt &&
+      item.vendorId === this.session.user().id &&
+      this.session.hasRole('VENDOR')
+    );
+  }
+
   private needsAction(item: OrderListItem): boolean {
     if (this.isBuyerSide(item)) return item.status === 'PENDING_PAYMENT';
-    return item.status === 'CONFIRMED' && this.canComplete(item);
+    return (
+      this.needsSellerReadiness(item) || (item.status === 'CONFIRMED' && this.canComplete(item))
+    );
   }
 
   private sellerOrderPriority(item: OrderListItem): number {
@@ -662,9 +680,7 @@ export class OrdersPage implements OnInit, OnDestroy {
 
   private applyWorkspacePage(result: OrderWorkspacePage, append: boolean): void {
     const mapped = result.items.map((item) =>
-      item.kind === 'AUCTION'
-        ? this.mapAuctionOrder(item.order)
-        : this.mapRentalOrder(item.rental),
+      item.kind === 'AUCTION' ? this.mapAuctionOrder(item.order) : this.mapRentalOrder(item.rental),
     );
     this.apiItems.update((current) => (append ? [...current, ...mapped] : mapped));
     this.workspacePage.set(result.meta.page);

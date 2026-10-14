@@ -8,16 +8,6 @@
       <h1>Verifikasi {{ verificationKind() }}</h1>
       <p>{{ accountTypeLabel() }} · {{ session.user().email }}</p>
     </div>
-
-    <button
-      type="button"
-      class="icon-button"
-      title="Muat ulang status verifikasi"
-      [disabled]="loading()"
-      (click)="refresh()"
-    >
-      <svg lucideRefreshCw size="19"></svg>
-    </button>
   </header>
 
   @if (notice()) {

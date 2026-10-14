@@ -202,6 +202,7 @@ enum ServiceRequestStatus {
 }
 
 enum NotificationType {
+  RENTAL_ACKNOWLEDGED
   WALLET_TOP_UP
   PAYMENT_SUCCEEDED
   BID_SUBMITTED
@@ -252,6 +253,8 @@ model User {
 
   roles                        UserRole[]
   refreshTokens                RefreshToken[]
+  mfa                          UserMfa?
+  passwordThrottle             UserPasswordThrottle?
   emailVerificationTokens      EmailVerificationToken[]
   passwordResetTokens          PasswordResetToken[]
   authEmailOutboxEvents        AuthEmailOutboxEvent[]
@@ -308,18 +311,49 @@ model UserRole {
 }
 
 model RefreshToken {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  tokenHash String    @unique @map("token_hash")
-  expiresAt DateTime  @map("expires_at")
-  revokedAt DateTime? @map("revoked_at")
-  createdAt DateTime  @default(now()) @map("created_at")
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  tokenHash     String    @unique @map("token_hash")
+  expiresAt     DateTime  @map("expires_at")
+  revokedAt     DateTime? @map("revoked_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  mfaVerifiedAt DateTime? @map("mfa_verified_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([expiresAt])
   @@map("refresh_tokens")
+}
+
+model UserPasswordThrottle {
+  userId          String    @id @map("user_id") @db.Uuid
+  failedAttempts  Int       @default(0) @map("failed_attempts")
+  windowStartedAt DateTime  @default(now()) @map("window_started_at")
+  blockedUntil    DateTime? @map("blocked_until")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_password_throttles")
+}
+
+model UserMfa {
+  userId             String    @id @map("user_id") @db.Uuid
+  secretEncrypted    String?   @map("secret_encrypted")
+  enabledAt          DateTime? @map("enabled_at")
+  pendingEncrypted   String?   @map("pending_encrypted")
+  pendingExpiresAt   DateTime? @map("pending_expires_at")
+  pendingSessionId   String?   @map("pending_session_id") @db.Uuid
+  lastUsedTimeStep   Int?      @map("last_used_time_step")
+  recoveryCodeHashes String[]  @default([]) @map("recovery_code_hashes")
+  failedAttempts     Int       @default(0) @map("failed_attempts")
+  blockedUntil       DateTime? @map("blocked_until")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_mfa")
 }
 
 model EmailVerificationToken {
@@ -612,6 +646,7 @@ model AssetAvailability {
   priceAmount Decimal?           @map("price_amount") @db.Decimal(14, 2)
   currency    String             @default("IDR") @db.VarChar(3)
   notes       String?            @db.VarChar(1000)
+  operatingHours Json?           @map("operating_hours")
   createdAt   DateTime           @default(now()) @map("created_at")
   updatedAt   DateTime           @updatedAt @map("updated_at")
 
@@ -646,6 +681,8 @@ model RentalOrder {
   specificationSnapshot Json              @map("specification_snapshot")
   paymentExpiresAt      DateTime?         @map("payment_expires_at")
   confirmedAt           DateTime?         @map("confirmed_at")
+  sellerAcknowledgedAt  DateTime?         @map("seller_acknowledged_at")
+  sellerAcknowledgementNote String?       @map("seller_acknowledgement_note") @db.VarChar(500)
   cancelledAt           DateTime?         @map("cancelled_at")
   completedAt           DateTime?         @map("completed_at")
   createdAt             DateTime          @default(now()) @map("created_at")
@@ -778,6 +815,9 @@ model Bid {
   currency    String    @default("IDR") @db.VarChar(3)
   status      BidStatus @default(ACTIVE)
   notes       String?   @db.VarChar(1000)
+  offeredStartAt DateTime? @map("offered_start_at")
+  offeredEndAt   DateTime? @map("offered_end_at")
+  offerSnapshot  Json?     @map("offer_snapshot")
   submittedAt DateTime  @default(now()) @map("submitted_at")
   withdrawnAt DateTime? @map("withdrawn_at")
   createdAt   DateTime  @default(now()) @map("created_at")

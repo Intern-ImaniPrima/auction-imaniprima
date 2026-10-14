@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { EMPTY, Observable, expand, reduce, throwError } from 'rxjs';
 
 import { ApiClientService } from './api-client.service';
+import { RegionAddress } from './region-address';
 import {
   Asset,
   AssetStatus,
@@ -10,6 +11,7 @@ import {
   AvailabilityStatus,
   Category,
   PageResult,
+  OperatingHours,
 } from './models';
 
 export interface SellerListingFilters {
@@ -30,6 +32,8 @@ export interface CreateListingPayload {
   categoryId: string;
   assetType: AssetType;
   baseLocation: string;
+  address?: RegionAddress;
+  defaultPriceAmount?: number;
   serviceArea?: string;
   capacityValue?: number;
   capacityUnit?: string;
@@ -40,6 +44,7 @@ export interface CreateListingPayload {
 export type UpdateListingPayload = Partial<CreateListingPayload>;
 
 export interface CreateAvailabilityPayload {
+  operatingHours?: OperatingHours | null;
   startAt: string;
   endAt: string;
   status?: Extract<AvailabilityStatus, 'AVAILABLE' | 'BLOCKED'>;
@@ -49,6 +54,7 @@ export interface CreateAvailabilityPayload {
 }
 
 export interface UpdateAvailabilityPayload {
+  operatingHours?: OperatingHours | null;
   startAt?: string;
   endAt?: string;
   status?: AvailabilityStatus;
@@ -117,6 +123,24 @@ export class SellerApiService {
 
   listAvailabilities(assetId: string): Observable<PageResult<Availability>> {
     return this.api.get<PageResult<Availability>>(`/assets/${assetId}/availabilities?limit=100`);
+  }
+
+  listAvailableSlots(assetId: string): Observable<Availability[]> {
+    const fetchPage = (page: number) =>
+      this.api.get<PageResult<Availability>>(
+        `/assets/${assetId}/availabilities?status=AVAILABLE&limit=100&page=${page}`,
+      );
+
+    return fetchPage(1).pipe(
+      expand((result) => {
+        if (result.meta.page >= result.meta.totalPages) return EMPTY;
+        if (result.meta.page >= 100) {
+          return throwError(() => new Error('Jumlah halaman jadwal melampaui batas pemuatan.'));
+        }
+        return fetchPage(result.meta.page + 1);
+      }, 1),
+      reduce((slots, result) => [...slots, ...result.items], [] as Availability[]),
+    );
   }
 
   createAvailability(

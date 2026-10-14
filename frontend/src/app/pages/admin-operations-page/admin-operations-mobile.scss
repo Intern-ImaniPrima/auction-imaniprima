@@ -1,0 +1,166 @@
+@media (max-width: 760px) {
+  .admin-operations-page {
+    gap: 24px;
+  }
+  .page-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 12px;
+  }
+  .page-title {
+    font-size: 24px;
+    line-height: 1.3;
+  }
+  .page-subtitle {
+    display: none;
+  }
+  .page-header > .btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    font-size: 0;
+  }
+  .operations-navigation {
+    border: 0;
+    border-bottom: 1px solid var(--ui-border);
+    padding-block: 0;
+    background: transparent;
+  }
+  .section-tabs {
+    gap: 0;
+  }
+  .section-tabs .btn {
+    min-height: 48px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    padding: 10px 12px;
+    background: transparent;
+    font-size: 14px;
+  }
+  .section-tabs .btn.primary {
+    border-bottom-color: var(--ui-brand);
+    color: var(--ui-brand);
+    background: transparent;
+  }
+  .operations-brief {
+    border: 0;
+    gap: 24px;
+    background: transparent;
+  }
+  .admin-operations-page .operations-priority {
+    padding: 0;
+    color: var(--ui-ink);
+    background: transparent;
+  }
+  .operations-priority > p:first-child {
+    color: var(--ui-text-secondary);
+    font-size: 14px;
+  }
+  .operations-priority-heading {
+    margin-block: 6px 18px;
+  }
+  .operations-priority-heading :is(strong, span) {
+    color: var(--ui-ink);
+  }
+  .operations-priority-links :is(a, button) svg {
+    color: var(--ui-brand);
+  }
+  .operations-priority-links {
+    border-block: 1px solid var(--ui-border);
+    gap: 0;
+  }
+  .operations-priority-links :is(a, button) {
+    min-height: 58px;
+    border: 0;
+    border-bottom: 1px solid var(--ui-border);
+    border-radius: 0;
+    padding: 12px 0;
+    color: var(--ui-ink);
+    background: transparent;
+    font-size: 15px;
+  }
+  .operations-priority-links :is(a, button):last-child {
+    border-bottom: 0;
+  }
+  .operations-priority-links strong {
+    min-width: 32px;
+    color: var(--ui-brand);
+    background: var(--ui-mint);
+    font-size: 18px;
+  }
+  .operations-pulse {
+    border: 0;
+    padding: 0;
+    background: transparent;
+  }
+  .operations-pulse header {
+    margin-bottom: 14px;
+  }
+  .operations-pulse header p,
+  .operations-pulse header > span {
+    display: none;
+  }
+  .operations-pulse h2 {
+    font-size: 18px;
+  }
+  .operations-pulse dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .operations-pulse dl > div {
+    min-height: 82px;
+    border: 0;
+    padding: 12px;
+    background: var(--ui-surface);
+  }
+  .operations-pulse dd {
+    font-size: 20px;
+  }
+  .operations-overview-grid .panel {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    border-left: 0;
+    border-top: 0;
+  }
+  .operations-overview-grid .panel-header,
+  .operations-overview-grid .panel-body {
+    border: 0;
+    padding-inline: 0;
+  }
+  .operations-overview-grid .panel-title {
+    font-size: 18px;
+  }
+  .operations-overview-grid .overview-table tr {
+    border: 0;
+    border-bottom: 1px solid var(--ui-border);
+    border-radius: 0;
+    padding: 14px 0;
+  }
+  .market-priority {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .market-priority button {
+    min-height: 90px;
+    padding: 12px;
+  }
+  .finance-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .finance-summary > div,
+  .finance-summary > div:nth-child(2) {
+    padding: 14px;
+    min-height: 96px;
+  }
+  .market-intro,
+  .finance-intro,
+  .activity-intro {
+    border: 0;
+    padding: 0;
+    background: transparent;
+  }
+}

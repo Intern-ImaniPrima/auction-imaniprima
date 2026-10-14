@@ -4,6 +4,16 @@ import { activeSessionGuard, guestOnlyGuard, roleGuard } from './core/role.guard
 
 export const routes: Routes = [
   {
+    path: 'account/security',
+    canActivate: [activeSessionGuard],
+    data: { allowMfaEnrollment: true },
+    canDeactivate: [(component: { canLeave: () => boolean }) => component.canLeave()],
+    loadComponent: () =>
+      import('./pages/account-security-page/account-security-page').then(
+        (m) => m.AccountSecurityPage,
+      ),
+  },
+  {
     path: '',
     pathMatch: 'full',
     redirectTo: 'auth',
@@ -86,7 +96,7 @@ export const routes: Routes = [
     canActivate: [roleGuard],
     data: { roles: ['VENDOR'], pageMode: 'BID' },
     loadComponent: () =>
-      import('./pages/seller-requests-page/seller-requests-page').then((m) => m.SellerRequestsPage),
+      import('./pages/auction-detail-page/auction-detail-page').then((m) => m.AuctionDetailPage),
   },
   {
     path: 'seller/requests/:auctionId',

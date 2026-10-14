@@ -271,8 +271,19 @@
 .booking-range-fields {
   min-width: 0;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+}
+
+.operating-hours-summary {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border-left: 3px solid #178373;
+  background: #e5f2ec;
+  color: #284b4d;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .booking-range-fields label,
@@ -695,11 +706,21 @@
   justify-content: space-between;
   gap: 14px;
   border-radius: 6px;
-  padding: 0 14px;
+  padding: 12px 14px;
   background: var(--ui-brand);
   color: #ffffff;
   font-size: 12px;
   cursor: pointer;
+}
+
+.slot-option > span {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.slot-option small {
+  font-size: 12px;
 }
 
 .slot-option input {

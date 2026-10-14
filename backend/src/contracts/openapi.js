@@ -16,15 +16,17 @@ function getPathParameters(path) {
       in: 'path',
       required: true,
       schema:
-        name === 'targetType'
-          ? {
-              type: 'string',
-              enum: Object.values(PAYMENT_TARGET_TYPES)
-            }
-          : {
-              type: 'string',
-              format: 'uuid'
-            }
+        name === 'level'
+          ? { type: 'string', enum: ['provinces', 'regencies', 'districts', 'villages'] }
+          : name === 'targetType'
+            ? {
+                type: 'string',
+                enum: Object.values(PAYMENT_TARGET_TYPES)
+              }
+            : {
+                type: 'string',
+                format: 'uuid'
+              }
     };
   });
 }
@@ -57,6 +59,24 @@ function buildSuccessResponse(endpoint) {
 
 function buildOperation(endpoint) {
   const parameters = getPathParameters(endpoint.path);
+  if (endpoint.path.endsWith('/meta/regions/:level')) {
+    parameters.push({
+      name: 'parent',
+      in: 'query',
+      required: false,
+      schema: { type: 'string' },
+      description: 'Parent region code; omit for provinces.'
+    });
+  }
+  if (endpoint.authentication === AUTHENTICATION.COOKIE) {
+    parameters.push({
+      name: 'X-Session-Transport',
+      in: 'header',
+      required: true,
+      description: 'Browser cookie transport; an explicitly allowed Origin and JSON body are also required.',
+      schema: { type: 'string', enum: ['cookie'] }
+    });
+  }
 
   if (endpoint.idempotencyRequired) {
     parameters.push({
@@ -76,7 +96,12 @@ function buildOperation(endpoint) {
     operationId: endpoint.operationId,
     summary: endpoint.summary,
     tags: [endpoint.tag],
-    security: endpoint.authentication === AUTHENTICATION.PUBLIC ? [] : [{ bearerAuth: [] }],
+    security:
+      endpoint.authentication === AUTHENTICATION.PUBLIC
+        ? []
+        : endpoint.authentication === AUTHENTICATION.COOKIE
+          ? [{ browserSession: [] }]
+          : [{ bearerAuth: [] }],
     parameters,
     responses: {
       [endpoint.successStatus]: buildSuccessResponse(endpoint),
@@ -153,6 +178,13 @@ function buildOpenApiDocument() {
     paths: buildPaths(),
     components: {
       securitySchemes: {
+        browserSession: {
+          type: 'apiKey',
+          in: 'cookie',
+          name: '__Host-auction_refresh',
+          description:
+            'Production HttpOnly cookie; loopback HTTP uses auction_refresh_session. Browser requests require an allowed Origin and X-Session-Transport: cookie.'
+        },
         bearerAuth: {
           type: 'http',
           scheme: 'bearer',

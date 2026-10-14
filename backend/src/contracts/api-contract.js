@@ -5,7 +5,8 @@ const CONTRACT_VERSION = '1.0.0';
 
 const AUTHENTICATION = Object.freeze({
   PUBLIC: 'PUBLIC',
-  BEARER: 'BEARER'
+  BEARER: 'BEARER',
+  COOKIE: 'COOKIE'
 });
 
 const AUTHORIZATION = Object.freeze({
@@ -81,6 +82,31 @@ function defineGroup(config, rows) {
 }
 
 const API_ENDPOINTS = Object.freeze([
+  ...defineGroup({ basePath: '/auth/mfa', tag: 'Authentication' }, [
+    ['GET', '/', 'getMfaStatus', 'Get own multi-factor authentication status'],
+    [
+      'POST',
+      '/setup',
+      'setupMfa',
+      'Start authenticator enrollment with password reauthentication',
+      { successStatus: 200 }
+    ],
+    ['POST', '/confirm', 'confirmMfa', 'Confirm authenticator enrollment', { successStatus: 200 }],
+    [
+      'POST',
+      '/disable',
+      'disableMfa',
+      'Disable optional authenticator after reauthentication',
+      { successStatus: 200 }
+    ],
+    [
+      'POST',
+      '/recovery-codes',
+      'regenerateMfaRecoveryCodes',
+      'Replace single-use recovery codes after reauthentication',
+      { successStatus: 200 }
+    ]
+  ]),
   ...defineGroup(
     {
       basePath: '/admin/dashboard',
@@ -141,6 +167,17 @@ const API_ENDPOINTS = Object.freeze([
     ['POST', '/login', 'loginAccount', 'Log in to an account', { successStatus: 200 }],
     ['POST', '/refresh', 'refreshAccessToken', 'Refresh an access token', { successStatus: 200 }],
     ['POST', '/logout', 'logoutAccount', 'Revoke a refresh token', { successStatus: 200 }],
+    [
+      'POST',
+      '/session',
+      'resumeBrowserSession',
+      'Restore a browser session using its HttpOnly refresh cookie',
+      {
+        successStatus: 200,
+        authentication: AUTHENTICATION.COOKIE,
+        authorization: AUTHORIZATION.AUTHENTICATED
+      }
+    ],
     [
       'POST',
       '/email-verification/request',
@@ -301,6 +338,7 @@ const API_ENDPOINTS = Object.freeze([
     },
     [
       ['GET', '/', 'getApiMetadata', 'Get API and product capability metadata'],
+      ['GET', '/regions/:level', 'listRegions', 'List Indonesian administrative regions by parent'],
       ['GET', '/contract', 'getApiContract', 'Get the machine-readable endpoint contract'],
       [
         'GET',
@@ -448,6 +486,13 @@ const API_ENDPOINTS = Object.freeze([
     ['PATCH', '/:id/cancel', 'cancelRentalBooking', 'Cancel a pending or confirmed rental booking', RESOURCE],
     [
       'PATCH',
+      '/:id/acknowledge',
+      'acknowledgeRentalBooking',
+      'Assigned seller confirms readiness for a paid rental; repeated requests do not duplicate events',
+      { ...SELLER, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }
+    ],
+    [
+      'PATCH',
       '/:id/complete',
       'completeRentalBooking',
       'Complete a confirmed rental booking with a fulfillment note after its scheduled end; admins may override the schedule',
@@ -487,7 +532,12 @@ const API_ENDPOINTS = Object.freeze([
     ['PATCH', '/:id/roles', 'updateUserRoles', 'Update account roles', ADMIN]
   ]),
   ...defineGroup({ basePath: '/verifications', tag: 'KYC and KYB' }, [
-    ['POST', '/', 'submitVerification', 'Submit verification metadata'],
+    [
+      'POST',
+      '/',
+      'submitVerification',
+      'Legacy verification metadata (development/test only; production returns 410)'
+    ],
     [
       'POST',
       '/upload',

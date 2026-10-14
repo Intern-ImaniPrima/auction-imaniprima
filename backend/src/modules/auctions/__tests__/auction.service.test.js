@@ -259,7 +259,9 @@ describe('Auction service', () => {
     );
     prisma.bid.findFirst.mockResolvedValue(null);
     prisma.order.create.mockResolvedValue({ id: orderId });
-    prisma.$queryRaw.mockResolvedValue([]);
+    prisma.$queryRaw.mockResolvedValue([
+      { id: assetId, ownerId: creatorId, categoryId: null, status: ASSET_STATUSES.ACTIVE }
+    ]);
   });
 
   it('creates forward draft auction from available owned availability', async () => {

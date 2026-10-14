@@ -453,7 +453,7 @@ test('seeded buyer sees the real reverse-auction opportunity from PostgreSQL', a
   await loginAsBuyer(page, 'buyer2@imaniprima.local');
   await page.goto('/buyer/requests');
 
-  await expect(page.getByRole('heading', { name: 'Semua kebutuhan saya' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kebutuhan saya' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Filter status kebutuhan' })).toBeVisible();
   await expect(page.locator('app-buyer-request-card')).toHaveCount(6);
   await expect(page.getByText('Menampilkan 6 dari 7 kebutuhan')).toBeVisible();
@@ -488,7 +488,7 @@ test('buyer selects a reverse-auction winner and completes simulated payment', a
   await mockBuyerWorkspace(page);
   await page.goto('/buyer/requests');
 
-  await expect(page.getByRole('heading', { name: 'Semua kebutuhan saya' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kebutuhan saya' })).toBeVisible();
   const requestCard = page
     .locator('app-buyer-request-card')
     .filter({ hasText: 'Distribusi dokumen kontrak regional' });

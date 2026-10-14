@@ -5,6 +5,8 @@ const mockAuthState = {
 };
 
 jest.mock('../../../middlewares/auth.middleware', () => ({
+  authenticateMfaEnrollment: jest.requireActual('../../../middlewares/auth.middleware')
+    .authenticateMfaEnrollment,
   authenticate: (req, res, next) => {
     req.auth = {
       userId: mockAuthState.userId,
@@ -32,6 +34,7 @@ jest.mock('../../../middlewares/auth.middleware', () => ({
 }));
 
 jest.mock('../rental.service', () => ({
+  acknowledge: jest.fn(),
   cancel: jest.fn(),
   complete: jest.fn(),
   create: jest.fn(),
@@ -107,6 +110,33 @@ describe('Rental routes', () => {
     mockAuthState.userId = '11111111-1111-4111-8111-111111111111';
     mockAuthState.roles = ['BUYER'];
     mockAuthState.verificationStatus = 'VERIFIED';
+  });
+
+  it('lets a seller acknowledge readiness with a trimmed optional note', async () => {
+    mockAuthState.roles = ['VENDOR'];
+    rentalService.acknowledge.mockResolvedValue(createRental({ status: 'CONFIRMED' }));
+    await request(app)
+      .patch(`/api/v1/rentals/${rentalId}/acknowledge`)
+      .send({ note: '  Operator siap  ' })
+      .expect(200);
+    expect(rentalService.acknowledge).toHaveBeenCalledWith(rentalId, expect.any(Object), {
+      note: 'Operator siap'
+    });
+  });
+
+  it.each(['BUYER', 'ADMIN'])('rejects readiness impersonation by %s', async (role) => {
+    mockAuthState.roles = [role];
+    await request(app).patch(`/api/v1/rentals/${rentalId}/acknowledge`).send({}).expect(403);
+    expect(rentalService.acknowledge).not.toHaveBeenCalled();
+  });
+
+  it('rejects an oversized readiness note', async () => {
+    mockAuthState.roles = ['VENDOR'];
+    await request(app)
+      .patch(`/api/v1/rentals/${rentalId}/acknowledge`)
+      .send({ note: 'x'.repeat(501) })
+      .expect(400);
+    expect(rentalService.acknowledge).not.toHaveBeenCalled();
   });
 
   it('creates rental for buyer users', async () => {

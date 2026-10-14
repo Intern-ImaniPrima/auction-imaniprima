@@ -23,7 +23,7 @@ import {
   LucideUserRound,
   LucideX,
 } from '@lucide/angular';
-import { Observable, catchError, finalize, forkJoin, map, of, switchMap } from 'rxjs';
+import { Observable, finalize, forkJoin, map, of, switchMap } from 'rxjs';
 
 import {
   MarketApiService,
@@ -37,13 +37,7 @@ import {
   SellerOpportunityPage,
   SellerOpportunitySort,
 } from '../../core/market-api.service';
-import {
-  Asset,
-  Auction,
-  Availability,
-  Bid,
-  RequestedAttributeValue,
-} from '../../core/models';
+import { Asset, Auction, Availability, Bid, RequestedAttributeValue } from '../../core/models';
 import { SellerApiService } from '../../core/seller-api.service';
 import { SellerAssetMatch, evaluateSellerAssetMatch } from './seller-request-match';
 
@@ -78,7 +72,11 @@ type SellerRequestPageMode = 'LIST' | 'DETAIL' | 'BID';
     LucideX,
   ],
   templateUrl: './seller-requests-page.html',
-  styleUrls: ['./seller-requests-page.scss', './seller-requests-clean.scss'],
+  styleUrls: [
+    './seller-requests-page.scss',
+    './seller-requests-clean.scss',
+    './seller-requests-mobile.scss',
+  ],
 })
 export class SellerRequestsPage implements OnInit, OnDestroy {
   readonly pageSize = 6;
@@ -196,9 +194,7 @@ export class SellerRequestsPage implements OnInit, OnDestroy {
     Math.min(this.pageSize, this.remainingOpportunityCount()),
   );
   readonly remainingBidCount = computed(() => Math.max(0, this.bidTotal() - this.bids().length));
-  readonly nextBidBatchSize = computed(() =>
-    Math.min(this.bidPageSize, this.remainingBidCount()),
-  );
+  readonly nextBidBatchSize = computed(() => Math.min(this.bidPageSize, this.remainingBidCount()));
 
   ngOnInit(): void {
     if (this.route.snapshot.queryParamMap.get('tab') === 'bids') {
@@ -226,9 +222,7 @@ export class SellerRequestsPage implements OnInit, OnDestroy {
     forkJoin({
       opportunities: this.marketApi.listSellerOpportunities(this.toOpportunityFilters(1)),
       bids: this.marketApi.listMyBids(
-        detailAuctionId
-          ? { auctionId: detailAuctionId, page: 1, limit: 20 }
-          : this.toBidFilters(1),
+        detailAuctionId ? { auctionId: detailAuctionId, page: 1, limit: 20 } : this.toBidFilters(1),
       ),
       assets: this.sellerApi.listMyListings({ status: 'ACTIVE', limit: 100 }),
       detailAuction: detailAuctionId ? this.marketApi.getAuction(detailAuctionId) : of(null),
@@ -334,9 +328,7 @@ export class SellerRequestsPage implements OnInit, OnDestroy {
     }
 
     if (eligible.length === 0) {
-      this.error.set(
-        'Belum ada listing aktif dengan spesifikasi dan jadwal yang memenuhi permintaan ini.',
-      );
+      this.error.set('Belum ada listing aktif dalam kategori permintaan ini.');
       return;
     }
 
@@ -592,10 +584,9 @@ export class SellerRequestsPage implements OnInit, OnDestroy {
 
     return forkJoin(
       assets.map((asset) =>
-        this.sellerApi.listAvailabilities(asset.id).pipe(
-          map((result) => [asset.id, result.items] as const),
-          catchError(() => of([asset.id, []] as const)),
-        ),
+        this.sellerApi
+          .listAvailableSlots(asset.id)
+          .pipe(map((slots) => [asset.id, slots] as const)),
       ),
     ).pipe(map((entries) => Object.fromEntries(entries)));
   }
@@ -606,7 +597,7 @@ export class SellerRequestsPage implements OnInit, OnDestroy {
       (bid) => bid.auctionId === auction.id && bid.status === 'ACTIVE',
     );
     const referenceAmount = currentBid?.amount || auction.startingPrice;
-    const suggestedAmount = Math.max(1, referenceAmount - (auction.bidStepAmount || 1));
+    const suggestedAmount = referenceAmount;
 
     this.bidForm.controls.amount.setValidators([
       Validators.required,

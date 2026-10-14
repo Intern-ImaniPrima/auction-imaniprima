@@ -5,11 +5,7 @@ import { FulfillmentEvidence, Order, PageResult, RentalOrder } from './models';
 import { ApiClientService } from './api-client.service';
 
 export type OrderWorkspaceStatus =
-  | 'ALL'
-  | 'ACTION_REQUIRED'
-  | 'IN_PROGRESS'
-  | 'COMPLETED'
-  | 'CANCELLED';
+  'ALL' | 'ACTION_REQUIRED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 export type OrderWorkspaceKind = 'ALL' | 'AUCTION' | 'RENTAL';
 export type OrderWorkspaceSort = 'PRIORITY' | 'NEWEST' | 'SERVICE_ASC' | 'AMOUNT_DESC';
 

@@ -1,0 +1,235 @@
+.mobile-filter-trigger {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .catalog-intro {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-height: 0;
+    gap: 18px;
+    margin-bottom: 18px;
+  }
+  .intro-copy .eyebrow {
+    display: none;
+  }
+  .intro-copy h1 {
+    font-size: 24px;
+    line-height: 1.3;
+  }
+  .intro-copy > p:last-child {
+    margin-top: 8px;
+    font-size: 14px;
+  }
+  .search-tools {
+    width: 100%;
+    gap: 12px;
+  }
+  .search-control {
+    min-height: 48px;
+  }
+  .search-control input {
+    font-size: 16px;
+  }
+  .marketplace-modes {
+    display: none;
+  }
+  .catalog-main {
+    gap: 18px;
+  }
+  .mobile-filter-trigger {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    border: 1px solid var(--ui-border);
+    border-radius: 6px;
+    padding: 0 12px;
+    background: var(--ui-surface);
+    color: var(--ui-brand);
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .mobile-filter-trigger > span {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--ui-text-secondary);
+    font-weight: 500;
+  }
+  .filter-rail {
+    display: none;
+  }
+  .filter-rail.mobile-open {
+    display: grid;
+    gap: 18px;
+    padding: 16px;
+    border: 1px solid var(--ui-border);
+    border-radius: 6px;
+    background: var(--ui-surface);
+  }
+  .filter-rail :is(input, select) {
+    font-size: 16px;
+  }
+  .results-heading {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .results-heading h2 {
+    font-size: 18px;
+  }
+  .results-heading p {
+    font-size: 12px;
+  }
+  .sort-control {
+    min-height: 44px;
+    padding: 0 6px;
+  }
+  .sort-control > span,
+  .sort-control::before,
+  .refresh-button {
+    display: none;
+  }
+  .sort-control select {
+    max-width: 118px;
+    font-size: 12px;
+  }
+  .category-strip {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -16px 18px;
+    padding: 0 16px 4px;
+  }
+  .category-card {
+    flex: 0 0 144px;
+    min-height: 66px;
+    gap: 8px;
+    padding: 10px;
+  }
+  .category-card.active {
+    padding: 9px;
+  }
+  .category-icon {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+    background: transparent;
+  }
+  .category-icon svg {
+    width: 24px;
+    height: 24px;
+  }
+  .category-copy strong {
+    font-size: 12px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .category-copy {
+    min-width: 0;
+    flex: 1;
+  }
+  .category-copy small {
+    font-size: 11px;
+    white-space: nowrap;
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .listing-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .listing-visual {
+    aspect-ratio: 4 / 3;
+  }
+  .verified-chip {
+    top: 7px;
+    left: 7px;
+    max-width: calc(100% - 14px);
+    gap: 4px;
+    padding: 4px 6px;
+    font-size: 9px;
+  }
+  .listing-content {
+    gap: 8px;
+    padding: 12px 10px;
+  }
+  .listing-meta-row {
+    display: block;
+    min-height: 0;
+  }
+  .category-label {
+    display: none;
+  }
+  .listing-meta-row > span {
+    display: block;
+    max-width: 100%;
+    font-size: 11px;
+  }
+  .listing-content h2 {
+    min-height: 42px;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  .seller-copy {
+    margin: 0;
+    font-size: 11px;
+  }
+  .listing-specs,
+  .availability-summary small {
+    display: none;
+  }
+  .availability-summary {
+    min-height: 32px;
+    padding: 5px 0;
+    gap: 5px;
+    background: transparent;
+  }
+  .availability-summary > i {
+    width: 6px;
+    height: 6px;
+  }
+  .availability-summary strong {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ui-tracking);
+  }
+  .listing-footer {
+    gap: 10px;
+    min-height: 0;
+  }
+  .price strong {
+    font-size: 16px;
+    overflow-wrap: anywhere;
+  }
+  .price strong > span {
+    display: block;
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .detail-link {
+    width: 100%;
+    min-height: 44px;
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  .trust-rail {
+    display: none;
+  }
+  .reverse-auction-entry {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 20px;
+  }
+  .auction-mark {
+    display: none;
+  }
+  .reverse-auction-entry h2 {
+    font-size: 20px;
+  }
+}

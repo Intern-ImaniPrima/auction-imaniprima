@@ -1,8 +1,9 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LucideArrowLeft, LucideShieldAlert, LucideUserRound } from '@lucide/angular';
 
 import { RoleName } from '../../core/models';
+import { reportNavigationFailure } from '../../core/navigation-result';
 import { SessionService } from '../../core/session.service';
 
 @Component({
@@ -15,6 +16,7 @@ export class AccessDeniedPage {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly session = inject(SessionService);
+  readonly error = signal<string | null>(null);
 
   readonly requiredRoles = computed(() =>
     this.parseRoles(this.route.snapshot.queryParamMap.get('required')),
@@ -56,7 +58,15 @@ export class AccessDeniedPage {
   }
 
   changeSession(): void {
-    this.session.logout().subscribe(() => this.router.navigate(['/auth']));
+    this.error.set(null);
+    this.session.logout().subscribe({
+      next: () => {
+        reportNavigationFailure(this.router.navigate(['/auth']), () => {
+          this.error.set('Halaman masuk belum dapat dibuka. Muat ulang halaman untuk melanjutkan.');
+        });
+      },
+      error: () => this.error.set('Logout belum berhasil. Periksa koneksi dan coba lagi.'),
+    });
   }
 
   private parseRoles(value: string | null): RoleName[] {

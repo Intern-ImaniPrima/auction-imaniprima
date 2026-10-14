@@ -16,6 +16,7 @@ function serializeAvailability(availability) {
     priceAmount: decimalToNumber(availability.priceAmount),
     currency: availability.currency,
     notes: availability.notes,
+    operatingHours: availability.operatingHours || null,
     createdAt: availability.createdAt,
     updatedAt: availability.updatedAt
   };

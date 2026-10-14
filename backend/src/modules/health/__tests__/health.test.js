@@ -8,6 +8,9 @@ jest.mock('../../../utils/storage/object-storage', () => ({
   providerName: 'local',
   checkHealth: jest.fn().mockResolvedValue({ status: 'ok' })
 }));
+jest.mock('../../../utils/upload-scanner', () => ({
+  checkHealth: jest.fn().mockResolvedValue({ status: 'ok', provider: 'clamav' })
+}));
 
 const request = require('supertest');
 
@@ -15,6 +18,7 @@ const app = require('../../../app');
 const prisma = require('../../../config/prisma');
 const objectStorage = require('../../../utils/storage/object-storage');
 const healthService = require('../health.service');
+const uploadScanner = require('../../../utils/upload-scanner');
 
 describe('Health endpoint', () => {
   beforeEach(() => {
@@ -105,6 +109,14 @@ describe('Health endpoint', () => {
       provider: 'local',
       reason: 'unavailable'
     });
+  });
+
+  it('returns 503 readiness when upload scanning is unavailable', async () => {
+    prisma.$queryRaw.mockResolvedValue([{ '?column?': 1 }]);
+    uploadScanner.checkHealth.mockResolvedValueOnce({ status: 'error', provider: 'clamav' });
+    const response = await request(app).get('/api/v1/health/ready');
+    expect(response.status).toBe(503);
+    expect(response.body.data.checks.fileScanner).toEqual({ status: 'error', provider: 'clamav' });
   });
 
   it('reports a storage timeout without exposing its internal error', async () => {

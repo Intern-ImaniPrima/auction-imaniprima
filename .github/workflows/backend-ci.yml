@@ -156,13 +156,12 @@ jobs:
           cache-from: type=gha,scope=backend-${{ matrix.target }}
           cache-to: type=gha,mode=max,scope=backend-${{ matrix.target }}
 
-      - name: Scan production image with Trivy
-        if: matrix.target == 'production'
+      - name: Scan image with Trivy
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
-          image-ref: auction-imaniprima:production-ci
+          image-ref: auction-imaniprima:${{ matrix.target }}-ci
           format: table
           exit-code: "1"
-          ignore-unfixed: true
+          ignore-unfixed: false
           vuln-type: os,library
           severity: HIGH,CRITICAL

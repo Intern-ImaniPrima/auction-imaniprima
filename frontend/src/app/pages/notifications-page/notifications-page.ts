@@ -253,6 +253,7 @@ export class NotificationsPage implements OnInit {
       RENTAL_CONFIRMED: 'Sewa langsung',
       RENTAL_CANCELLED: 'Sewa langsung',
       RENTAL_COMPLETED: 'Sewa langsung',
+      RENTAL_ACKNOWLEDGED: 'Sewa langsung',
       AUCTION_OPENED: 'Lelang balik',
       AUCTION_CLOSED: 'Lelang balik',
       AUCTION_WINNER_SELECTED: 'Lelang balik',

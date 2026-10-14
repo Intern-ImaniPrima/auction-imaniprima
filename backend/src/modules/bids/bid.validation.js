@@ -8,13 +8,23 @@ function normalizeCurrency(value) {
   return value.trim().toUpperCase();
 }
 
-const createBidSchema = z.object({
-  auctionId: z.string().uuid(),
-  assetId: z.string().uuid().optional(),
-  amount: z.coerce.number().positive().max(999999999999.99),
-  currency: z.string().trim().length(3).transform(normalizeCurrency).optional(),
-  notes: z.string().trim().min(2).max(1000).optional()
-});
+const createBidSchema = z
+  .object({
+    auctionId: z.string().uuid(),
+    assetId: z.string().uuid().optional(),
+    amount: z.coerce.number().positive().max(999999999999.99),
+    currency: z.string().trim().length(3).transform(normalizeCurrency).optional(),
+    notes: z.string().trim().max(1000).optional(),
+    offeredStartAt: z.coerce.date().optional(),
+    offeredEndAt: z.coerce.date().optional()
+  })
+  .superRefine((value, ctx) => {
+    if (Boolean(value.offeredStartAt) !== Boolean(value.offeredEndAt)) {
+      ctx.addIssue({ code: 'custom', path: ['offeredEndAt'], message: 'Provide both proposed dates' });
+    } else if (value.offeredStartAt && value.offeredEndAt <= value.offeredStartAt) {
+      ctx.addIssue({ code: 'custom', path: ['offeredEndAt'], message: 'End must be after start' });
+    }
+  });
 
 const listBidQuerySchema = z.object({
   auctionId: z.string().uuid().optional(),

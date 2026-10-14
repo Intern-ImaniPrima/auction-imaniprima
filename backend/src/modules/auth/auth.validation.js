@@ -3,11 +3,21 @@ const { z } = require('zod');
 const ROLES = require('../../constants/roles');
 
 const normalizedEmail = z.string().trim().toLowerCase().email().max(180);
+const mfaCode = z
+  .string()
+  .trim()
+  .regex(/^(?:\d{6}|[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{8}){3})$/, 'Enter an authenticator or recovery code');
 
 const password = z
   .string()
-  .min(8, 'Password must contain at least 8 characters')
-  .max(72, 'Password cannot exceed 72 characters');
+  .refine((value) => [...value].length >= 8, 'Password must contain at least 8 characters')
+  .refine((value) => /[0-9]/.test(value), 'Password must contain a number')
+  .refine((value) => /[\p{P}\p{S}]/u.test(value), 'Password must contain a symbol')
+  .max(72, 'Password cannot be used. Choose another password')
+  .refine(
+    (value) => Buffer.byteLength(value, 'utf8') <= 72,
+    'Password cannot be used. Choose another password'
+  );
 
 const registerSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -19,11 +29,23 @@ const registerSchema = z.object({
 
 const loginSchema = z.object({
   email: normalizedEmail,
-  password: z.string().min(1, 'Password is required')
+  password: z
+    .string()
+    .min(1, 'Password is required')
+    .max(72, 'Password cannot be used. Choose another password')
+    .refine(
+      (value) => Buffer.byteLength(value, 'utf8') <= 72,
+      'Password cannot be used. Choose another password'
+    ),
+  mfaCode: mfaCode.optional()
 });
 
+const mfaSetupSchema = loginSchema.pick({ password: true });
+const mfaConfirmSchema = z.object({ code: z.string().regex(/^\d{6}$/) });
+const mfaChangeSchema = mfaSetupSchema.extend({ code: mfaCode });
+
 const refreshSchema = z.object({
-  refreshToken: z.string().min(1, 'Refresh token is required')
+  refreshToken: z.string().min(1, 'Refresh token is required').max(4096)
 });
 
 const logoutSchema = refreshSchema;
@@ -46,6 +68,9 @@ const resetPasswordSchema = z.object({
 });
 
 module.exports = {
+  mfaSetupSchema,
+  mfaConfirmSchema,
+  mfaChangeSchema,
   confirmEmailVerificationSchema,
   forgotPasswordSchema,
   loginSchema,

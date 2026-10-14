@@ -15,6 +15,24 @@ function createAvailability(overrides = {}) {
 }
 
 describe('Rental pricing service', () => {
+  it('charges only three buyer-selected days from an October-December availability', () => {
+    const result = calculateRentalPricing(
+      createAvailability({
+        startAt: new Date('2099-10-01T02:00:00.000Z'),
+        endAt: new Date('2099-12-31T10:00:00.000Z'),
+        priceAmount: 2000000
+      }),
+      {
+        startAt: new Date('2099-11-10T02:00:00.000Z'),
+        endAt: new Date('2099-11-13T02:00:00.000Z')
+      }
+    );
+    expect(result.durationUnit).toBe('day');
+    expect(result.billableUnits).toBe(3);
+    expect(Number(result.unitPriceAmount)).toBe(2000000);
+    expect(Number(result.totalPriceAmount)).toBe(6000000);
+  });
+
   it('rounds a partial hour up to the next billable unit', () => {
     const result = calculateRentalPricing(
       createAvailability({

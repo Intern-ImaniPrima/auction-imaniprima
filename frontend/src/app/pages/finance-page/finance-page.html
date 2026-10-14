@@ -5,16 +5,6 @@
       <h1>Wallet dan pembayaran</h1>
       <p>Kelola saldo dan selesaikan pembayaran pesanan dari satu tempat.</p>
     </div>
-    <button
-      type="button"
-      class="refresh-button"
-      title="Muat ulang data keuangan"
-      aria-label="Muat ulang data keuangan"
-      [disabled]="loading()"
-      (click)="load()"
-    >
-      <svg lucideRefreshCw size="18"></svg>
-    </button>
   </header>
 
   @if (notice()) {
@@ -39,7 +29,6 @@
     <article class="balance-card">
       <header>
         <span class="wallet-label"><svg lucideWalletCards size="18"></svg> Wallet Saya</span>
-        <span class="simulation-badge">Simulasi</span>
       </header>
 
       <div class="balance-copy">
@@ -69,7 +58,7 @@
       <header>
         <div>
           <h2 id="top-up-title">Isi saldo</h2>
-          <p>Tambahkan saldo simulasi sebelum membayar pesanan.</p>
+          <p>Tambahkan saldo sebelum membayar pesanan.</p>
         </div>
         <svg lucideBanknoteArrowUp size="21"></svg>
       </header>
@@ -114,10 +103,6 @@
           Tambah saldo
         </button>
       </form>
-
-      <p class="simulation-note">
-        Saldo ini hanya digunakan untuk simulasi pembayaran di dalam aplikasi.
-      </p>
     </section>
   </section>
 

@@ -1,0 +1,156 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.address-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.region-field,
+.street-field {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  color: #315d64;
+  font-size: 15px;
+  font-weight: 600;
+}
+.region-field button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 14px;
+  text-align: left;
+}
+.region-field button span {
+  overflow-wrap: anywhere;
+}
+button,
+input,
+textarea {
+  font: inherit;
+  letter-spacing: 0;
+}
+button,
+textarea {
+  border: 1px solid #c9d9dc;
+  border-radius: 6px;
+  background: #fff;
+  color: #183b40;
+}
+button {
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  background: #eef6f4;
+}
+button:disabled {
+  background: #f0f4f3;
+  color: #647b7c;
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #008b72;
+  outline-offset: 3px;
+}
+.street-field {
+  margin-top: 18px;
+}
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 13px 14px;
+  resize: vertical;
+  min-height: 78px;
+  font-weight: 400;
+}
+.legacy-address {
+  font-size: 14px;
+  color: #526d70;
+}
+dialog {
+  box-sizing: border-box;
+  width: min(480px, calc(100% - 28px));
+  max-height: min(640px, 85dvh);
+  padding: 22px;
+  border: 1px solid #d0dddd;
+  border-radius: 8px;
+  color: #183b40;
+  background: #fff;
+}
+dialog::backdrop {
+  background: rgb(15 34 39 / 45%);
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 18px;
+}
+h3 {
+  margin: 0;
+  font-size: 21px;
+}
+header button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border: 0;
+}
+.search {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border: 1px solid #c9d9dc;
+  border-radius: 6px;
+  padding: 12px;
+}
+.search input {
+  border: 0;
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+  background: transparent;
+}
+.options {
+  height: 330px;
+  max-height: 52dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 12px;
+}
+.options button {
+  display: block;
+  width: 100%;
+  padding: 14px 12px;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  font-size: 16px;
+}
+.options p {
+  padding: 12px;
+  font-size: 15px;
+}
+@media (max-width: 560px) {
+  .address-fields {
+    grid-template-columns: 1fr;
+    gap: 15px;
+  }
+  dialog {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: 100%;
+    border-radius: 8px 8px 0 0;
+    padding-bottom: max(22px, env(safe-area-inset-bottom));
+  }
+}

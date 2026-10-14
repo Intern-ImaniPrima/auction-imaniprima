@@ -118,7 +118,7 @@ export class RentalApiService {
 
   listAssetAvailabilities(assetId: string): Observable<PageResult<Availability>> {
     return this.api.get<PageResult<Availability>>(
-      `/assets/${assetId}/availabilities?status=AVAILABLE&limit=100`,
+      `/assets/${assetId}/availabilities?view=calendar&limit=100`,
     );
   }
 
@@ -148,5 +148,9 @@ export class RentalApiService {
 
   cancel(id: string): Observable<RentalOrder> {
     return this.api.patch<RentalOrder>(`/rentals/${id}/cancel`);
+  }
+
+  acknowledge(id: string, note: string): Observable<RentalOrder> {
+    return this.api.patch<RentalOrder>(`/rentals/${id}/acknowledge`, { note });
   }
 }

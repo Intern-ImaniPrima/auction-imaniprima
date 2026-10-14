@@ -48,7 +48,7 @@ export class OrderSpecificationSnapshotPanel {
         .join(', ');
     }
 
-    return String(value);
+    return String(value).replaceAll('_', ' ');
   }
 
   private humanizeKey(key: string): string {

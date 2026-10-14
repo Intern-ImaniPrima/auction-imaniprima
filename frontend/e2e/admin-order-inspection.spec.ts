@@ -393,7 +393,7 @@ test('admin inspects and manages auction and rental orders from Marketplace', as
 
   await page.getByRole('tab', { name: 'Keuangan', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Arus pembayaran marketplace' })).toBeVisible();
-  await expect(page.getByText('Lingkungan pembayaran simulasi')).toBeVisible();
+  await expect(page.locator('.finance-simulation-notice')).toHaveCount(0);
   await expect(page.getByText('Bukti SIM-2026-0001')).toBeVisible();
   await expect(page.getByText('Pembayaran Ruang Rapat Nusantara')).toBeVisible();
   await expect(page.getByText('Mark-as-paid aktif')).toBeVisible();
@@ -409,7 +409,7 @@ test('admin inspects and manages auction and rental orders from Marketplace', as
     .getByLabel('Catatan internal Opsional')
     .fill('Pembayaran simulasi telah diverifikasi oleh Admin operasional.');
   await page.getByRole('button', { name: 'Konfirmasi lunas' }).click();
-  await expect(page.getByText('Pembayaran simulasi berhasil ditandai lunas.')).toBeVisible();
+  await expect(page.getByText('Pembayaran berhasil ditandai lunas.')).toBeVisible();
   await expect(settlementRow).toHaveCount(0);
   await expect(page.getByText('Bukti SIM-2026-0002')).toBeVisible();
   expect(submittedMarkAsPaidNote).toBe(

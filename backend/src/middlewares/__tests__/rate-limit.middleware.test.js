@@ -31,4 +31,18 @@ describe('Rate limit middleware', () => {
     expect(limitedResponse.headers['retry-after']).toBeDefined();
     expect(limitedResponse.headers.ratelimit).toBeDefined();
   });
+  it('counts PUT mutations while allowing read requests', async () => {
+    let limiter;
+    jest.isolateModules(() => {
+      require('../../config/env').mutationRateLimitMax = 1;
+      limiter = require('../rate-limit.middleware').mutationRateLimiter;
+    });
+    const app = express();
+    app.use(limiter);
+    app.all('/mutation', (req, res) => res.status(204).end());
+    await request(app).get('/mutation').expect(204);
+    await request(app).put('/mutation').expect(204);
+    await request(app).put('/mutation').expect(429);
+    await request(app).get('/mutation').expect(204);
+  });
 });

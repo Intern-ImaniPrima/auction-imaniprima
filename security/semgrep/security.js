@@ -80,6 +80,11 @@ function redirectToDashboard(res) {
   return res.redirect("/dashboard");
 }
 
+function redirectToConfiguredStorage(req, res, config) {
+  // ok: no-request-controlled-redirect
+  return res.redirect(validateStorageRedirect(req.query.destination, config));
+}
+
 function createUserFromRequest(prisma, req) {
   // ruleid: no-prisma-request-body-mass-assignment
   return prisma.user.create({ data: req.body });

@@ -1,11 +1,20 @@
-import { Injectable, effect, inject, signal } from '@angular/core';
-import { io, Socket } from 'socket.io-client';
+import { DestroyRef, Injectable, InjectionToken, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { io, Socket } from 'socket.io-client';
 
 import { environment } from '../../environments/environment';
 import { ApiClientService } from './api-client.service';
 import { Notification } from './models';
 import { NotificationApiService } from './notification-api.service';
 import { SessionService } from './session.service';
+
+export const NOTIFICATION_SOCKET_LOADER = new InjectionToken<() => Promise<typeof io>>(
+  'Notification socket loader',
+  {
+    providedIn: 'root',
+    factory: () => () => import('socket.io-client').then((client) => client.io),
+  },
+);
 
 @Injectable({
   providedIn: 'root',
@@ -14,8 +23,14 @@ export class NotificationRealtimeService {
   private readonly api = inject(ApiClientService);
   private readonly notificationApi = inject(NotificationApiService);
   private readonly session = inject(SessionService);
+  private readonly loadSocket = inject(NOTIFICATION_SOCKET_LOADER);
+  private readonly destroyRef = inject(DestroyRef);
   private socket: Socket | null = null;
   private activeToken: string | null = null;
+  private activeUserId: string | null = null;
+  private connectionRevision = 0;
+  private unreadRevision = 0;
+  private destroyed = false;
 
   readonly connected = signal(false);
   readonly unreadCount = signal(0);
@@ -24,79 +39,136 @@ export class NotificationRealtimeService {
   readonly latestReadAll = signal<{ readAt: string; updatedCount: number } | null>(null);
 
   constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      this.disconnect();
+    });
     effect(() => {
       const mode = this.session.mode();
       const userId = this.session.user().id;
       const token = this.api.getAccessToken();
 
-      if (mode !== 'api' || !token || !userId) {
+      if (mode !== 'api' || !token || !userId || this.session.user().mfaEnrollmentRequired) {
         this.disconnect();
         this.unreadCount.set(0);
+        this.clearLatestNotifications();
         return;
       }
 
-      this.connect(token);
+      if (this.activeUserId !== userId) {
+        this.unreadCount.set(0);
+        this.clearLatestNotifications();
+      }
+      void this.connect(token, userId);
       this.refreshUnreadCount();
     });
   }
 
   refreshUnreadCount(): void {
-    if (this.session.mode() !== 'api') {
+    const token = this.api.getAccessToken();
+    const userId = this.session.user().id;
+    if (!token || !this.sessionMatches(token, userId) || this.destroyed) {
       return;
     }
 
-    this.notificationApi.listMyNotifications({ read: 'UNREAD', limit: 1 }).subscribe({
-      next: (result) => this.unreadCount.set(result.meta.total),
-      error: () => this.unreadCount.set(0),
-    });
+    const revision = ++this.unreadRevision;
+    const current = () =>
+      !this.destroyed && revision === this.unreadRevision && this.sessionMatches(token, userId);
+    this.notificationApi
+      .listMyNotifications({ read: 'UNREAD', limit: 1 })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result) => {
+          if (current()) this.unreadCount.set(result.meta.total);
+        },
+        error: () => {
+          if (current()) this.unreadCount.set(0);
+        },
+      });
   }
 
-  private connect(token: string): void {
-    if (this.socket?.connected && this.activeToken === token) {
+  private async connect(token: string, userId: string): Promise<void> {
+    if (this.activeToken === token && this.activeUserId === userId) {
       return;
     }
 
     this.disconnect();
     this.activeToken = token;
+    this.activeUserId = userId;
+    const revision = this.connectionRevision;
+    const current = () =>
+      !this.destroyed && revision === this.connectionRevision && this.sessionMatches(token, userId);
 
-    this.socket = io(this.socketBaseUrl(), {
-      auth: {
-        token,
-      },
-      transports: ['websocket'],
-    });
-
-    this.socket.on('connect', () => this.connected.set(true));
-    this.socket.on('disconnect', () => this.connected.set(false));
-    this.socket.on('notifications:new', (notification: Notification) => {
-      this.latestNotification.set(notification);
-      this.unreadCount.update((count) => count + 1);
-    });
-    this.socket.on('notifications:read', (notification: Notification) => {
-      this.latestReadNotification.set(notification);
-      this.unreadCount.update((count) => Math.max(0, count - 1));
-    });
-    this.socket.on(
-      'notifications:read-all',
-      (payload: { readAt: string; updatedCount: number }) => {
-        this.latestReadAll.set(payload);
-        this.unreadCount.set(0);
-      },
-    );
+    try {
+      const createSocket = await this.loadSocket();
+      // A delayed chunk must never connect a session that has already ended or changed.
+      if (!current()) return;
+      this.socket = createSocket(this.socketBaseUrl(), {
+        auth: { token },
+        transports: ['websocket'],
+      });
+      this.socket.on('connect', () => {
+        if (current()) this.connected.set(true);
+      });
+      this.socket.on('disconnect', () => {
+        if (current()) this.connected.set(false);
+      });
+      this.socket.on('notifications:new', (notification: Notification) => {
+        if (!current()) return;
+        this.latestNotification.set(notification);
+        this.unreadCount.update((count) => count + 1);
+      });
+      this.socket.on('notifications:read', (notification: Notification) => {
+        if (!current()) return;
+        this.latestReadNotification.set(notification);
+        this.unreadCount.update((count) => Math.max(0, count - 1));
+      });
+      this.socket.on(
+        'notifications:read-all',
+        (payload: { readAt: string; updatedCount: number }) => {
+          if (!current()) return;
+          this.latestReadAll.set(payload);
+          this.unreadCount.set(0);
+        },
+      );
+    } catch {
+      if (!current()) return;
+      this.socket?.removeAllListeners();
+      this.socket?.disconnect();
+      this.socket = null;
+      this.activeToken = null;
+      this.activeUserId = null;
+      this.connected.set(false);
+    }
   }
 
   private disconnect(): void {
-    if (!this.socket) {
-      return;
-    }
-
-    this.socket.disconnect();
+    this.connectionRevision++;
+    this.unreadRevision++;
+    this.socket?.removeAllListeners();
+    this.socket?.disconnect();
     this.socket = null;
     this.activeToken = null;
+    this.activeUserId = null;
     this.connected.set(false);
   }
 
+  private sessionMatches(token: string, userId: string): boolean {
+    return (
+      this.session.mode() === 'api' &&
+      this.session.user().id === userId &&
+      this.api.getAccessToken() === token &&
+      !this.session.user().mfaEnrollmentRequired
+    );
+  }
+
+  private clearLatestNotifications(): void {
+    this.latestNotification.set(null);
+    this.latestReadNotification.set(null);
+    this.latestReadAll.set(null);
+  }
+
   private socketBaseUrl(): string {
-    return new URL(environment.apiBaseUrl).origin;
+    return new URL(environment.apiBaseUrl, window.location.origin).origin;
   }
 }

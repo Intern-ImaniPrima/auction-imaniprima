@@ -1,0 +1,55 @@
+@media (max-width: 760px) {
+  .orders-page:not(.seller-view) {
+    .orders-overview {
+      grid-template-columns: minmax(0, 1fr);
+      margin-top: 24px;
+      padding: 0;
+      gap: 16px;
+      border: 0;
+      background: transparent;
+    }
+    .overview-copy > span,
+    .overview-copy > small {
+      display: none;
+    }
+    .overview-copy > strong {
+      font-size: 20px;
+      line-height: 1.4;
+    }
+    .overview-metrics {
+      width: 100%;
+      padding-block: 18px;
+      border-block: 1px solid var(--ui-border);
+      background: var(--ui-surface);
+    }
+    .overview-metrics > div {
+      display: flex;
+      flex-direction: column-reverse;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 8px;
+      padding: 0 6px;
+      border-left: 1px solid var(--ui-border);
+      text-align: center;
+    }
+    .overview-metrics > div:first-child {
+      border-left: 0;
+    }
+    .overview-metrics dt {
+      min-height: 36px;
+      display: grid;
+      place-items: start center;
+      font-size: 12px;
+      line-height: 18px;
+      font-weight: 500;
+    }
+    .overview-metrics dd,
+    .overview-metrics .attention dd {
+      margin: 0;
+      color: var(--ui-brand);
+      font-size: 28px;
+      font-weight: 700;
+      line-height: 34px;
+    }
+  }
+}

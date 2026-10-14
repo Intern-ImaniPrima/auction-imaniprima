@@ -5,6 +5,8 @@ const mockAuthState = {
 };
 
 jest.mock('../../../middlewares/auth.middleware', () => ({
+  authenticateMfaEnrollment: jest.requireActual('../../../middlewares/auth.middleware')
+    .authenticateMfaEnrollment,
   authenticate: (req, res, next) => {
     req.auth = {
       userId: mockAuthState.userId,

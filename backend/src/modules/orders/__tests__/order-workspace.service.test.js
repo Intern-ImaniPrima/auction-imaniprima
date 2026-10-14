@@ -59,6 +59,28 @@ function rental(overrides = {}) {
 describe('order workspace service', () => {
   beforeEach(() => jest.clearAllMocks());
 
+  it('places paid rentals awaiting seller readiness in action required even before service ends', async () => {
+    prisma.order.findMany.mockResolvedValue([]);
+    prisma.rentalOrder.findMany.mockResolvedValue([
+      rental({ status: 'CONFIRMED', bookingEndAt: new Date('2099-10-24T02:00:00Z') })
+    ]);
+    const auth = { userId: vendorId, roles: [ROLES.VENDOR] };
+    const query = { statusGroup: 'ACTION_REQUIRED', kind: 'RENTAL', sort: 'PRIORITY', page: 1, limit: 6 };
+    const before = await workspaceService.list(auth, query);
+    expect(before.items).toHaveLength(1);
+    expect(before.facets.actionRequired).toBe(1);
+    prisma.rentalOrder.findMany.mockResolvedValue([
+      rental({
+        status: 'CONFIRMED',
+        bookingEndAt: new Date('2099-10-24T02:00:00Z'),
+        sellerAcknowledgedAt: new Date()
+      })
+    ]);
+    const after = await workspaceService.list(auth, query);
+    expect(after.items).toHaveLength(0);
+    expect(after.facets.actionRequired).toBe(0);
+  });
+
   it('combines seller orders, prioritizes actionable fulfillment, and paginates', async () => {
     prisma.order.findMany.mockResolvedValue([
       order(),
@@ -76,9 +98,7 @@ describe('order workspace service', () => {
       { statusGroup: 'ALL', kind: 'ALL', sort: 'PRIORITY', page: 1, limit: 2 }
     );
 
-    expect(prisma.order.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { vendorId } })
-    );
+    expect(prisma.order.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { vendorId } }));
     expect(prisma.rentalOrder.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { vendorId } })
     );
@@ -111,9 +131,7 @@ describe('order workspace service', () => {
     );
 
     expect(prisma.order.findMany).not.toHaveBeenCalled();
-    expect(prisma.rentalOrder.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { buyerId } })
-    );
+    expect(prisma.rentalOrder.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { buyerId } }));
     expect(result.items).toHaveLength(1);
     expect(result.facets.actionRequired).toBe(1);
   });

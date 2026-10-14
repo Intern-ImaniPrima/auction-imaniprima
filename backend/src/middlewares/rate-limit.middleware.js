@@ -28,7 +28,7 @@ const mutationRateLimiter = createRateLimiter({
   windowMs: env.mutationRateLimitWindowMs,
   limit: env.mutationRateLimitMax,
   message: 'Too many write requests. Please try again later.',
-  skip: (req) => !['POST', 'PATCH', 'DELETE'].includes(req.method)
+  skip: (req) => !['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)
 });
 
 module.exports = {

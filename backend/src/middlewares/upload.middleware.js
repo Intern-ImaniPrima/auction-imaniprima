@@ -16,6 +16,9 @@ const verificationDocumentUpload = multer({
   storage: multer.memoryStorage(),
   limits: {
     fileSize: env.verificationMaxUploadSizeBytes,
+    fieldSize: 16384,
+    fields: 20,
+    parts: 21,
     files: 1
   },
   fileFilter: (req, file, callback) => {
@@ -31,6 +34,9 @@ const listingImageUpload = multer({
   storage: multer.memoryStorage(),
   limits: {
     fileSize: env.listingMediaMaxUploadSizeBytes,
+    fieldSize: 16384,
+    fields: 20,
+    parts: 21,
     files: 1
   },
   fileFilter: (req, file, callback) => {
@@ -46,6 +52,9 @@ const fulfillmentEvidenceUpload = multer({
   storage: multer.memoryStorage(),
   limits: {
     fileSize: env.fulfillmentEvidenceMaxUploadSizeBytes,
+    fieldSize: 16384,
+    fields: 20,
+    parts: 21,
     files: 1
   },
   fileFilter: (req, file, callback) => {

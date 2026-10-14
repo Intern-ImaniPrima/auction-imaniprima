@@ -1,17 +1,21 @@
 import { DatePipe } from '@angular/common';
 import {
   Component,
+  ElementRef,
   HostListener,
+  Injector,
   OnDestroy,
   OnInit,
   computed,
+  afterNextRender,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import {
   LucideBuilding2,
   LucideCheckCircle2,
+  LucideChevronLeft,
   LucideClock3,
   LucideDownload,
   LucideEye,
@@ -48,7 +52,6 @@ interface VerificationDocumentPreview {
   name: string;
   mimeType: string;
   objectUrl: string;
-  safeUrl: SafeResourceUrl;
 }
 
 @Component({
@@ -57,6 +60,7 @@ interface VerificationDocumentPreview {
     DatePipe,
     LucideBuilding2,
     LucideCheckCircle2,
+    LucideChevronLeft,
     LucideClock3,
     LucideDownload,
     LucideEye,
@@ -69,11 +73,14 @@ interface VerificationDocumentPreview {
     LucideXCircle,
   ],
   templateUrl: './admin-verifications-page.html',
-  styleUrl: './admin-verifications-page.scss',
+  styleUrls: ['./admin-verifications-page.scss', './admin-verifications-mobile.scss'],
 })
 export class AdminVerificationsPage implements OnInit, OnDestroy {
+  private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly mobileReviewBack = viewChild<ElementRef<HTMLButtonElement>>('mobileReviewBack');
+  readonly mobileReviewOpen = signal(false);
   private readonly adminApi = inject(AdminApiService);
-  private readonly sanitizer = inject(DomSanitizer);
   readonly session = inject(SessionService);
   readonly store = inject(WorkspaceStoreService);
 
@@ -205,6 +212,7 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
   }
 
   setFilter(filter: VerificationFilter): void {
+    this.mobileReviewOpen.set(false);
     this.closeDocumentPreview();
     this.activeFilter.set(filter);
     this.selectedRequestId.set(null);
@@ -212,6 +220,7 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
   }
 
   setSearch(event: Event): void {
+    this.mobileReviewOpen.set(false);
     this.closeDocumentPreview();
     this.searchQuery.set((event.target as HTMLInputElement).value);
     this.selectedRequestId.set(null);
@@ -219,6 +228,17 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
   }
 
   selectRequest(request: VerificationRequest): void {
+    this.mobileReviewOpen.set(true);
+    afterNextRender(
+      () => {
+        const button = this.mobileReviewBack()?.nativeElement;
+        if (button?.getClientRects().length) {
+          button.focus();
+          button.scrollIntoView({ block: 'center' });
+        }
+      },
+      { injector: this.injector },
+    );
     this.closeDocumentPreview();
     this.selectedRequestId.set(request.id);
     this.reviewNote.set(request.status === 'PENDING' ? '' : request.reviewNote || '');
@@ -228,6 +248,18 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
 
   isSelected(request: VerificationRequest): boolean {
     return this.selectedRequest()?.id === request.id;
+  }
+
+  closeMobileReview(): void {
+    this.mobileReviewOpen.set(false);
+    afterNextRender(
+      () => {
+        this.hostElement.nativeElement
+          .querySelector<HTMLButtonElement>('.queue-item.active')
+          ?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   shortReference(reference: string): string {
@@ -383,7 +415,7 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
   }
 
   isImagePreview(preview: VerificationDocumentPreview): boolean {
-    return preview.mimeType.startsWith('image/');
+    return ['image/jpeg', 'image/png', 'image/webp'].includes(preview.mimeType);
   }
 
   filterCount(filter: VerificationFilter): number {
@@ -485,6 +517,7 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
   }
 
   private finishReview(reviewedRequest: VerificationRequest, decision: ReviewDecision): void {
+    this.mobileReviewOpen.set(false);
     this.closeDocumentPreview();
     this.requests.update((requests) =>
       requests.map((request) => (request.id === reviewedRequest.id ? reviewedRequest : request)),
@@ -538,7 +571,6 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
       name: request.documentOriginalName || this.documentName(request),
       mimeType,
       objectUrl,
-      safeUrl: this.sanitizer.bypassSecurityTrustResourceUrl(objectUrl),
     });
   }
 

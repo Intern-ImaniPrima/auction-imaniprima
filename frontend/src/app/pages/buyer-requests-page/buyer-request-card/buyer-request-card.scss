@@ -148,6 +148,28 @@
   font-size: 12px;
   font-weight: 600;
   line-height: 17px;
+  margin: 0;
+}
+
+.requirement-facts dt {
+  display: none;
+}
+
+.requirement-facts dd {
+  margin: 0;
+}
+
+@media (min-width: 761px) {
+  .schedule-time::before {
+    content: ' / ';
+  }
+  .budget-fact {
+    display: flex;
+    gap: 4px;
+  }
+  .requirement-facts .budget-fact dt {
+    display: block;
+  }
 }
 
 .offer-summary,

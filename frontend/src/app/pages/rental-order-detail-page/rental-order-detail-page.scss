@@ -7,6 +7,62 @@
   display: block;
 }
 
+.readiness-form {
+  display: grid;
+  gap: 10px;
+  margin: 20px 0;
+}
+.readiness-form label {
+  color: #284a50;
+  font-size: 14px;
+  font-weight: 600;
+}
+.readiness-form small {
+  font-weight: 400;
+  color: #61777e;
+}
+.readiness-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px;
+  resize: vertical;
+  min-height: 88px;
+  border: 1px solid #bccfd1;
+  border-radius: 6px;
+  background: white;
+  font: inherit;
+  font-size: 16px;
+}
+.readiness-form textarea:focus-visible {
+  outline: 2px solid #178373;
+  outline-offset: 2px;
+}
+.readiness-confirmed {
+  margin: 20px 0;
+  padding: 14px;
+  border-radius: 6px;
+  background: #fff;
+  color: #166c60;
+  overflow-wrap: anywhere;
+}
+.readiness-confirmed strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.readiness-confirmed small {
+  display: block;
+  margin-top: 8px;
+  color: #61777e;
+}
+.readiness-confirmed p {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
 .rental-order-page {
   width: min(100%, 1080px);
   margin: 0 auto;
@@ -477,6 +533,8 @@ app-fulfillment-evidence-panel {
 }
 
 .timeline-list small {
+  display: block;
+  margin-top: 8px;
   color: #697586;
   font-size: 12px;
   line-height: 17px;
@@ -1060,13 +1118,13 @@ app-fulfillment-evidence-panel {
 }
 
 .seller-view .completion-window-note {
-  border-color: rgb(255 255 255 / 18%);
-  color: #d7e8e4;
+  border-color: #bccfd1;
+  color: #526b72;
 }
 
 .seller-view .completion-window-note svg,
 .seller-view .completion-window-note strong {
-  color: #ffffff;
+  color: #284a50;
 }
 
 .seller-view .simulation-note {

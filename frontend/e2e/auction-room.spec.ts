@@ -225,7 +225,7 @@ test('buyer compares offers and selects a seller from the auction room', async (
   await page.goto(`/auctions/${AUCTION_ID}`);
 
   await expect(
-    page.getByRole('heading', { name: 'Lelang distribusi dokumen regional' }),
+    page.getByRole('heading', { name: 'Distribusi dokumen regional', exact: true }).first(),
   ).toBeVisible();
   await expect(page.getByText('Anda sebagai Buyer')).toBeVisible();
   await expect(page.locator('article.bid-card')).toHaveCount(2);
@@ -292,14 +292,16 @@ test('seller submits a matching listing offer from the auction room', async ({
   await page.goto(`/auctions/${AUCTION_ID}`);
 
   await expect(page.getByText('Anda sebagai Seller')).toBeVisible();
-  await expect(page.getByText('1 listing siap ditawarkan')).toBeVisible();
+  await expect(page.getByText('1 listing dalam kategori ini')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('seller-auction-room.png'), fullPage: true });
 
   await page.getByRole('button', { name: 'Kirim penawaran' }).click();
-  await page.getByLabel('Nilai penawaran').fill('430000');
-  await page.getByLabel('Catatan untuk buyer').fill('Armada dan jadwal sudah disiapkan.');
-  await page.getByRole('button', { name: 'Kirim ke buyer' }).click();
+  const composer = page.getByRole('dialog', { name: 'Ajukan penawaran' });
+  await composer.getByLabel('Harga total penawaran').fill('430000');
+  await composer.getByLabel('Catatan penawaran').fill('Armada dan jadwal sudah disiapkan.');
+  await composer.getByRole('checkbox', { name: /^Saya memastikan/ }).check();
+  await composer.getByRole('button', { name: 'Kirim penawaran' }).click();
 
   await expect(page.getByText('Penawaran berhasil dikirim kepada buyer.')).toBeVisible();
   await expect(page.locator('article.bid-card')).toHaveCount(1);

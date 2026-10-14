@@ -1,5 +1,16 @@
 import { DatePipe } from '@angular/common';
-import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  Injector,
+  OnInit,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import {
   LucideBadgeCheck,
   LucideCheckCircle2,
@@ -67,9 +78,14 @@ interface FilterOption {
     './admin-listings-page.scss',
     './admin-listings-media.scss',
     './admin-listings-terms.scss',
+    './admin-listings-mobile.scss',
   ],
 })
 export class AdminListingsPage implements OnInit {
+  private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly mobileReviewBack = viewChild<ElementRef<HTMLButtonElement>>('mobileReviewBack');
+  readonly mobileReviewOpen = signal(false);
   private readonly adminApi = inject(AdminApiService);
   readonly session = inject(SessionService);
   readonly store = inject(WorkspaceStoreService);
@@ -215,6 +231,7 @@ export class AdminListingsPage implements OnInit {
   }
 
   setFilter(filter: ListingFilter): void {
+    this.mobileReviewOpen.set(false);
     this.closeMediaPreview();
     this.activeFilter.set(filter);
     this.selectedAssetId.set(null);
@@ -223,6 +240,7 @@ export class AdminListingsPage implements OnInit {
   }
 
   setSearch(event: Event): void {
+    this.mobileReviewOpen.set(false);
     this.closeMediaPreview();
     this.searchQuery.set((event.target as HTMLInputElement).value);
     this.selectedAssetId.set(null);
@@ -231,6 +249,17 @@ export class AdminListingsPage implements OnInit {
   }
 
   selectAsset(asset: Asset): void {
+    this.mobileReviewOpen.set(true);
+    afterNextRender(
+      () => {
+        const button = this.mobileReviewBack()?.nativeElement;
+        if (button?.getClientRects().length) {
+          button.focus();
+          button.scrollIntoView({ block: 'center' });
+        }
+      },
+      { injector: this.injector },
+    );
     this.closeMediaPreview();
     this.selectedAssetId.set(asset.id);
     this.selectedMediaIndex.set(0);
@@ -241,6 +270,18 @@ export class AdminListingsPage implements OnInit {
 
   isSelected(asset: Asset): boolean {
     return this.selectedAsset()?.id === asset.id;
+  }
+
+  closeMobileReview(): void {
+    this.mobileReviewOpen.set(false);
+    afterNextRender(
+      () => {
+        this.hostElement.nativeElement
+          .querySelector<HTMLButtonElement>('.queue-item.active')
+          ?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   updateReviewNote(event: Event): void {
@@ -581,6 +622,7 @@ export class AdminListingsPage implements OnInit {
   }
 
   private finishReview(reviewedAsset: Asset, decision: ReviewDecision): void {
+    this.mobileReviewOpen.set(false);
     this.closeMediaPreview();
     this.assets.update((assets) =>
       assets.map((asset) => (asset.id === reviewedAsset.id ? reviewedAsset : asset)),

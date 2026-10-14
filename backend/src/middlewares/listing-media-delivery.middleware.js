@@ -1,6 +1,8 @@
 const objectStorage = require('../utils/storage/object-storage');
+const env = require('../config/env');
+const { validateStorageRedirect } = require('../utils/storage-redirect');
 
-function createListingMediaDelivery({ storage = objectStorage } = {}) {
+function createListingMediaDelivery({ storage = objectStorage, config = env } = {}) {
   return async function listingMediaDelivery(req, res, next) {
     try {
       const requestedKey = req.params[0];
@@ -13,7 +15,7 @@ function createListingMediaDelivery({ storage = objectStorage } = {}) {
 
       if (download.mode === 'redirect') {
         res.setHeader('Cache-Control', 'no-store');
-        return res.redirect(307, download.signedUrl);
+        return res.redirect(307, validateStorageRedirect(download.signedUrl, config));
       }
 
       if (download.mode !== 'local' || !download.absolutePath) {

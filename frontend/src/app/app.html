@@ -1,4 +1,7 @@
-@if (!session.isActiveSession()) {
+@if (sessionError()) {
+  <p class="session-action-error" role="alert">{{ sessionError() }}</p>
+}
+@if (!session.isActiveSession() || isAccountAccessRoute()) {
   <main class="guest-shell">
     <router-outlet></router-outlet>
   </main>
@@ -28,10 +31,17 @@
         </nav>
 
         <div class="marketplace-actions">
+          <a
+            routerLink="/account/security"
+            class="marketplace-icon-button"
+            title="Keamanan akun"
+            aria-label="Keamanan akun"
+            ><svg lucideShieldCheck size="19"></svg
+          ></a>
           <a routerLink="/finance" class="wallet-summary" title="Buka wallet">
             <svg lucideWalletCards size="20"></svg>
             <span class="wallet-summary-copy">
-              <span>Saldo simulasi</span>
+              <span>Saldo wallet</span>
               <strong>{{ buyerWalletLabel() }}</strong>
             </span>
           </a>
@@ -68,23 +78,6 @@
         </div>
       </div>
     </header>
-
-    <section class="marketplace-status-strip" aria-label="Konteks sistem marketplace">
-      <div class="marketplace-status-strip-inner">
-        <span class="simulation-context">
-          <span class="context-dot"></span>
-          Pembayaran simulasi - tanpa transaksi bank
-        </span>
-        <span
-          class="backend-context"
-          [class.offline]="session.mode() === 'api' && api.apiStatus() === 'offline'"
-          [class.checking]="session.mode() === 'api' && api.apiStatus() === 'unknown'"
-        >
-          <span class="context-dot"></span>
-          {{ buyerSystemContextLabel() }}
-        </span>
-      </div>
-    </section>
 
     <main class="buyer-workspace">
       <section class="buyer-content">
@@ -173,6 +166,9 @@
         }
 
         <span class="nav-section">Akun</span>
+        <a routerLink="/account/security" routerLinkActive="active"
+          ><svg lucideShieldCheck size="18"></svg><span>Keamanan akun</span></a
+        >
         @if (session.mode() === 'api' && !session.user().emailVerifiedAt) {
           <a routerLink="/account/email-verification" routerLinkActive="active">
             <svg lucideMailCheck size="18"></svg>
@@ -193,23 +189,18 @@
           }
         </a>
       </nav>
-
-      <div class="system-status" [class.offline]="api.apiStatus() === 'offline'">
-        <span class="status-dot"></span>
-        <span>{{ apiStatusLabel() }}</span>
-        <button
-          type="button"
-          class="status-refresh"
-          title="Periksa status sistem"
-          (click)="refreshHealth()"
-        >
-          <svg lucideRefreshCw size="14"></svg>
-        </button>
-      </div>
     </aside>
 
     <main class="workspace">
       <header class="topbar">
+        <a
+          class="mobile-workspace-brand"
+          [routerLink]="session.homeRoute()"
+          aria-label="Imani Prima Marketplace"
+        >
+          <img src="/images/brand/imani-prima-logo.png" alt="Imani Prima" />
+          <span>{{ sessionRoleLabel() }}</span>
+        </a>
         <div class="workspace-title">
           <strong>{{ workspaceTitle() }}</strong>
           <span>{{ sessionRoleLabel() }}</span>
@@ -245,4 +236,9 @@
       </section>
     </main>
   </div>
+}
+@defer (when session.isActiveSession()) {
+  @if (session.isActiveSession()) {
+    <app-mobile-navigation (logout)="resetSession()"></app-mobile-navigation>
+  }
 }

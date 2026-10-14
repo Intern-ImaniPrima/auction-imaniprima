@@ -1,0 +1,120 @@
+.mobile-workspace-brand {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .app-shell {
+    display: block;
+  }
+  .sidebar {
+    display: none;
+  }
+  .workspace {
+    display: block;
+  }
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    min-height: 64px;
+    padding: 0 16px;
+    background: var(--ui-brand);
+    border: 0;
+  }
+  .workspace-title,
+  .identity {
+    display: none;
+  }
+  .mobile-workspace-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    color: #fff;
+    text-decoration: none;
+  }
+  .mobile-workspace-brand img {
+    width: 126px;
+    height: 40px;
+    object-fit: contain;
+  }
+  .mobile-workspace-brand span {
+    border-left: 1px solid rgb(255 255 255 / 30%);
+    padding-left: 12px;
+    font-size: 11px;
+  }
+  .notification-button,
+  .icon-button {
+    width: 44px;
+    height: 44px;
+    border: 0;
+    background: transparent;
+    color: #fff;
+  }
+  .notification-button {
+    text-decoration: none;
+  }
+  .notification-button span {
+    top: 1px;
+    right: 1px;
+  }
+  .marketplace-header-inner {
+    min-height: 64px;
+    height: 64px;
+    padding: 0 16px;
+    grid-template-areas: 'brand actions';
+    grid-template-rows: 64px;
+    gap: 12px;
+  }
+  .marketplace-brand {
+    min-width: 0;
+  }
+  .marketplace-brand-logo {
+    width: 126px;
+    height: 40px;
+  }
+  .marketplace-nav {
+    display: none;
+  }
+  .marketplace-actions {
+    gap: 4px;
+  }
+  .marketplace-icon-button {
+    background: transparent;
+  }
+  .marketplace-avatar {
+    width: 36px;
+    height: 36px;
+    font-size: 12px;
+  }
+  .wallet-summary {
+    display: none;
+  }
+  .marketplace-status-strip-inner {
+    min-height: 34px;
+    padding: 8px 16px;
+    flex-direction: row;
+    align-items: center;
+    font-size: 11px;
+  }
+  .backend-context:not(.offline) {
+    display: none;
+  }
+  .backend-context.offline {
+    font-size: 0;
+    gap: 0;
+  }
+  .simulation-context {
+    gap: 6px;
+  }
+  .content,
+  .buyer-content {
+    padding: 22px 16px calc(98px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media print {
+  .mobile-workspace-brand {
+    display: none;
+  }
+}

@@ -69,7 +69,9 @@ function normalizeRental(rental, sellerView, now) {
     amount: Number(rental.priceAmount),
     startAt: rental.bookingStartAt,
     createdAt: rental.createdAt,
-    actionRequired: actionRequired(rental, sellerView, now)
+    actionRequired:
+      (sellerView && rental.status === ORDER_STATUSES.CONFIRMED && !rental.sellerAcknowledgedAt) ||
+      actionRequired(rental, sellerView, now)
   };
 }
 

@@ -122,13 +122,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  border-top: 1px solid #c9bfae;
-  border-right: 1px solid #c9bfae;
-  border-bottom: 1px solid #c9bfae;
-  border-left: 6px solid var(--ui-action);
+  border: 0;
   border-radius: 0;
   padding: 19px 22px;
-  background: var(--ui-warm);
+  background: #eaf3f0;
 }
 
 .inbox-copy {
@@ -144,7 +141,7 @@
   flex: 0 0 auto;
   display: grid;
   place-items: center;
-  border-left: 3px solid var(--ui-accent);
+  border: 0;
   color: var(--ui-accent-deep);
 }
 
@@ -235,7 +232,6 @@
 .notification-inbox {
   overflow: hidden;
   border: 1px solid var(--ui-border);
-  border-top: 5px solid var(--ui-accent);
   border-radius: 3px;
   background: var(--ui-surface);
 }
@@ -281,8 +277,8 @@
 }
 
 .notification-item.unread {
-  box-shadow: inset 4px 0 0 var(--ui-action);
-  background: #f8f3e9;
+  box-shadow: none;
+  background: #eaf3f0;
 }
 
 .notification-icon {
@@ -290,7 +286,7 @@
   height: 42px;
   display: grid;
   place-items: center;
-  border-left: 3px solid currentColor;
+  border: 0;
   color: var(--ui-tracking);
 }
 
@@ -340,7 +336,7 @@
   height: 8px;
   flex: 0 0 auto;
   border-radius: 50%;
-  background: #d49a20;
+  background: var(--ui-tracking);
 }
 
 .notification-time {

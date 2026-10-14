@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { APIResponse, expect, Page, test, TestInfo } from '@playwright/test';
+import { fillDateTime } from './helpers/date-time';
 import type {
   Asset,
   AuthData,
@@ -111,6 +112,7 @@ test('admin onboards a new category and seller publishes it without code changes
   const categorySlug = `studio-production-rental-${suffix}`;
   const listingName = `Studio Kreasi Nusantara ${suffix}`;
   let listingId: string | undefined;
+  let sellerAuthorization: string | undefined;
 
   try {
     const adminSession = await login(admin, 'admin1');
@@ -172,6 +174,7 @@ test('admin onboards a new category and seller publishes it without code changes
     await capture(admin, testInfo, 'admin-category-configured');
 
     const sellerSession = await login(seller, 'vendor1');
+    sellerAuthorization = `Bearer ${sellerSession.tokens.accessToken}`;
     const sellerHeaders = authHeaders(sellerSession);
     await seller.getByRole('button', { name: 'Tambah listing', exact: true }).click();
     const wizard = seller.getByRole('dialog', { name: 'Buat listing baru' });
@@ -220,8 +223,8 @@ test('admin onboards a new category and seller publishes it without code changes
     const scheduleStart = new Date(Date.now() + (suffix === 'mobile' ? 18 : 10) * 24 * 3_600_000);
     scheduleStart.setHours(9, 0, 0, 0);
     const scheduleEnd = new Date(scheduleStart.getTime() + 8 * 3_600_000);
-    await scheduleDialog.getByLabel('Mulai', { exact: true }).fill(localDateTime(scheduleStart));
-    await scheduleDialog.getByLabel('Selesai', { exact: true }).fill(localDateTime(scheduleEnd));
+    await fillDateTime(scheduleDialog, 'Tersedia mulai', localDateTime(scheduleStart));
+    await fillDateTime(scheduleDialog, 'Tersedia sampai', localDateTime(scheduleEnd));
     await scheduleDialog.getByLabel('Tarif per jam').fill('275000');
     await scheduleDialog.getByRole('button', { name: 'Simpan jadwal' }).click();
     await expect(guide).toContainText('2/4 langkah selesai');
@@ -300,12 +303,9 @@ test('admin onboards a new category and seller publishes it without code changes
     );
   } finally {
     if (listingId) {
-      const sellerSession = await seller.evaluate(() =>
-        localStorage.getItem('auction_access_token'),
-      );
-      if (sellerSession) {
+      if (sellerAuthorization) {
         await seller.request.patch(`${API}/assets/${listingId}/archive`, {
-          headers: { Authorization: `Bearer ${sellerSession}` },
+          headers: { Authorization: sellerAuthorization },
         });
       }
     }

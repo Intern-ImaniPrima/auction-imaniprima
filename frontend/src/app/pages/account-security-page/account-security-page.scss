@@ -1,0 +1,186 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.security-page {
+  max-width: 960px;
+  padding: 12px 0 40px;
+  color: var(--ui-ink);
+}
+header {
+  margin-bottom: 34px;
+}
+header p {
+  color: var(--ui-text-secondary);
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+h1 {
+  font-size: 32px;
+  margin: 0;
+  line-height: 1.25;
+}
+h2 {
+  font-size: 22px;
+  margin: 0 0 12px;
+  line-height: 1.35;
+}
+p {
+  margin: 8px 0 20px;
+}
+.security-status {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  padding: 24px 0;
+  border-block: 1px solid var(--ui-border);
+  margin-bottom: 28px;
+}
+.security-status svg {
+  flex-shrink: 0;
+  color: var(--ui-accent);
+}
+.security-status h2,
+.security-status p {
+  margin: 0;
+}
+.security-status p {
+  margin-top: 6px;
+  color: var(--ui-text-secondary);
+}
+.security-form {
+  display: grid;
+  gap: 12px;
+  max-width: 460px;
+  margin-top: 28px;
+}
+form label {
+  font-weight: 650;
+}
+input {
+  width: 100%;
+  height: 48px;
+  border: 1px solid var(--ui-border);
+  border-radius: 6px;
+  background: var(--ui-surface);
+  padding: 0 14px;
+  min-width: 0;
+}
+button {
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 18px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--ui-cta);
+  color: var(--ui-cta-text);
+  font-weight: 650;
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  background: var(--ui-cta-hover);
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+button.secondary {
+  border-color: var(--ui-border);
+  background: var(--ui-surface);
+  color: var(--ui-brand);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block: 20px;
+}
+.enrollment {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 46px;
+  align-items: start;
+}
+.enrollment form {
+  display: grid;
+  gap: 16px;
+}
+.authenticator {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.authenticator img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+.authenticator code {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  max-width: 100%;
+}
+.authenticator p {
+  color: var(--ui-text-secondary);
+}
+.recovery-codes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0;
+  list-style: none;
+  gap: 10px 24px;
+}
+.recovery-codes li {
+  background: var(--ui-surface);
+  padding: 14px 12px;
+  border-radius: 4px;
+}
+.recovery-codes code {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.feedback {
+  padding: 16px;
+  border-radius: 6px;
+}
+.error {
+  color: var(--ui-danger);
+}
+.feedback.error {
+  background: var(--ui-danger-bg);
+}
+.success {
+  background: var(--ui-accent-soft);
+  color: var(--ui-brand-deep);
+}
+.back-link {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 26px;
+  color: var(--ui-brand);
+  font-weight: 650;
+  text-decoration: none;
+}
+@media (max-width: 640px) {
+  h1 {
+    font-size: 28px;
+  }
+  .enrollment,
+  .recovery-codes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .enrollment {
+    gap: 28px;
+  }
+  .actions > button {
+    width: 100%;
+  }
+  .security-page {
+    padding-top: 0;
+  }
+}

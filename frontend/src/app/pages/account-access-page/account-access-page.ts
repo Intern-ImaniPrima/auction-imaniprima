@@ -21,6 +21,12 @@ import { map } from 'rxjs';
 import { ApiClientService } from '../../core/api-client.service';
 import { AuthApiService, AuthDelivery } from '../../core/auth-api.service';
 import { SessionService } from '../../core/session.service';
+import { PasswordRequirements } from '../../shared/password-requirements/password-requirements';
+import {
+  newPasswordComposition,
+  newPasswordLength,
+  passwordByteLimit,
+} from '../../core/password-validation';
 
 type AccountAccessOperation = 'forgot-password' | 'reset-password' | 'email-verification';
 
@@ -29,6 +35,7 @@ type AccountAccessOperation = 'forgot-password' | 'reset-password' | 'email-veri
   imports: [
     DatePipe,
     ReactiveFormsModule,
+    PasswordRequirements,
     RouterLink,
     LucideArrowLeft,
     LucideArrowRight,
@@ -85,7 +92,10 @@ export class AccountAccessPage implements OnInit {
   });
 
   readonly passwordForm = this.fb.nonNullable.group({
-    password: ['', [Validators.required, Validators.minLength(8), Validators.maxLength(72)]],
+    password: [
+      '',
+      [Validators.required, newPasswordLength, newPasswordComposition, passwordByteLimit],
+    ],
     confirmPassword: ['', [Validators.required]],
   });
 
@@ -245,7 +255,16 @@ export class AccountAccessPage implements OnInit {
     this.authApi.resetPassword(token, value.password).subscribe({
       next: () => {
         if (this.session.isActiveSession()) {
-          this.session.logout().subscribe(() => this.completePasswordReset());
+          this.session.logout().subscribe({
+            next: () => this.completePasswordReset(),
+            error: () => {
+              this.session.clearLocalSession();
+              this.completePasswordReset();
+              this.error.set(
+                'Konfirmasi logout tidak tersedia. Sesi lokal telah ditutup; silakan masuk kembali.',
+              );
+            },
+          });
           return;
         }
 
@@ -306,6 +325,7 @@ export class AccountAccessPage implements OnInit {
   }
 
   private completePasswordReset(): void {
+    this.passwordForm.reset();
     this.busy.set(false);
     this.completed.set(true);
     this.successMessage.set(

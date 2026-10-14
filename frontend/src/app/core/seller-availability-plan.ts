@@ -1,5 +1,5 @@
 import type { Availability, RentalDurationUnit } from './models';
-import { calculateRentalBillableUnits, normalizeRentalDurationUnit } from './rental-booking';
+import { normalizeRentalDurationUnit } from './rental-booking';
 
 export type SellerAvailabilityDraftStatus = 'AVAILABLE' | 'BLOCKED';
 export type SellerAvailabilityPlanError =
@@ -12,11 +12,8 @@ export type SellerAvailabilityPlanError =
 export interface SellerAvailabilityPlan {
   startAt: string;
   endAt: string;
-  durationHours: number;
   durationUnit: RentalDurationUnit | null;
-  billableUnits: number | null;
   unitPriceAmount: number | null;
-  estimatedTotalAmount: number | null;
 }
 
 export interface SellerAvailabilityPlanResult {
@@ -55,21 +52,13 @@ export function planSellerAvailability(
   }
 
   const normalizedDurationUnit = normalizeRentalDurationUnit(input.durationUnit);
-  const durationHours = (endAt.getTime() - startAt.getTime()) / 3_600_000;
-  const billableUnits = calculateRentalBillableUnits(startAt, endAt, normalizedDurationUnit);
   const normalizedPrice = Number(input.priceAmount);
   const unitPriceAmount = Number.isFinite(normalizedPrice) ? normalizedPrice : null;
   const plan: SellerAvailabilityPlan = {
     startAt: startAt.toISOString(),
     endAt: endAt.toISOString(),
-    durationHours,
     durationUnit: normalizedDurationUnit,
-    billableUnits,
     unitPriceAmount,
-    estimatedTotalAmount:
-      billableUnits && unitPriceAmount !== null && unitPriceAmount > 0
-        ? billableUnits * unitPriceAmount
-        : null,
   };
 
   if (input.requireFutureStart && startAt.getTime() <= (input.now || new Date()).getTime()) {
@@ -90,7 +79,7 @@ export function planSellerAvailability(
   }
 
   if (input.status === 'AVAILABLE') {
-    if (!normalizedDurationUnit || normalizedDurationUnit === 'booking' || !billableUnits) {
+    if (!normalizedDurationUnit || normalizedDurationUnit === 'booking') {
       return { plan, error: 'UNSUPPORTED_DURATION_UNIT', conflictingAvailability: null };
     }
 

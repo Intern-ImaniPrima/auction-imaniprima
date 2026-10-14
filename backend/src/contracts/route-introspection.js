@@ -28,9 +28,11 @@ function listMountedEndpoints(apiPrefix, routeMounts) {
         .filter(([, enabled]) => enabled)
         .map(([method]) => method.toUpperCase());
       const routeRoles = new Set(globalRoles);
+      let routeAuthentication = authentication;
       let idempotencyRequired = false;
 
       for (const routeLayer of layer.route.stack) {
+        routeAuthentication = routeLayer.handle.contractAuthentication || routeAuthentication;
         for (const role of routeLayer.handle.contractRoles || []) {
           routeRoles.add(role);
         }
@@ -43,7 +45,7 @@ function listMountedEndpoints(apiPrefix, routeMounts) {
           endpoints.push({
             method,
             path: joinMountedPath(apiPrefix, basePath, routePath),
-            authentication,
+            authentication: routeAuthentication,
             roles: [...routeRoles],
             idempotencyRequired
           });

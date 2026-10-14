@@ -33,14 +33,15 @@
     <header class="requirements-heading">
       <div>
         <p class="eyebrow">LELANG BALIK / KEBUTUHAN SAYA</p>
-        <h1>Semua kebutuhan saya</h1>
+        <h1>Kebutuhan saya</h1>
         <p>Pantau draft, penawaran seller, dan pesanan dari satu tempat.</p>
       </div>
       <div class="heading-action">
         <span>Butuh layanan baru?</span>
         <button type="button" class="primary-action" (click)="openRequestForm()">
           <svg lucidePlus size="18"></svg>
-          Buat kebutuhan baru
+          <span class="create-label">Buat kebutuhan baru</span>
+          <span class="mobile-create-label">Buat</span>
         </button>
       </div>
     </header>
@@ -95,7 +96,18 @@
         />
       </label>
 
-      <div class="toolbar-filters">
+      <button
+        type="button"
+        class="mobile-filter-button"
+        aria-label="Filter kebutuhan"
+        title="Filter kebutuhan"
+        aria-controls="request-filters"
+        [attr.aria-expanded]="mobileFiltersOpen()"
+        (click)="mobileFiltersOpen.set(!mobileFiltersOpen())"
+      >
+        <svg lucideSlidersHorizontal size="20"></svg>
+      </button>
+      <div id="request-filters" class="toolbar-filters" [class.mobile-open]="mobileFiltersOpen()">
         <label>
           <span class="sr-only">Filter kategori</span>
           <select
@@ -121,15 +133,6 @@
             <option value="BUDGET_DESC">Anggaran terbesar</option>
           </select>
         </label>
-        <button
-          type="button"
-          class="icon-action"
-          title="Muat ulang kebutuhan"
-          [disabled]="loading()"
-          (click)="loadWorkspace()"
-        >
-          <svg lucideRefreshCw size="18"></svg>
-        </button>
       </div>
     </div>
 
@@ -358,24 +361,31 @@
                   }
                 </div>
 
-                <div class="form-field">
-                  <label for="request-origin">Lokasi awal</label>
-                  <input
-                    id="request-origin"
-                    type="text"
-                    formControlName="originLocation"
-                    placeholder="Contoh: Cilandak, Jakarta Selatan"
-                  />
+                <div class="form-field full">
+                  <h3>Lokasi pelaksanaan</h3>
+                  <app-address-picker (changed)="setAddress($event)" />
                 </div>
-                <div class="form-field">
-                  <label for="request-destination">Lokasi tujuan</label>
-                  <input
-                    id="request-destination"
-                    type="text"
-                    formControlName="destinationLocation"
-                    placeholder="Kosongkan jika lokasi sama"
-                  />
-                </div>
+                <label class="form-field full">
+                  <span
+                    ><input
+                      type="checkbox"
+                      [checked]="hasDestination()"
+                      (change)="toggleDestination($event)"
+                    />
+                    Layanan memerlukan lokasi tujuan berbeda</span
+                  >
+                </label>
+                @if (hasDestination()) {
+                  <div class="form-field">
+                    <label for="request-destination">Lokasi tujuan</label>
+                    <input
+                      id="request-destination"
+                      type="text"
+                      formControlName="destinationLocation"
+                      placeholder="Kosongkan jika lokasi sama"
+                    />
+                  </div>
+                }
               </div>
             } @else if (createStep() === 2) {
               <header class="panel-heading">
@@ -385,12 +395,14 @@
 
               <div class="editor-fields schedule-fields">
                 <div class="form-field">
-                  <label for="request-start">Mulai layanan <span>*</span></label>
-                  <input id="request-start" type="datetime-local" formControlName="startAt" />
+                  <app-date-time-field label="Mulai layanan" formControlName="startAt" />
                 </div>
                 <div class="form-field">
-                  <label for="request-end">Selesai layanan <span>*</span></label>
-                  <input id="request-end" type="datetime-local" formControlName="endAt" />
+                  <app-date-time-field
+                    label="Selesai layanan"
+                    formControlName="endAt"
+                    [min]="requestForm.controls.startAt.value || null"
+                  />
                 </div>
                 <div class="form-field budget-field">
                   <label for="request-budget">Anggaran maksimum <span>*</span></label>
@@ -506,7 +518,7 @@
                   <li>Pastikan waktu layanan sudah disepakati internal.</li>
                   <li>Anggaran maksimum menjadi harga awal lelang balik.</li>
                   <li>Seller menurunkan harga sesuai langkah minimum.</li>
-                  <li>Pembayaran tetap berupa simulasi wallet.</li>
+                  <li>Pembayaran menggunakan wallet.</li>
                 </ul>
               }
               @default {
@@ -751,13 +763,11 @@
                 <div class="created-order-card">
                   <span>Pesanan {{ order.id.slice(0, 8).toUpperCase() }}</span>
                   <strong>{{ order.currency }} {{ order.amount | number: '1.0-0' }}</strong>
-                  <small>MENUNGGU PEMBAYARAN SIMULASI</small>
+                  <small>MENUNGGU PEMBAYARAN</small>
                 </div>
                 <div class="payment-pending">
                   <strong>Saldo wallet belum dipotong</strong
-                  ><span
-                    >Buka pesanan untuk melanjutkan pembayaran menggunakan wallet simulasi.</span
-                  >
+                  ><span>Buka pesanan untuk melanjutkan pembayaran menggunakan wallet.</span>
                 </div>
                 <a class="panel-brand-action" [routerLink]="['/orders', order.id]"
                   >Buka pesanan <svg lucideArrowRight size="16"></svg
@@ -790,10 +800,7 @@
                     >Harga awal {{ auction.currency }}
                     {{ auction.startingPrice | number: '1.0-0' }}</span
                   >
-                  <span
-                    >Penurunan minimum {{ auction.currency }}
-                    {{ auction.bidStepAmount || 0 | number: '1.0-0' }}</span
-                  >
+                  <span>Pemenang dipilih oleh Anda</span>
                 </div>
                 <div class="bid-empty">
                   <strong>Belum ada penawaran</strong
@@ -810,9 +817,6 @@
                   </button>
                 } @else {
                   <div class="realtime-notice">Bid baru diperbarui secara realtime.</div>
-                  <button type="button" class="panel-action" (click)="loadWorkspace()">
-                    <svg lucideRefreshCw size="16"></svg>Perbarui penawaran
-                  </button>
                 }
               } @else {
                 <p class="panel-kicker">PERBANDINGAN BID</p>
@@ -981,25 +985,20 @@
           ><textarea id="auction-description" rows="3" formControlName="description"></textarea>
         </div>
         <div class="form-field">
-          <label for="auction-start">Mulai menerima bid <span>*</span></label
-          ><input id="auction-start" type="datetime-local" formControlName="startAt" />
+          <app-date-time-field label="Mulai menerima penawaran" formControlName="startAt" />
         </div>
         <div class="form-field">
-          <label for="auction-end">Tutup penawaran <span>*</span></label
-          ><input id="auction-end" type="datetime-local" formControlName="endAt" />
+          <app-date-time-field
+            label="Tutup penawaran"
+            formControlName="endAt"
+            [min]="auctionForm.controls.startAt.value || null"
+          />
         </div>
         <div class="form-field">
-          <label for="auction-price">Harga awal <span>*</span></label>
+          <label for="auction-price">Batas anggaran <span>*</span></label>
           <div class="money-field">
             <span>{{ auctionForm.controls.currency.value }}</span
             ><input id="auction-price" type="number" min="1" formControlName="startingPrice" />
-          </div>
-        </div>
-        <div class="form-field">
-          <label for="auction-step">Penurunan minimum <span>*</span></label>
-          <div class="money-field">
-            <span>{{ auctionForm.controls.currency.value }}</span
-            ><input id="auction-step" type="number" min="1" formControlName="bidStepAmount" />
           </div>
         </div>
         <div class="dialog-rule full">
@@ -1047,6 +1046,20 @@
             <dt>Nilai pesanan</dt>
             <dd>{{ bid.currency }} {{ bid.amount | number: '1.0-0' }}</dd>
           </div>
+          <div>
+            <dt>Jadwal penawaran</dt>
+            <dd>
+              {{
+                bid.offeredStartAt || selectedRequest()?.startAt
+                  | date: 'dd MMM yyyy, HH:mm' : '+0700'
+              }}
+              sampai
+              {{
+                bid.offeredEndAt || selectedRequest()?.endAt | date: 'dd MMM yyyy, HH:mm' : '+0700'
+              }}
+              WIB
+            </dd>
+          </div>
           @if (selectedRequest(); as request) {
             @if (savingsFromBudget(bid, request); as difference) {
               <div>
@@ -1056,6 +1069,22 @@
             }
           }
         </dl>
+        @if (bid.notes) {
+          <p>{{ bid.notes }}</p>
+        }
+        @if (bid.offerSnapshot; as offer) {
+          <dl aria-label="Spesifikasi penawaran">
+            @for (attribute of offer.attributes; track attribute.categoryAttributeId) {
+              <div>
+                <dt>
+                  {{ attribute.label
+                  }}{{ attribute.needsReview ? ' (berbeda dari permintaan)' : '' }}
+                </dt>
+                <dd>{{ attribute.offered === null ? 'Belum dicantumkan' : attribute.offered }}</dd>
+              </div>
+            }
+          </dl>
+        }
       </div>
       <div class="winner-effect">
         <strong>Pemilihan ini membuat pesanan baru.</strong

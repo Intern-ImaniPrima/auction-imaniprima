@@ -1,0 +1,63 @@
+const HttpError = require('../../utils/http-error');
+
+function text(value) {
+  return String(value ?? '')
+    .trim()
+    .toLowerCase();
+}
+
+// Matching is advisory: BR-19 gates participation by category, not exact catalogue specs.
+function compareOfferAttributes(asset, request) {
+  const values = new Map((asset.attributeValues || []).map((item) => [item.categoryAttributeId, item]));
+  return (request.requestedAttributeValues || []).map((required) => {
+    const offered = values.get(required.categoryAttributeId);
+    const type = required.categoryAttribute?.attributeType?.valueType;
+    let matches = false;
+    if (offered) {
+      if (type === 'NUMBER') {
+        const left = Number(offered.normalizedNumber ?? offered.value);
+        const right = Number(required.normalizedNumber ?? required.value);
+        matches = Number.isFinite(left) && Number.isFinite(right) && left >= right;
+      } else if (type === 'BOOLEAN') {
+        matches = offered.normalizedBoolean === required.normalizedBoolean;
+      } else {
+        const left = text(offered.normalizedText ?? offered.value);
+        const right = text(required.normalizedText ?? required.value);
+        matches = Boolean(left && right && (left.includes(right) || right.includes(left)));
+      }
+    }
+    return {
+      categoryAttributeId: required.categoryAttributeId,
+      label: required.categoryAttribute?.label || 'Spesifikasi',
+      requested: required.value,
+      offered: offered?.value ?? null,
+      needsReview: !matches
+    };
+  });
+}
+
+function resolveOfferSchedule(payload, auction) {
+  if (auction.auctionType !== 'REVERSE') {
+    if (payload.offeredStartAt || payload.offeredEndAt) {
+      throw new HttpError(400, 'Alternative schedule is only allowed for reverse auction');
+    }
+    return null;
+  }
+  const request = auction.serviceRequest;
+  const startAt = payload.offeredStartAt || request?.startAt;
+  const endAt = payload.offeredEndAt || request?.endAt;
+  if (!startAt || !endAt) return null;
+  if (startAt >= endAt) throw new HttpError(400, 'Proposed end must be after start');
+  if (payload.offeredStartAt && (startAt < auction.endAt || startAt <= new Date())) {
+    throw new HttpError(400, 'Proposed service must start after the bidding deadline and in the future');
+  }
+  return { startAt, endAt };
+}
+
+function buildOfferSnapshot(asset, request) {
+  if (!asset || !request) return null;
+  const attributes = compareOfferAttributes(asset, request);
+  return { version: 1, listingName: asset.name, baseLocation: asset.baseLocation, attributes };
+}
+
+module.exports = { buildOfferSnapshot, compareOfferAttributes, resolveOfferSchedule };

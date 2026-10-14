@@ -11,16 +11,6 @@
         <p>Pantau listing, permintaan buyer, dan pesanan yang perlu ditindaklanjuti.</p>
       </div>
       <div class="header-actions">
-        <button
-          type="button"
-          class="dashboard-refresh"
-          title="Muat ulang ringkasan"
-          aria-label="Muat ulang ringkasan Seller"
-          [disabled]="sellerLoading()"
-          (click)="loadSellerDashboard()"
-        >
-          <svg lucideRefreshCw size="17"></svg>
-        </button>
         <a routerLink="/seller/requests" class="secondary-action">
           <svg lucideGavel size="17"></svg>
           Lihat permintaan
@@ -144,16 +134,38 @@
         <div class="listing-rows">
           @for (asset of recentAssets(); track asset.id) {
             <article>
-              <span class="listing-icon"><svg lucideBoxes size="19"></svg></span>
-              <div>
-                <a [routerLink]="['/assets', asset.id]">
+              <a
+                class="recent-listing"
+                [routerLink]="['/assets', asset.id]"
+                [attr.aria-label]="'Buka listing ' + asset.name"
+              >
+                <span class="recent-listing-photo">
+                  @if (listingThumbnail(asset); as thumbnail) {
+                    <img
+                      [src]="thumbnail"
+                      alt=""
+                      loading="lazy"
+                      (error)="markThumbnailBroken(asset)"
+                    />
+                  } @else {
+                    <svg lucideImage size="24" aria-hidden="true"></svg>
+                    <small>Belum ada foto</small>
+                  }
+                </span>
+                <div class="recent-listing-copy">
                   <strong>{{ asset.name }}</strong>
-                </a>
-                <small>{{ asset.baseLocation }}</small>
-              </div>
-              <span class="item-status" [attr.data-status]="asset.status">
-                {{ assetStatusLabel(asset.status) }}
-              </span>
+                  <small>{{ asset.baseLocation || 'Lokasi belum diisi' }}</small>
+                  <span class="item-status" [attr.data-status]="asset.status">
+                    {{ assetStatusLabel(asset.status) }}
+                  </span>
+                </div>
+                <svg
+                  class="recent-listing-arrow"
+                  lucideArrowRight
+                  size="16"
+                  aria-hidden="true"
+                ></svg>
+              </a>
             </article>
           }
           @if (recentAssets().length === 0) {
@@ -218,16 +230,6 @@
         <p>Mulai dari keputusan yang tertunda, lalu pantau aliran transaksi marketplace.</p>
       </div>
       <div class="header-actions">
-        <button
-          type="button"
-          class="dashboard-refresh"
-          title="Muat ulang ringkasan"
-          aria-label="Muat ulang ringkasan Administrator"
-          [disabled]="adminLoading()"
-          (click)="loadAdminDashboard()"
-        >
-          <svg lucideRefreshCw size="17"></svg>
-        </button>
         <a routerLink="/admin/configuration" class="secondary-action">
           <svg lucideShieldCheck size="17"></svg>
           Konfigurasi
@@ -399,16 +401,6 @@
         <p>Temukan layanan siap sewa atau buat kebutuhan untuk menerima penawaran seller.</p>
       </div>
       <div class="header-actions">
-        <button
-          type="button"
-          class="dashboard-refresh"
-          title="Muat ulang ringkasan"
-          aria-label="Muat ulang ringkasan Buyer"
-          [disabled]="buyerLoading()"
-          (click)="loadBuyerDashboard()"
-        >
-          <svg lucideRefreshCw size="17"></svg>
-        </button>
         <a routerLink="/buyer/requests" class="secondary-action">
           <svg lucideGavel size="17"></svg>
           Buat kebutuhan
@@ -434,7 +426,7 @@
           <h2 id="buyer-resume-title">
             {{ buyerMetrics().pendingPayments }} pesanan menunggu pembayaran
           </h2>
-          <span>Selesaikan pembayaran simulasi agar jadwal dan layanan Anda dikonfirmasi.</span>
+          <span>Selesaikan pembayaran agar jadwal dan layanan Anda dikonfirmasi.</span>
           <a routerLink="/orders">Lanjutkan pembayaran <svg lucideArrowRight size="17"></svg></a>
         } @else if (buyerMetrics().inProgress > 0) {
           <h2 id="buyer-resume-title">{{ buyerMetrics().inProgress }} layanan sedang diproses</h2>
@@ -449,7 +441,7 @@
 
       <dl class="buyer-account-pulse">
         <div>
-          <dt>Saldo wallet simulasi</dt>
+          <dt>Saldo wallet</dt>
           <dd>
             {{ currencyLabel(buyerMetrics().walletCurrency) }}
             {{ buyerMetrics().walletBalance | number: '1.0-0' }}
@@ -500,7 +492,7 @@
           <span><svg lucideWalletCards size="24"></svg></span>
           <div>
             <strong>Wallet</strong>
-            <small>Isi saldo simulasi dan selesaikan pembayaran.</small>
+            <small>Isi saldo dan selesaikan pembayaran.</small>
           </div>
           <svg lucideArrowRight size="18"></svg>
         </a>

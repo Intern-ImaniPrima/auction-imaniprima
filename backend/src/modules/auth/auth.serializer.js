@@ -1,3 +1,5 @@
+const { requiresMfaEnrollment } = require('./mfa-policy');
+
 function getUserRoleNames(user) {
   return (user.roles || []).map((userRole) => userRole.role.name);
 }
@@ -12,11 +14,14 @@ function serializeUser(user) {
     verificationStatus: user.verificationStatus,
     status: user.status,
     roles: getUserRoleNames(user),
+    mfaEnabled: Boolean(user.mfa?.enabledAt),
+    mfaEnrollmentRequired: requiresMfaEnrollment(user),
     createdAt: user.createdAt
   };
 }
 
 const userWithRolesInclude = {
+  mfa: true,
   roles: {
     include: {
       role: true

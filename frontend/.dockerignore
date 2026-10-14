@@ -1,0 +1,12 @@
+node_modules
+.angular
+dist
+coverage
+test-results
+playwright-report
+figma-captures
+*.zip
+*.log
+.env
+.env.*
+README.md

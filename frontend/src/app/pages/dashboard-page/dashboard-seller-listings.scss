@@ -1,0 +1,149 @@
+.seller-home .listing-rows article {
+  display: block;
+  min-height: 0;
+  padding: 0;
+}
+
+.recent-listing {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 0;
+  color: var(--ui-ink);
+  text-decoration: none;
+}
+
+.recent-listing-photo {
+  width: 72px;
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--ui-mint);
+  color: var(--ui-brand);
+}
+
+.recent-listing-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.seller-home .recent-listing-photo small {
+  font-size: 10px;
+  white-space: normal;
+  text-align: center;
+}
+
+.recent-listing-copy {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.recent-listing-copy strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.recent-listing-copy .item-status {
+  justify-self: start;
+}
+
+.recent-listing-arrow {
+  color: var(--ui-text-secondary);
+}
+
+.recent-listing:focus-visible {
+  outline: 2px solid var(--ui-brand);
+  outline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  :host-context(.seller-shell) .seller-home {
+    .supply-health > div {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+    }
+    .supply-health > div span {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 5px;
+      color: var(--ui-text-secondary);
+    }
+    .supply-health > div strong {
+      font-size: 25px;
+      line-height: 1.2;
+      color: var(--ui-ink);
+    }
+    .latest-section > header {
+      min-height: 0;
+      align-items: center;
+      padding: 0 0 8px;
+      border: 0;
+    }
+    .latest-section h2 {
+      font-size: 19px;
+      line-height: 1.4;
+    }
+    .latest-section header a {
+      min-height: 44px;
+      font-size: 12px;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .listing-rows article {
+      display: block;
+      min-height: 0;
+      padding: 0;
+      border-color: var(--ui-border);
+    }
+    .recent-listing {
+      grid-template-columns: 80px minmax(0, 1fr) 16px;
+      padding: 16px 0;
+      gap: 12px;
+    }
+    .recent-listing-photo {
+      width: 80px;
+    }
+    .recent-listing-copy {
+      gap: 6px;
+    }
+    .recent-listing-copy strong {
+      font-size: 16px;
+      line-height: 1.4;
+    }
+    .recent-listing-copy > small {
+      margin: 0;
+      font-size: 12px;
+    }
+    .recent-listing-copy .item-status {
+      min-height: 20px;
+      grid-column: auto;
+      gap: 6px;
+      border: 0;
+      border-radius: 0;
+      padding: 0;
+      background: transparent;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .recent-listing-copy .item-status::before {
+      width: 5px;
+      height: 5px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      background: currentColor;
+      content: '';
+    }
+  }
+}

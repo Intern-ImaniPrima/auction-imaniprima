@@ -66,6 +66,31 @@
       </div>
     }
 
+    @if (currentSnapshot.offer; as offer) {
+      <div class="snapshot-block">
+        <div class="block-heading">
+          <svg lucideClipboardList size="18"></svg>
+          <div>
+            <p>Penawaran yang dipilih Buyer</p>
+            <h3>{{ offer.listingName }}</h3>
+          </div>
+        </div>
+        @if (offer.notes) {
+          <p>{{ offer.notes }}</p>
+        }
+        <dl class="attribute-list" aria-label="Spesifikasi penawaran saat bid">
+          @for (attribute of offer.attributes; track attribute.categoryAttributeId) {
+            <div>
+              <dt>
+                {{ attribute.label }}{{ attribute.needsReview ? ' (berbeda dari permintaan)' : '' }}
+              </dt>
+              <dd>{{ formatValue(attribute.offered) }}</dd>
+            </div>
+          }
+        </dl>
+      </div>
+    }
+
     @if (currentSnapshot.listing; as listing) {
       <div class="snapshot-block">
         <div class="block-heading">

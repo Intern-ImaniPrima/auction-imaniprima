@@ -1,0 +1,75 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+legend {
+  padding: 0;
+  margin-bottom: 10px;
+  color: #283f47;
+  font-size: 14px;
+  font-weight: 600;
+}
+.fields {
+  display: grid;
+  grid-template-columns: minmax(128px, 1fr) 64px 6px 64px;
+  gap: 6px;
+  align-items: end;
+}
+label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+label span {
+  color: #61777e;
+  font-size: 12px;
+}
+input,
+select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  padding: 0 8px;
+  border: 1px solid #c8d6db;
+  border-radius: 6px;
+  background: #fff;
+  color: #172f37;
+  font: inherit;
+  font-size: 16px;
+}
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid #178373;
+  outline-offset: 2px;
+}
+.separator {
+  align-self: end;
+  line-height: 48px;
+  text-align: center;
+  color: #61777e;
+}
+:host.ng-invalid.ng-touched input,
+:host.ng-invalid.ng-touched select {
+  border-color: #b42318;
+}
+fieldset:disabled {
+  opacity: 0.6;
+}
+@media (max-width: 360px) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr) 58px 4px 58px;
+    gap: 4px;
+  }
+  input,
+  select {
+    padding: 0 4px;
+    font-size: 14px;
+  }
+}

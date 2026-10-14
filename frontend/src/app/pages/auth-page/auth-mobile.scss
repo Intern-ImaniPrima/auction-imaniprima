@@ -1,0 +1,32 @@
+@media (max-width: 760px) {
+  .brand-panel,
+  .brand-content {
+    min-height: 108px;
+  }
+  .brand-content {
+    padding: 18px;
+    justify-content: center;
+  }
+  .brand-message,
+  .brand-footer,
+  .auth-kicker {
+    display: none;
+  }
+  .auth-main {
+    min-height: calc(100dvh - 108px);
+    padding: 28px 20px;
+  }
+  .auth-heading h1 {
+    font-size: 26px;
+  }
+  .auth-heading > p:last-child {
+    font-size: 14px;
+    margin-top: 8px;
+  }
+  .auth-tabs {
+    margin-top: 20px;
+  }
+  .input-wrap input {
+    font-size: 16px;
+  }
+}

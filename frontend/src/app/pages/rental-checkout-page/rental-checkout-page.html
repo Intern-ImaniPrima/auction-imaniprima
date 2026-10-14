@@ -23,7 +23,7 @@
         <div class="confirmation-hero">
           <div class="confirmation-copy">
             <span class="success-icon"><svg lucideCheckCircle2 size="36"></svg></span>
-            <p class="eyebrow">Pesanan dikonfirmasi / simulasi</p>
+            <p class="eyebrow">Pesanan dikonfirmasi</p>
             <h1>Pesanan sewa berhasil, jadwal sudah dikunci.</h1>
             <p>
               {{ order.vendor?.name || 'Seller' }} menerima notifikasi. Pantau konfirmasi seller dan
@@ -65,7 +65,7 @@
                   {{ payment()?.paidAt || payment()?.createdAt | date: 'dd MMM y, HH.mm' }} WIB
                 </p>
               </div>
-              <span class="paid-pill"><i></i>Lunas / simulasi</span>
+              <span class="paid-pill"><i></i>Lunas</span>
             </header>
 
             <div class="receipt-listing">
@@ -131,7 +131,6 @@
                 }}{{ order.priceAmount | number: '1.0-0' }}</span
               >
             </div>
-            <p class="receipt-note">Bukti pembayaran simulasi tersedia pada detail pesanan.</p>
           </section>
 
           <section class="next-steps-card">
@@ -142,7 +141,7 @@
               <li class="done">
                 <span>✓</span>
                 <div>
-                  <strong>Pembayaran simulasi tercatat</strong
+                  <strong>Pembayaran tercatat</strong
                   ><small>Selesai · saldo wallet telah diperbarui</small>
                 </div>
               </li>
@@ -206,9 +205,9 @@
           </h1>
           <p>
             @if (shortfall() > 0) {
-              Pembayaran belum dapat dilanjutkan karena saldo wallet simulasi tidak cukup.
+              Pembayaran belum dapat dilanjutkan karena saldo wallet tidak cukup.
             } @else {
-              Pastikan jadwal, detail penggunaan, dan pembayaran simulasi sudah benar.
+              Pastikan jadwal, detail penggunaan, dan pembayaran sudah benar.
             }
           </p>
         </div>
@@ -310,17 +309,16 @@
             <header>
               <div>
                 <h2>
-                  {{ shortfall() > 0 ? 'Pembayaran perlu top up' : 'Pilih pembayaran simulasi' }}
+                  {{ shortfall() > 0 ? 'Pembayaran perlu top up' : 'Pilih pembayaran' }}
                 </h2>
-                <p>Saldo berasal dari proses top up simulasi.</p>
+                <p>Isi saldo wallet sebelum membayar.</p>
               </div>
-              <span class="simulation-pill"><i></i>Simulation only</span>
             </header>
 
             <div class="wallet-balance">
               <span class="wallet-icon"><svg lucideWalletCards size="28"></svg></span>
               <div>
-                <span>Saldo wallet simulasi</span>
+                <span>Saldo wallet</span>
                 <strong>
                   {{ currencyPrefix(wallet()?.currency || order.currency) }}
                   {{ wallet()?.balance || 0 | number: '1.0-0' }}
@@ -344,7 +342,7 @@
               <button type="button" class="payment-option insufficient" (click)="openTopUpModal()">
                 <span class="radio"></span>
                 <span>
-                  <strong>Wallet simulasi · saldo kurang</strong>
+                  <strong>Wallet · saldo kurang</strong>
                   <small
                     >Top up minimum Rp{{ suggestedTopUp() | number: '1.0-0' }} untuk
                     melanjutkan.</small
@@ -356,7 +354,7 @@
                 <div class="payment-option selected">
                   <span class="radio"></span>
                   <span>
-                    <strong>Wallet simulasi</strong>
+                    <strong>Wallet</strong>
                     <small>Saldo dipotong setelah konfirmasi.</small>
                   </span>
                 </div>
@@ -375,9 +373,7 @@
             <span><svg lucideCheckCircle2 size="19"></svg></span>
             <div>
               <strong>Saya sudah memeriksa jadwal dan detail penggunaan.</strong>
-              <p>
-                Konfirmasi akan mengurangi saldo wallet simulasi dan mengunci jadwal pesanan ini.
-              </p>
+              <p>Konfirmasi akan mengurangi saldo wallet dan mengunci jadwal pesanan ini.</p>
             </div>
           </section>
         </main>
@@ -431,10 +427,6 @@
                 }}{{ order.priceAmount | number: '1.0-0' }}</strong
               >
             </div>
-            <div class="simulation-note">
-              <i></i>
-              <span>Transaksi ini hanya simulasi sistem.</span>
-            </div>
 
             @if (shortfall() > 0) {
               <div class="insufficient-balance" role="status">
@@ -457,7 +449,7 @@
                 "
                 (click)="openPaymentConfirmation()"
               >
-                Bayar dengan wallet simulasi
+                Bayar dengan wallet
               </button>
             }
           </section>
@@ -483,10 +475,6 @@
         </aside>
       </div>
 
-      <p class="checkout-assurance">
-        Data prototype lokal · Audit trail aktif · Tidak terhubung payment gateway
-      </p>
-
       @if (topUpModalOpen()) {
         <div class="modal-overlay" role="presentation">
           <section
@@ -498,9 +486,9 @@
             @if (topUpCompleted()) {
               <div class="modal-success">
                 <span class="modal-success-icon"><svg lucideCheckCircle2 size="34"></svg></span>
-                <p>Wallet simulasi</p>
+                <p>Wallet</p>
                 <h2 id="top-up-title">Top up berhasil</h2>
-                <span>Saldo simulasi telah ditambahkan dan pesanan sekarang siap dibayar.</span>
+                <span>Saldo telah ditambahkan dan pesanan sekarang siap dibayar.</span>
                 <dl>
                   <div>
                     <dt>Top up</dt>
@@ -521,9 +509,9 @@
             } @else {
               <header class="modal-header">
                 <div>
-                  <p>Wallet simulasi</p>
+                  <p>Wallet</p>
                   <h2 id="top-up-title">Top up saldo</h2>
-                  <span>Tambahkan saldo simulasi untuk melanjutkan pembayaran pesanan.</span>
+                  <span>Tambahkan saldo untuk melanjutkan pembayaran pesanan.</span>
                 </div>
                 <button type="button" title="Tutup modal" (click)="closeTopUpModal()">
                   <svg lucideX size="20"></svg>
@@ -628,9 +616,6 @@
                 @if (error()) {
                   <div class="modal-error" role="alert">{{ error() }}</div>
                 }
-                <p class="modal-simulation">
-                  <i></i>Top up hanya mengubah saldo simulasi pada data lokal.
-                </p>
                 <div class="modal-actions">
                   <button type="button" (click)="closeTopUpModal()">Batal</button>
                   <button type="submit" [disabled]="topUpForm.invalid || action() !== null">
@@ -657,12 +642,12 @@
           >
             @if (action() === 'PAY') {
               <span class="processing-mark"><svg lucideCreditCard size="30"></svg></span>
-              <p>Pembayaran simulasi</p>
+              <p>Pembayaran</p>
               <h2 id="payment-modal-title">Pembayaran sedang diproses</h2>
               <span>Sistem sedang memeriksa saldo dan mengunci jadwal pesanan.</span>
             } @else if (error()) {
               <span class="payment-error-mark"><svg lucideTriangleAlert size="30"></svg></span>
-              <p>Pembayaran simulasi</p>
+              <p>Pembayaran</p>
               <h2 id="payment-modal-title">Pembayaran belum berhasil</h2>
               <span>{{ error() }}</span>
               <div class="modal-actions">
@@ -672,7 +657,7 @@
             } @else {
               <header class="modal-header">
                 <div>
-                  <p>Pembayaran simulasi</p>
+                  <p>Pembayaran</p>
                   <h2 id="payment-modal-title">Konfirmasi pembayaran</h2>
                   <span>Pastikan total dan saldo akhir sudah sesuai.</span>
                 </div>

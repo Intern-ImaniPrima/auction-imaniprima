@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { addressSchema } = require('../regions/region.service');
 
 const { ASSET_REVIEW_DECISIONS, ASSET_STATUSES, ASSET_TYPES } = require('../../constants/assets');
 
@@ -72,11 +73,18 @@ const createAssetSchema = z.object({
   categoryId: z.string().uuid().optional(),
   assetType: z.enum(assetTypeValues),
   baseLocation: z.string().trim().min(2).max(180),
+  address: addressSchema.optional(),
+  defaultPriceAmount: z.coerce.number().positive().max(999999999999.99).optional(),
   serviceArea: z.string().trim().min(2).max(300).optional(),
   capacityValue: z.coerce.number().positive().max(9999999999.99).optional(),
   capacityUnit: z.string().trim().min(1).max(30).optional(),
   terms: z.array(z.string().trim().min(2).max(300)).max(10).optional(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
+  metadata: z
+    .record(z.string(), z.unknown())
+    .refine((value) => !('rentalPricing' in value) && !('address' in value), {
+      message: 'Use the address and defaultPriceAmount fields'
+    })
+    .optional(),
   attributeValues: z.array(listingAttributeValueSchema).optional()
 });
 

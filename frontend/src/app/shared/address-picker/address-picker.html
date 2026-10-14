@@ -1,0 +1,67 @@
+<div class="address-fields">
+  @for (label of labels; track label; let index = $index) {
+    <div class="region-field">
+      <span>{{ label }}</span>
+      <button
+        type="button"
+        [attr.aria-label]="label"
+        aria-haspopup="dialog"
+        [disabled]="index > 0 && !selected()[index - 1]"
+        (click)="open(index)"
+      >
+        <span>{{ selected()[index]?.name || 'Pilih ' + label.toLowerCase() }}</span>
+        <svg lucideChevronDown size="17"></svg>
+      </button>
+    </div>
+  }
+</div>
+<label class="street-field">
+  <span>Alamat lengkap</span>
+  <textarea
+    rows="2"
+    maxlength="300"
+    [value]="street()"
+    (input)="updateStreet($event)"
+    placeholder="Jalan, nomor bangunan, RT/RW, atau patokan"
+  ></textarea>
+</label>
+@if (legacyLabel() && !initial() && !selected()[0]) {
+  <p class="legacy-address">Alamat tersimpan: {{ legacyLabel() }}</p>
+}
+<dialog
+  #regionDialog
+  [attr.aria-label]="'Pilih ' + labels[stage()].toLowerCase()"
+  (close)="query.set('')"
+>
+  <header>
+    <h3>Pilih {{ labels[stage()].toLowerCase() }}</h3>
+    <button type="button" aria-label="Tutup pilihan wilayah" (click)="close()">
+      <svg lucideX size="20"></svg>
+    </button>
+  </header>
+  <label class="search">
+    <svg lucideSearch size="19"></svg>
+    <input
+      #regionSearch
+      type="search"
+      aria-label="Cari wilayah"
+      placeholder="Cari nama wilayah"
+      [value]="query()"
+      (input)="search($event)"
+    />
+  </label>
+  <div class="options" aria-live="polite" [attr.aria-busy]="loading()">
+    @if (loading()) {
+      <p>Memuat wilayah...</p>
+    } @else if (failed()) {
+      <p>Daftar wilayah belum dapat dimuat.</p>
+      <button type="button" class="retry" (click)="load()">Coba lagi</button>
+    } @else {
+      @for (region of filtered(); track region.code) {
+        <button type="button" (click)="choose(region)">{{ region.name }}</button>
+      } @empty {
+        <p>Wilayah tidak ditemukan.</p>
+      }
+    }
+  </div>
+</dialog>

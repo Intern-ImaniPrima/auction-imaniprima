@@ -1,6 +1,15 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
@@ -26,7 +35,7 @@ import {
   LucideWalletCards,
   LucideX,
 } from '@lucide/angular';
-import { Observable, catchError, forkJoin, interval, of } from 'rxjs';
+import { Observable, Subscription, forkJoin, interval } from 'rxjs';
 
 import { AdminApiService } from '../../core/admin-api.service';
 import { AdminMarketplaceApiService } from '../../core/admin-marketplace-api.service';
@@ -53,7 +62,6 @@ import {
   StorageCleanupRunStatus,
   StorageCleanupTrigger,
   StorageDiagnostics,
-  StorageNamespaceDiagnostics,
   VerificationRequest,
   WalletTransaction,
 } from '../../core/models';
@@ -64,6 +72,30 @@ import {
   AdminOrderActionConfirmation,
   AdminOrderActionDialog,
 } from '../../shared/admin-order-action-dialog/admin-order-action-dialog';
+import {
+  ADMIN_MARKET_PAGE_LIMIT as MARKET_PAGE_LIMIT,
+  demoMarketPages,
+  marketAllCount,
+  marketPageEnd,
+  marketPageStart,
+  marketStatusCount,
+  pendingFulfillmentCount,
+} from './admin-market-read-model';
+import {
+  ADMIN_AUDIT_ENTITY_TYPES,
+  auditActivitySummary,
+  auditActivityTitle,
+  auditActorLabel,
+  auditCodeLabel,
+  auditEntityLabel,
+  auditLogOptions,
+  auditMetadataValue,
+  auditResultLabel,
+  auditRoleLabel,
+  auditStatusClass,
+  formatAuditMetadata,
+} from './admin-audit-read-model';
+import { AdminStorageState, storageErrorMessage } from './admin-storage-state';
 
 type AdminSection = 'overview' | 'orders' | 'finance' | 'activity' | 'storage';
 type StorageAction = 'preview' | 'cleanup';
@@ -89,13 +121,12 @@ interface PaymentSettlementTarget {
   existingPayment?: Payment;
 }
 
-const STORAGE_HISTORY_LIMIT = 10;
 const AUDIT_LOG_LIMIT = 20;
-const MARKET_PAGE_LIMIT = 10;
 const STORAGE_POLL_INTERVAL_MS = 5_000;
 
 @Component({
   selector: 'app-admin-operations-page',
+  providers: [AdminStorageState],
   imports: [
     DatePipe,
     DecimalPipe,
@@ -128,6 +159,7 @@ const STORAGE_POLL_INTERVAL_MS = 5_000;
     './admin-operations-storage.scss',
     './admin-operations-page.scss',
     './admin-operations-finance.scss',
+    './admin-operations-mobile.scss',
   ],
 })
 export class AdminOperationsPage implements OnInit {
@@ -135,7 +167,11 @@ export class AdminOperationsPage implements OnInit {
   private readonly adminMarketplaceApi = inject(AdminMarketplaceApiService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
-  private storageCleanupIdempotencyKey: string | null = null;
+  private readonly storageState = inject(AdminStorageState);
+  private storageCleanupAttempt: { key: string; signature: string; actorId: string } | null = null;
+  private storagePreviewRequest?: Subscription;
+  private storageCleanupRequest?: Subscription;
+  private storagePreviewRevision = 0;
   private markAsPaidIdempotencyKey: string | null = null;
   readonly session = inject(SessionService);
   readonly store = inject(WorkspaceStoreService);
@@ -207,22 +243,7 @@ export class AdminOperationsPage implements OnInit {
   readonly selectedAuditLog = signal<AuditLog | null>(null);
   readonly auditDetailLoading = signal(false);
   readonly auditDetailError = signal<string | null>(null);
-  readonly auditEntityTypes = [
-    'ASSET',
-    'AUCTION',
-    'AUTH',
-    'AVAILABILITY',
-    'BID',
-    'NOTIFICATION',
-    'ORDER',
-    'PAYMENT',
-    'RENTAL_ORDER',
-    'SERVICE_REQUEST',
-    'USER',
-    'VERIFICATION_REQUEST',
-    'WALLET',
-    'SYSTEM',
-  ];
+  readonly auditEntityTypes = ADMIN_AUDIT_ENTITY_TYPES;
   readonly auditVisibleSuccessCount = computed(
     () =>
       this.auditLogs().filter((auditLog) => auditLog.statusCode >= 200 && auditLog.statusCode < 300)
@@ -243,28 +264,24 @@ export class AdminOperationsPage implements OnInit {
       ].filter((value) => value.trim()).length,
   );
 
-  readonly storageLoading = signal(false);
-  readonly storageHistoryLoading = signal(false);
+  readonly storageLoading = this.storageState.loading;
+  readonly storageHistoryLoading = this.storageState.historyLoading;
   readonly storageAction = signal<StorageAction | null>(null);
   readonly storageNotice = signal<string | null>(null);
-  readonly storageError = signal<string | null>(null);
-  readonly storageHistoryError = signal<string | null>(null);
-  readonly storageDiagnostics = signal<StorageDiagnostics | null>(null);
-  readonly storageRuns = signal<StorageCleanupRun[]>([]);
-  readonly storageHistoryMeta = signal<PageResult<StorageCleanupRun>['meta']>({
-    page: 1,
-    limit: STORAGE_HISTORY_LIMIT,
-    total: 0,
-    totalPages: 0,
-  });
-  readonly selectedStorageNamespace = signal<StorageCleanupNamespace>('LISTINGS');
+  readonly storageError = this.storageState.error;
+  readonly storageHistoryError = this.storageState.historyError;
+  readonly storageDiagnostics = this.storageState.diagnostics;
+  readonly storageRuns = this.storageState.runs;
+  readonly storageHistoryMeta = this.storageState.historyMeta;
+  readonly selectedStorageNamespace = this.storageState.namespace;
   readonly storageMinimumAgeHours = signal(24);
   readonly storageBatchSize = signal(100);
-  readonly storageModeFilter = signal<StorageModeFilter>('');
-  readonly storageTriggerFilter = signal<StorageTriggerFilter>('');
-  readonly storageStatusFilter = signal<StorageStatusFilter>('');
+  readonly storageModeFilter = this.storageState.modeFilter;
+  readonly storageTriggerFilter = this.storageState.triggerFilter;
+  readonly storageStatusFilter = this.storageState.statusFilter;
   readonly storagePreview = signal<StorageCleanupRun | null>(null);
   readonly storagePreviewSignature = signal<string | null>(null);
+  readonly storagePreviewActorId = signal<string | null>(null);
   readonly cleanupConfirmationOpen = signal(false);
 
   readonly isAdmin = computed(() => this.session.user().roles.includes('ADMIN'));
@@ -288,32 +305,12 @@ export class AdminOperationsPage implements OnInit {
   readonly marketConfirmedCount = computed(() => this.marketStatusTotal('CONFIRMED'));
   readonly marketAllCount = computed(() => {
     const summary = this.dashboardSummary();
-    if (!summary) return this.orderMeta().total + this.rentalMeta().total;
-
-    return (
-      Object.values(summary.orders.auctionOrdersByStatus).reduce(
-        (total, count) => total + (count ?? 0),
-        0,
-      ) +
-      Object.values(summary.orders.rentalOrdersByStatus).reduce(
-        (total, count) => total + (count ?? 0),
-        0,
-      )
-    );
+    return summary
+      ? marketAllCount(summary, 0, 0)
+      : marketAllCount(null, this.orderMeta().total, this.rentalMeta().total);
   });
-  readonly canUseStorageOperations = computed(
-    () => this.isAdmin() && this.session.mode() === 'api',
-  );
-  readonly selectedStorageReport = computed<StorageNamespaceDiagnostics | null>(() => {
-    const diagnostics = this.storageDiagnostics();
-    if (!diagnostics) return null;
-
-    if (this.selectedStorageNamespace() === 'LISTINGS') return diagnostics.namespaces.listings;
-    if (this.selectedStorageNamespace() === 'VERIFICATIONS') {
-      return diagnostics.namespaces.verifications;
-    }
-    return diagnostics.namespaces['fulfillment-evidence'];
-  });
+  readonly canUseStorageOperations = this.storageState.canRead;
+  readonly selectedStorageReport = this.storageState.selectedReport;
   readonly storageFormValid = computed(
     () =>
       Number.isFinite(this.storageMinimumAgeHours()) &&
@@ -342,32 +339,24 @@ export class AdminOperationsPage implements OnInit {
   });
   readonly canRunStorageCleanup = computed(
     () =>
+      !this.destroyRef.destroyed &&
+      this.activeSection() === 'storage' &&
+      this.canUseStorageOperations() &&
+      this.storageFormValid() &&
+      this.storagePreviewActorId() === this.session.user().id &&
       this.storagePreviewIsCurrent() &&
+      this.storagePreview()?.mode === 'DRY_RUN' &&
+      this.storagePreview()?.status === 'SUCCEEDED' &&
+      Number.isInteger(this.storagePreview()?.result?.planned) &&
       (this.storagePreview()?.result?.planned ?? 0) > 0 &&
       !this.storageNamespaceBusy() &&
       this.storageAction() === null,
   );
   readonly pendingFulfillment = computed(() => {
     const summary = this.dashboardSummary();
-    if (!summary) {
-      return (
-        this.store
-          .orders()
-          .filter((order) => order.status === 'PENDING_PAYMENT' || order.status === 'CONFIRMED')
-          .length +
-        this.store
-          .rentals()
-          .filter((rental) => rental.status === 'PENDING_PAYMENT' || rental.status === 'CONFIRMED')
-          .length
-      );
-    }
-
-    return (
-      (summary.orders.auctionOrdersByStatus.PENDING_PAYMENT ?? 0) +
-      (summary.orders.auctionOrdersByStatus.CONFIRMED ?? 0) +
-      (summary.orders.rentalOrdersByStatus.PENDING_PAYMENT ?? 0) +
-      (summary.orders.rentalOrdersByStatus.CONFIRMED ?? 0)
-    );
+    return summary
+      ? pendingFulfillmentCount(summary, [], [])
+      : pendingFulfillmentCount(null, this.store.orders(), this.store.rentals());
   });
   readonly successfulPaymentAmount = computed(() =>
     this.payments()
@@ -480,6 +469,30 @@ export class AdminOperationsPage implements OnInit {
   readonly recentWalletTransactions = computed(() => this.walletTransactions().slice(0, 8));
   readonly recentBids = computed(() => this.bids().slice(0, 8));
 
+  constructor() {
+    let storageActorId = this.session.user().id;
+    effect(() => {
+      const actorId = this.session.user().id;
+      const allowed = this.canUseStorageOperations();
+      if (!allowed || actorId !== storageActorId) {
+        untracked(() => {
+          this.invalidateStoragePreview();
+          this.storageCleanupRequest?.unsubscribe();
+          this.storageAction.set(null);
+          this.storageCleanupAttempt = null;
+          this.storageNotice.set(null);
+          this.storageState.historyLoaded.set(false);
+        });
+      }
+      storageActorId = actorId;
+    });
+    this.destroyRef.onDestroy(() => {
+      this.invalidateStoragePreview();
+      this.storageCleanupRequest?.unsubscribe();
+      this.storageAction.set(null);
+    });
+  }
+
   ngOnInit(): void {
     this.load();
     const requestedSection = this.route.snapshot.queryParamMap.get('section');
@@ -560,9 +573,16 @@ export class AdminOperationsPage implements OnInit {
   }
 
   setSection(section: AdminSection): void {
+    if (section !== 'storage') this.invalidateStoragePreview();
     this.activeSection.set(section);
+    this.storageState.setActive(section === 'storage');
 
-    if (section === 'storage' && !this.storageDiagnostics() && !this.storageLoading()) {
+    if (
+      section === 'storage' &&
+      (!this.storageDiagnostics() || !this.storageState.historyLoaded()) &&
+      !this.storageLoading() &&
+      !this.storageHistoryLoading()
+    ) {
       this.loadStorage();
     }
 
@@ -682,13 +702,8 @@ export class AdminOperationsPage implements OnInit {
     this.loadMarket();
   }
 
-  marketPageStart(meta: PageResult<unknown>['meta']): number {
-    return meta.total === 0 ? 0 : (meta.page - 1) * meta.limit + 1;
-  }
-
-  marketPageEnd(meta: PageResult<unknown>['meta']): number {
-    return Math.min(meta.page * meta.limit, meta.total);
-  }
+  readonly marketPageStart = marketPageStart;
+  readonly marketPageEnd = marketPageEnd;
 
   loadMarket(): void {
     this.marketError.set(null);
@@ -887,50 +902,11 @@ export class AdminOperationsPage implements OnInit {
       this.storageError.set(null);
     }
 
-    const firstLoad = this.storageDiagnostics() === null;
-    this.storageLoading.set(true);
-    this.storageHistoryLoading.set(true);
-    this.storageHistoryError.set(null);
-    forkJoin({
-      diagnostics: this.adminApi.getStorageDiagnostics(),
-      history: this.adminApi.listStorageCleanupRuns(this.storageHistoryOptions()).pipe(
-        catchError(() => {
-          this.storageHistoryError.set('Riwayat cleanup tidak dapat dimuat. Coba perbarui.');
-          return of(null);
-        }),
-      ),
-    }).subscribe({
-      next: ({ diagnostics, history }) => {
-        this.storageDiagnostics.set(diagnostics);
-        this.storageRuns.set(history?.items ?? []);
-        if (history) {
-          this.storageHistoryMeta.set(history.meta);
-        } else {
-          this.storageHistoryMeta.set({
-            page: 1,
-            limit: STORAGE_HISTORY_LIMIT,
-            total: 0,
-            totalPages: 0,
-          });
-        }
-        this.storageLoading.set(false);
-        this.storageHistoryLoading.set(false);
-
-        if (firstLoad) {
-          this.applyStorageNamespaceDefaults(diagnostics);
-        }
-      },
-      error: (error: unknown) => {
-        this.storageError.set(
-          this.storageErrorMessage(error, 'Status storage tidak dapat dimuat dari backend.'),
-        );
-        this.storageLoading.set(false);
-        this.storageHistoryLoading.set(false);
-      },
-    });
+    this.storageState.load(() => this.applyStorageNamespaceDefaults(this.storageDiagnostics()));
   }
 
   setStorageNamespace(namespace: StorageCleanupNamespace): void {
+    if (this.storageAction() === 'cleanup') return;
     if (namespace === this.selectedStorageNamespace()) return;
 
     this.selectedStorageNamespace.set(namespace);
@@ -941,11 +917,13 @@ export class AdminOperationsPage implements OnInit {
   }
 
   updateStorageMinimumAge(event: Event): void {
+    if (this.storageAction() === 'cleanup') return;
     this.storageMinimumAgeHours.set(Number((event.target as HTMLInputElement).value));
     this.invalidateStoragePreview();
   }
 
   updateStorageBatchSize(event: Event): void {
+    if (this.storageAction() === 'cleanup') return;
     this.storageBatchSize.set(Number((event.target as HTMLInputElement).value));
     this.invalidateStoragePreview();
   }
@@ -968,6 +946,8 @@ export class AdminOperationsPage implements OnInit {
   }
 
   runStoragePreview(): void {
+    if (this.destroyRef.destroyed || this.activeSection() !== 'storage' || this.storageAction())
+      return;
     if (!this.canUseStorageOperations()) {
       this.storageError.set('Login sebagai Admin melalui API untuk menjalankan pratinjau cleanup.');
       return;
@@ -977,33 +957,55 @@ export class AdminOperationsPage implements OnInit {
       this.storageError.set('Umur minimum harus 24-8760 jam dan batch harus 1-500 objek.');
       return;
     }
+    if (this.storageNamespaceBusy()) return;
 
     const request = this.currentStorageRequest();
+    const actorId = this.session.user().id;
     this.invalidateStoragePreview();
+    const revision = this.storagePreviewRevision;
     this.storageAction.set('preview');
     this.storageNotice.set(null);
     this.storageError.set(null);
 
-    this.adminApi.previewStorageCleanup(request).subscribe({
-      next: (run) => {
-        this.storagePreview.set(run);
-        this.storagePreviewSignature.set(this.storageRequestSignature(request));
-        this.storageAction.set(null);
-        this.storageNotice.set(
-          `Pratinjau selesai. ${run.result?.planned ?? 0} objek memenuhi syarat cleanup.`,
-        );
-        this.loadStorageHistory();
-      },
-      error: (error: unknown) => {
-        this.storageAction.set(null);
-        this.storageError.set(
-          this.storageErrorMessage(error, 'Pratinjau cleanup tidak dapat dijalankan.'),
-        );
-      },
-    });
+    this.storagePreviewRequest = this.adminApi
+      .previewStorageCleanup(request)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (run) => {
+          if (!this.acceptStoragePreviewResponse(revision, actorId, request)) return;
+          if (
+            run.mode !== 'DRY_RUN' ||
+            run.status !== 'SUCCEEDED' ||
+            this.storageRequestSignature(run) !== this.storageRequestSignature(request)
+          ) {
+            this.invalidateStoragePreview();
+            this.storageError.set(
+              'Hasil pratinjau tidak sesuai parameter atau belum berhasil. Jalankan ulang pratinjau.',
+            );
+            this.loadStorageHistory();
+            return;
+          }
+          this.storagePreview.set(run);
+          this.storagePreviewSignature.set(this.storageRequestSignature(request));
+          this.storagePreviewActorId.set(actorId);
+          this.storageAction.set(null);
+          this.storageNotice.set(
+            `Pratinjau selesai. ${run.result?.planned ?? 0} objek memenuhi syarat cleanup.`,
+          );
+          this.loadStorageHistory();
+        },
+        error: (error: unknown) => {
+          if (!this.acceptStoragePreviewResponse(revision, actorId, request)) return;
+          this.storageAction.set(null);
+          this.storageError.set(
+            storageErrorMessage(error, 'Pratinjau cleanup tidak dapat dijalankan.'),
+          );
+        },
+      });
   }
 
   openCleanupConfirmation(): void {
+    if (this.storageAction() !== null) return;
     if (!this.canRunStorageCleanup()) {
       this.storageError.set(
         'Jalankan pratinjau terbaru terlebih dahulu. Cleanup hanya aktif jika ada objek terencana.',
@@ -1020,6 +1022,8 @@ export class AdminOperationsPage implements OnInit {
   }
 
   confirmStorageCleanup(): void {
+    if (this.storageAction() !== null || this.destroyRef.destroyed) return;
+    if (!this.cleanupConfirmationOpen()) return;
     if (!this.canRunStorageCleanup()) {
       this.cleanupConfirmationOpen.set(false);
       this.storageError.set('Parameter berubah. Jalankan pratinjau ulang sebelum cleanup.');
@@ -1027,31 +1031,48 @@ export class AdminOperationsPage implements OnInit {
     }
 
     const request = this.currentStorageRequest();
-    this.storageCleanupIdempotencyKey ??= this.createIdempotencyKey();
+    const actorId = this.session.user().id;
+    const signature = this.storageRequestSignature(request);
+    if (
+      this.storageCleanupAttempt?.signature !== signature ||
+      this.storageCleanupAttempt.actorId !== actorId
+    ) {
+      this.storageCleanupAttempt = { key: this.createIdempotencyKey(), signature, actorId };
+    }
+    const attempt = this.storageCleanupAttempt;
     this.storageAction.set('cleanup');
     this.storageNotice.set(null);
     this.storageError.set(null);
 
-    this.adminApi.runStorageCleanup(request, this.storageCleanupIdempotencyKey).subscribe({
-      next: (run) => {
-        this.storageCleanupIdempotencyKey = null;
-        this.storageAction.set(null);
-        this.cleanupConfirmationOpen.set(false);
-        this.storagePreview.set(null);
-        this.storagePreviewSignature.set(null);
-        this.storageNotice.set(
-          `Cleanup selesai. ${run.result?.deleted ?? 0} objek dihapus, ${run.result?.failed ?? 0} gagal.`,
-        );
-        this.loadStorage(true);
-      },
-      error: (error: unknown) => {
-        this.storageAction.set(null);
-        this.cleanupConfirmationOpen.set(false);
-        this.storageError.set(
-          this.storageErrorMessage(error, 'Cleanup storage tidak dapat diselesaikan.'),
-        );
-      },
-    });
+    this.storageCleanupRequest = this.adminApi
+      .runStorageCleanup(request, attempt.key)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (run) => {
+          if (!this.canUseStorageOperations() || this.session.user().id !== actorId) {
+            this.discardStorageCleanupResponse();
+            return;
+          }
+          this.storageCleanupAttempt = null;
+          this.storageAction.set(null);
+          this.invalidateStoragePreview();
+          this.storageNotice.set(
+            `Cleanup selesai. ${run.result?.deleted ?? 0} objek dihapus, ${run.result?.failed ?? 0} gagal.`,
+          );
+          this.loadStorage(true);
+        },
+        error: (error: unknown) => {
+          if (!this.canUseStorageOperations() || this.session.user().id !== actorId) {
+            this.discardStorageCleanupResponse();
+            return;
+          }
+          this.storageAction.set(null);
+          this.cleanupConfirmationOpen.set(false);
+          this.storageError.set(
+            storageErrorMessage(error, 'Cleanup storage tidak dapat diselesaikan.'),
+          );
+        },
+      });
   }
 
   previousStorageHistoryPage(): void {
@@ -1107,7 +1128,7 @@ export class AdminOperationsPage implements OnInit {
 
   marketStatusHint(status: OrderStatus): string {
     const hints: Record<OrderStatus, string> = {
-      PENDING_PAYMENT: 'Pantau pembayaran simulasi Buyer.',
+      PENDING_PAYMENT: 'Pantau pembayaran Buyer.',
       CONFIRMED: 'Tinjau bukti sebelum diselesaikan.',
       CANCELLED: 'Tidak ada tindakan lanjutan.',
       COMPLETED: 'Pemenuhan telah ditutup.',
@@ -1127,17 +1148,9 @@ export class AdminOperationsPage implements OnInit {
 
   private marketStatusTotal(status: OrderStatus): number {
     const summary = this.dashboardSummary();
-    if (!summary) {
-      return (
-        this.orders().filter((order) => order.status === status).length +
-        this.rentals().filter((rental) => rental.status === status).length
-      );
-    }
-
-    return (
-      (summary.orders.auctionOrdersByStatus[status] ?? 0) +
-      (summary.orders.rentalOrdersByStatus[status] ?? 0)
-    );
+    return summary
+      ? marketStatusCount(summary, [], [], status)
+      : marketStatusCount(null, this.orders(), this.rentals(), status);
   }
 
   statusLabel(status: string): string {
@@ -1207,14 +1220,14 @@ export class AdminOperationsPage implements OnInit {
 
   paymentSimulationModeLabel(mode?: Payment['simulationMode']): string {
     if (mode === 'MARK_AS_PAID') return 'Ditandai lunas';
-    if (mode === 'WALLET') return 'Wallet simulasi';
-    return 'Simulasi';
+    if (mode === 'WALLET') return 'Wallet';
+    return 'Pembayaran';
   }
 
   paymentStatusHint(status: Payment['status']): string {
     const hints: Record<Payment['status'], string> = {
       PENDING: 'Menunggu penyelesaian Buyer.',
-      SUCCEEDED: 'Sudah masuk register simulasi.',
+      SUCCEEDED: 'Sudah masuk register.',
       FAILED: 'Perlu diperiksa pada audit trail.',
     };
     return hints[status];
@@ -1288,7 +1301,7 @@ export class AdminOperationsPage implements OnInit {
           this.markAsPaidNote.set('');
           this.markAsPaidNoteTouched.set(false);
           this.markAsPaidIdempotencyKey = null;
-          this.load('Pembayaran simulasi berhasil ditandai lunas.');
+          this.load('Pembayaran berhasil ditandai lunas.');
           this.loadFinanceSettlementQueue(true);
         },
         error: (error: unknown) => {
@@ -1332,107 +1345,16 @@ export class AdminOperationsPage implements OnInit {
     return name || id;
   }
 
-  auditActorLabel(auditLog: AuditLog): string {
-    return auditLog.actor?.name || auditLog.actor?.email || auditLog.actorId || 'Sistem';
-  }
-
-  auditRoleLabel(role?: string | null): string {
-    if (!role) return 'Sistem';
-    if (role === 'VENDOR') return 'Seller';
-    if (role === 'BUYER') return 'Buyer';
-    if (role === 'ADMIN') return 'Administrator';
-    return this.auditCodeLabel(role);
-  }
-
-  auditActivityTitle(action: string): string {
-    const labels: Record<string, string> = {
-      ASSET_SUBMIT: 'Listing diajukan untuk ditinjau',
-      AUCTION_AUTO_CLOSE: 'Lelang ditutup otomatis',
-      AUCTION_AUTO_CLOSE_FAILED: 'Penutupan lelang otomatis gagal',
-      AUCTION_CLOSE: 'Lelang ditutup',
-      AUTH_LOGIN: 'Pengguna masuk ke akun',
-      CATEGORY_ARCHIVED: 'Kategori diarsipkan',
-      CATEGORY_ATTRIBUTE_CREATED: 'Atribut kategori ditambahkan',
-      CATEGORY_ATTRIBUTE_REMOVED: 'Atribut kategori dihapus',
-      CATEGORY_ATTRIBUTE_UPDATED: 'Atribut kategori diperbarui',
-      CATEGORY_CREATED: 'Kategori dibuat',
-      CATEGORY_UPDATED: 'Kategori diperbarui',
-      MARKETPLACE_CONFIG_UPDATED: 'Konfigurasi marketplace diperbarui',
-      ORDER_CANCEL: 'Pesanan dibatalkan',
-      ORDER_COMPLETE: 'Pesanan ditandai selesai',
-      PAYMENT_CREATE: 'Pembayaran simulasi dibuat',
-      PAYMENT_MARKED_AS_PAID: 'Pembayaran ditandai lunas',
-      RENTAL_PAYMENT_EXPIRED: 'Batas pembayaran sewa berakhir',
-      USER_ROLES: 'Hak akses pengguna diperbarui',
-      WALLET_PAYMENT_SUCCEEDED: 'Pembayaran wallet berhasil',
-      WALLET_TOP_UP: 'Saldo wallet ditambahkan',
-    };
-
-    const baseAction = action.endsWith('_REPLAYED') ? action.slice(0, -9) : action;
-    const label = labels[baseAction] || this.auditCodeLabel(baseAction);
-    return action.endsWith('_REPLAYED') ? `${label} (diproses ulang)` : label;
-  }
-
-  auditEntityLabel(entityType: string): string {
-    const labels: Record<string, string> = {
-      ASSET: 'Listing',
-      AUCTION: 'Lelang',
-      AUTH: 'Sesi akun',
-      AVAILABILITY: 'Ketersediaan',
-      BID: 'Penawaran seller',
-      NOTIFICATION: 'Notifikasi',
-      ORDER: 'Pesanan lelang',
-      PAYMENT: 'Pembayaran',
-      RENTAL_ORDER: 'Pesanan sewa',
-      SERVICE_REQUEST: 'Permintaan layanan',
-      SYSTEM: 'Sistem',
-      USER: 'Pengguna',
-      VERIFICATION_REQUEST: 'Permintaan verifikasi',
-      WALLET: 'Wallet',
-    };
-    return labels[entityType] || this.auditCodeLabel(entityType);
-  }
-
-  auditActivitySummary(auditLog: AuditLog): string {
-    if (auditLog.statusCode >= 500) return 'Proses gagal dan memerlukan pemeriksaan.';
-    if (auditLog.statusCode >= 400) return 'Permintaan ditolak oleh aturan sistem.';
-    if (auditLog.statusCode >= 300) return 'Permintaan dialihkan dan tetap tercatat.';
-    return 'Tindakan diproses dan tercatat oleh backend.';
-  }
-
-  auditCodeLabel(value: string): string {
-    return value
-      .toLowerCase()
-      .split('_')
-      .filter(Boolean)
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-      .join(' ');
-  }
-
-  auditResultLabel(statusCode: number): string {
-    if (statusCode >= 200 && statusCode < 300) return 'Berhasil';
-    if (statusCode >= 300 && statusCode < 400) return 'Dialihkan';
-    if (statusCode >= 400 && statusCode < 500) return 'Ditolak';
-    if (statusCode >= 500) return 'Gagal';
-    return 'Dicatat';
-  }
-
-  auditStatusClass(statusCode: number): string {
-    if (statusCode >= 200 && statusCode < 300) return 'ok';
-    if (statusCode >= 400) return 'stop';
-    return 'wait';
-  }
-
-  auditMetadataValue(auditLog: AuditLog, key: string): string {
-    const value = auditLog.metadata?.[key];
-    if (value === null || value === undefined || value === '') return '-';
-    if (typeof value === 'object') return JSON.stringify(value);
-    return String(value);
-  }
-
-  formatAuditMetadata(metadata: Record<string, unknown> | null | undefined): string {
-    return JSON.stringify(metadata ?? {}, null, 2) ?? '{}';
-  }
+  readonly auditActorLabel = auditActorLabel;
+  readonly auditRoleLabel = auditRoleLabel;
+  readonly auditActivityTitle = auditActivityTitle;
+  readonly auditEntityLabel = auditEntityLabel;
+  readonly auditActivitySummary = auditActivitySummary;
+  readonly auditCodeLabel = auditCodeLabel;
+  readonly auditResultLabel = auditResultLabel;
+  readonly auditStatusClass = auditStatusClass;
+  readonly auditMetadataValue = auditMetadataValue;
+  readonly formatAuditMetadata = formatAuditMetadata;
 
   storageNamespaceLabel(namespace: StorageCleanupNamespace | string): string {
     const labels: Record<string, string> = {
@@ -1650,30 +1572,7 @@ export class AdminOperationsPage implements OnInit {
   }
 
   private loadStorageHistory(): void {
-    if (!this.canUseStorageOperations()) return;
-
-    this.storageHistoryLoading.set(true);
-    this.storageHistoryError.set(null);
-    this.storageRuns.set([]);
-    this.adminApi.listStorageCleanupRuns(this.storageHistoryOptions()).subscribe({
-      next: (history) => {
-        this.storageRuns.set(history.items);
-        this.storageHistoryMeta.set(history.meta);
-        this.storageHistoryLoading.set(false);
-      },
-      error: (error: unknown) => {
-        this.storageHistoryLoading.set(false);
-        this.storageHistoryMeta.set({
-          page: 1,
-          limit: STORAGE_HISTORY_LIMIT,
-          total: 0,
-          totalPages: 0,
-        });
-        this.storageHistoryError.set(
-          this.storageErrorMessage(error, 'Riwayat cleanup tidak dapat diperbarui.'),
-        );
-      },
-    });
+    this.storageState.loadHistory();
   }
 
   private resetAndLoadStorageHistory(): void {
@@ -1681,47 +1580,17 @@ export class AdminOperationsPage implements OnInit {
     this.loadStorageHistory();
   }
 
-  private storageHistoryOptions() {
-    const mode = this.storageModeFilter();
-    const trigger = this.storageTriggerFilter();
-    const status = this.storageStatusFilter();
-
-    return {
-      namespace: this.selectedStorageNamespace(),
-      mode: mode || undefined,
-      trigger: trigger || undefined,
-      status: status || undefined,
-      page: this.storageHistoryMeta().page,
-      limit: STORAGE_HISTORY_LIMIT,
-    };
-  }
-
   private auditLogOptions(): AuditLogListOptions {
-    const action = this.auditActionFilter().trim();
-    const entityType = this.auditEntityTypeFilter().trim();
-    const actorId = this.auditActorIdFilter().trim();
-    const entityId = this.auditEntityIdFilter().trim();
-    const from = this.auditFromDate();
-    const to = this.auditToDate();
-
-    return {
-      action: action ? action.toUpperCase() : undefined,
-      entityType: entityType || undefined,
-      actorId: actorId || undefined,
-      entityId: entityId || undefined,
-      from: from ? this.auditDateBoundary(from, false) : undefined,
-      to: to ? this.auditDateBoundary(to, true) : undefined,
+    return auditLogOptions({
+      action: this.auditActionFilter(),
+      entityType: this.auditEntityTypeFilter(),
+      actorId: this.auditActorIdFilter(),
+      entityId: this.auditEntityIdFilter(),
+      from: this.auditFromDate(),
+      to: this.auditToDate(),
       page: this.auditMeta().page,
       limit: AUDIT_LOG_LIMIT,
-    };
-  }
-
-  private auditDateBoundary(value: string, endOfDay: boolean): string {
-    const date = new Date(`${value}T00:00:00`);
-    if (endOfDay) {
-      date.setHours(23, 59, 59, 999);
-    }
-    return date.toISOString();
+    });
   }
 
   private currentStorageRequest(): StorageCleanupRequest {
@@ -1741,10 +1610,41 @@ export class AdminOperationsPage implements OnInit {
   }
 
   private invalidateStoragePreview(): void {
-    this.storageCleanupIdempotencyKey = null;
+    this.storagePreviewRevision += 1;
+    if (this.storageAction() === 'preview') {
+      this.storageState.historyLoaded.set(false);
+      this.storageAction.set(null);
+    }
+    this.storagePreviewRequest?.unsubscribe();
     this.storagePreview.set(null);
     this.storagePreviewSignature.set(null);
+    this.storagePreviewActorId.set(null);
     this.cleanupConfirmationOpen.set(false);
+  }
+
+  private acceptStoragePreviewResponse(
+    revision: number,
+    actorId: string,
+    request: StorageCleanupRequest,
+  ): boolean {
+    if (revision !== this.storagePreviewRevision) return false;
+    if (
+      !this.destroyRef.destroyed &&
+      this.activeSection() === 'storage' &&
+      this.canUseStorageOperations() &&
+      this.session.user().id === actorId &&
+      this.currentStorageRequestSignature() === this.storageRequestSignature(request)
+    )
+      return true;
+    this.invalidateStoragePreview();
+    return false;
+  }
+
+  private discardStorageCleanupResponse(): void {
+    this.storageAction.set(null);
+    this.storageCleanupAttempt = null;
+    this.invalidateStoragePreview();
+    this.storageState.historyLoaded.set(false);
   }
 
   private applyStorageNamespaceDefaults(diagnostics: StorageDiagnostics | null): void {
@@ -1780,19 +1680,6 @@ export class AdminOperationsPage implements OnInit {
     return fallback;
   }
 
-  private storageErrorMessage(error: unknown, fallback: string): string {
-    if (!(error instanceof HttpErrorResponse)) return fallback;
-    if (error.status === 0)
-      return 'Backend tidak dapat dijangkau. Periksa status API lalu coba lagi.';
-    if (error.status === 403) return 'Sesi ini tidak memiliki izin Admin untuk operasi storage.';
-    if (error.status === 409)
-      return 'Cleanup untuk namespace ini sedang berjalan. Muat ulang statusnya.';
-    if (error.status === 400)
-      return 'Parameter cleanup ditolak backend. Periksa umur minimum dan batch.';
-
-    return fallback;
-  }
-
   private loadDemoWhenAvailable(): void {
     this.assets.set(this.store.assets());
     this.auctions.set(this.store.auctions());
@@ -1806,71 +1693,22 @@ export class AdminOperationsPage implements OnInit {
   }
 
   private loadDemoMarket(): void {
-    const search = this.marketSearch().toLocaleLowerCase('id-ID');
-    const status = this.marketStatusFilter();
-    const orders = this.store.orders().filter((order) => {
-      if (status && order.status !== status) return false;
-      if (!search) return true;
-
-      return [
-        order.id,
-        order.auction?.title,
-        order.serviceRequest?.title,
-        order.asset?.name,
-        order.buyer?.name,
-        order.buyer?.email,
-        order.vendor?.name,
-        order.vendor?.email,
-        order.notes,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLocaleLowerCase('id-ID')
-        .includes(search);
-    });
-    const rentals = this.store.rentals().filter((rental) => {
-      if (status && rental.status !== status) return false;
-      if (!search) return true;
-
-      return [
-        rental.id,
-        rental.asset?.name,
-        rental.buyer?.name,
-        rental.buyer?.email,
-        rental.vendor?.name,
-        rental.vendor?.email,
-        rental.notes,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLocaleLowerCase('id-ID')
-        .includes(search);
-    });
-
-    const orderPage = this.paginateMarketItems(orders, this.orderMeta().page);
-    const rentalPage = this.paginateMarketItems(rentals, this.rentalMeta().page);
+    const { orders: orderPage, rentals: rentalPage } = demoMarketPages(
+      this.store.orders(),
+      this.store.rentals(),
+      {
+        search: this.marketSearch(),
+        status: this.marketStatusFilter(),
+        orderPage: this.orderMeta().page,
+        rentalPage: this.rentalMeta().page,
+      },
+    );
     this.orders.set(orderPage.items);
     this.orderMeta.set(orderPage.meta);
     this.rentals.set(rentalPage.items);
     this.rentalMeta.set(rentalPage.meta);
     this.marketLoaded.set(true);
     this.marketLoading.set(false);
-  }
-
-  private paginateMarketItems<T>(items: T[], requestedPage: number): PageResult<T> {
-    const totalPages = Math.ceil(items.length / MARKET_PAGE_LIMIT);
-    const page = Math.min(requestedPage, Math.max(totalPages, 1));
-    const start = (page - 1) * MARKET_PAGE_LIMIT;
-
-    return {
-      items: items.slice(start, start + MARKET_PAGE_LIMIT),
-      meta: {
-        page,
-        limit: MARKET_PAGE_LIMIT,
-        total: items.length,
-        totalPages,
-      },
-    };
   }
 
   private resetMarketPages(): void {

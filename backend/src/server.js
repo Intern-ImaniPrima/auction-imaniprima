@@ -1,5 +1,6 @@
 const app = require('./app');
 const env = require('./config/env');
+const { validateSecurityConfiguration } = require('./config/security-policy');
 const prisma = require('./config/prisma');
 const { startAuctionAutoCloseScheduler } = require('./modules/auctions/auction-scheduler.service');
 const { startListingMediaCleanupScheduler } = require('./modules/assets/listing-media-cleanup.service');
@@ -23,6 +24,7 @@ const authEmailService = require('./modules/auth/auth-email.service');
 const { closeRealtime, createHttpServer, initializeRealtime } = require('./realtime/socket');
 const logger = require('./utils/logger');
 
+validateSecurityConfiguration(env);
 const server = createHttpServer(app);
 initializeRealtime(server);
 void storageCleanupRunService

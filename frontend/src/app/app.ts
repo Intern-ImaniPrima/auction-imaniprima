@@ -1,5 +1,14 @@
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import {
+  NavigationEnd,
+  PRIMARY_OUTLET,
+  Router,
+  RouterLink,
+  RouterLinkActive,
+  RouterOutlet,
+} from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { filter, map } from 'rxjs';
 import {
   LucideBoxes,
   LucideBell,
@@ -9,7 +18,6 @@ import {
   LucideLayoutDashboard,
   LucideLogOut,
   LucideMailCheck,
-  LucideRefreshCw,
   LucideSettings2,
   LucideShieldCheck,
   LucideUserRound,
@@ -17,10 +25,12 @@ import {
 } from '@lucide/angular';
 
 import { ApiClientService } from './core/api-client.service';
+import { reportNavigationFailure } from './core/navigation-result';
 import { Wallet } from './core/models';
 import { NotificationRealtimeService } from './core/notification-realtime.service';
 import { SessionService } from './core/session.service';
 import { WorkspaceStoreService } from './core/workspace-store.service';
+import { MobileNavigation } from './shared/mobile-navigation/mobile-navigation';
 
 @Component({
   selector: 'app-root',
@@ -28,6 +38,7 @@ import { WorkspaceStoreService } from './core/workspace-store.service';
     RouterOutlet,
     RouterLink,
     RouterLinkActive,
+    MobileNavigation,
     LucideBoxes,
     LucideBell,
     LucideClipboardList,
@@ -36,24 +47,40 @@ import { WorkspaceStoreService } from './core/workspace-store.service';
     LucideLayoutDashboard,
     LucideLogOut,
     LucideMailCheck,
-    LucideRefreshCw,
     LucideSettings2,
     LucideShieldCheck,
     LucideUserRound,
     LucideWalletCards,
   ],
   templateUrl: './app.html',
-  styleUrl: './app.scss',
+  styleUrls: ['./app.scss', './app-mobile.scss'],
 })
 export class App implements OnInit {
   readonly session = inject(SessionService);
   readonly api = inject(ApiClientService);
   readonly notificationRealtime = inject(NotificationRealtimeService);
   readonly router = inject(Router);
+  private readonly currentRoute = toSignal(
+    this.router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects),
+    ),
+    { initialValue: this.router.url },
+  );
+  readonly isAccountAccessRoute = computed(() => {
+    const segments = this.router.parseUrl(this.currentRoute()).root.children[PRIMARY_OUTLET]
+      ?.segments;
+    return (
+      segments?.length === 2 &&
+      segments[0].path === 'auth' &&
+      ['reset-password', 'verify-email'].includes(segments[1].path)
+    );
+  });
   readonly store = inject(WorkspaceStoreService);
   private readonly apiWallet = signal<Wallet | null>(null);
   private readonly apiWalletUnavailable = signal(false);
   private walletLoadKey: string | null = null;
+  readonly sessionError = signal<string | null>(null);
 
   readonly unreadNotifications = computed(() =>
     this.session.mode() === 'demo'
@@ -125,6 +152,9 @@ export class App implements OnInit {
   });
 
   constructor() {
+    effect(() => {
+      if (this.api.authExpired()) this.navigateToAuth();
+    });
     this.router.events.subscribe(() => this.revealActiveNav());
 
     effect(() => {
@@ -175,7 +205,11 @@ export class App implements OnInit {
   }
 
   resetSession(): void {
-    this.session.logout().subscribe(() => this.router.navigate(['/auth']));
+    this.sessionError.set(null);
+    this.session.logout().subscribe({
+      next: () => this.navigateToAuth(),
+      error: () => this.sessionError.set('Logout belum berhasil. Periksa koneksi dan coba lagi.'),
+    });
   }
 
   private scrollNav(): void {
@@ -187,5 +221,13 @@ export class App implements OnInit {
 
     navigation.scrollLeft =
       activeLink.offsetLeft - (navigation.clientWidth - activeLink.offsetWidth) / 2;
+  }
+
+  private navigateToAuth(): void {
+    reportNavigationFailure(this.router.navigate(['/auth']), () => {
+      this.sessionError.set(
+        'Halaman masuk belum dapat dibuka. Muat ulang halaman untuk melanjutkan.',
+      );
+    });
   }
 }

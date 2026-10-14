@@ -1,7 +1,5 @@
-const prisma = require('../config/prisma');
 const HttpError = require('../utils/http-error');
-const { serializeUser, userWithRolesInclude } = require('../modules/auth/auth.serializer');
-const { verifyAccessToken } = require('../modules/auth/token.service');
+const { authenticateAccessToken } = require('../modules/auth/auth-session.service');
 
 function getBearerToken(req) {
   const authorization = req.get('authorization');
@@ -19,7 +17,7 @@ function getBearerToken(req) {
   return token;
 }
 
-async function authenticate(req, res, next) {
+async function authenticateRequest(req, res, next, allowEnrollment) {
   try {
     const token = getBearerToken(req);
 
@@ -27,25 +25,11 @@ async function authenticate(req, res, next) {
       throw new HttpError(401, 'Access token is required');
     }
 
-    const payload = verifyAccessToken(token);
-    const user = await prisma.user.findUnique({
-      where: {
-        id: payload.sub
-      },
-      include: userWithRolesInclude
-    });
-
-    if (!user) {
-      throw new HttpError(401, 'Invalid access token');
-    }
-
-    if (user.status !== 'ACTIVE') {
-      throw new HttpError(403, 'User account is not active');
-    }
-
-    req.user = serializeUser(user);
+    const { user, sessionId } = await authenticateAccessToken(token, { allowEnrollment });
+    req.user = user;
     req.auth = {
       userId: user.id,
+      sessionId,
       roles: req.user.roles
     };
 
@@ -59,7 +43,11 @@ async function authenticate(req, res, next) {
   }
 }
 
+const authenticate = (req, res, next) => authenticateRequest(req, res, next, false);
+const authenticateMfaEnrollment = (req, res, next) => authenticateRequest(req, res, next, true);
+
 authenticate.contractAuthentication = 'BEARER';
+authenticateMfaEnrollment.contractAuthentication = 'BEARER';
 
 function authorizeRoles(...allowedRoles) {
   const middleware = (req, res, next) => {
@@ -82,5 +70,6 @@ function authorizeRoles(...allowedRoles) {
 
 module.exports = {
   authenticate,
+  authenticateMfaEnrollment,
   authorizeRoles
 };

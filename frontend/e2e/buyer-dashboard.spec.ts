@@ -37,7 +37,7 @@ test('buyer dashboard continues real account activity', async ({ page }, testInf
 
   await expect(page.getByRole('heading', { level: 1, name: /Selamat datang/ })).toBeVisible();
   await expect(page.locator('.buyer-resume')).toBeVisible();
-  await expect(page.getByText('Saldo wallet simulasi')).toBeVisible();
+  await expect(page.getByText('Saldo wallet')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Pilih cara mendapatkan layanan' })).toBeVisible();
   const transactionChoices = page.locator('.buyer-start');
   await expect(transactionChoices.getByRole('link', { name: /Sewa langsung/ })).toHaveAttribute(

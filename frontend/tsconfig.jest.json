@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/jest",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "target": "ES2016",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "isolatedModules": true
+  },
+  "include": ["src/**/*.d.ts", "src/**/*.spec.ts", "quality-tests/jest-setup.ts"]
+}

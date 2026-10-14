@@ -188,7 +188,9 @@ test('guest sees authentication before marketplace content', async ({ page }, te
     page.getByRole('img', { name: 'Operasional layanan logistik di Imani Marketplace' }),
   ).toBeVisible();
   await expect(page.locator('.brand-mark')).toHaveCount(0);
-  await expect(page.getByText('Sistem siap digunakan')).toBeVisible();
+  if (!testInfo.project.name.includes('mobile')) {
+    await expect(page.getByText('Sistem siap digunakan')).toBeVisible();
+  }
   await expect(page.getByRole('tab', { name: 'Masuk', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
@@ -272,6 +274,9 @@ test.describe('buyer rental journey', () => {
     );
 
     await page.getByRole('button', { name: /Heavy Equipment Rental/ }).click();
+    if (testInfo.project.name.includes('mobile')) {
+      await page.getByRole('button', { name: /^Filter/ }).click();
+    }
     await expect(
       page.getByRole('heading', { name: 'Spesifikasi Heavy Equipment Rental' }),
     ).toBeVisible();
@@ -426,7 +431,7 @@ test.describe('buyer rental journey', () => {
 
     await expect(page).toHaveURL(new RegExp(`/checkout/rentals/${JOURNEY_RENTAL_ID}$`));
     await expect(page.getByRole('heading', { name: 'Pesanan sewa langsung' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Pilih pembayaran simulasi' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Pilih pembayaran' })).toBeVisible();
     await page.getByRole('button', { name: 'Bayar sekarang' }).click();
     await page.getByRole('button', { name: 'Konfirmasi dan bayar' }).click();
 
@@ -440,7 +445,7 @@ test.describe('buyer rental journey', () => {
     );
     await expect(page.getByRole('heading', { name: 'Status pesanan' })).toBeVisible();
     await expect(
-      page.getByText('Pembayaran simulasi berhasil. Booking Anda sudah dikonfirmasi.'),
+      page.getByText('Pembayaran berhasil. Booking Anda sudah dikonfirmasi.'),
     ).toBeVisible();
     await expect(page.locator('.order-status')).toHaveText('Dikonfirmasi');
     await expect(page.locator('.order-flow li.active')).toContainText('Pemenuhan');
@@ -461,7 +466,7 @@ test.describe('buyer rental journey', () => {
     await expect(page.getByText('Batas pembayaran')).toBeVisible();
     await expect(page.getByText('Saldo mencukupi')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Bayar sekarang' })).toBeEnabled();
-    await expect(page.getByText('Transaksi ini hanya simulasi')).toBeVisible();
+    await expect(page.locator('.simulation-note')).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
     await capture(page, testInfo.outputPath('rental-checkout.png'));
   });

@@ -97,7 +97,7 @@
         </span>
         <div>
           <strong>Pembayaran</strong>
-          <small>{{ isPaid() ? 'Sudah dikonfirmasi' : 'Wallet simulasi' }}</small>
+          <small>{{ isPaid() ? 'Sudah dikonfirmasi' : 'Wallet' }}</small>
         </div>
       </li>
       <li
@@ -338,19 +338,12 @@
               {{ orderActionBusy() === 'CANCEL' ? 'Memproses...' : 'Batalkan pesanan' }}
             </button>
           }
-
-          <div class="simulation-note">
-            <svg lucideShieldCheck size="16"></svg>
-            <span
-              >Pembayaran pada prototype ini hanya simulasi dan tidak memindahkan uang nyata.</span
-            >
-          </div>
         } @else if (isBuyer()) {
           <div class="section-heading compact">
             <span><svg lucideWalletCards size="18"></svg></span>
             <div>
               <p>Pembayaran</p>
-              <h2>Wallet simulasi</h2>
+              <h2>Wallet</h2>
             </div>
           </div>
 
@@ -429,18 +422,13 @@
           } @else {
             <div class="payment-unavailable">Pembayaran tidak tersedia untuk pesanan ini.</div>
           }
-
-          <div class="simulation-note">
-            <svg lucideShieldCheck size="16"></svg>
-            <span>Transaksi ini hanya simulasi dan tidak memindahkan uang nyata.</span>
-          </div>
         } @else if (isSeller()) {
           <div class="seller-status">
             <span><svg lucideUserRound size="22"></svg></span>
             <p>Tindakan seller</p>
             @if (currentOrder.status === 'PENDING_PAYMENT') {
               <h2>Menunggu pembayaran buyer</h2>
-              <p>Jadwal akan aktif setelah pembayaran simulasi dikonfirmasi.</p>
+              <p>Jadwal akan aktif setelah pembayaran dikonfirmasi.</p>
             } @else if (currentOrder.status === 'CONFIRMED') {
               @if (completionReadiness().blockReason === 'SCHEDULE') {
                 <h2>Layanan masih terjadwal</h2>
@@ -519,13 +507,6 @@
               </div>
             }
           }
-
-          <div class="simulation-note">
-            <svg lucideShieldCheck size="16"></svg>
-            <span
-              >Pembayaran pada prototype ini hanya simulasi dan tidak memindahkan uang nyata.</span
-            >
-          </div>
         }
       </aside>
     </div>

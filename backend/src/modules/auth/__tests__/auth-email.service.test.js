@@ -90,6 +90,7 @@ describe('Auth email service', () => {
       host: 'smtp.example.com',
       port: 465,
       secure: true,
+      requireTLS: false,
       connectionTimeout: 10_000,
       socketTimeout: 20_000,
       auth: {
@@ -119,6 +120,30 @@ describe('Auth email service', () => {
       messageId: 'smtp-message-1',
       purpose: 'EMAIL_VERIFICATION'
     });
+  });
+
+  it('requires encrypted SMTP transport in public production', async () => {
+    const mailer = {
+      createTransport: jest.fn().mockReturnValue({ sendMail: jest.fn().mockResolvedValue({}) })
+    };
+    const service = createAuthEmailService(
+      createConfig({
+        nodeEnv: 'production',
+        deploymentProfile: 'public',
+        mailProvider: 'smtp',
+        smtpHost: 'smtp.example.com'
+      }),
+      mailer
+    );
+    await service.sendPasswordReset({
+      to: 'buyer@example.com',
+      name: 'Buyer',
+      token: 'opaque',
+      expiresAt: new Date(Date.now() + 60_000)
+    });
+    expect(mailer.createTransport).toHaveBeenCalledWith(
+      expect.objectContaining({ requireTLS: true, secure: false })
+    );
   });
 
   it('escapes a user name before inserting it into HTML email', () => {

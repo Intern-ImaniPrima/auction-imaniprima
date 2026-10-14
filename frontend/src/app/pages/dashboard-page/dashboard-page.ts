@@ -9,7 +9,7 @@ import {
   LucideClipboardList,
   LucideGavel,
   LucideHandshake,
-  LucideRefreshCw,
+  LucideImage,
   LucideShieldCheck,
   LucideWalletCards,
 } from '@lucide/angular';
@@ -17,6 +17,7 @@ import { catchError, finalize, forkJoin, map, of, switchMap } from 'rxjs';
 
 import { AdminApiService } from '../../core/admin-api.service';
 import { FinanceApiService } from '../../core/finance-api.service';
+import { listingThumbnailUrl } from '../../core/listing-media';
 import { MarketApiService } from '../../core/market-api.service';
 import {
   AdminDashboardSummary,
@@ -59,12 +60,17 @@ interface BuyerActivity {
     LucideClipboardList,
     LucideGavel,
     LucideHandshake,
-    LucideRefreshCw,
+    LucideImage,
     LucideShieldCheck,
     LucideWalletCards,
   ],
   templateUrl: './dashboard-page.html',
-  styleUrls: ['./dashboard-page.scss', './dashboard-buyer.scss'],
+  styleUrls: [
+    './dashboard-page.scss',
+    './dashboard-buyer.scss',
+    './dashboard-mobile.scss',
+    './dashboard-seller-listings.scss',
+  ],
 })
 export class DashboardPage implements OnInit {
   readonly session = inject(SessionService);
@@ -76,6 +82,7 @@ export class DashboardPage implements OnInit {
   private readonly sellerApi = inject(SellerApiService);
 
   readonly sellerApiAssets = signal<Asset[]>([]);
+  readonly failedThumbnailUrls = signal(new Set<string>());
   readonly sellerApiAuctions = signal<Auction[]>([]);
   readonly sellerApiAvailabilities = signal<Availability[]>([]);
   readonly sellerApiOrders = signal<Order[]>([]);
@@ -396,6 +403,16 @@ export class DashboardPage implements OnInit {
     };
 
     return labels[status] || status;
+  }
+
+  listingThumbnail(asset: Asset): string | null {
+    const url = listingThumbnailUrl(asset);
+    return url && !this.failedThumbnailUrls().has(url) ? url : null;
+  }
+
+  markThumbnailBroken(asset: Asset): void {
+    const url = listingThumbnailUrl(asset);
+    if (url) this.failedThumbnailUrls.update((urls) => new Set([...urls, url]));
   }
 
   assetStatusLabel(status: string): string {

@@ -7,16 +7,6 @@
       <h1>{{ pageTitle() }}</h1>
       <p>{{ pageSubtitle() }}</p>
     </div>
-    <button
-      type="button"
-      class="refresh-button"
-      title="Muat ulang pesanan"
-      aria-label="Muat ulang pesanan"
-      [disabled]="loading()"
-      (click)="load()"
-    >
-      <svg lucideRefreshCw size="19"></svg>
-    </button>
   </header>
 
   @if (notice()) {
@@ -47,7 +37,6 @@
       <div class="overview-copy">
         <span>Ringkasan transaksi</span>
         <strong>{{ overview().total }} pesanan tercatat</strong>
-        <small>Pembayaran pada prototype menggunakan wallet simulasi.</small>
       </div>
       <dl class="overview-metrics">
         <div class="attention">
@@ -290,7 +279,11 @@
               }
 
               @if (detailRoute(item); as route) {
-                <a [routerLink]="route" class="detail-link" [class.primary]="canPay(item)">
+                <a
+                  [routerLink]="route"
+                  class="detail-link"
+                  [class.primary]="canPay(item) || needsSellerReadiness(item)"
+                >
                   @if (canPay(item)) {
                     <svg lucideCreditCard size="17"></svg>
                     Bayar sekarang

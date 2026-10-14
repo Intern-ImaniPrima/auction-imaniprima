@@ -1,6 +1,7 @@
-const { AVAILABILITY_STATUSES } = require('../../constants/assets');
+const { ASSET_STATUSES, AVAILABILITY_STATUSES } = require('../../constants/assets');
 const HttpError = require('../../utils/http-error');
 const { isRetryableTransactionError } = require('../../utils/transaction-lock');
+const { assertOperatingRange } = require('./operating-hours');
 
 const AVAILABILITY_OVERLAP_CONSTRAINT = 'asset_availabilities_no_active_schedule_overlap';
 
@@ -38,7 +39,8 @@ function buildRemainderData(availability, startAt, endAt) {
     endAt,
     priceAmount: availability.priceAmount,
     currency: availability.currency,
-    notes: availability.notes || null
+    notes: availability.notes || null,
+    ...(availability.operatingHours ? { operatingHours: availability.operatingHours } : {})
   };
 }
 
@@ -50,6 +52,7 @@ async function reserveAvailabilityRange(
   conflictMessage = 'Availability is no longer available'
 ) {
   assertRangeInsideAvailability(availability, startAt, endAt);
+  assertOperatingRange(availability.operatingHours, startAt, endAt);
 
   try {
     const isFullRange =
@@ -99,6 +102,88 @@ async function reserveAvailabilityRange(
   }
 }
 
-module.exports = {
-  reserveAvailabilityRange
-};
+async function reserveReverseOfferRange(tx, asset, startAt, endAt, currency) {
+  const conflictMessage =
+    'Jadwal penawaran tidak lagi tersedia. Pilih penawaran lain atau minta Seller memperbarui jadwal.';
+  const locked = await tx.$queryRaw`
+    SELECT "id", "owner_id" AS "ownerId", "category_id" AS "categoryId", "status"
+    FROM "assets" WHERE "id" = CAST(${asset.id} AS uuid) FOR UPDATE
+  `;
+  if (
+    locked.length !== 1 ||
+    locked[0].ownerId !== asset.ownerId ||
+    locked[0].categoryId !== asset.categoryId ||
+    locked[0].status !== ASSET_STATUSES.ACTIVE
+  ) {
+    throw new HttpError(
+      409,
+      'Listing penawaran berubah atau tidak lagi aktif. Tinjau kembali sebelum memilih.'
+    );
+  }
+  const covering = await tx.assetAvailability.findFirst({
+    where: {
+      assetId: asset.id,
+      status: AVAILABILITY_STATUSES.AVAILABLE,
+      startAt: { lte: startAt },
+      endAt: { gte: endAt }
+    },
+    orderBy: { startAt: 'desc' }
+  });
+  if (covering) return reserveAvailabilityRange(tx, covering, startAt, endAt, conflictMessage);
+
+  // A bid commits supply without requiring a public calendar first. Preserve every
+  // existing rule and outside remainder when consolidating partial open windows.
+  try {
+    const overlaps = await tx.assetAvailability.findMany({
+      where: {
+        assetId: asset.id,
+        status: {
+          in: [AVAILABILITY_STATUSES.AVAILABLE, AVAILABILITY_STATUSES.RESERVED, AVAILABILITY_STATUSES.BLOCKED]
+        },
+        startAt: { lt: endAt },
+        endAt: { gt: startAt }
+      }
+    });
+    for (const slot of overlaps) {
+      if (slot.status !== AVAILABILITY_STATUSES.AVAILABLE) throw new HttpError(409, conflictMessage);
+      assertOperatingRange(slot.operatingHours, startAt, endAt);
+    }
+    const rules = overlaps.filter((slot) => slot.operatingHours).map((slot) => slot.operatingHours);
+    if (new Set(rules.map((rule) => JSON.stringify(rule))).size > 1) {
+      throw new HttpError(409, 'Seller perlu menyamakan aturan jam operasional untuk rentang penawaran ini.');
+    }
+    const defaultRate = asset.defaultPriceAmount ?? asset.metadata?.rentalPricing?.unitPriceAmount ?? null;
+    const rates = new Set(overlaps.map((slot) => String(slot.priceAmount ?? defaultRate)));
+    if (rates.size > 1 || overlaps.some((slot) => slot.currency && slot.currency !== currency)) {
+      throw new HttpError(409, 'Seller perlu menyamakan tarif kalender pada rentang penawaran ini.');
+    }
+    for (const slot of overlaps) {
+      const retired = await tx.assetAvailability.updateMany({
+        where: { id: slot.id, status: AVAILABILITY_STATUSES.AVAILABLE, updatedAt: slot.updatedAt },
+        data: { status: AVAILABILITY_STATUSES.CANCELLED }
+      });
+      if (retired.count !== 1) throw new HttpError(409, conflictMessage);
+      if (slot.startAt < startAt) {
+        await tx.assetAvailability.create({ data: buildRemainderData(slot, slot.startAt, startAt) });
+      }
+      if (slot.endAt > endAt) {
+        await tx.assetAvailability.create({ data: buildRemainderData(slot, endAt, slot.endAt) });
+      }
+    }
+    return await tx.assetAvailability.create({
+      data: {
+        assetId: asset.id,
+        status: AVAILABILITY_STATUSES.RESERVED,
+        startAt,
+        endAt,
+        priceAmount: overlaps[0]?.priceAmount ?? defaultRate,
+        currency,
+        ...(rules[0] ? { operatingHours: rules[0] } : {})
+      }
+    });
+  } catch (error) {
+    return rethrowReservationError(error, conflictMessage);
+  }
+}
+
+module.exports = { reserveAvailabilityRange, reserveReverseOfferRange };

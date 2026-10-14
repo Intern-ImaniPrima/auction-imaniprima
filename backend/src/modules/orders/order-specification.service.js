@@ -130,7 +130,8 @@ function serializeAvailability(availability) {
     endAt: dateToIso(availability.endAt),
     priceAmount: decimalToNumber(availability.priceAmount),
     currency: availability.currency,
-    notes: availability.notes || null
+    notes: availability.notes || null,
+    ...(availability.operatingHours ? { operatingHours: availability.operatingHours } : {})
   };
 }
 
@@ -138,6 +139,7 @@ function buildOrderSpecificationSnapshot({
   listing = null,
   serviceRequest = null,
   availability = null,
+  offer = null,
   capturedAt = new Date()
 }) {
   return {
@@ -145,7 +147,8 @@ function buildOrderSpecificationSnapshot({
     capturedAt: dateToIso(capturedAt),
     listing: serializeListing(listing),
     request: serializeServiceRequest(serviceRequest),
-    availability: serializeAvailability(availability)
+    availability: serializeAvailability(availability),
+    ...(offer ? { offer: cloneJson(offer) } : {})
   };
 }
 

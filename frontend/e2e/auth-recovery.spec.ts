@@ -46,7 +46,7 @@ test('user requests a development reset link and creates a new password', async 
     resetRequests += 1;
     expect(route.request().postDataJSON()).toEqual({
       token: RESET_TOKEN,
-      password: 'PasswordBaru2026',
+      password: 'PasswordBaru2026!',
     });
     await route.fulfill({
       json: apiData({ reset: true }),
@@ -72,8 +72,8 @@ test('user requests a development reset link and creates a new password', async 
   await page.getByRole('link', { name: 'Buka tautan uji' }).click();
   await expect(page).toHaveURL(new RegExp(`/auth/reset-password\\?token=${RESET_TOKEN}$`));
 
-  await page.getByLabel('Password baru', { exact: true }).fill('PasswordBaru2026');
-  await page.getByLabel('Konfirmasi password', { exact: true }).fill('PasswordBaru2026');
+  await page.getByLabel('Password baru', { exact: true }).fill('PasswordBaru2026!');
+  await page.getByLabel('Konfirmasi password', { exact: true }).fill('PasswordBaru2026!');
   await page.getByRole('button', { name: 'Tampilkan password baru' }).click();
   await expect(page.getByLabel('Password baru', { exact: true })).toHaveAttribute('type', 'text');
   await expect(page.getByLabel('Konfirmasi password', { exact: true })).toHaveAttribute(

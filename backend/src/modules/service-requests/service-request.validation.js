@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { addressSchema } = require('../regions/region.service');
 
 const { ASSET_TYPES } = require('../../constants/assets');
 const { SERVICE_REQUEST_STATUSES } = require('../../constants/service-requests');
@@ -25,6 +26,9 @@ const requestedAttributeValueSchema = z.object({
   categoryAttributeId: z.string().uuid(),
   value: z.union([z.string(), z.number(), z.boolean(), z.record(z.string(), z.unknown())])
 });
+const metadataSchema = z.record(z.string(), z.unknown()).refine((value) => !('address' in value), {
+  message: 'Use the address field'
+});
 
 const createServiceRequestSchema = z
   .object({
@@ -33,13 +37,14 @@ const createServiceRequestSchema = z
     title: z.string().trim().min(3).max(180),
     description: z.string().trim().min(2).max(1000).optional(),
     originLocation: z.string().trim().min(2).max(180).optional(),
+    address: addressSchema.optional(),
     destinationLocation: z.string().trim().min(2).max(180).optional(),
     startAt: z.coerce.date(),
     endAt: z.coerce.date(),
     maxBudget: z.coerce.number().positive().max(999999999999.99).optional(),
     currency: z.string().trim().length(3).transform(normalizeCurrency).optional(),
     status: z.enum(createStatusValues).default(SERVICE_REQUEST_STATUSES.DRAFT),
-    metadata: z.record(z.string(), z.unknown()).optional(),
+    metadata: metadataSchema.optional(),
     requestedAttributeValues: z.array(requestedAttributeValueSchema).max(80).optional()
   })
   .superRefine(validateDateRange);
@@ -51,12 +56,13 @@ const updateServiceRequestSchema = z
     title: z.string().trim().min(3).max(180).optional(),
     description: z.string().trim().min(2).max(1000).nullable().optional(),
     originLocation: z.string().trim().min(2).max(180).nullable().optional(),
+    address: addressSchema.optional(),
     destinationLocation: z.string().trim().min(2).max(180).nullable().optional(),
     startAt: z.coerce.date().optional(),
     endAt: z.coerce.date().optional(),
     maxBudget: z.coerce.number().positive().max(999999999999.99).nullable().optional(),
     currency: z.string().trim().length(3).transform(normalizeCurrency).optional(),
-    metadata: z.record(z.string(), z.unknown()).nullable().optional(),
+    metadata: metadataSchema.nullable().optional(),
     requestedAttributeValues: z.array(requestedAttributeValueSchema).max(80).optional()
   })
   .refine((value) => Object.keys(value).length > 0, {

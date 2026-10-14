@@ -47,7 +47,7 @@ describe('Auth routes', () => {
     const response = await request(app).post('/api/v1/auth/register').send({
       name: 'Test User',
       email: 'TEST@EXAMPLE.COM',
-      password: 'password123'
+      password: 'Abcd12!?'
     });
 
     expect(response.status).toBe(201);
@@ -57,7 +57,7 @@ describe('Auth routes', () => {
     expect(authService.register).toHaveBeenCalledWith({
       name: 'Test User',
       email: 'test@example.com',
-      password: 'password123',
+      password: 'Abcd12!?',
       role: ROLES.BUYER
     });
   });

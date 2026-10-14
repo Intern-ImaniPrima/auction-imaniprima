@@ -1,9 +1,11 @@
 const authService = require('./auth.service');
 const { successResponse } = require('../../utils/api-response');
+const { setBrowserSession, clearBrowserSession } = require('./browser-session');
 
 async function register(req, res, next) {
   try {
-    const data = await authService.register(req.body);
+    let data = await authService.register(req.body);
+    if (req.browserSession) data = setBrowserSession(res, data);
 
     return successResponse(res, {
       statusCode: 201,
@@ -17,10 +19,11 @@ async function register(req, res, next) {
 
 async function login(req, res, next) {
   try {
-    const data = await authService.login(req.body);
+    let data = await authService.login(req.body);
+    if (req.browserSession && data.tokens) data = setBrowserSession(res, data);
 
     return successResponse(res, {
-      message: 'Login successful',
+      message: data.mfaRequired ? 'Second authentication factor required' : 'Login successful',
       data
     });
   } catch (error) {
@@ -30,10 +33,29 @@ async function login(req, res, next) {
 
 async function refresh(req, res, next) {
   try {
-    const data = await authService.refresh(req.body);
+    let data = await authService.refresh(req.body);
+    if (req.browserSession) data = setBrowserSession(res, data);
 
     return successResponse(res, {
       message: 'Token refreshed successfully',
+      data
+    });
+  } catch (error) {
+    if (req.browserSession && error.statusCode === 401) clearBrowserSession(res);
+    return next(error);
+  }
+}
+
+async function logout(req, res, next) {
+  try {
+    const data =
+      req.browserSession && !req.browserRefreshToken
+        ? { revoked: false }
+        : await authService.logout(req.body);
+    if (req.browserSession) clearBrowserSession(res);
+
+    return successResponse(res, {
+      message: 'Logout successful',
       data
     });
   } catch (error) {
@@ -41,15 +63,12 @@ async function refresh(req, res, next) {
   }
 }
 
-async function logout(req, res, next) {
+async function resume(req, res, next) {
   try {
-    const data = await authService.logout(req.body);
-
-    return successResponse(res, {
-      message: 'Logout successful',
-      data
-    });
+    const data = await authService.resumeBrowserSession({ refreshToken: req.browserRefreshToken });
+    return successResponse(res, { message: 'Browser session restored', data });
   } catch (error) {
+    if (error.statusCode === 401) clearBrowserSession(res);
     return next(error);
   }
 }
@@ -114,5 +133,6 @@ module.exports = {
   refresh,
   register,
   requestEmailVerification,
-  resetPassword
+  resetPassword,
+  resume
 };

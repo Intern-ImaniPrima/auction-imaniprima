@@ -10,8 +10,9 @@ import type {
   Wallet,
 } from '../src/app/core/models';
 import { environment } from '../src/environments/environment.e2e';
+import { ensureWalletBalance, findFreeWindow } from './support/live-fixtures';
 
-const API = environment.apiBaseUrl;
+const API = process.env['E2E_API_BASE_URL'] || environment.apiBaseUrl;
 const PASSWORD = 'ImaniPrima@2026';
 const LISTING_ID = '20000000-0000-4000-8000-000000000003';
 const LISTING_NAME = 'Priority Cargo Van Service';
@@ -83,8 +84,12 @@ test('buyer completes a real direct booking and wallet payment', async ({ page }
   const conflictBuyerAccount = isMobile ? 'buyer1' : 'buyer2';
   const sellerSession = await apiLogin(page, 'vendor2');
   const sellerHeaders = authHeaders(sellerSession);
-  const slotStart = roundUpToHalfHour(
-    new Date(Date.now() + (isMobile ? 110 : 32) * 60 * 60 * 1000),
+  const slotStart = await findFreeWindow(
+    page.request,
+    API,
+    [{ assetId: LISTING_ID, headers: sellerHeaders }],
+    roundUpToHalfHour(new Date(Date.now() + (isMobile ? 110 : 32) * 60 * 60 * 1000)),
+    30 * 60 * 60 * 1000,
   );
   const slotEnd = new Date(slotStart.getTime() + 30 * 60 * 60 * 1000);
   const availability = await data<Availability>(
@@ -103,9 +108,7 @@ test('buyer completes a real direct booking and wallet payment', async ({ page }
 
   const buyerSession = await loginBuyer(page, buyerAccount);
   const buyerHeaders = authHeaders(buyerSession);
-  const walletBefore = await data<Wallet>(
-    await page.request.get(`${API}/wallet/me`, { headers: buyerHeaders }),
-  );
+  const walletBefore = await ensureWalletBalance(page.request, API, buyerHeaders, PRICE_PER_DAY);
 
   const listing = page.locator('article.listing-card').filter({ hasText: LISTING_NAME });
   await expect(listing).toBeVisible();
@@ -164,7 +167,7 @@ test('buyer completes a real direct booking and wallet payment', async ({ page }
   await expect(page).toHaveURL(new RegExp(`/orders/rentals/${rental.id}\\?payment=success$`));
   await expect(page.locator('.order-status')).toHaveText('Dikonfirmasi');
   await expect(
-    page.getByText('Pembayaran simulasi berhasil. Booking Anda sudah dikonfirmasi.'),
+    page.getByText('Pembayaran berhasil. Booking Anda sudah dikonfirmasi.'),
   ).toBeVisible();
 
   const [savedRental, walletAfter, receipt, timeline, sellerSlots] = await Promise.all([

@@ -1,0 +1,187 @@
+@media (max-width: 760px) {
+  :host-context(.app-shell) {
+    .home-page:is(.seller-home, .admin-home) {
+      gap: 24px;
+    }
+    .home-page:is(.seller-home, .admin-home) .home-header {
+      flex-direction: row;
+      gap: 12px;
+    }
+    .home-page:is(.seller-home, .admin-home) .home-header h1 {
+      font-size: 23px;
+      line-height: 1.3;
+    }
+    .home-header .eyebrow,
+    .home-header > div > p:last-child,
+    .header-actions > a {
+      display: none;
+    }
+    .header-actions {
+      display: block;
+    }
+    .seller-day-brief {
+      min-height: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      gap: 18px;
+    }
+    .day-priority {
+      padding: 0;
+      border: 0;
+      color: var(--ui-ink);
+      background: transparent;
+    }
+    .day-priority > p,
+    .day-priority > span,
+    .day-priority > a {
+      display: none;
+    }
+    .day-priority h2 {
+      margin: 0;
+      color: var(--ui-ink);
+      font-size: 18px;
+    }
+    .priority-queue {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: auto;
+      border: 0;
+      gap: 12px;
+      padding: 0;
+      background: transparent;
+    }
+    .priority-queue > a {
+      display: flex;
+      min-height: 128px;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: space-between;
+      border: 1px solid var(--ui-border);
+      border-radius: 6px;
+      padding: 16px;
+      background: var(--ui-surface);
+      color: var(--ui-ink);
+      gap: 14px;
+    }
+    .priority-queue > a > span {
+      width: auto;
+      height: auto;
+      background: transparent;
+    }
+    .priority-queue > a > svg,
+    .priority-queue small {
+      display: none;
+    }
+    .priority-queue strong {
+      color: var(--ui-ink);
+      white-space: normal;
+      font-size: 15px;
+      line-height: 1.45;
+    }
+    .supply-health {
+      border: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--ui-text-secondary);
+    }
+    .supply-health > p,
+    .supply-health > a {
+      display: none;
+    }
+    .supply-health > div {
+      margin: 0;
+      display: flex;
+      gap: 20px;
+    }
+    .supply-health strong {
+      font-size: 18px;
+      color: var(--ui-ink);
+    }
+    .supply-health > div span {
+      color: var(--ui-text-secondary);
+      font-size: 13px;
+    }
+    .admin-command {
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+    }
+    .admin-priority {
+      padding: 0;
+      background: transparent;
+      color: var(--ui-ink);
+    }
+    .admin-priority > p:first-child,
+    .admin-priority-copy,
+    .admin-context-strip,
+    .admin-home .work-section {
+      display: none;
+    }
+    .admin-priority-heading :is(strong, span) {
+      color: var(--ui-ink);
+    }
+    .admin-priority-links {
+      margin-top: 18px;
+      gap: 0;
+    }
+    .admin-priority-links a {
+      min-height: 58px;
+      padding-inline: 0;
+      border: 0;
+      border-bottom: 1px solid var(--ui-border);
+      border-radius: 0;
+      background: transparent;
+      color: var(--ui-ink);
+    }
+    .admin-priority-links a strong {
+      background: var(--ui-mint);
+      color: var(--ui-brand);
+    }
+    .admin-pulse {
+      margin-top: 24px;
+      border: 0;
+      padding: 0;
+    }
+    .admin-pulse header > div > p {
+      display: none;
+    }
+    .admin-pulse h2 {
+      font-size: 18px;
+    }
+    .seller-home .work-section {
+      display: none;
+    }
+    .latest-section,
+    .opportunity-section {
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+    }
+    .latest-section > header,
+    .opportunity-section > header {
+      padding: 0 0 14px;
+      gap: 12px;
+    }
+    .latest-section header p,
+    .opportunity-section header p {
+      display: none;
+    }
+    .latest-section h2,
+    .opportunity-section h2 {
+      font-size: 18px;
+    }
+    .listing-rows,
+    .auction-rows {
+      padding: 0;
+    }
+    .listing-rows article,
+    .auction-rows article {
+      border: 0;
+      border-bottom: 1px solid var(--ui-border);
+      border-radius: 0;
+      padding: 16px 0;
+      background: transparent;
+    }
+  }
+}

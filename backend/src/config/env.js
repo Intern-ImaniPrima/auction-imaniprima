@@ -5,11 +5,29 @@ dotenv.config();
 
 const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
+  deploymentProfile: process.env.DEPLOYMENT_PROFILE || 'public',
   port: Number(process.env.PORT || 3000),
   trustProxyHops: Number(process.env.TRUST_PROXY_HOPS || 0),
   databaseUrl: process.env.DATABASE_URL,
   jwtAccessSecret: process.env.JWT_ACCESS_SECRET,
   jwtRefreshSecret: process.env.JWT_REFRESH_SECRET,
+  jwtIssuer: process.env.JWT_ISSUER || 'imani-marketplace',
+  jwtAccessAudience: process.env.JWT_ACCESS_AUDIENCE || 'imani-marketplace-api',
+  jwtRefreshAudience: process.env.JWT_REFRESH_AUDIENCE || 'imani-marketplace-refresh',
+  corsAllowedOrigins: process.env.CORS_ALLOWED_ORIGINS || null,
+  authLockTimeoutMs: Number(process.env.AUTH_LOCK_TIMEOUT_MS || 3000),
+  passwordBreachProvider: process.env.PASSWORD_BREACH_PROVIDER || 'local',
+  passwordBreachTimeoutMs: Number(process.env.PASSWORD_BREACH_TIMEOUT_MS || 5000),
+  mfaAdminRequired:
+    process.env.MFA_ADMIN_REQUIRED === 'true' ||
+    (process.env.MFA_ADMIN_REQUIRED === undefined &&
+      process.env.NODE_ENV === 'production' &&
+      (process.env.DEPLOYMENT_PROFILE || 'public') === 'public'),
+  mfaEncryptionSecret:
+    process.env.MFA_ENCRYPTION_SECRET ||
+    (process.env.NODE_ENV !== 'production' || process.env.DEPLOYMENT_PROFILE === 'local-uat'
+      ? process.env.AUTH_EMAIL_OUTBOX_ENCRYPTION_SECRET || process.env.JWT_REFRESH_SECRET
+      : null),
   accessTokenExpiresIn: process.env.ACCESS_TOKEN_EXPIRES_IN || '15m',
   refreshTokenExpiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN || '7d',
   emailVerificationTokenExpiresIn: process.env.EMAIL_VERIFICATION_TOKEN_EXPIRES_IN || '24h',
@@ -102,6 +120,12 @@ const env = {
   healthStorageTimeoutMs: Number(process.env.HEALTH_STORAGE_TIMEOUT_MS || 1000),
   shutdownTimeoutMs: Number(process.env.SHUTDOWN_TIMEOUT_MS || 10_000),
   storageProvider: process.env.STORAGE_PROVIDER || 'local',
+  uploadScanProvider: process.env.UPLOAD_SCAN_PROVIDER || 'disabled',
+  uploadScanHost: process.env.UPLOAD_SCAN_HOST || '127.0.0.1',
+  uploadScanPort: Number(process.env.UPLOAD_SCAN_PORT || 3310),
+  uploadScanTimeoutMs: Number(process.env.UPLOAD_SCAN_TIMEOUT_MS || 15000),
+  uploadScanMaxConcurrent: Number(process.env.UPLOAD_SCAN_MAX_CONCURRENT || 2),
+  uploadScanMaxSizeBytes: Number(process.env.UPLOAD_SCAN_MAX_SIZE_BYTES || 10485760),
   uploadRoot: process.env.UPLOAD_ROOT || path.resolve(process.cwd(), 'uploads'),
   storageSignedUrlExpiresInSeconds: Number(process.env.STORAGE_SIGNED_URL_EXPIRES_IN_SECONDS || 300),
   s3Bucket: process.env.S3_BUCKET || null,

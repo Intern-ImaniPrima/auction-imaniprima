@@ -14,9 +14,10 @@ import {
   LucidePlus,
   LucideRefreshCw,
   LucideSearch,
+  LucideSlidersHorizontal,
   LucideX,
 } from '@lucide/angular';
-import { Observable, catchError, finalize, forkJoin, map, of, switchMap } from 'rxjs';
+import { Observable, finalize, forkJoin, map, of, switchMap } from 'rxjs';
 
 import {
   BuyerRequestWorkspaceFacets,
@@ -36,6 +37,9 @@ import {
 } from '../../core/models';
 import { activeCategoryAttributes as selectActiveCategoryAttributes } from '../../core/category-attributes';
 import { BuyerRequestCard } from './buyer-request-card/buyer-request-card';
+import { AddressPicker } from '../../shared/address-picker/address-picker';
+import { DateTimeField } from '../../shared/date-time-field/date-time-field';
+import { RegionAddress, regionAddressLabel } from '../../core/region-address';
 
 type RequestFilter = 'ALL' | 'ACTIVE' | 'HISTORY' | 'BIDDING' | 'SELECTED' | ServiceRequestStatus;
 
@@ -57,6 +61,8 @@ function localDateTime(daysFromNow: number, hour: number): string {
 @Component({
   selector: 'app-buyer-requests-page',
   imports: [
+    AddressPicker,
+    DateTimeField,
     DatePipe,
     DecimalPipe,
     ReactiveFormsModule,
@@ -72,12 +78,26 @@ function localDateTime(daysFromNow: number, hour: number): string {
     LucidePlus,
     LucideRefreshCw,
     LucideSearch,
+    LucideSlidersHorizontal,
     LucideX,
   ],
   templateUrl: './buyer-requests-page.html',
-  styleUrl: './buyer-requests-page.scss',
+  styleUrls: ['./buyer-requests-page.scss', './buyer-requests-mobile.scss'],
 })
 export class BuyerRequestsPage implements OnInit, OnDestroy {
+  readonly address = signal<RegionAddress | null>(null);
+  readonly addressEdited = signal(false);
+  readonly hasDestination = signal(false);
+  setAddress(address: RegionAddress | null): void {
+    this.addressEdited.set(true);
+    this.address.set(address);
+    this.requestForm.controls.originLocation.setValue(address ? regionAddressLabel(address) : '');
+  }
+  toggleDestination(event: Event): void {
+    const enabled = (event.target as HTMLInputElement).checked;
+    this.hasDestination.set(enabled);
+    if (!enabled) this.requestForm.controls.destinationLocation.setValue('');
+  }
   readonly pageSize = 6;
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(MarketApiService);
@@ -95,6 +115,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   readonly error = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
   readonly query = signal('');
+  readonly mobileFiltersOpen = signal(false);
   readonly statusFilter = signal<RequestFilter>('ALL');
   readonly categoryFilter = signal('ALL');
   readonly sortMode = signal<RequestSort>('UPDATED_DESC');
@@ -148,7 +169,6 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     startAt: ['', Validators.required],
     endAt: ['', Validators.required],
     startingPrice: [0, [Validators.required, Validators.min(1)]],
-    bidStepAmount: [10000, [Validators.required, Validators.min(1)]],
     currency: ['IDR', [Validators.required, Validators.minLength(3), Validators.maxLength(3)]],
   });
 
@@ -278,6 +298,9 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   }
 
   openRequestForm(): void {
+    this.address.set(null);
+    this.addressEdited.set(false);
+    this.hasDestination.set(false);
     this.requestForm.reset({
       categoryId: '',
       title: '',
@@ -360,6 +383,10 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   createRequest(): void {
     this.requestFormSubmitted.set(true);
     this.requestForm.markAllAsTouched();
+    if (this.addressEdited() && !this.address()) {
+      this.error.set('Lengkapi wilayah dan alamat jalan sebelum menyimpan kebutuhan.');
+      return;
+    }
 
     const category = this.selectedCategory();
     if (this.requestForm.invalid || !category || !this.dynamicAttributesValid(category)) return;
@@ -400,6 +427,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
         title: value.title.trim(),
         description: value.description.trim(),
         originLocation: value.originLocation.trim() || undefined,
+        address: this.address() || undefined,
         destinationLocation: value.destinationLocation.trim() || undefined,
         startAt: startAt.toISOString(),
         endAt: endAt.toISOString(),
@@ -468,7 +496,6 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
       startAt: toLocalDateTime(auctionStart),
       endAt: toLocalDateTime(auctionEnd),
       startingPrice: request.maxBudget || 0,
-      bidStepAmount: 10000,
       currency: request.currency,
     });
     this.auctionFormSubmitted.set(false);
@@ -518,7 +545,6 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
         startAt: startAt.toISOString(),
         endAt: endAt.toISOString(),
         startingPrice: value.startingPrice,
-        bidStepAmount: value.bidStepAmount,
         currency: value.currency.toUpperCase(),
       })
       .pipe(finalize(() => this.action.set(null)))
@@ -597,9 +623,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
             })),
           }));
           this.winnerConfirmationId.set(null);
-          this.notice.set(
-            'Seller terpilih. Pesanan baru sudah dibuat dan menunggu pembayaran simulasi.',
-          );
+          this.notice.set('Seller terpilih. Pesanan baru sudah dibuat dan menunggu pembayaran.');
         },
         error: (error) => this.error.set(this.errorMessage(error, 'Pemenang belum dapat dipilih.')),
       });
@@ -731,7 +755,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
         GOOD: 'Baik',
         FAIR: 'Cukup',
       };
-      return labels[value] || value;
+      return labels[value] || value.replaceAll('_', ' ');
     }
     return String(value ?? '-');
   }
@@ -818,10 +842,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
 
     return forkJoin(
       auctions.map((auction) =>
-        this.api.listBids(auction.id).pipe(
-          map((result) => [auction.id, result.items] as const),
-          catchError(() => of([auction.id, []] as const)),
-        ),
+        this.api.listAllAuctionBids(auction.id).pipe(map((bids) => [auction.id, bids] as const)),
       ),
     ).pipe(map((entries) => Object.fromEntries(entries)));
   }

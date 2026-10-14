@@ -1,10 +1,16 @@
 const express = require('express');
 
 const authController = require('./auth.controller');
+const mfaController = require('./mfa.controller');
+const { browserTransport, requireBrowserSession } = require('./browser-session');
+const { authenticateMfaEnrollment } = require('../../middlewares/auth.middleware');
 const {
   confirmEmailVerificationSchema,
   forgotPasswordSchema,
   loginSchema,
+  mfaSetupSchema,
+  mfaConfirmSchema,
+  mfaChangeSchema,
   logoutSchema,
   refreshSchema,
   registerSchema,
@@ -12,13 +18,49 @@ const {
   resetPasswordSchema
 } = require('./auth.validation');
 const { validateBody } = require('../../middlewares/validate.middleware');
+const HttpError = require('../../utils/http-error');
 
 const router = express.Router();
 
-router.post('/register', validateBody(registerSchema), authController.register);
-router.post('/login', validateBody(loginSchema), authController.login);
-router.post('/refresh', validateBody(refreshSchema), authController.refresh);
-router.post('/logout', validateBody(logoutSchema), authController.logout);
+router.post('/register', browserTransport, validateBody(registerSchema), authController.register);
+router.post('/login', browserTransport, validateBody(loginSchema), authController.login);
+function cookieRefreshBody(req, res, next) {
+  if (req.browserSession) {
+    if (Object.keys(req.body || {}).length)
+      return next(new HttpError(400, 'Browser session payload must be empty'));
+    if (!req.browserRefreshToken) {
+      if (req.path === '/logout') return authController.logout(req, res, next);
+      return next(new HttpError(401, 'Browser session is not available'));
+    }
+    req.body = { refreshToken: req.browserRefreshToken || '' };
+  }
+  return next();
+}
+router.post('/session', browserTransport, requireBrowserSession, cookieRefreshBody, authController.resume);
+router.post(
+  '/refresh',
+  browserTransport,
+  cookieRefreshBody,
+  validateBody(refreshSchema),
+  authController.refresh
+);
+router.post(
+  '/logout',
+  browserTransport,
+  cookieRefreshBody,
+  validateBody(logoutSchema),
+  authController.logout
+);
+router.get('/mfa', authenticateMfaEnrollment, mfaController.status);
+router.post('/mfa/setup', authenticateMfaEnrollment, validateBody(mfaSetupSchema), mfaController.setup);
+router.post('/mfa/confirm', authenticateMfaEnrollment, validateBody(mfaConfirmSchema), mfaController.confirm);
+router.post('/mfa/disable', authenticateMfaEnrollment, validateBody(mfaChangeSchema), mfaController.disable);
+router.post(
+  '/mfa/recovery-codes',
+  authenticateMfaEnrollment,
+  validateBody(mfaChangeSchema),
+  mfaController.recoveryCodes
+);
 router.post(
   '/email-verification/request',
   validateBody(requestEmailVerificationSchema),

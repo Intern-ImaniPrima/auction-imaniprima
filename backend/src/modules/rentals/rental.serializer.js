@@ -74,6 +74,7 @@ function serializeAvailabilitySummary(availability) {
     priceAmount: decimalToNumber(availability.priceAmount),
     currency: availability.currency,
     notes: availability.notes,
+    operatingHours: availability.operatingHours || null,
     asset: serializeAssetSummary(availability.asset)
   };
 }
@@ -105,6 +106,8 @@ function serializeRentalOrder(rental) {
     specificationSnapshot: rental.specificationSnapshot || null,
     paymentExpiresAt: rental.paymentExpiresAt,
     confirmedAt: rental.confirmedAt,
+    sellerAcknowledgedAt: rental.sellerAcknowledgedAt || null,
+    sellerAcknowledgementNote: rental.sellerAcknowledgementNote || null,
     cancelledAt: rental.cancelledAt,
     completedAt: rental.completedAt,
     createdAt: rental.createdAt,

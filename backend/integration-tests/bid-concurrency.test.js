@@ -237,7 +237,7 @@ describe('PostgreSQL bid concurrency', () => {
     await prisma.$disconnect();
   });
 
-  it('accepts only one equal reverse bid when two sellers submit concurrently', async () => {
+  it('accepts equal reverse proposals concurrently without silently choosing a winner', async () => {
     const results = await Promise.allSettled(
       fixture.sellerIds.map((sellerId) =>
         bidService.create(sellerAuth(sellerId), sellerUser(sellerId), {
@@ -266,20 +266,15 @@ describe('PostgreSQL bid concurrency', () => {
       }
     });
 
-    expect(fulfilled).toHaveLength(1);
-    expect(rejected).toHaveLength(1);
-    expect(rejected[0].reason).toMatchObject({
-      statusCode: 409,
-      message: 'Reverse bid must be at most 470000.00'
-    });
-    expect(bids).toHaveLength(1);
+    expect(fulfilled).toHaveLength(2);
+    expect(rejected).toHaveLength(0);
+    expect(bids).toHaveLength(2);
     expect(bids[0]).toMatchObject({
       auctionId: fixture.auctionId,
-      bidderId: fulfilled[0].value.bidderId,
       status: BID_STATUSES.ACTIVE
     });
     expect(Number(bids[0].amount)).toBe(480000);
-    expect(notifications).toHaveLength(2);
+    expect(notifications).toHaveLength(4);
     expect(notifications.every((notification) => notification.outboxEvent)).toBe(true);
   });
 

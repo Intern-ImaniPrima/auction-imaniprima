@@ -1,0 +1,111 @@
+@media (max-width: 760px) {
+  .marketplace-config-page {
+    gap: 24px;
+  }
+  .workspace-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    align-items: center;
+    gap: 12px;
+  }
+  .workspace-header h1 {
+    font-size: 23px;
+    line-height: 1.3;
+  }
+  .workspace-header p,
+  .section-kicker,
+  .policy-profile-main {
+    display: none;
+  }
+  .workspace-header > .secondary-button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    font-size: 0;
+  }
+  .workspace-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: -16px;
+    border: 0;
+    border-bottom: 1px solid var(--ui-border);
+    border-radius: 0;
+    padding: 0 16px;
+    gap: 0;
+    background: transparent;
+    scrollbar-width: none;
+  }
+  .workspace-tabs button {
+    flex: 0 0 auto;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    min-height: 48px;
+    padding: 10px 12px;
+    font-size: 14px;
+    white-space: nowrap;
+    width: auto;
+    flex-direction: row;
+    justify-content: center;
+    gap: 8px;
+  }
+  .workspace-tabs button.active {
+    border-bottom-color: var(--ui-brand);
+    background: transparent;
+    color: var(--ui-brand);
+  }
+  .policy-profile {
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    background: transparent;
+  }
+  .policy-profile dl {
+    gap: 0;
+  }
+  .policy-profile dl > div {
+    padding: 12px 0;
+    border: 0;
+    border-bottom: 1px solid var(--ui-border);
+    background: transparent;
+  }
+  .policy-workspace,
+  .policy-section,
+  .category-index,
+  .category-detail,
+  .type-registry {
+    border: 0;
+    border-radius: 0;
+    padding-inline: 0;
+    background: transparent;
+  }
+  .policy-section {
+    padding-block: 20px;
+    border-top: 1px solid var(--ui-border);
+  }
+  .section-heading h2,
+  .policy-section-title h3 {
+    font-size: 18px;
+  }
+  .toggle-row {
+    align-items: flex-start;
+    gap: 16px;
+    padding: 16px 0;
+  }
+  .toggle-row strong {
+    font-size: 15px;
+  }
+  .policy-actions {
+    position: static;
+    border: 0;
+    padding: 16px 0;
+    background: transparent;
+  }
+  .category-summary {
+    display: none;
+  }
+  .type-library {
+    gap: 20px;
+  }
+}

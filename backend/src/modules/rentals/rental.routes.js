@@ -13,6 +13,7 @@ const {
 } = require('../fulfillment-evidence/fulfillment-evidence.validation');
 const rentalController = require('./rental.controller');
 const {
+  acknowledgeRentalSchema,
   adminListRentalQuerySchema,
   cancelRentalSchema,
   completeRentalSchema,
@@ -77,6 +78,13 @@ router.patch(
   validateParams(rentalIdParamsSchema),
   validateBody(cancelRentalSchema),
   rentalController.cancel
+);
+router.patch(
+  '/:id/acknowledge',
+  authorizeRoles(ROLES.VENDOR),
+  validateParams(rentalIdParamsSchema),
+  validateBody(acknowledgeRentalSchema),
+  rentalController.acknowledge
 );
 router.patch(
   '/:id/complete',

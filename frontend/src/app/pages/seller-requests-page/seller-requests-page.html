@@ -3,20 +3,11 @@
     <header class="workspace-header">
       <div>
         <p class="eyebrow">LELANG BALIK / PELUANG SELLER</p>
-        <h1>Temukan kebutuhan yang cocok untuk layanan Anda</h1>
+        <h1>Permintaan buyer</h1>
         <p class="header-copy">
           Tinjau jadwal, spesifikasi, dan anggaran buyer sebelum mengajukan penawaran.
         </p>
       </div>
-      <button
-        type="button"
-        class="icon-action"
-        title="Muat ulang permintaan"
-        [disabled]="loading()"
-        (click)="loadWorkspace()"
-      >
-        <svg lucideRefreshCw size="19"></svg>
-      </button>
     </header>
   } @else {
     <a class="back-link" routerLink="/seller/requests">
@@ -119,7 +110,7 @@
             [attr.aria-pressed]="opportunityFilter() === 'MATCHED'"
             (click)="setOpportunityFilter('MATCHED')"
           >
-            Cocok untuk saya <span>{{ eligibleOpportunityCount() }}</span>
+            Kategori saya <span>{{ eligibleOpportunityCount() }}</span>
           </button>
           <button
             type="button"
@@ -221,8 +212,8 @@
                     }
                     {{
                       matchCountFor(auction) > 0
-                        ? matchCountFor(auction) + ' listing siap'
-                        : 'Listing belum cocok'
+                        ? matchCountFor(auction) + ' listing dalam kategori ini'
+                        : 'Belum ada listing pada kategori ini'
                     }}
                   </div>
                 </footer>
@@ -270,7 +261,11 @@
         </div>
         <label class="opportunity-sort">
           <span class="sr-only">Urutkan penawaran</span>
-          <select aria-label="Urutkan penawaran" [value]="bidSort()" (change)="updateBidSort($event)">
+          <select
+            aria-label="Urutkan penawaran"
+            [value]="bidSort()"
+            (change)="updateBidSort($event)"
+          >
             <option value="NEWEST">Terbaru dikirim</option>
             <option value="OLDEST">Terlama dikirim</option>
             <option value="AMOUNT_ASC">Nilai terendah</option>
@@ -330,7 +325,9 @@
       } @else if (sortedBids().length === 0) {
         <div class="empty-state">
           <span class="empty-icon"><svg lucideFileText size="28"></svg></span>
-          <h2>{{ bidFacets().all ? 'Tidak ada penawaran pada filter ini' : 'Belum ada penawaran' }}</h2>
+          <h2>
+            {{ bidFacets().all ? 'Tidak ada penawaran pada filter ini' : 'Belum ada penawaran' }}
+          </h2>
           <p>
             {{
               bidFacets().all
@@ -469,10 +466,8 @@
               <strong>{{ auction.currency }} {{ auction.startingPrice | number: '1.0-0' }}</strong>
             </div>
             <div>
-              <span>Penurunan minimum</span>
-              <strong
-                >{{ auction.currency }} {{ auction.bidStepAmount || 1 | number: '1.0-0' }}</strong
-              >
+              <span>Keputusan pemenang</span>
+              <strong>Dipilih oleh Buyer</strong>
             </div>
             <div>
               <span>Tenggat penawaran</span>
@@ -535,9 +530,9 @@
                 <div class="section-title match-title">
                   <div>
                     <svg lucideBoxes size="18"></svg>
-                    <h2>Kesiapan listing</h2>
+                    <h2>Listing dalam kategori ini</h2>
                   </div>
-                  <span>{{ eligibleMatches().length }} siap</span>
+                  <span>{{ eligibleMatches().length }} relevan</span>
                 </div>
                 @if (categoryMatches().length > 0) {
                   <div class="match-list">
@@ -560,11 +555,13 @@
                               <small>{{ issue }}</small>
                             }
                           } @else {
-                            <small>Spesifikasi dan jadwal memenuhi permintaan.</small>
+                            <small
+                              >Kategori sesuai. Tinjau rincian sebelum mengirim penawaran.</small
+                            >
                           }
                         </div>
                         <span class="match-status">{{
-                          match.eligible ? 'Siap' : 'Belum siap'
+                          match.eligible ? 'Kategori sesuai' : 'Kategori berbeda'
                         }}</span>
                       </div>
                     }
@@ -664,7 +661,7 @@
                   <span>1</span>
                   <div>
                     <h2>Pilih listing layanan</h2>
-                    <p>Listing harus memenuhi kategori, spesifikasi, dan jadwal buyer.</p>
+                    <p>Pilih listing dalam kategori kebutuhan Buyer.</p>
                   </div>
                 </div>
                 <div
