@@ -1,4 +1,5 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DOCUMENT, DatePipe } from '@angular/common';
+import { MemberActions } from '../../shared/member-actions/member-actions';
 import {
   Component,
   DestroyRef,
@@ -14,7 +15,17 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ReverseBidDraftService } from '../../core/reverse-bid-draft.service';
+import {
+  nextWibMinute,
+  parseWibDateTime,
+  shiftWibMinute,
+  wibDateTime,
+} from '../../core/wib-date-time';
+import { operatingRangeAllowed } from '../../core/operating-hours';
+import { referenceSchedulePrice, serviceDurationLabel } from '../../core/service-pricing';
+import { quantityRangeLabel } from '../../core/rental-capacity';
 import {
   LucideAlertCircle,
   LucideArrowLeft,
@@ -27,6 +38,7 @@ import {
   LucideFileText,
   LucideGavel,
   LucideMapPin,
+  LucidePlus,
   LucideRefreshCw,
   LucideRoute,
   LucideSend,
@@ -37,8 +49,21 @@ import {
   LucideXCircle,
   LucideX,
 } from '@lucide/angular';
-import { Observable, finalize, forkJoin, interval, map, of, switchMap } from 'rxjs';
+import {
+  EMPTY,
+  Observable,
+  catchError,
+  exhaustMap,
+  filter,
+  finalize,
+  forkJoin,
+  interval,
+  map,
+  of,
+  switchMap,
+} from 'rxjs';
 import { DateTimeField } from '../../shared/date-time-field/date-time-field';
+import { attributeOptionLabel } from '../../core/category-attributes';
 
 import { MarketApiService } from '../../core/market-api.service';
 import {
@@ -58,6 +83,8 @@ import {
   evaluateSellerAssetMatch,
 } from '../seller-requests-page/seller-request-match';
 
+import { MoneyPipe } from '../../shared/money.pipe';
+
 interface SellerSupply {
   assets: Asset[];
   availabilityByAsset: Record<string, Availability[]>;
@@ -71,8 +98,10 @@ interface AuctionRoomData extends SellerSupply {
 @Component({
   selector: 'app-auction-detail-page',
   imports: [
+    MoneyPipe,
+    MemberActions,
     DatePipe,
-    DecimalPipe,
+
     ReactiveFormsModule,
     RouterLink,
     LucideAlertCircle,
@@ -86,6 +115,7 @@ interface AuctionRoomData extends SellerSupply {
     LucideFileText,
     LucideGavel,
     LucideMapPin,
+    LucidePlus,
     LucideRefreshCw,
     LucideRoute,
     LucideSend,
@@ -102,6 +132,8 @@ interface AuctionRoomData extends SellerSupply {
 })
 export class AuctionDetailPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly savedDrafts = inject(ReverseBidDraftService);
   private readonly fb = inject(FormBuilder);
   private readonly marketApi = inject(MarketApiService);
   private readonly sellerApi = inject(SellerApiService);
@@ -137,6 +169,7 @@ export class AuctionDetailPage implements OnInit {
   readonly bidForm = this.fb.nonNullable.group({
     assetId: ['', Validators.required],
     amount: [0, [Validators.required, Validators.min(1)]],
+    quantity: [1, [Validators.required, Validators.min(1), Validators.pattern(/^\d+$/)]],
     notes: ['', [Validators.maxLength(1000)]],
     alternativeTime: [false],
     offeredStartAt: [''],
@@ -153,6 +186,113 @@ export class AuctionDetailPage implements OnInit {
   readonly needsSpecReview = computed(() =>
     Boolean(this.selectedMatch() && !this.selectedMatch()!.specificationsMatch),
   );
+  readonly offeredSchedule = computed(() => {
+    const draft = this.bidDraft();
+    return {
+      startAt: draft.alternativeTime
+        ? parseWibDateTime(draft.offeredStartAt || '').getTime()
+        : Date.parse(this.request()?.startAt || ''),
+      endAt: draft.alternativeTime
+        ? parseWibDateTime(draft.offeredEndAt || '').getTime()
+        : Date.parse(this.request()?.endAt || ''),
+    };
+  });
+  readonly offerDuration = computed(() =>
+    serviceDurationLabel(this.offeredSchedule().startAt, this.offeredSchedule().endAt),
+  );
+  readonly quantityRangeLabel = quantityRangeLabel;
+  /** Units the offer may cover: the buyer's range, capped by the selected listing's stock. */
+  readonly quantityBounds = computed(() => {
+    const request = this.request();
+    const minimum = request?.quantity ?? 1;
+    const requestedMax = request?.maxQuantity ?? minimum;
+    const stock = this.selectedMatch()?.asset.totalQuantity ?? 1;
+    return { minimum, maximum: Math.min(requestedMax, stock), stock };
+  });
+  readonly quantityError = computed(() => {
+    const quantity = Number(this.bidDraft().quantity);
+    const { minimum, maximum } = this.quantityBounds();
+    if (!Number.isInteger(quantity) || quantity < minimum || quantity > maximum) {
+      return minimum === maximum
+        ? `Penawaran harus untuk tepat ${minimum} unit.`
+        : `Pilih ${minimum} sampai ${maximum} unit.`;
+    }
+    return null;
+  });
+  readonly referencePrice = computed(() => {
+    const asset = this.selectedMatch()?.asset;
+    const price = asset?.metadata?.['rentalPricing'] as
+      { unitPriceAmount?: number; currency?: string } | undefined;
+    if (price?.currency && price.currency !== this.auction()?.currency) return null;
+    return referenceSchedulePrice(
+      asset?.defaultPriceAmount ?? price?.unitPriceAmount,
+      asset?.category?.durationUnit || this.request()?.category?.durationUnit,
+      this.offeredSchedule().startAt,
+      this.offeredSchedule().endAt,
+      Math.max(1, Number(this.bidDraft().quantity) || 1),
+    );
+  });
+  readonly referenceExceedsBudget = computed(
+    () => (this.referencePrice()?.amount || 0) > (this.auction()?.startingPrice || 0),
+  );
+
+  useReferencePrice(): void {
+    const price = this.referencePrice();
+    if (!price || this.referenceExceedsBudget() || this.scheduleError() || this.action()) return;
+    this.bidForm.controls.amount.setValue(price.amount);
+    this.bidForm.controls.confirmed.setValue(false);
+  }
+
+  bidDuration(bid: Bid): string {
+    return serviceDurationLabel(
+      bid.offeredStartAt || this.request()?.startAt,
+      bid.offeredEndAt || this.request()?.endAt,
+    );
+  }
+  readonly serviceStartMin = computed(() => {
+    const deadline = Date.parse(this.auction()?.endAt || '');
+    return wibDateTime(
+      Math.max(
+        Math.ceil(deadline / 60000) * 60000,
+        parseWibDateTime(nextWibMinute(this.now())).getTime(),
+      ),
+    );
+  });
+  readonly serviceEndMin = computed(() => shiftWibMinute(this.bidDraft().offeredStartAt || ''));
+  readonly scheduleError = computed(() => {
+    const { startAt, endAt } = this.offeredSchedule();
+    if (!Number.isFinite(startAt) || !Number.isFinite(endAt))
+      return 'Lengkapi tanggal, jam, dan menit layanan.';
+    if (endAt <= startAt) return 'Waktu selesai harus setelah waktu mulai.';
+    if (startAt <= this.now()) return 'Jadwal layanan harus dimulai di masa mendatang.';
+    if (startAt < Date.parse(this.auction()?.endAt || ''))
+      return 'Layanan tidak boleh dimulai sebelum batas akhir penawaran.';
+    const match = this.selectedMatch();
+    if (!match) return null;
+    const slots = this.availabilityByAsset()[match.asset.id] || [];
+    const overlapping = slots.filter(
+      (slot) => Date.parse(slot.startAt) < endAt && Date.parse(slot.endAt) > startAt,
+    );
+    if (overlapping.some((slot) => ['RESERVED', 'BLOCKED'].includes(slot.status)))
+      return 'Aset sudah dipesan atau diblokir pada jadwal ini. Pilih aset atau waktu lain.';
+    if (
+      overlapping.some(
+        (slot) =>
+          slot.status === 'AVAILABLE' &&
+          !operatingRangeAllowed(
+            {
+              ...slot,
+              startAt: new Date(startAt).toISOString(),
+              endAt: new Date(endAt).toISOString(),
+            },
+            new Date(startAt),
+            new Date(endAt),
+          ),
+      )
+    )
+      return 'Jadwal berada di luar jam operasional aset. Pilih satu sesi operasional yang tersedia.';
+    return null;
+  });
 
   readonly request = computed(() => this.auction()?.serviceRequest || null);
   readonly isReverseAuction = computed(() => this.auction()?.auctionType === 'REVERSE');
@@ -201,10 +341,18 @@ export class AuctionDetailPage implements OnInit {
       .sort((left, right) => Number(right.eligible) - Number(left.eligible));
   });
   readonly eligibleMatches = computed(() => this.sellerMatches().filter((match) => match.eligible));
+  // Older requests may lack a category; the backend rejects bids on them until the Buyer fixes it.
+  readonly requestNeedsCategory = computed(
+    () => this.isReverseAuction() && Boolean(this.request()) && !this.request()?.categoryId,
+  );
   readonly canSubmitBid = computed(() => {
     const auction = this.auction();
     return Boolean(
-      auction && this.isSeller() && this.isReverseAuction() && this.acceptingBids(auction),
+      auction &&
+      this.isSeller() &&
+      this.isReverseAuction() &&
+      !this.requestNeedsCategory() &&
+      this.acceptingBids(auction),
     );
   });
   readonly canSelectWinner = computed(() => {
@@ -236,6 +384,34 @@ export class AuctionDetailPage implements OnInit {
   });
 
   constructor() {
+    const document = inject(DOCUMENT);
+    interval(5000)
+      .pipe(
+        filter(() => {
+          const auction = this.auction();
+          return (
+            document.visibilityState !== 'hidden' &&
+            this.session.mode() === 'api' &&
+            auction?.auctionType === 'REVERSE' &&
+            auction.status === 'SCHEDULED' &&
+            Date.parse(auction.startAt) <= Date.now() &&
+            Date.now() < Date.parse(auction.endAt)
+          );
+        }),
+        exhaustMap(() => this.marketApi.getAuction(this.auctionId).pipe(catchError(() => EMPTY))),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((updated) => {
+        const current = this.auction();
+        if (
+          current?.id === updated.id &&
+          current.status === 'SCHEDULED' &&
+          updated.status !== 'SCHEDULED'
+        ) {
+          this.auction.set(updated);
+          this.load(true);
+        }
+      });
     effect(() => {
       if (
         this.bidDialog() &&
@@ -340,18 +516,15 @@ export class AuctionDetailPage implements OnInit {
   openBid(): void {
     const auction = this.auction();
     if (!auction || !this.canSubmitBid()) {
-      this.error.set('Lelang ini tidak sedang menerima penawaran.');
-      return;
-    }
-
-    const eligible = this.eligibleMatches();
-    if (eligible.length === 0) {
       this.error.set(
-        'Anda memerlukan listing aktif pada kategori kebutuhan ini untuk mengajukan penawaran.',
+        this.requestNeedsCategory()
+          ? 'Kebutuhan ini belum memiliki kategori. Buyer perlu memperbaikinya sebelum penawaran bisa dikirim.'
+          : 'Lelang ini tidak sedang menerima penawaran.',
       );
       return;
     }
 
+    const eligible = this.eligibleMatches();
     const referenceAmount = this.ownActiveBids()[0]?.amount || auction.startingPrice;
     this.bidForm.controls.amount.setValidators([
       Validators.required,
@@ -359,13 +532,15 @@ export class AuctionDetailPage implements OnInit {
       Validators.max(auction.startingPrice),
     ]);
     this.bidForm.reset({
-      assetId: eligible[0].asset.id,
+      assetId: eligible[0]?.asset.id || '',
       amount: referenceAmount,
+      quantity: this.request()?.quantity ?? 1,
       notes: '',
       alternativeTime: false,
       offeredStartAt: this.localTime(this.request()?.startAt),
       offeredEndAt: this.localTime(this.request()?.endAt),
       confirmed: false,
+      ...this.savedDrafts.read(this.auctionId)?.value,
     });
     this.bidFormSubmitted.set(false);
     this.clearFeedback();
@@ -375,10 +550,26 @@ export class AuctionDetailPage implements OnInit {
 
   closeBid(): void {
     if (this.action() !== 'SUBMIT_BID') {
+      this.savedDrafts.save(
+        this.auctionId,
+        this.request()?.categoryId || '',
+        this.bidForm.getRawValue(),
+      );
       this.showBidForm.set(false);
       this.bidFormSubmitted.set(false);
       this.bidDialog()?.nativeElement.close();
     }
+  }
+
+  createBidAsset(): void {
+    if (!this.canSubmitBid() || this.action()) return;
+    this.savedDrafts.save(
+      this.auctionId,
+      this.request()?.categoryId || '',
+      this.bidForm.getRawValue(),
+    );
+    this.bidDialog()?.nativeElement.close();
+    void this.router.navigate(['/assets'], { queryParams: { bidFor: this.auctionId } });
   }
 
   submitBid(): void {
@@ -386,7 +577,15 @@ export class AuctionDetailPage implements OnInit {
     this.bidFormSubmitted.set(true);
     this.bidForm.markAllAsTouched();
 
-    if (!auction || !this.canSubmitBid() || this.bidForm.invalid || this.action()) return;
+    if (
+      !auction ||
+      !this.canSubmitBid() ||
+      this.bidForm.invalid ||
+      this.action() ||
+      this.scheduleError() ||
+      this.quantityError()
+    )
+      return;
 
     const value = this.bidForm.getRawValue();
     const selectedMatch = this.eligibleMatches().find((match) => match.asset.id === value.assetId);
@@ -418,6 +617,7 @@ export class AuctionDetailPage implements OnInit {
         { ...created, assetId: selectedMatch.asset.id, asset: selectedMatch.asset },
         ...items,
       ]);
+      this.savedDrafts.clear(this.auctionId);
       this.showBidForm.set(false);
       this.bidDialog()?.nativeElement.close();
       this.notice.set('Penawaran demo berhasil dikirim.');
@@ -431,18 +631,20 @@ export class AuctionDetailPage implements OnInit {
         auctionId: auction.id,
         assetId: selectedMatch.asset.id,
         amount: value.amount,
+        quantity: value.quantity,
         currency: auction.currency,
         notes: value.notes.trim() || undefined,
         ...(value.alternativeTime
           ? {
-              offeredStartAt: new Date(value.offeredStartAt + ':00+07:00').toISOString(),
-              offeredEndAt: new Date(value.offeredEndAt + ':00+07:00').toISOString(),
+              offeredStartAt: parseWibDateTime(value.offeredStartAt).toISOString(),
+              offeredEndAt: parseWibDateTime(value.offeredEndAt).toISOString(),
             }
           : {}),
       })
       .pipe(finalize(() => this.action.set(null)))
       .subscribe({
         next: (bid) => {
+          this.savedDrafts.clear(this.auctionId);
           this.bids.update((items) => [bid, ...items]);
           this.showBidForm.set(false);
           this.bidDialog()?.nativeElement.close();
@@ -460,7 +662,13 @@ export class AuctionDetailPage implements OnInit {
 
   selectWinner(bid: Bid): void {
     const auction = this.auction();
-    if (!auction || bid.status !== 'ACTIVE' || !this.canSelectWinner() || this.action()) {
+    if (
+      !auction ||
+      bid.status !== 'ACTIVE' ||
+      !this.canSelectWinner() ||
+      !this.bidScheduleFuture(bid) ||
+      this.action()
+    ) {
       return;
     }
 
@@ -499,6 +707,10 @@ export class AuctionDetailPage implements OnInit {
         },
         error: (error) => this.error.set(this.errorMessage(error, 'Pemenang belum dapat dipilih.')),
       });
+  }
+
+  bidScheduleFuture(bid: Bid): boolean {
+    return Date.parse(bid.offeredStartAt || this.request()?.startAt || '') > this.now();
   }
 
   requestWithdraw(bidId: string): void {
@@ -652,21 +864,16 @@ export class AuctionDetailPage implements OnInit {
     const value = attribute.value;
     if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
     if (value && typeof value === 'object') return JSON.stringify(value);
-    const labels: Record<string, string> = {
-      STANDARD: 'Standar',
-      SECURE: 'Aman',
-      PRIORITY: 'Prioritas',
-      NEW: 'Baru',
-      GOOD: 'Baik',
-      FAIR: 'Cukup',
-    };
-    return labels[String(value)] || this.displayValue(value);
+    return attributeOptionLabel(
+      String(value ?? 'Belum dicantumkan'),
+      attribute.categoryAttribute?.options,
+    );
   }
 
-  displayValue(value: unknown): string {
+  displayValue(value: unknown, options?: unknown): string {
     if (value === null || value === undefined) return 'Belum dicantumkan';
     if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
-    return String(value).replaceAll('_', ' ');
+    return attributeOptionLabel(String(value), options);
   }
 
   listingValue(attributeId: string): string {
@@ -706,8 +913,7 @@ export class AuctionDetailPage implements OnInit {
   }
 
   private localTime(value?: string): string {
-    if (!value) return '';
-    return new Date(new Date(value).getTime() + 7 * 3600000).toISOString().slice(0, 16);
+    return value ? wibDateTime(value) : '';
   }
 
   savingsFromBudget(bid: Bid): number | null {
@@ -716,33 +922,26 @@ export class AuctionDetailPage implements OnInit {
   }
 
   private loadSellerSupply(auction: Auction): Observable<SellerSupply> {
-    return this.sellerApi
-      .listMyListings({
-        status: 'ACTIVE',
-        categoryId: auction.serviceRequest?.categoryId || undefined,
-        limit: 100,
-      })
-      .pipe(
-        switchMap((result) => {
-          const assets = result.items;
-          if (assets.length === 0) {
-            return of({ assets, availabilityByAsset: {} });
-          }
+    return this.sellerApi.listBidResources(auction.serviceRequest?.categoryId || undefined).pipe(
+      switchMap((assets) => {
+        if (assets.length === 0) {
+          return of({ assets, availabilityByAsset: {} });
+        }
 
-          return forkJoin(
-            assets.map((asset) =>
-              this.sellerApi
-                .listAvailableSlots(asset.id)
-                .pipe(map((availability) => [asset.id, availability] as const)),
-            ),
-          ).pipe(
-            map((entries) => ({
-              assets,
-              availabilityByAsset: Object.fromEntries(entries),
-            })),
-          );
-        }),
-      );
+        return forkJoin(
+          assets.map((asset) =>
+            this.sellerApi
+              .listCalendarSlots(asset.id)
+              .pipe(map((availability) => [asset.id, availability] as const)),
+          ),
+        ).pipe(
+          map((entries) => ({
+            assets,
+            availabilityByAsset: Object.fromEntries(entries),
+          })),
+        );
+      }),
+    );
   }
 
   private shouldLoadSellerSupply(auction: Auction): boolean {

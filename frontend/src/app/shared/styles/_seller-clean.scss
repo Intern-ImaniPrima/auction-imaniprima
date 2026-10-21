@@ -1,10 +1,10 @@
 /* Requests and reverse-auction bidding */
 @mixin requests {
   :host {
-    --seller-line: #d7e1de;
-    --seller-soft: #edf4f1;
-    --seller-ink: #122421;
-    --seller-muted: #5d726e;
+    --seller-line: var(--color-border);
+    --seller-soft: var(--color-surface-muted);
+    --seller-ink: var(--color-text);
+    --seller-muted: var(--color-text-secondary);
   }
 
   :host-context(.seller-shell) .seller-requests-page {
@@ -12,13 +12,13 @@
   }
 
   :host-context(.seller-shell) .seller-requests-page .workspace-header h1 {
-    font-size: 36px;
+    font-size: var(--text-4xl);
     line-height: 1.2;
   }
 
   :host-context(.seller-shell) .seller-requests-page .header-copy {
     margin-top: 10px;
-    font-size: 16px;
+    font-size: var(--text-base);
   }
 
   :host-context(.seller-shell)
@@ -29,7 +29,7 @@
       .commercial-summary span,
       .commercial-summary small
     ) {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 
   :host-context(.seller-shell) .request-tabs {
@@ -48,11 +48,11 @@
     border-bottom: 2px solid transparent;
     border-radius: 0;
     padding-inline: 8px;
-    font-size: 14px;
+    font-size: var(--text-md);
   }
 
   :host-context(.seller-shell) .request-tabs button.active {
-    border-bottom-color: #17685d;
+    border-bottom-color: var(--color-success-text);
     background: transparent;
   }
 
@@ -61,7 +61,7 @@
   }
 
   :host-context(.seller-shell) .opportunity-filters {
-    border-color: #cbd8d5;
+    border-color: var(--color-border-strong);
   }
 
   :host-context(.seller-shell) .opportunity-card {
@@ -70,12 +70,8 @@
         210px,
         0.6fr
       );
-    border-color: #cbd8d5;
-    border-radius: 5px;
-  }
-
-  :host-context(.seller-shell) .opportunity-card::before {
-    width: 4px;
+    border-color: var(--color-border-strong);
+    border-radius: var(--radius-sm);
   }
 
   :host-context(.seller-shell) .card-topline {
@@ -84,17 +80,17 @@
 
   :host-context(.seller-shell) .opportunity-card h2 {
     margin: 14px 28px 0 30px;
-    font-size: 22px;
+    font-size: var(--text-xl);
   }
 
-  :host-context(.seller-shell) .buyer-line {
+  :host-context(.seller-shell) .opportunity-card .buyer-line {
     margin-inline: 30px 28px;
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
 
   :host-context(.seller-shell) .opportunity-card > p {
     margin: 15px 28px 26px 30px;
-    font-size: 14px;
+    font-size: var(--text-md);
     line-height: 1.6;
   }
 
@@ -102,7 +98,7 @@
   :host-context(.seller-shell) .opportunity-card > footer,
   :host-context(.seller-shell) .card-actions {
     border-left: 0;
-    background: #fff;
+    background: var(--color-surface);
   }
 
   :host-context(.seller-shell) .card-facts > div {
@@ -110,11 +106,11 @@
   }
 
   :host-context(.seller-shell) .card-facts > div:first-child {
-    border-bottom-color: #e5ebe9;
+    border-bottom-color: var(--color-brand-soft);
   }
 
   :host-context(.seller-shell) .opportunity-card > footer {
-    border-left: 1px solid #e2e9e7;
+    border-left: 1px solid var(--color-border);
   }
 
   :host-context(.seller-shell) .card-actions {
@@ -130,7 +126,7 @@
 
   :host-context(.seller-shell) .commercial-summary > div {
     min-height: 110px;
-    border-right-color: #e1e8e6;
+    border-right-color: var(--color-border);
     padding-inline: 24px;
   }
 
@@ -145,7 +141,7 @@
 
   :host-context(.seller-shell) .detail-section {
     padding: 30px;
-    border-bottom-color: #dfe7e4;
+    border-bottom-color: var(--color-border);
   }
 
   :host-context(.seller-shell) .specification-list {
@@ -154,17 +150,10 @@
   }
 
   :host-context(.seller-shell) :is(.match-panel, .own-bid-panel) {
-    border: 0;
-    border-radius: 5px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
     padding: 24px;
-  }
-
-  :host-context(.seller-shell) .match-panel {
-    background: var(--seller-soft);
-  }
-
-  :host-context(.seller-shell) .own-bid-panel {
-    border-top: 3px solid #d6a038;
+    background: var(--color-surface);
   }
 
   :host-context(.seller-shell) .bid-composer {
@@ -175,36 +164,34 @@
   :host-context(.seller-shell) .bid-composer > section {
     gap: 22px;
     padding: 30px;
-    border-bottom-color: #dfe7e4;
+    border-bottom-color: var(--color-border);
   }
 
   :host-context(.seller-shell) .bid-composer > footer {
     min-height: 84px;
     padding-inline: 30px;
-    background: #f0f4f2;
+    background: var(--color-surface-muted);
   }
 
   :host-context(.seller-shell) .selected-listing {
     border: 0;
-    border-left: 4px solid #0c8769;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     padding: 16px;
   }
 
   :host-context(.seller-shell) .bid-review {
     border: 0;
-    border-top: 4px solid #d6a038;
-    background: #315f62;
+    background: var(--color-brand);
   }
 }
 
 /* Listing detail and publication setup */
 @mixin listing {
   :host {
-    --seller-line: #d7e1de;
-    --seller-soft: #edf4f1;
-    --seller-ink: #122421;
-    --seller-muted: #5d726e;
+    --seller-line: var(--color-border);
+    --seller-soft: var(--color-surface-muted);
+    --seller-ink: var(--color-text);
+    --seller-muted: var(--color-text-secondary);
   }
 
   :host-context(.seller-shell) .listing-detail-page {
@@ -212,7 +199,7 @@
   }
 
   :host-context(.seller-shell) .listing-detail-page .listing-heading h1 {
-    font-size: 34px;
+    font-size: var(--text-4xl);
   }
 
   :host-context(.seller-shell) .listing-detail-page .status-band {
@@ -225,65 +212,8 @@
     gap: 32px;
   }
 
-  :host-context(.seller-shell)
-    .listing-detail-page
-    :is(.information-section, .listing-editor, .agenda-section) {
-    border: 0;
-    border-radius: 0;
-    padding: 28px 0;
-    background: transparent;
-  }
-
-  :host-context(.seller-shell) .listing-detail-page .information-section + .information-section {
-    margin-top: 4px;
-    border-top: 1px solid var(--seller-line);
-  }
-
-  :host-context(.seller-shell)
-    .listing-detail-page
-    :is(.facts-grid, .specification-list)
-    div:nth-child(odd) {
-    border-right: 0;
-  }
-
-  :host-context(.seller-shell) .listing-detail-page :is(.facts-grid, .specification-list) div {
-    min-height: 82px;
-    padding-block: 17px;
-  }
-
-  :host-context(.seller-shell) .listing-detail-page .readiness-panel {
-    border: 0;
-    border-top: 4px solid #17685d;
-    padding: 24px;
-    background: #e7f0ed;
-    color: var(--seller-ink);
-  }
-
-  :host-context(.seller-shell)
-    .listing-detail-page
-    .readiness-panel
-    :is(header p, header strong, li, li.complete) {
-    color: var(--seller-ink);
-  }
-
-  :host-context(.seller-shell) .listing-detail-page .readiness-panel .progress-track {
-    background: #cddbd7;
-  }
-
-  :host-context(.seller-shell) .listing-detail-page .readiness-panel .progress-track span {
-    background: #17685d;
-  }
-
-  :host-context(.seller-shell) .listing-detail-page .lifecycle-panel {
-    border: 0;
-    border-top: 1px solid var(--seller-line);
-    border-radius: 0;
-    padding: 24px 0;
-    background: transparent;
-  }
-
   :host-context(.seller-shell) .listing-detail-page .media-item {
-    border-color: #d3dfdc;
+    border-color: var(--color-border);
     box-shadow: none;
   }
 }
@@ -291,10 +221,10 @@
 /* Incoming orders */
 @mixin orders {
   :host {
-    --seller-line: #d7e1de;
-    --seller-soft: #edf4f1;
-    --seller-ink: #122421;
-    --seller-muted: #5d726e;
+    --seller-line: var(--color-border);
+    --seller-soft: var(--color-surface-muted);
+    --seller-ink: var(--color-text);
+    --seller-muted: var(--color-text-secondary);
   }
 
   :host-context(.seller-shell) .orders-page.seller-view {
@@ -302,7 +232,7 @@
   }
 
   :host-context(.seller-shell) .orders-page.seller-view .orders-header h1 {
-    font-size: 36px;
+    font-size: var(--text-4xl);
     line-height: 1.2;
   }
 
@@ -310,14 +240,13 @@
     min-height: 132px;
     margin-top: 32px;
     border: 0;
-    border-left: 4px solid #17685d;
     border-radius: 0;
     padding: 26px 30px;
     background: var(--seller-soft);
   }
 
   :host-context(.seller-shell) .seller-order-brief > div > strong {
-    font-size: 24px;
+    font-size: var(--text-2xl);
   }
 
   :host-context(.seller-shell) .orders-page.seller-view .order-controls {
@@ -331,7 +260,7 @@
   }
 
   :host-context(.seller-shell) .orders-page.seller-view .status-tabs button.active {
-    background: #e3efeb;
+    background: var(--color-brand-soft);
   }
 
   :host-context(.seller-shell) .orders-page.seller-view .order-list {
@@ -341,7 +270,7 @@
   :host-context(.seller-shell) .orders-page.seller-view .order-card {
     border-width: 1px;
     border-left-width: 4px;
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
   }
 
   :host-context(.seller-shell) .orders-page.seller-view .card-topline {
@@ -358,23 +287,23 @@
   :host-context(.seller-shell) .orders-page.seller-view .status-context {
     border-top: 0;
     padding-block: 14px;
-    background: #edf4f1;
+    background: var(--color-surface-muted);
   }
 
   :host-context(.seller-shell) .orders-page.seller-view .fulfillment-progress {
     min-height: 72px;
-    border-top-color: #e2e9e7;
-    background: #fafcfb;
+    border-top-color: var(--color-border);
+    background: var(--color-surface);
   }
 }
 
 /* Rental and reverse-auction fulfillment details */
 @mixin details {
   :host {
-    --seller-line: #d7e1de;
-    --seller-soft: #edf4f1;
-    --seller-ink: #122421;
-    --seller-muted: #5d726e;
+    --seller-line: var(--color-border);
+    --seller-soft: var(--color-surface-muted);
+    --seller-ink: var(--color-text);
+    --seller-muted: var(--color-text-secondary);
   }
 
   :host-context(.seller-shell) :is(.rental-order-page.seller-view, .order-page.seller-view) {
@@ -385,7 +314,7 @@
     :is(.rental-order-page.seller-view, .order-page.seller-view)
     .order-header
     h1 {
-    font-size: 34px;
+    font-size: var(--text-4xl);
   }
 
   :host-context(.seller-shell)
@@ -399,7 +328,7 @@
     :is(.rental-order-page.seller-view, .order-page.seller-view)
     :is(.status-banner, .confirmation-banner) {
     border-left-width: 4px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--seller-soft);
   }
 
@@ -423,8 +352,8 @@
     .timeline-section {
     padding: 24px;
     border: 1px solid var(--seller-line);
-    border-radius: 6px;
-    background: #ffffff;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
   }
 
   :host-context(.seller-shell)
@@ -440,16 +369,15 @@
     .section-heading
     > span {
     background: transparent;
-    color: #17685d;
+    color: var(--color-success-text);
   }
 
   :host-context(.seller-shell)
     :is(.rental-order-page.seller-view, .order-page.seller-view)
     :is(.action-panel, .payment-panel) {
     border: 0;
-    border-top: 4px solid #17685d;
     padding: 26px;
-    background: #e6efec;
+    background: var(--color-brand-soft);
     color: var(--seller-ink);
   }
 
@@ -457,13 +385,13 @@
     :is(.rental-order-page.seller-view, .order-page.seller-view)
     :is(.action-panel-icon, .seller-status > span) {
     background: transparent;
-    color: #17685d;
+    color: var(--color-success-text);
   }
 
   :host-context(.seller-shell)
     :is(.rental-order-page.seller-view, .order-page.seller-view)
     :is(.panel-eyebrow, .seller-status > p:first-of-type) {
-    color: #17685d;
+    color: var(--color-success-text);
   }
 
   :host-context(.seller-shell)
@@ -481,20 +409,20 @@
   :host-context(.seller-shell)
     :is(.rental-order-page.seller-view, .order-page.seller-view)
     :is(.fulfillment-facts, .seller-readiness) {
-    background: #d5e3df;
+    background: var(--color-brand-soft);
   }
 
   :host-context(.seller-shell)
     :is(.rental-order-page.seller-view, .order-page.seller-view)
     .fulfillment-facts
     :is(span, svg) {
-    color: #244a4e;
+    color: var(--color-brand-text);
   }
 
   :host-context(.seller-shell)
     :is(.rental-order-page.seller-view, .order-page.seller-view)
     :is(.inline-verification, .payment-success) {
-    color: #0c725b !important;
+    color: var(--color-success-text) !important;
   }
 
   :host-context(.seller-shell)
@@ -514,22 +442,22 @@
   :host-context(.seller-shell)
     :is(.rental-order-page.seller-view, .order-page.seller-view)
     :is(.receipt-action, .admin-receipt-action) {
-    border-color: #8ba8a0;
-    color: #244a4e;
+    border-color: var(--color-border-strong);
+    color: var(--color-brand-text);
   }
 
   :host-context(.seller-shell)
     :is(.rental-order-page.seller-view, .order-page.seller-view)
     :is(.complete-action, .admin-complete.full) {
-    border-color: #305e63;
-    background: #305e63;
-    color: #fff;
+    border-color: var(--color-brand);
+    background: var(--color-brand);
+    color: var(--color-text-inverse);
   }
 
   :host-context(.seller-shell)
     :is(.rental-order-page.seller-view, .order-page.seller-view)
     :is(.completion-window-note, .simulation-note) {
-    border-color: #c9d8d4;
+    border-color: var(--color-border-strong);
     background: transparent;
     color: var(--seller-muted);
   }
@@ -556,7 +484,7 @@
       :is(.rental-order-page.seller-view, .order-page.seller-view)
       .order-header
       h1 {
-      font-size: 28px;
+      font-size: var(--text-3xl);
     }
 
     :host-context(.seller-shell) .request-tabs {
@@ -591,7 +519,7 @@
       margin: 14px 22px 0 25px;
     }
 
-    :host-context(.seller-shell) .buyer-line {
+    :host-context(.seller-shell) .opportunity-card .buyer-line {
       margin-inline: 25px 22px;
     }
 
@@ -602,8 +530,8 @@
     :host-context(.seller-shell) .card-facts {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       margin-inline: 24px;
-      border-block: 1px solid #dfe7e4;
-      border-top-color: #dfe7e4;
+      border-block: 1px solid var(--color-border);
+      border-top-color: var(--color-border);
     }
 
     :host-context(.seller-shell) .card-facts > div {
@@ -612,7 +540,7 @@
     }
 
     :host-context(.seller-shell) .card-facts > div:first-child {
-      border-right: 1px solid #dfe7e4;
+      border-right: 1px solid var(--color-border);
       border-bottom: 0;
       padding-right: 18px;
     }
@@ -640,7 +568,7 @@
     }
 
     :host-context(.seller-shell) .card-actions a {
-      border-color: #305e63;
+      border-color: var(--color-brand);
     }
 
     :host-context(.seller-shell) .seller-order-brief {

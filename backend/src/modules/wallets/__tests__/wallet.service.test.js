@@ -172,7 +172,8 @@ describe('Wallet service', () => {
 
     expect(prisma.wallet.update).toHaveBeenCalledWith({
       where: {
-        id: walletId
+        id: walletId,
+        balance: { lte: 999999899999.99 }
       },
       data: {
         balance: {

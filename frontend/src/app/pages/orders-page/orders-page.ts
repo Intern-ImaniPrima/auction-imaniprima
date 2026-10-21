@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -13,7 +13,6 @@ import {
   LucideReceiptText,
   LucideRefreshCw,
   LucideSearch,
-  LucideUserRound,
   LucideX,
 } from '@lucide/angular';
 import { Observable, finalize } from 'rxjs';
@@ -39,6 +38,9 @@ import {
   AdminOrderActionConfirmation,
   AdminOrderActionDialog,
 } from '../../shared/admin-order-action-dialog/admin-order-action-dialog';
+
+import { BookingRangePipe } from '../../shared/booking-range.pipe';
+import { MoneyPipe } from '../../shared/money.pipe';
 
 type OrderKind = 'AUCTION' | 'RENTAL';
 type OrderKindFilter = OrderWorkspaceKind;
@@ -68,11 +70,20 @@ interface OrderListItem {
   rental?: RentalOrder;
 }
 
+const GENERIC_ORDER_HINTS = new Set([
+  'Pesanan aktif dan sedang menunggu pemenuhan layanan.',
+  'Layanan siap dipenuhi sesuai jadwal yang disepakati.',
+  'Layanan telah ditandai selesai.',
+  'Pesanan tidak lagi diproses.',
+]);
+
 @Component({
   selector: 'app-orders-page',
   imports: [
+    BookingRangePipe,
+    MoneyPipe,
     DatePipe,
-    DecimalPipe,
+
     FormsModule,
     RouterLink,
     LucideArrowRight,
@@ -85,12 +96,11 @@ interface OrderListItem {
     LucideReceiptText,
     LucideRefreshCw,
     LucideSearch,
-    LucideUserRound,
     LucideX,
     AdminOrderActionDialog,
   ],
   templateUrl: './orders-page.html',
-  styleUrls: ['./orders-page.scss', './orders-seller-mobile.scss', './orders-buyer-mobile.scss'],
+  styleUrl: './orders-page.scss',
 })
 export class OrdersPage implements OnInit, OnDestroy {
   readonly pageSize = 6;
@@ -363,6 +373,11 @@ export class OrdersPage implements OnInit, OnDestroy {
     return 'Tinjau pesanan';
   }
 
+  /** The hint strip is only shown when it tells someone what happens next, not a generic status. */
+  showStatusContext(item: OrderListItem): boolean {
+    return !GENERIC_ORDER_HINTS.has(this.actionHint(item));
+  }
+
   actionHint(item: OrderListItem): string {
     if (item.status === 'PENDING_PAYMENT') {
       return this.isBuyerSide(item)
@@ -370,7 +385,10 @@ export class OrdersPage implements OnInit, OnDestroy {
         : 'Menunggu buyer menyelesaikan pembayaran.';
     }
     if (item.status === 'CONFIRMED') {
-      if (item.kind === 'RENTAL' && !item.rental?.sellerAcknowledgedAt) {
+      if (
+        (item.kind === 'RENTAL' && !item.rental?.sellerAcknowledgedAt) ||
+        (item.order?.orderType === 'REVERSE_AUCTION' && !item.order.sellerAcknowledgedAt)
+      ) {
         return this.isBuyerSide(item)
           ? 'Pembayaran diterima. Menunggu konfirmasi kesiapan seller.'
           : 'Buyer sudah membayar. Konfirmasikan kesiapan layanan Anda.';
@@ -575,9 +593,11 @@ export class OrdersPage implements OnInit, OnDestroy {
 
   needsSellerReadiness(item: OrderListItem): boolean {
     return (
-      item.kind === 'RENTAL' &&
+      (item.kind === 'RENTAL' || item.order?.orderType === 'REVERSE_AUCTION') &&
       item.status === 'CONFIRMED' &&
-      !item.rental?.sellerAcknowledgedAt &&
+      !(item.kind === 'RENTAL'
+        ? item.rental?.sellerAcknowledgedAt
+        : item.order?.sellerAcknowledgedAt) &&
       item.vendorId === this.session.user().id &&
       this.session.hasRole('VENDOR')
     );

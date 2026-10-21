@@ -82,7 +82,9 @@ const ORDER: Order = {
 describe('AuctionOrderDetailPage order operations', () => {
   let fixture: ComponentFixture<AuctionOrderDetailPage>;
   let operationsApi: {
-    [K in 'getOrder' | 'cancelOrder' | 'completeOrder']: jest.Mock<OperationsApiService[K]>;
+    [K in 'getOrder' | 'cancelOrder' | 'completeOrder' | 'acknowledgeOrder']: jest.Mock<
+      OperationsApiService[K]
+    >;
   };
   let sessionUser: WritableSignal<User>;
 
@@ -92,6 +94,7 @@ describe('AuctionOrderDetailPage order operations', () => {
       getOrder: jest.fn<OperationsApiService['getOrder']>(),
       cancelOrder: jest.fn<OperationsApiService['cancelOrder']>(),
       completeOrder: jest.fn<OperationsApiService['completeOrder']>(),
+      acknowledgeOrder: jest.fn<OperationsApiService['acknowledgeOrder']>(),
     };
     operationsApi.getOrder.mockReturnValue(of(ORDER));
     operationsApi.cancelOrder.mockReturnValue(
@@ -139,6 +142,71 @@ describe('AuctionOrderDetailPage order operations', () => {
 
   afterEach(() => {
     TestBed.resetTestingModule();
+  });
+
+  it('lets only the assigned Seller acknowledge a paid reverse order once', () => {
+    const component = fixture.componentInstance;
+    sessionUser.set(SELLER);
+    component.order.set({ ...ORDER, status: 'CONFIRMED' });
+    operationsApi.acknowledgeOrder.mockReturnValue(
+      of({
+        ...ORDER,
+        status: 'CONFIRMED',
+        sellerAcknowledgedAt: '2026-10-16T07:00:00Z',
+        sellerAcknowledgementNote: 'Operator siap.',
+      }),
+    );
+    component.acknowledgementNote = ' Operator siap. ';
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#reverse-readiness-note')).not.toBeNull();
+    component.acknowledgeReadiness();
+    fixture.detectChanges();
+    expect(operationsApi.acknowledgeOrder).toHaveBeenCalledWith(ORDER.id, 'Operator siap.');
+    expect(fixture.nativeElement.querySelector('#reverse-readiness-note')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.readiness-status').textContent).toContain(
+      'Operator siap.',
+    );
+    component.acknowledgeReadiness();
+    expect(operationsApi.acknowledgeOrder).toHaveBeenCalledTimes(1);
+    expect(component.order()?.amount).toBe(ORDER.amount);
+    expect(component.order()?.bookingStartAt).toBe(ORDER.bookingStartAt);
+  });
+
+  it('does not expose readiness mutation to Buyer, Admin, another Seller or unpaid orders', () => {
+    const component = fixture.componentInstance;
+    component.order.set({ ...ORDER, status: 'CONFIRMED' });
+    for (const identity of [
+      ADMIN,
+      { ...SELLER, id: 'another-seller' },
+      { ...SELLER, id: ORDER.buyerId, roles: ['BUYER'] as User['roles'] },
+    ]) {
+      sessionUser.set(identity);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('#reverse-readiness-note')).toBeNull();
+      component.acknowledgeReadiness();
+    }
+    sessionUser.set(SELLER);
+    component.order.set(ORDER);
+    component.acknowledgeReadiness();
+    expect(operationsApi.acknowledgeOrder).not.toHaveBeenCalled();
+  });
+
+  it('preserves the readiness form after a network failure and rejects an oversized note', () => {
+    const component = fixture.componentInstance;
+    sessionUser.set(SELLER);
+    component.order.set({ ...ORDER, status: 'CONFIRMED' });
+    component.acknowledgementNote = 'x'.repeat(501);
+    component.acknowledgeReadiness();
+    expect(operationsApi.acknowledgeOrder).not.toHaveBeenCalled();
+    operationsApi.acknowledgeOrder.mockReturnValue(
+      throwError(() => ({ error: { message: 'Coba kembali.' } })),
+    );
+    component.acknowledgementNote = 'Operator siap.';
+    component.acknowledgeReadiness();
+    fixture.detectChanges();
+    expect(component.acknowledgementBusy()).toBe(false);
+    expect(component.order()?.sellerAcknowledgedAt).toBeFalsy();
+    expect(fixture.nativeElement.querySelector('#reverse-readiness-note')).not.toBeNull();
   });
 
   it('shows both parties and lets an admin cancel a pending-payment order', () => {

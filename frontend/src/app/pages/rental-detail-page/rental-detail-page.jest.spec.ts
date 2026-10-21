@@ -184,7 +184,7 @@ describe('RentalDetailPage', () => {
       value,
     });
 
-    expect(component.attributeValue(attribute('DOCUMENT_LOGISTICS'))).toBe('Document Logistics');
+    expect(component.attributeValue(attribute('DOCUMENT_LOGISTICS'))).toBe('Document logistics');
     expect(component.attributeValue(attribute(true))).toBe('Ya');
     expect(component.attributeValue(attribute({ length: 8, width: 5 }))).toBe('8 x 5');
   });
@@ -210,10 +210,8 @@ describe('RentalDetailPage', () => {
     );
     expect(fixture.nativeElement.textContent).toContain('Tidak ada transaksi bank yang diproses.');
 
-    tab('Ulasan').click();
-    fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Belum ada ulasan');
-    expect(tab('Ulasan').getAttribute('aria-selected')).toBe('true');
+    // There is no review feature in phase 1, so no empty review tab is offered.
+    expect(tab('Ulasan')).toBeUndefined();
   });
 
   it('uses the legacy metadata image when uploaded media is unavailable', () => {
@@ -350,7 +348,7 @@ describe('RentalDetailPage', () => {
     });
   }
 
-  it('normalizes second-precision availability boundaries to valid 30-minute inputs', () => {
+  it('normalizes second-precision boundaries to minutes without a hidden thirty-minute restriction', () => {
     const preciseSlot: Availability = {
       ...SLOT,
       id: 'slot-with-seconds',
@@ -362,12 +360,116 @@ describe('RentalDetailPage', () => {
     component.selectSlot(preciseSlot.id);
 
     expect(component.form.controls.startAt.value).toBe(
-      toDatetimeLocalValue('2099-08-10T02:30:00.000Z'),
+      toDatetimeLocalValue('2099-08-10T02:08:00.000Z'),
     );
     expect(component.form.controls.endAt.value).toBe(
-      toDatetimeLocalValue('2099-08-10T03:30:00.000Z'),
+      toDatetimeLocalValue('2099-08-10T03:08:00.000Z'),
     );
     expect(component.bookingEstimate()).not.toBeNull();
+  });
+
+  it('keeps a short future window bookable and restricts hour/minute choices to its real boundaries', () => {
+    const short = { ...SLOT, startAt: '2099-08-10T02:10:00Z', endAt: '2099-08-10T02:15:00Z' };
+    rentalApi.listAssetAvailabilities.mockReturnValue(of(pageResult([short])));
+    component.retryLoad();
+    fixture.detectChanges();
+    expect(component.bookableSlots()).toHaveLength(1);
+    expect(component.startTimeOptions()).toEqual(['09:10', '09:11', '09:12', '09:13', '09:14']);
+    expect(component.endTimeOptions()).toEqual(['09:11', '09:12', '09:13', '09:14', '09:15']);
+    expect(component.bookingEstimate()?.billableUnits).toBe(1);
+    component.form.patchValue({ startAt: toDatetimeLocalValue('2099-08-10T02:12:00Z') });
+    expect(component.selectedDurationLabel()).toBe('3 menit');
+    expect(fixture.nativeElement.querySelectorAll('input[type="date"]')).toHaveLength(0);
+  });
+
+  it('explains expired availability instead of rendering an unconstrained date picker', () => {
+    rentalApi.listAssetAvailabilities.mockReturnValue(
+      of(pageResult([{ ...SLOT, startAt: '2020-08-10T02:10:00Z', endAt: '2020-08-10T02:15:00Z' }])),
+    );
+    component.retryLoad();
+    fixture.detectChanges();
+    expect(component.bookableSlots()).toHaveLength(0);
+    expect(fixture.nativeElement.querySelector('.booking-unavailable').textContent).toContain(
+      'telah berakhir',
+    );
+    expect(fixture.nativeElement.querySelector('app-date-time-field')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[aria-label="Lanjutkan pemesanan"]').disabled).toBe(
+      true,
+    );
+    component.createBooking();
+    expect(rentalApi.create).not.toHaveBeenCalled();
+  });
+
+  it('routes the lower date controls to the same availability calendar', () => {
+    const field = fixture.nativeElement.querySelector(
+      'app-date-time-field input',
+    ) as HTMLInputElement;
+    expect(field.readOnly).toBe(true);
+    field.click();
+    const selected = fixture.nativeElement.querySelector('.date-mode button[aria-pressed="true"]');
+    expect(selected.textContent).toContain('Mulai sewa');
+  });
+
+  it('removes booking controls after the published window expires while the page remains open', () => {
+    fixture.destroy();
+    jest.useFakeTimers({ now: new Date('2099-08-10T02:10:00Z') });
+    try {
+      rentalApi.listAssetAvailabilities.mockReturnValue(
+        of(
+          pageResult([{ ...SLOT, startAt: '2099-08-10T02:10:00Z', endAt: '2099-08-10T02:15:00Z' }]),
+        ),
+      );
+      fixture = TestBed.createComponent(RentalDetailPage);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      expect(component.bookableSlots()).toHaveLength(1);
+      jest.advanceTimersByTime(6 * 60_000);
+      fixture.detectChanges();
+      expect(component.bookableSlots()).toHaveLength(0);
+      expect(fixture.nativeElement.querySelector('app-date-time-field')).toBeNull();
+      expect(fixture.nativeElement.querySelector('.booking-unavailable').textContent).toContain(
+        'telah berakhir',
+      );
+      component.createBooking();
+      expect(rentalApi.create).not.toHaveBeenCalled();
+    } finally {
+      fixture.destroy();
+      jest.useRealTimers();
+    }
+  });
+
+  it('moves to the next operating session when rounding would reach the closing minute', () => {
+    fixture.destroy();
+    jest.useFakeTimers({ now: new Date('2099-10-14T09:58:30Z') });
+    try {
+      rentalApi.listAssetAvailabilities.mockReturnValue(
+        of(
+          pageResult<Availability>([
+            {
+              ...SLOT,
+              startAt: '2099-10-14T02:00:00Z',
+              endAt: '2099-10-16T10:00:00Z',
+              operatingHours: {
+                timeZone: 'Asia/Jakarta',
+                daysOfWeek: [1, 2, 3, 4, 5, 6, 7],
+                opensAt: '09:00',
+                closesAt: '17:00',
+              },
+            },
+          ]),
+        ),
+      );
+      fixture = TestBed.createComponent(RentalDetailPage);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      expect(component.form.controls.startAt.value).toBe(
+        toDatetimeLocalValue('2099-10-15T02:00:00Z'),
+      );
+      expect(component.bookingEstimate()).not.toBeNull();
+    } finally {
+      fixture.destroy();
+      jest.useRealTimers();
+    }
   });
 
   it('separates an API load failure from a missing listing and can recover', () => {

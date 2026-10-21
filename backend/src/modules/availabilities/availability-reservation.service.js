@@ -2,6 +2,9 @@ const { ASSET_STATUSES, AVAILABILITY_STATUSES } = require('../../constants/asset
 const HttpError = require('../../utils/http-error');
 const { isRetryableTransactionError } = require('../../utils/transaction-lock');
 const { assertOperatingRange } = require('./operating-hours');
+const { reservePooledRange } = require('./inventory-capacity');
+const { quantityOf, rethrowCapacityError } = require('../../utils/rental-quantity');
+const { hasBuffer } = require('./booking-buffer');
 
 const AVAILABILITY_OVERLAP_CONSTRAINT = 'asset_availabilities_no_active_schedule_overlap';
 
@@ -18,7 +21,7 @@ function rethrowReservationError(error, conflictMessage) {
     throw new HttpError(409, conflictMessage);
   }
 
-  throw error;
+  return rethrowCapacityError(error);
 }
 
 function assertRangeInsideAvailability(availability, startAt, endAt) {
@@ -49,10 +52,32 @@ async function reserveAvailabilityRange(
   availability,
   startAt,
   endAt,
-  conflictMessage = 'Availability is no longer available'
+  conflictMessage = 'Availability is no longer available',
+  quantity = 1
 ) {
   assertRangeInsideAvailability(availability, startAt, endAt);
   assertOperatingRange(availability.operatingHours, startAt, endAt);
+  quantity = quantityOf(quantity);
+  if (
+    quantityOf(availability.asset?.totalQuantity) > 1 ||
+    availability.asset?.inventoryPoolId ||
+    hasBuffer(availability.asset)
+  ) {
+    try {
+      return await reservePooledRange(
+        tx,
+        availability.asset,
+        availability,
+        startAt,
+        endAt,
+        availability.currency,
+        quantity
+      );
+    } catch (error) {
+      return rethrowReservationError(error, conflictMessage);
+    }
+  }
+  if (quantity !== 1) throw new HttpError(409, 'Jumlah unit melebihi stok listing.');
 
   try {
     const isFullRange =
@@ -95,30 +120,84 @@ async function reserveAvailabilityRange(
       ...availability,
       status: AVAILABILITY_STATUSES.RESERVED,
       startAt,
-      endAt
+      endAt,
+      occupiedStartAt: startAt,
+      occupiedEndAt: endAt
     };
   } catch (error) {
     return rethrowReservationError(error, conflictMessage);
   }
 }
 
-async function reserveReverseOfferRange(tx, asset, startAt, endAt, currency) {
+async function reserveReverseOfferRange(
+  tx,
+  asset,
+  startAt,
+  endAt,
+  currency,
+  quantity = 1,
+  quantityPeriods = null
+) {
+  quantity = quantityOf(quantity);
   const conflictMessage =
     'Jadwal penawaran tidak lagi tersedia. Pilih penawaran lain atau minta Seller memperbarui jadwal.';
   const locked = await tx.$queryRaw`
-    SELECT "id", "owner_id" AS "ownerId", "category_id" AS "categoryId", "status"
+    SELECT "id", "owner_id" AS "ownerId", "category_id" AS "categoryId", "status",
+      "total_quantity" AS "totalQuantity", "inventory_pool_id" AS "inventoryPoolId",
+      buffer_before_minutes AS "bufferBeforeMinutes", buffer_after_minutes AS "bufferAfterMinutes"
     FROM "assets" WHERE "id" = CAST(${asset.id} AS uuid) FOR UPDATE
   `;
   if (
     locked.length !== 1 ||
     locked[0].ownerId !== asset.ownerId ||
     locked[0].categoryId !== asset.categoryId ||
-    locked[0].status !== ASSET_STATUSES.ACTIVE
+    ![ASSET_STATUSES.ACTIVE, ASSET_STATUSES.INVENTORY].includes(locked[0].status)
   ) {
     throw new HttpError(
       409,
       'Listing penawaran berubah atau tidak lagi aktif. Tinjau kembali sebelum memilih.'
     );
+  }
+  if (!Number.isFinite(+startAt) || !Number.isFinite(+endAt) || startAt <= new Date() || endAt <= startAt) {
+    throw new HttpError(
+      409,
+      'Jadwal penawaran telah lewat atau tidak valid. Minta Seller memperbarui jadwal.'
+    );
+  }
+  const totalQuantity = quantityOf(locked[0].totalQuantity ?? asset.totalQuantity);
+  if (quantity > totalQuantity) throw new HttpError(409, 'Jumlah unit melebihi stok listing.');
+  if (totalQuantity > 1 || locked[0].inventoryPoolId || hasBuffer(locked[0]) || quantityPeriods) {
+    const calendar = await tx.assetAvailability.findMany({
+      where: { assetId: asset.id, status: 'AVAILABLE', startAt: { lt: endAt }, endAt: { gt: startAt } }
+    });
+    for (const slot of calendar) assertOperatingRange(slot.operatingHours, startAt, endAt);
+    const rules = new Set(calendar.map((slot) => JSON.stringify(slot.operatingHours || null)));
+    const rates = new Set(calendar.map((slot) => String(slot.priceAmount)));
+    if (rules.size > 1 || rates.size > 1 || calendar.some((slot) => slot.currency !== currency)) {
+      throw new HttpError(
+        409,
+        'Seller perlu menyamakan tarif dan jam operasional pada rentang penawaran ini.'
+      );
+    }
+    try {
+      return await reservePooledRange(
+        tx,
+        {
+          ...asset,
+          ...locked[0],
+          totalQuantity,
+          inventoryPoolId: locked[0].inventoryPoolId || asset.inventoryPoolId
+        },
+        calendar[0],
+        startAt,
+        endAt,
+        currency,
+        quantity,
+        quantityPeriods
+      );
+    } catch (error) {
+      return rethrowReservationError(error, conflictMessage);
+    }
   }
   const covering = await tx.assetAvailability.findFirst({
     where: {

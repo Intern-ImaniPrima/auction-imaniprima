@@ -1,4 +1,4 @@
-FROM golang:1.27.1-alpine@sha256:8a5910f31396cd4d89662f56c68b3ae31d374308270a1c3bd96672ee5ed43414 AS gosu-build
+FROM golang:1.27.2-alpine@sha256:f92b6ef800e499660581efdabdf25d9d817a9d124eaf900924f0504e7e27e12d AS gosu-build
 
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org
 
@@ -10,7 +10,7 @@ FROM postgres:16.15-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad5
 
 LABEL org.opencontainers.image.title="Imani UAT PostgreSQL" \
     imani.gosu.source="6456aaa0f3c854d199d0f037f068eb97515b7513" \
-    imani.gosu.compiler="go1.27.1"
+    imani.gosu.compiler="go1.27.2"
 
 COPY --from=gosu-build --chmod=0755 /go/bin/gosu /usr/local/bin/gosu
 

@@ -1,0 +1,1 @@
+ALTER TYPE "AssetStatus" ADD VALUE 'INVENTORY';

@@ -14,6 +14,8 @@ export default defineConfig({
     'direct-booking-live.spec.ts',
     'reverse-auction-live.spec.ts',
     'generic-rental-live.spec.ts',
+    'generic-reverse-live.spec.ts',
+    'scheduled-auction-live.spec.ts',
     'uat-container-shell.spec.ts',
     'admin-verification-review.spec.ts',
   ],

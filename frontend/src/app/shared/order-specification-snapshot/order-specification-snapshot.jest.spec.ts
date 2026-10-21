@@ -5,6 +5,17 @@ import { OrderSpecificationSnapshot } from '../../core/models';
 import { OrderSpecificationSnapshotPanel } from './order-specification-snapshot';
 
 describe('OrderSpecificationSnapshotPanel', () => {
+  it('uses frozen option labels rather than raw enum codes', async () => {
+    await TestBed.configureTestingModule({
+      imports: [OrderSpecificationSnapshotPanel],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(OrderSpecificationSnapshotPanel);
+    expect(
+      fixture.componentInstance.formatValue('MEETING_ROOM', {
+        labels: { MEETING_ROOM: 'Ruang rapat saat transaksi' },
+      }),
+    ).toBe('Ruang rapat saat transaksi');
+  });
   afterEach(() => {
     TestBed.resetTestingModule();
   });
@@ -94,7 +105,37 @@ describe('OrderSpecificationSnapshotPanel', () => {
     expect(text).toContain('Kapasitas minimum');
     expect(text).toContain('Ruang Rapat Nusantara');
     expect(text).toContain('Proyektor, Wi-Fi');
-    expect(text).toMatch(/IDR 1[,.]000[,.]000/);
+    expect(text).toMatch(/Rp1.000.000/);
+
+    fixture.componentRef.setInput('snapshot', {
+      ...snapshot,
+      offer: {
+        version: 1,
+        listingName: 'Ruang Rapat Nusantara',
+        attributes: [
+          {
+            categoryAttributeId: 'request-capacity',
+            label: 'Kapasitas minimum',
+            requested: 20,
+            offered: 15,
+            needsReview: true,
+          },
+        ],
+      },
+    });
+    fixture.componentRef.setInput('fixedOffer', true);
+    fixture.componentRef.setInput('contractAmount', 800000);
+    fixture.detectChanges();
+    const revised = fixture.nativeElement;
+    expect(revised.querySelector('.attribute-comparison').textContent).toContain('20');
+    expect(revised.querySelector('.attribute-comparison').textContent).toContain('15');
+    expect(revised.querySelector('.attribute-comparison').classList.contains('deviation')).toBe(
+      true,
+    );
+    expect(revised.querySelector('[aria-label="Atribut kebutuhan buyer"]')).toBeNull();
+    expect(revised.textContent).toContain('Proyektor, Wi-Fi');
+    expect(revised.querySelector('.snapshot-price').textContent).toContain('Rp800.000');
+    expect(revised.querySelector('.snapshot-price').textContent).not.toContain('Tarif katalog');
   });
 
   it('does not render an empty legacy snapshot panel', async () => {

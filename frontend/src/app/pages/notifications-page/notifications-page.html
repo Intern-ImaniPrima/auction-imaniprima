@@ -1,7 +1,6 @@
 <div class="notifications-page">
   <header class="notifications-header">
     <div>
-      <p class="eyebrow">Aktivitas akun</p>
       <h1>Pusat Notifikasi</h1>
       <p>Pembaruan penting tentang pesanan, pembayaran, dan aktivitas marketplace.</p>
     </div>
@@ -26,26 +25,10 @@
   }
 
   @if (!loading() && !loadFailed()) {
-    <section class="inbox-overview" aria-label="Ringkasan notifikasi">
-      <div class="inbox-copy">
-        <span class="overview-icon"><svg lucideBellRing size="22"></svg></span>
-        <div>
-          @if (unreadCount() > 0) {
-            <strong>{{ unreadCount() }} pembaruan belum dibaca</strong>
-            <p>Buka detail untuk menindaklanjuti aktivitas yang memerlukan perhatian.</p>
-          } @else {
-            <strong>Semua sudah terbaca</strong>
-            <p>Pembaruan baru akan langsung muncul di halaman ini.</p>
-          }
-        </div>
-      </div>
-      <span class="notification-total">{{ notifications().length }} total</span>
-    </section>
-
     <nav class="inbox-tabs" aria-label="Filter notifikasi">
       <button type="button" [class.active]="readFilter() === 'ALL'" (click)="setFilter('ALL')">
         Semua
-        <span>{{ notifications().length }}</span>
+        <span>{{ totalCount() }}</span>
       </button>
       <button
         type="button"
@@ -65,7 +48,12 @@
   <section class="notification-inbox" aria-labelledby="notification-list-title">
     <header>
       <h2 id="notification-list-title">Aktivitas terbaru</h2>
-      <span>{{ filteredNotifications().length }} notifikasi</span>
+      <span
+        >{{
+          session.mode() === 'demo' ? filteredNotifications().length : filteredTotal()
+        }}
+        notifikasi</span
+      >
     </header>
 
     @if (loading()) {
@@ -119,19 +107,19 @@
               <div class="notification-heading">
                 <div>
                   <div class="notification-title">
-                    <strong>{{ notification.title }}</strong>
+                    <strong>{{ notification.title | notificationText }}</strong>
                     @if (!notification.readAt) {
                       <span class="unread-dot" title="Belum dibaca"></span>
                     }
                   </div>
                   <span class="notification-time">
-                    {{ notification.createdAt | date: 'dd MMM yyyy, HH:mm' }}
+                    {{ notification.createdAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} WIB
                   </span>
                 </div>
                 <span class="notification-category">{{ typeLabel(notification.type) }}</span>
               </div>
 
-              <p>{{ notification.message }}</p>
+              <p>{{ notification.message | notificationText }}</p>
 
               <footer class="notification-actions">
                 <button
@@ -170,4 +158,27 @@
       </div>
     }
   </section>
+  @if (session.mode() === 'api' && totalPages() > 1 && !loadFailed()) {
+    <nav class="inbox-pagination" aria-label="Halaman notifikasi">
+      <button
+        type="button"
+        title="Halaman sebelumnya"
+        aria-label="Halaman notifikasi sebelumnya"
+        [disabled]="page() <= 1 || loading()"
+        (click)="turnPage(page() - 1)"
+      >
+        <svg lucideChevronLeft size="18"></svg>
+      </button>
+      <span>{{ page() }} / {{ totalPages() }}</span>
+      <button
+        type="button"
+        title="Halaman berikutnya"
+        aria-label="Halaman notifikasi berikutnya"
+        [disabled]="page() >= totalPages() || loading()"
+        (click)="turnPage(page() + 1)"
+      >
+        <svg lucideChevronRight size="18"></svg>
+      </button>
+    </nav>
+  }
 </div>

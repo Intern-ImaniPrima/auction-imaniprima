@@ -5,7 +5,6 @@
 >
   <header class="workspace-header">
     <div>
-      <p class="eyebrow">Administrasi / Review listing</p>
       <h1>Review listing</h1>
       <p>Periksa informasi layanan, kategori, atribut, dan media sebelum listing ditayangkan.</p>
     </div>
@@ -35,37 +34,6 @@
       </button>
     </section>
   }
-
-  <section class="review-brief" aria-label="Ringkasan review listing">
-    <div class="brief-focus">
-      <span class="brief-icon"><svg lucideClock3 size="22"></svg></span>
-      <div>
-        <span class="brief-label">Prioritas antrean</span>
-        <div class="brief-headline">
-          <strong>{{ counts().PENDING_APPROVAL }}</strong>
-          <h2>listing menunggu keputusan</h2>
-        </div>
-        <p>Periksa seller, informasi layanan, atribut kategori, dan media sebelum tayang.</p>
-      </div>
-    </div>
-    <dl class="brief-stats">
-      <div>
-        <dt>Aktif</dt>
-        <dd>{{ counts().ACTIVE }}</dd>
-        <small>dapat ditemukan buyer</small>
-      </div>
-      <div>
-        <dt>Ditolak</dt>
-        <dd>{{ counts().REJECTED }}</dd>
-        <small>menunggu perbaikan seller</small>
-      </div>
-      <div>
-        <dt>Seluruh listing</dt>
-        <dd>{{ counts().ALL }}</dd>
-        <small>tercatat di marketplace</small>
-      </div>
-    </dl>
-  </section>
 
   <section class="workspace-tools" aria-label="Pencarian dan filter listing">
     <label class="search-field">
@@ -219,7 +187,6 @@
         <section class="review-checklist" aria-label="Checklist penerbitan listing">
           <header>
             <div>
-              <span>Checklist penerbitan</span>
               <h3>Empat titik kontrol sebelum listing tayang</h3>
             </div>
             <strong>{{ listingReadyCount(asset) }}/4 siap</strong>
@@ -449,9 +416,6 @@
                       }
                     </dt>
                     <dd>{{ attributeValueLabel(attribute) }}</dd>
-                    <small>
-                      {{ attribute.categoryAttribute?.attributeType?.name || 'Tipe umum' }}
-                    </small>
                   </div>
                 }
               </dl>

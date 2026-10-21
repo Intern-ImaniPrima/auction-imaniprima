@@ -82,6 +82,72 @@ function defineGroup(config, rows) {
 }
 
 const API_ENDPOINTS = Object.freeze([
+  ...defineGroup(
+    {
+      basePath: '/inventory-pools',
+      tag: 'Inventory pools',
+      ...SELLER_OR_ADMIN,
+      authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY
+    },
+    [
+      ['GET', '/', 'listInventoryPools', 'List own physical supply pools'],
+      ['POST', '/', 'createInventoryPool', 'Register a unique physical supply reference'],
+      ['GET', '/:id', 'getInventoryPool', 'Read an owned inventory pool and its listings'],
+      ['PATCH', '/:id', 'updateInventoryPool', 'Update pool name or synchronized stock'],
+      [
+        'POST',
+        '/:id/listings',
+        'linkInventoryPoolListing',
+        'Link owned listing to shared physical stock',
+        { successStatus: 200 }
+      ]
+    ]
+  ),
+  ...defineGroup(
+    {
+      basePath: '/assets/:id/maintenance',
+      tag: 'Inventory maintenance',
+      ...SELLER_OR_ADMIN,
+      authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY
+    },
+    [
+      ['GET', '/', 'listInventoryMaintenance', 'List private maintenance records'],
+      ['POST', '/', 'createInventoryMaintenance', 'Reduce units temporarily with a deduplicated intent'],
+      [
+        'PATCH',
+        '/:maintenanceId/cancel',
+        'cancelInventoryMaintenance',
+        'Release only this maintenance record'
+      ]
+    ]
+  ),
+  ...defineGroup({ basePath: '/members', tag: 'Members', phase: PHASES.SUPPORTING }, [
+    [
+      'GET',
+      '/:id',
+      'getMarketplaceMember',
+      'View public marketplace identity and active Seller listings',
+      RESOURCE
+    ]
+  ]),
+  ...defineGroup(
+    {
+      basePath: '/chat',
+      tag: 'Chat',
+      phase: PHASES.SUPPORTING,
+      ...BUYER_OR_SELLER,
+      authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY
+    },
+    [
+      ['GET', '/', 'listMyConversations', 'List participant-only conversations'],
+      ['GET', '/unread-count', 'getMyChatUnreadCount', 'Count unread messages without fetching private text'],
+      ['POST', '/', 'startConversation', 'Start or resume Buyer-Seller conversation'],
+      ['GET', '/:id/messages', 'listChatMessages', 'Read participant-only messages'],
+      ['POST', '/:id/messages', 'sendChatMessage', 'Send a deduplicated private text message'],
+      ['PATCH', '/:id/read', 'readChatMessages', 'Mark received messages read through a known message'],
+      ['PATCH', '/:id/block', 'blockChatConversation', 'Block or unblock own side of a conversation']
+    ]
+  ),
   ...defineGroup({ basePath: '/auth/mfa', tag: 'Authentication' }, [
     ['GET', '/', 'getMfaStatus', 'Get own multi-factor authentication status'],
     [
@@ -216,6 +282,17 @@ const API_ENDPOINTS = Object.freeze([
       ['PATCH', '/:id', 'updateAuction', 'Update a draft auction', RESOURCE],
       ['PATCH', '/:id/publish', 'publishAuction', 'Publish an auction', RESOURCE],
       ['PATCH', '/:id/cancel', 'cancelAuction', 'Cancel an auction', RESOURCE],
+      [
+        'POST',
+        '/:id/allocation-preview',
+        'previewReverseAllocation',
+        'Preview quantities and totals without reserving or paying',
+        {
+          roles: [ROLES.BUYER],
+          authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY,
+          successStatus: 200
+        }
+      ],
       [
         'PATCH',
         '/:id/select-winner',
@@ -408,6 +485,13 @@ const API_ENDPOINTS = Object.freeze([
     ],
     ['GET', '/:id/timeline', 'listAuctionOrderTimeline', 'List an auction order timeline', RESOURCE],
     ['GET', '/:id', 'getAuctionOrder', 'Get an auction order', RESOURCE],
+    [
+      'PATCH',
+      '/:id/acknowledge',
+      'acknowledgeReverseOrder',
+      'Assigned seller acknowledges readiness for a paid reverse order without a second approval',
+      { ...SELLER, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }
+    ],
     ['PATCH', '/:id/cancel', 'cancelAuctionOrder', 'Cancel a pending or confirmed auction order', RESOURCE],
     [
       'PATCH',
@@ -587,7 +671,14 @@ const API_CAPABILITIES = Object.freeze({
       status: 'SUPPORTED',
       winnerSelection: 'EXPLICIT_BUYER_SELECTION',
       bidOrdering: 'LOWEST_PRICE_FIRST',
-      winningAssetScheduleLock: true
+      winningAssetScheduleLock: true,
+      multiSellerAllocation: Object.freeze({
+        status: 'PREVIEW_ONLY',
+        maxSelections: 20,
+        canConfirm: false,
+        atomicAward: false,
+        groupPayment: false
+      })
     })
   }),
   experimentalMechanisms: Object.freeze({

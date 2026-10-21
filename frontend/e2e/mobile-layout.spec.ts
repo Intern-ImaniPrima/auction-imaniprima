@@ -279,12 +279,8 @@ for (const workspace of workspaces) {
         await expect(page.locator('.opportunity-card')).toHaveCount(1);
       }
       if (path === '/dashboard' && workspace.role === 'VENDOR') {
-        await expect(page.locator('.priority-queue strong').first()).not.toHaveCSS(
-          'color',
-          'rgb(255, 255, 255)',
-        );
-        const queue = await page.locator('.priority-queue').boundingBox();
-        expect(queue!.height).toBeLessThan(200);
+        const workList = await page.locator('.work-list').boundingBox();
+        expect(workList!.height).toBeGreaterThan(0);
       }
       if (path === '/admin/configuration') {
         const tabs = page.getByRole('tablist', { name: 'Bagian konfigurasi' });
@@ -306,10 +302,7 @@ for (const workspace of workspaces) {
         scale: 'css',
       });
       if (path === '/admin/listings' || path === '/admin/verifications') {
-        await expect(page.locator('.brief-stats dd').first()).not.toHaveCSS(
-          'color',
-          'rgb(255, 255, 255)',
-        );
+        await expect(page.locator('.review-brief')).toHaveCount(0);
         const detail = page.locator('.review-detail');
         const queue = page.locator('.queue-item');
         await expect(detail).toBeHidden();
@@ -450,22 +443,13 @@ test('buyer request card hierarchy and order summary stay balanced', async ({ pa
     ).ng.getComponent(document.querySelector('app-root'));
     await app.router.navigateByUrl('/orders');
   });
-  const overview = page.locator('.orders-overview');
-  await expect(overview).toBeVisible();
-  const metrics = await overview.locator('.overview-metrics > div').all();
-  expect(metrics).toHaveLength(3);
-  if (mobile) {
-    const rectangles = await Promise.all(metrics.map((metric) => metric.boundingBox()));
-    const widths = rectangles.map((rectangle) => rectangle!.width);
-    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
-    const values = await Promise.all(metrics.map((metric) => metric.locator('dd').boundingBox()));
-    expect(
-      Math.max(...values.map((value) => value!.y)) - Math.min(...values.map((value) => value!.y)),
-    ).toBeLessThanOrEqual(1);
-    await expect(overview).toHaveCSS('border-left-width', '0px');
-  }
+  // Status counts live in the tabs; there is no separate summary band.
+  await expect(page.locator('.orders-overview')).toHaveCount(0);
+  await expect(page.locator('.status-tabs [role="tab"]').first()).toBeVisible();
   await noOverflow(page);
-  await overview.screenshot({ path: info.outputPath('buyer-order-summary.png'), scale: 'css' });
+  await page
+    .locator('.order-controls')
+    .screenshot({ path: info.outputPath('buyer-order-summary.png'), scale: 'css' });
 });
 
 test('seller recent listings show real photos and compact clickable rows', async ({
@@ -584,29 +568,11 @@ test('order overview and seller verification connectors use a neutral layout', a
   page,
 }, info) => {
   await enterWorkspace(page, 'BUYER', '/orders');
-  const overview = page.locator('.orders-overview');
-  await expect(overview).toBeVisible();
-  await expect(overview).toHaveCSS(
-    'background-color',
-    info.project.name.startsWith('mobile') ? 'rgba(0, 0, 0, 0)' : 'rgb(255, 255, 255)',
-  );
-  const metricColors = await overview
-    .locator('.overview-metrics dd')
-    .evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).color));
-  expect(new Set(metricColors).size).toBe(1);
+  await expect(page.locator('.orders-overview')).toHaveCount(0);
   await expect(page.locator('.orders-header button')).toHaveCount(0);
   await noOverflow(page);
-  await overview.screenshot({ path: info.outputPath('neutral-order-overview.png'), scale: 'css' });
   await enterWorkspace(page, 'VENDOR', '/orders');
-  if (!info.project.name.startsWith('mobile')) {
-    const firstStep = page.locator('.seller-order-brief li').first();
-    expect(await firstStep.evaluate((node) => getComputedStyle(node, '::after').position)).toBe(
-      'static',
-    );
-    await page
-      .locator('.seller-order-brief')
-      .screenshot({ path: info.outputPath('seller-order-steps.png'), scale: 'css' });
-  }
+  await expect(page.locator('.seller-order-brief')).toHaveCount(0);
   await page.evaluate(async () => {
     const app = (
       window as unknown as {

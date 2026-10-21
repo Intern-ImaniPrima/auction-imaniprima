@@ -1,0 +1,90 @@
+[
+  {
+    "id": "29-admin-dashboard",
+    "label": "Admin - Dashboard",
+    "role": "admin",
+    "route": "/dashboard",
+    "sourceUrl": "http://localhost:4300/dashboard",
+    "viewport": "mobile",
+    "image": "mobile/29-admin-dashboard.png",
+    "width": 390,
+    "height": 1489
+  },
+  {
+    "id": "30-admin-operations",
+    "label": "Admin - Operations",
+    "role": "admin",
+    "route": "/admin",
+    "sourceUrl": "http://localhost:4300/admin",
+    "viewport": "mobile",
+    "image": "mobile/30-admin-operations.png",
+    "width": 390,
+    "height": 3256
+  },
+  {
+    "id": "31-admin-configuration",
+    "label": "Admin - Marketplace Configuration",
+    "role": "admin",
+    "route": "/admin/configuration",
+    "sourceUrl": "http://localhost:4300/admin/configuration",
+    "viewport": "mobile",
+    "image": "mobile/31-admin-configuration.png",
+    "width": 390,
+    "height": 2154
+  },
+  {
+    "id": "32-admin-verifications",
+    "label": "Admin - Account Verification Review",
+    "role": "admin",
+    "route": "/admin/verifications",
+    "sourceUrl": "http://localhost:4300/admin/verifications",
+    "viewport": "mobile",
+    "image": "mobile/32-admin-verifications.png",
+    "width": 390,
+    "height": 2282
+  },
+  {
+    "id": "33-admin-listing-review",
+    "label": "Admin - Listing Review",
+    "role": "admin",
+    "route": "/admin/listings",
+    "sourceUrl": "http://localhost:4300/admin/listings",
+    "viewport": "mobile",
+    "image": "mobile/33-admin-listing-review.png",
+    "width": 390,
+    "height": 1484
+  },
+  {
+    "id": "34-admin-rental-order",
+    "label": "Admin - Rental Order Inspection",
+    "role": "admin",
+    "route": "/orders/rentals/70000000-0000-4000-8000-000000000002",
+    "sourceUrl": "http://localhost:4300/orders/rentals/70000000-0000-4000-8000-000000000002",
+    "viewport": "mobile",
+    "image": "mobile/34-admin-rental-order.png",
+    "width": 390,
+    "height": 3118
+  },
+  {
+    "id": "35-admin-auction-order",
+    "label": "Admin - Auction Order Inspection",
+    "role": "admin",
+    "route": "/orders/70000000-0000-4000-8000-000000000001",
+    "sourceUrl": "http://localhost:4300/orders/70000000-0000-4000-8000-000000000001",
+    "viewport": "mobile",
+    "image": "mobile/35-admin-auction-order.png",
+    "width": 390,
+    "height": 3121
+  },
+  {
+    "id": "36-admin-notifications",
+    "label": "Admin - Notifications",
+    "role": "admin",
+    "route": "/notifications",
+    "sourceUrl": "http://localhost:4300/notifications",
+    "viewport": "mobile",
+    "image": "mobile/36-admin-notifications.png",
+    "width": 390,
+    "height": 1142
+  }
+]

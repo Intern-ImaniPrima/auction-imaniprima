@@ -1,0 +1,297 @@
+[
+  {
+    "id": "H01",
+    "unit": "hour",
+    "rate": 800000,
+    "minutes": 1,
+    "expectedUnits": 1,
+    "expectedTotal": 800000
+  },
+  {
+    "id": "H02",
+    "unit": "hour",
+    "rate": 800000,
+    "minutes": 59,
+    "expectedUnits": 1,
+    "expectedTotal": 800000
+  },
+  {
+    "id": "H03",
+    "unit": "hour",
+    "rate": 800000,
+    "minutes": 60,
+    "expectedUnits": 1,
+    "expectedTotal": 800000
+  },
+  {
+    "id": "H04",
+    "unit": "hour",
+    "rate": 800000,
+    "minutes": 61,
+    "expectedUnits": 2,
+    "expectedTotal": 1600000
+  },
+  {
+    "id": "H05",
+    "unit": "hour",
+    "rate": 800000,
+    "minutes": 180,
+    "expectedUnits": 3,
+    "expectedTotal": 2400000
+  },
+  {
+    "id": "H06",
+    "unit": "hour",
+    "rate": 800000,
+    "minutes": 181,
+    "expectedUnits": 4,
+    "expectedTotal": 3200000
+  },
+  {
+    "id": "H07",
+    "unit": "hour",
+    "rate": 800000,
+    "minutes": 1440,
+    "expectedUnits": 24,
+    "expectedTotal": 19200000
+  },
+  {
+    "id": "H08",
+    "unit": "hour",
+    "rate": 800000,
+    "minutes": 1441,
+    "expectedUnits": 25,
+    "expectedTotal": 20000000
+  },
+  {
+    "id": "D01",
+    "unit": "day",
+    "rate": 2000000,
+    "minutes": 60,
+    "expectedUnits": 1,
+    "expectedTotal": 2000000
+  },
+  {
+    "id": "D02",
+    "unit": "day",
+    "rate": 2000000,
+    "minutes": 1439,
+    "expectedUnits": 1,
+    "expectedTotal": 2000000
+  },
+  {
+    "id": "D03",
+    "unit": "day",
+    "rate": 2000000,
+    "minutes": 1440,
+    "expectedUnits": 1,
+    "expectedTotal": 2000000
+  },
+  {
+    "id": "D04",
+    "unit": "day",
+    "rate": 2000000,
+    "minutes": 1441,
+    "expectedUnits": 2,
+    "expectedTotal": 4000000
+  },
+  {
+    "id": "D05",
+    "unit": "day",
+    "rate": 2000000,
+    "minutes": 2880,
+    "expectedUnits": 2,
+    "expectedTotal": 4000000
+  },
+  {
+    "id": "D06",
+    "unit": "day",
+    "rate": 2000000,
+    "minutes": 4320,
+    "expectedUnits": 3,
+    "expectedTotal": 6000000
+  },
+  {
+    "id": "D07",
+    "unit": "day",
+    "rate": 2000000,
+    "minutes": 4321,
+    "expectedUnits": 4,
+    "expectedTotal": 8000000
+  },
+  {
+    "id": "M01",
+    "unit": "hour",
+    "rate": 0.1,
+    "minutes": 180,
+    "expectedUnits": 3,
+    "expectedTotal": 0.3
+  },
+  {
+    "id": "M02",
+    "unit": "hour",
+    "rate": 0.29,
+    "minutes": 180,
+    "expectedUnits": 3,
+    "expectedTotal": 0.87
+  },
+  {
+    "id": "M03",
+    "unit": "hour",
+    "rate": 10.01,
+    "minutes": 180,
+    "expectedUnits": 3,
+    "expectedTotal": 30.03
+  },
+  {
+    "id": "M04",
+    "unit": "day",
+    "rate": 800000.5,
+    "minutes": 4320,
+    "expectedUnits": 3,
+    "expectedTotal": 2400001.5
+  },
+  {
+    "id": "M05",
+    "unit": "hour",
+    "rate": 0.01,
+    "minutes": 60,
+    "expectedUnits": 1,
+    "expectedTotal": 0.01
+  },
+  {
+    "id": "M06",
+    "unit": "day",
+    "rate": 499999999999.99,
+    "minutes": 2880,
+    "expectedUnits": 2,
+    "expectedTotal": 999999999999.98
+  },
+  {
+    "id": "M07",
+    "unit": "hour",
+    "rate": 999999999999.99,
+    "minutes": 60,
+    "expectedUnits": 1,
+    "expectedTotal": 999999999999.99
+  },
+  {
+    "id": "N01",
+    "unit": "night",
+    "rate": 100000,
+    "minutes": 1500,
+    "expectedUnits": 2,
+    "expectedTotal": 200000
+  },
+  {
+    "id": "W01",
+    "unit": "week",
+    "rate": 100000,
+    "minutes": 10080,
+    "expectedUnits": 1,
+    "expectedTotal": 100000
+  },
+  {
+    "id": "W02",
+    "unit": "week",
+    "rate": 100000,
+    "minutes": 10081,
+    "expectedUnits": 2,
+    "expectedTotal": 200000
+  },
+  {
+    "id": "U01",
+    "unit": " HOUR ",
+    "rate": 800000,
+    "minutes": 180,
+    "expectedUnits": 3,
+    "expectedTotal": 2400000
+  },
+  {
+    "id": "B01",
+    "unit": "hour",
+    "rate": 800000,
+    "milliseconds": 1,
+    "expectedUnits": 1,
+    "expectedTotal": 800000
+  },
+  {
+    "id": "B02",
+    "unit": "hour",
+    "rate": 800000,
+    "milliseconds": 3600001,
+    "expectedUnits": 2,
+    "expectedTotal": 1600000
+  },
+  {
+    "id": "B03",
+    "unit": "day",
+    "rate": 2000000,
+    "milliseconds": 86400001,
+    "expectedUnits": 2,
+    "expectedTotal": 4000000
+  },
+  {
+    "id": "C01",
+    "unit": "day",
+    "rate": 2000000,
+    "startAt": "2099-10-31T09:00:00+07:00",
+    "endAt": "2099-11-03T09:00:00+07:00",
+    "expectedUnits": 3,
+    "expectedTotal": 6000000
+  },
+  {
+    "id": "C02",
+    "unit": "day",
+    "rate": 2000000,
+    "startAt": "2099-12-31T09:00:00+07:00",
+    "endAt": "2100-01-02T09:00:00+07:00",
+    "expectedUnits": 2,
+    "expectedTotal": 4000000
+  },
+  {
+    "id": "C03",
+    "unit": "day",
+    "rate": 2000000,
+    "startAt": "2096-02-28T09:00:00+07:00",
+    "endAt": "2096-03-01T09:00:00+07:00",
+    "expectedUnits": 2,
+    "expectedTotal": 4000000
+  },
+  {
+    "id": "C04",
+    "unit": "hour",
+    "rate": 800000,
+    "startAt": "2099-10-20T23:30:00+07:00",
+    "endAt": "2099-10-21T00:30:00+07:00",
+    "expectedUnits": 1,
+    "expectedTotal": 800000
+  },
+  {
+    "id": "C05",
+    "unit": "day",
+    "rate": 2000000,
+    "startAt": "2099-10-20T23:30:00+07:00",
+    "endAt": "2099-10-21T23:00:00+07:00",
+    "expectedUnits": 1,
+    "expectedTotal": 2000000
+  },
+  {
+    "id": "Z01",
+    "unit": "hour",
+    "rate": 800000,
+    "startAt": "2099-10-20T09:00:00+07:00",
+    "endAt": "2099-10-20T05:00:00Z",
+    "expectedUnits": 3,
+    "expectedTotal": 2400000
+  },
+  {
+    "id": "Z02",
+    "unit": "hour",
+    "rate": 800000,
+    "startAt": "2099-10-20T11:00:00+09:00",
+    "endAt": "2099-10-20T12:00:00+07:00",
+    "expectedUnits": 3,
+    "expectedTotal": 2400000
+  }
+]

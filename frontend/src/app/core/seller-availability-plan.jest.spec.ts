@@ -13,6 +13,40 @@ const EXISTING: Availability = {
 };
 
 describe('planSellerAvailability', () => {
+  it('treats wall-clock seller input as WIB and rejects precision unsupported by the database', () => {
+    const input = {
+      startAt: '2099-10-20T09:00',
+      endAt: '2099-10-20T17:00',
+      priceAmount: 800000.5,
+      durationUnit: 'hour',
+      status: 'AVAILABLE' as const,
+    };
+    expect(planSellerAvailability(input).plan).toMatchObject({
+      startAt: '2099-10-20T02:00:00.000Z',
+      endAt: '2099-10-20T10:00:00.000Z',
+      unitPriceAmount: 800000.5,
+    });
+    expect(planSellerAvailability({ ...input, priceAmount: 0.001 }).error).toBe('INVALID_PRICE');
+  });
+  it('allows new maintenance inside available supply, but never across reservations', () => {
+    const input = {
+      startAt: EXISTING.startAt,
+      endAt: EXISTING.endAt,
+      priceAmount: 0,
+      status: 'BLOCKED' as const,
+      existingAvailabilities: [EXISTING],
+    };
+    expect(planSellerAvailability(input).error).toBeNull();
+    expect(
+      planSellerAvailability({
+        ...input,
+        existingAvailabilities: [{ ...EXISTING, status: 'RESERVED' }],
+      }).error,
+    ).toBe('OVERLAPPING_SCHEDULE');
+    expect(planSellerAvailability({ ...input, editingAvailabilityId: 'another-block' }).error).toBe(
+      'OVERLAPPING_SCHEDULE',
+    );
+  });
   it('preserves the unit rate without calculating a bill for the availability window', () => {
     const result = planSellerAvailability({
       startAt: '2099-08-11T02:00:00.000Z',

@@ -68,12 +68,15 @@ describe('Seller opportunity service', () => {
   });
 
   it('builds generic opportunity search across auction and request fields', () => {
-    const where = buildAuctionWhere({ q: 'jakarta', categoryId: 'category-1' });
+    const now = new Date('2030-01-01T10:00:00Z');
+    const where = buildAuctionWhere({ q: 'jakarta', categoryId: 'category-1' }, now);
 
     expect(where).toEqual(
       expect.objectContaining({
         auctionType: 'REVERSE',
         status: 'OPEN',
+        startAt: { lte: now },
+        endAt: { gt: now },
         serviceRequest: { is: { categoryId: 'category-1' } },
         OR: expect.arrayContaining([
           { title: { contains: 'jakarta', mode: 'insensitive' } },

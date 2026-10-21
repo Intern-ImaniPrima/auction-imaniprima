@@ -1,4 +1,5 @@
 const { PAYMENT_STATUSES, PAYMENT_TARGET_TYPES } = require('../../constants/payments');
+const { serializePeriods } = require('../../utils/quantity-periods');
 
 const RECEIPT_DISCLAIMER =
   'Bukti ini berasal dari pembayaran simulasi dan tidak menunjukkan perpindahan uang nyata.';
@@ -81,6 +82,18 @@ function createPaymentReceipt({
         status: target.confirmedStatus,
         createdAt: dateToIso(target.entity.createdAt),
         notes: target.entity.notes || null,
+        pricing: {
+          basis: target.targetType === PAYMENT_TARGET_TYPES.RENTAL_ORDER ? 'DURATION_RATE' : 'FIXED_OFFER',
+          totalAmount: Number(amount),
+          bookingStartAt: target.entity.bookingStartAt ? dateToIso(target.entity.bookingStartAt) : null,
+          bookingEndAt: target.entity.bookingEndAt ? dateToIso(target.entity.bookingEndAt) : null,
+          unitPriceAmount:
+            target.entity.unitPriceAmount == null ? null : Number(target.entity.unitPriceAmount),
+          durationUnit: target.entity.durationUnit || null,
+          billableUnits: target.entity.billableUnits ?? null,
+          quantity: target.entity.quantity ?? 1,
+          ...serializePeriods(target.entity.specificationSnapshot?.availability)
+        },
         specificationSnapshot: cloneJson(target.entity.specificationSnapshot)
       },
       parties: {

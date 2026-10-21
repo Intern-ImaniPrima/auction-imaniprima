@@ -74,6 +74,12 @@ describe('Route guards after browser session restoration', () => {
     active = false;
     expect(String(await firstValueFrom(run(activeSessionGuard)))).toBe('/auth');
   });
+  it('does not grant protected access after a transient restoration failure', async () => {
+    active = false;
+    restore.mockReturnValue(of(false));
+    expect(String(await firstValueFrom(run(roleGuard, { roles: ['BUYER'] })))).toBe('/auth');
+    expect(String(await firstValueFrom(run(activeSessionGuard)))).toBe('/auth');
+  });
   it('does not allow Buyer to enter Administration', async () => {
     expect(String(await firstValueFrom(run(roleGuard, { roles: ['ADMIN'] })))).toContain(
       '/access-denied',

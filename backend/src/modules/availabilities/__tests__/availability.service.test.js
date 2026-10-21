@@ -1,5 +1,7 @@
 jest.mock('../../../config/prisma', () => ({
+  inventoryMaintenance: { findMany: jest.fn().mockResolvedValue([]) },
   $transaction: jest.fn(),
+  $queryRaw: jest.fn(),
   asset: {
     findUnique: jest.fn()
   },
@@ -17,6 +19,8 @@ jest.mock('../../../config/prisma', () => ({
 jest.mock('../../marketplace-config/marketplace-config.service', () => ({
   ensureConfig: jest.fn()
 }));
+
+jest.mock('../../audit-logs/audit-log.service', () => ({ create: jest.fn() }));
 
 const prisma = require('../../../config/prisma');
 const { ASSET_STATUSES, ASSET_TYPES, AVAILABILITY_STATUSES } = require('../../../constants/assets');
@@ -107,6 +111,8 @@ describe('Availability service', () => {
   });
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.$queryRaw.mockResolvedValue([{ id: assetId, ownerId, status: ASSET_STATUSES.ACTIVE }]);
+    prisma.assetAvailability.findMany.mockResolvedValue([]);
     marketplaceConfigService.ensureConfig.mockResolvedValue({
       sellerKybRequired: true,
       defaultCurrency: 'IDR'
@@ -114,6 +120,77 @@ describe('Availability service', () => {
     prisma.$transaction.mockImplementation(async (operation) =>
       typeof operation === 'function' ? operation(prisma) : Promise.all(operation)
     );
+  });
+
+  it('splits published supply around maintenance and preserves the original remainder rules', async () => {
+    const slot = createAvailability({
+      startAt: new Date('2030-01-01T00:00:00Z'),
+      endAt: new Date('2030-04-01T00:00:00Z'),
+      notes: 'Supply instructions',
+      operatingHours: { timeZone: 'Asia/Jakarta', daysOfWeek: [1, 2], opensAt: '09:00', closesAt: '17:00' }
+    });
+    const startAt = new Date('2030-02-01T03:00:00Z');
+    const endAt = new Date('2030-02-01T04:00:00Z');
+    prisma.asset.findUnique.mockResolvedValue(createAsset());
+    prisma.assetAvailability.findMany.mockResolvedValue([slot]);
+    prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
+    prisma.assetAvailability.create.mockResolvedValue(
+      createAvailability({ status: 'BLOCKED', startAt, endAt, priceAmount: null })
+    );
+    const result = await availabilityService.create(assetId, vendorAuth, createUser(), {
+      status: 'BLOCKED',
+      startAt,
+      endAt,
+      notes: 'Maintenance'
+    });
+    expect(result.status).toBe('BLOCKED');
+    expect(prisma.assetAvailability.create).toHaveBeenCalledTimes(3);
+    expect(prisma.assetAvailability.create).toHaveBeenNthCalledWith(1, {
+      data: expect.objectContaining({
+        status: 'AVAILABLE',
+        startAt: slot.startAt,
+        endAt: startAt,
+        priceAmount: slot.priceAmount,
+        notes: slot.notes,
+        operatingHours: slot.operatingHours
+      })
+    });
+    expect(prisma.assetAvailability.create).toHaveBeenNthCalledWith(2, {
+      data: expect.objectContaining({
+        status: 'AVAILABLE',
+        startAt: endAt,
+        endAt: slot.endAt,
+        operatingHours: slot.operatingHours
+      })
+    });
+  });
+
+  it.each(['RESERVED', 'BLOCKED'])('does not overwrite %s time when blocking maintenance', async (status) => {
+    prisma.asset.findUnique.mockResolvedValue(createAsset());
+    prisma.assetAvailability.findMany.mockResolvedValue([createAvailability({ status })]);
+    await expect(
+      availabilityService.create(assetId, vendorAuth, createUser(), {
+        status: 'BLOCKED',
+        startAt: new Date('2030-01-01T10:00:00Z'),
+        endAt: new Date('2030-01-01T11:00:00Z')
+      })
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(prisma.assetAvailability.updateMany).not.toHaveBeenCalled();
+    expect(prisma.assetAvailability.create).not.toHaveBeenCalled();
+  });
+
+  it('aborts a maintenance split if booking changed the supply concurrently', async () => {
+    prisma.asset.findUnique.mockResolvedValue(createAsset());
+    prisma.assetAvailability.findMany.mockResolvedValue([createAvailability()]);
+    prisma.assetAvailability.updateMany.mockResolvedValue({ count: 0 });
+    await expect(
+      availabilityService.create(assetId, vendorAuth, createUser(), {
+        status: 'BLOCKED',
+        startAt: new Date('2030-01-01T10:00:00Z'),
+        endAt: new Date('2030-01-01T11:00:00Z')
+      })
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(prisma.assetAvailability.create).not.toHaveBeenCalled();
   });
 
   it('creates availability for verified asset owners when schedule does not overlap', async () => {

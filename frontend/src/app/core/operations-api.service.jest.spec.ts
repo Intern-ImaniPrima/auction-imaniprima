@@ -31,6 +31,15 @@ describe('OperationsApiService', () => {
     expect(api.get).toHaveBeenCalledWith('/orders/order-1');
   });
 
+  it('sends readiness to the assigned Seller action with an optional note', () => {
+    service.acknowledgeOrder('order-1', 'Operator siap.');
+    expect(api.patch).toHaveBeenCalledWith('/orders/order-1/acknowledge', {
+      note: 'Operator siap.',
+    });
+    service.acknowledgeOrder('order-2');
+    expect(api.patch).toHaveBeenCalledWith('/orders/order-2/acknowledge', { note: '' });
+  });
+
   it('serializes combined order workspace filters and pagination', () => {
     service.listMyOrderWorkspace({
       query: 'dokumen regional',

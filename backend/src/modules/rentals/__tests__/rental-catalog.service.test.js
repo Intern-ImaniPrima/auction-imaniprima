@@ -1,10 +1,16 @@
+jest.mock('../../marketplace-config/marketplace-config.service', () => ({
+  ensureConfig: jest.fn().mockResolvedValue({ sellerKybRequired: false })
+}));
+
 jest.mock('../../../config/prisma', () => ({
+  inventoryMaintenance: { findMany: jest.fn().mockResolvedValue([]) },
   asset: {
     count: jest.fn(),
     findMany: jest.fn(),
     groupBy: jest.fn()
   },
   assetAvailability: {
+    findMany: jest.fn().mockResolvedValue([]),
     count: jest.fn(),
     groupBy: jest.fn()
   }
@@ -16,6 +22,7 @@ jest.mock('../../assets/asset.service', () => ({
 
 const prisma = require('../../../config/prisma');
 const { buildAttributeFilterConditions } = require('../../assets/asset.service');
+const configService = require('../../marketplace-config/marketplace-config.service');
 const rentalCatalogService = require('../rental-catalog.service');
 
 const buyerId = '11111111-1111-4111-8111-111111111111';
@@ -68,6 +75,7 @@ function createAsset(id, name, priceAmount) {
 describe('rental catalog service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    configService.ensureConfig.mockResolvedValue({ sellerKybRequired: false });
     buildAttributeFilterConditions.mockResolvedValue([
       {
         attributeValues: {
@@ -156,5 +164,94 @@ describe('rental catalog service', () => {
       locationCount: 2,
       categoryCounts: { [categoryId]: 8 }
     });
+  });
+
+  it.each([false, true])(
+    'excludes only the selected category from category counts (required KYB: %s)',
+    async (sellerKybRequired) => {
+      configService.ensureConfig.mockResolvedValue({ sellerKybRequired });
+      const query = Object.freeze({
+        categoryId,
+        q: 'meeting',
+        attributeFilters: [{ categoryAttributeId: '66666666-6666-4666-8666-666666666666', min: 20 }],
+        minPrice: 100000,
+        maxPrice: 1000000,
+        startFrom: new Date('2099-11-10T00:00:00Z'),
+        startTo: new Date('2099-11-13T00:00:00Z'),
+        page: 2,
+        limit: 2
+      });
+
+      await rentalCatalogService.list({ userId: buyerId, roles: ['BUYER'] }, query);
+
+      const eligibleWhere = prisma.asset.count.mock.calls[0][0].where;
+      const categoryWhere = prisma.asset.groupBy.mock.calls.find(([args]) => args.by[0] === 'categoryId')[0]
+        .where;
+      const expectedCategoryWhere = { ...eligibleWhere };
+      delete expectedCategoryWhere.categoryId;
+      expect(categoryWhere).toEqual(expectedCategoryWhere);
+      expect(categoryWhere).not.toHaveProperty('categoryId');
+      expect(categoryWhere).toMatchObject({
+        status: 'ACTIVE',
+        category: { is: { status: 'ACTIVE' } },
+        ownerId: { not: buyerId },
+        owner: {
+          is: {
+            status: 'ACTIVE',
+            ...(sellerKybRequired ? { verificationStatus: 'VERIFIED' } : {})
+          }
+        },
+        AND: await buildAttributeFilterConditions.mock.results[0].value,
+        OR: expect.arrayContaining([{ name: { contains: 'meeting', mode: 'insensitive' } }]),
+        availabilities: {
+          some: {
+            status: 'AVAILABLE',
+            endAt: { gt: query.startFrom },
+            startAt: { lte: query.startTo },
+            priceAmount: { gt: 0, gte: 100000, lte: 1000000 }
+          }
+        }
+      });
+      expect(categoryWhere.owner.is).toEqual({
+        status: 'ACTIVE',
+        ...(sellerKybRequired ? { verificationStatus: 'VERIFIED' } : {})
+      });
+      expect(eligibleWhere.categoryId).toBe(categoryId);
+      expect(prisma.asset.count.mock.calls[1][0].where.categoryId).toBe(categoryId);
+      expect(prisma.assetAvailability.groupBy.mock.calls[0][0].where.asset.categoryId).toBe(categoryId);
+      expect(prisma.assetAvailability.count.mock.calls[0][0].where.asset.categoryId).toBe(categoryId);
+      expect(
+        prisma.asset.groupBy.mock.calls.find(([args]) => args.by[0] === 'baseLocation')[0].where.categoryId
+      ).toBe(categoryId);
+      expect(query.categoryId).toBe(categoryId);
+    }
+  );
+
+  it('keeps alternative category counts when the selected category has no matching listings', async () => {
+    const otherCategoryId = '77777777-7777-4777-8777-777777777777';
+    prisma.asset.groupBy.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { categoryId: otherCategoryId, _count: { _all: 3 } },
+      { categoryId: null, _count: { _all: 1 } }
+    ]);
+
+    const result = await rentalCatalogService.list({ userId: buyerId, roles: ['BUYER'] }, { categoryId });
+
+    expect(result.items).toEqual([]);
+    expect(result.meta.total).toBe(0);
+    expect(result.facets.categoryCounts).toEqual({ [otherCategoryId]: 3 });
+    const categoryWhere = prisma.asset.groupBy.mock.calls[1][0].where;
+    expect(categoryWhere).not.toHaveProperty('categoryId');
+    expect(prisma.asset.count.mock.calls[0][0].where.categoryId).toBe(categoryId);
+    expect(prisma.asset.findMany).not.toHaveBeenCalled();
+  });
+
+  it('uses the same eligibility filters for category counts when no category is selected', async () => {
+    await rentalCatalogService.list({ userId: buyerId, roles: ['BUYER'] }, { q: 'meeting' });
+
+    const eligibleWhere = prisma.asset.count.mock.calls[0][0].where;
+    const categoryWhere = prisma.asset.groupBy.mock.calls.find(([args]) => args.by[0] === 'categoryId')[0]
+      .where;
+    expect(categoryWhere).toEqual(eligibleWhere);
+    expect(categoryWhere).not.toHaveProperty('categoryId');
   });
 });

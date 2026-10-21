@@ -1,16 +1,17 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
-  LucideBoxes,
-  LucideFileText,
+  LucideArrowRight,
+  LucideBadgeCheck,
+  LucideCalendarCheck,
+  LucideImage,
   LucideListFilter,
+  LucideMapPin,
+  LucideMegaphone,
   LucideRefreshCw,
   LucideSearch,
-  LucideTruck,
-  LucideUsers,
-  LucideWarehouse,
   LucideX,
 } from '@lucide/angular';
 import { finalize, forkJoin } from 'rxjs';
@@ -28,7 +29,11 @@ import {
   RentalApiService,
 } from '../../core/rental-api.service';
 import { SessionService } from '../../core/session.service';
+import { attributeOptionLabel as formatAttributeOptionLabel } from '../../core/category-attributes';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
+
+import { InfiniteScrollDirective } from '../../shared/infinite-scroll.directive';
+import { MoneyPipe } from '../../shared/money.pipe';
 
 type SortMode = 'SOONEST' | 'PRICE_ASC' | 'PRICE_DESC';
 
@@ -62,25 +67,28 @@ interface RentalListing {
 @Component({
   selector: 'app-rentals-page',
   imports: [
-    DatePipe,
-    DecimalPipe,
+    InfiniteScrollDirective,
+    MoneyPipe,
+    NgTemplateOutlet,
     ReactiveFormsModule,
     RouterLink,
-    LucideBoxes,
-    LucideFileText,
+    LucideArrowRight,
+    LucideBadgeCheck,
+    LucideCalendarCheck,
+    LucideImage,
     LucideListFilter,
+    LucideMapPin,
+    LucideMegaphone,
     LucideRefreshCw,
     LucideSearch,
-    LucideTruck,
-    LucideUsers,
-    LucideWarehouse,
     LucideX,
   ],
   templateUrl: './rentals-page.html',
-  styleUrls: ['./rentals-page.scss', './rentals-mobile.scss'],
+  styleUrl: './rentals-page.scss',
 })
 export class RentalsPage implements OnInit {
-  readonly pageSize = 8;
+  // 12 fills complete rows in the 1, 2 and 3 column grids.
+  readonly pageSize = 12;
   readonly mobileFiltersOpen = signal(false);
   private readonly fb = inject(FormBuilder);
   private readonly marketApi = inject(MarketApiService);
@@ -109,8 +117,13 @@ export class RentalsPage implements OnInit {
     locationCount: 0,
     categoryCounts: {},
   });
+  // Category counts from the last load without a category filter. The API counts categories
+  // inside the active category filter, so a selected category would report 0 for all others.
+  readonly browseCategoryCounts = signal<Record<string, number> | null>(null);
   readonly loading = signal(false);
   readonly loadingMore = signal(false);
+  readonly loadMoreFailed = signal(false);
+  readonly infiniteScrollSupported = InfiniteScrollDirective.supported;
   readonly loadFailed = signal(false);
   readonly error = signal<string | null>(null);
   readonly listingImageUrl = listingThumbnailUrl;
@@ -122,6 +135,14 @@ export class RentalsPage implements OnInit {
     maxPrice: [''],
   });
 
+  readonly visibleCategories = computed(() => {
+    const counts = this.browseCategoryCounts();
+    if (this.session.mode() === 'demo' || counts === null) return this.categories();
+
+    return this.categories().filter(
+      (category) => (counts[category.id] || 0) > 0 || category.id === this.selectedCategoryId(),
+    );
+  });
   readonly selectedCategory = computed(
     () => this.categories().find((category) => category.id === this.selectedCategoryId()) || null,
   );
@@ -256,12 +277,6 @@ export class RentalsPage implements OnInit {
       });
   }
 
-  chooseCategory(event: Event): void {
-    const categoryId = (event.target as HTMLSelectElement).value;
-    this.selectedCategoryId.set(categoryId);
-    this.attributeFilterDrafts.set({});
-  }
-
   selectCategory(categoryId: string): void {
     this.filterForm.controls.categoryId.setValue(categoryId);
     this.selectedCategoryId.set(categoryId);
@@ -299,8 +314,8 @@ export class RentalsPage implements OnInit {
     return Array.isArray(values) ? values.map(String) : [];
   }
 
-  attributeOptionLabel(option: string): string {
-    return this.formatAttributeValue(option);
+  attributeOptionLabel(option: string, options?: unknown): string {
+    return formatAttributeOptionLabel(option, options);
   }
 
   applyFilters(): void {
@@ -341,6 +356,7 @@ export class RentalsPage implements OnInit {
     if (this.loadingMore() || this.remainingListingCount() === 0) return;
 
     this.loadingMore.set(true);
+    this.loadMoreFailed.set(false);
     this.error.set(null);
     this.rentalApi
       .listCatalog(this.toCatalogFilters(this.catalogPage() + 1))
@@ -348,6 +364,8 @@ export class RentalsPage implements OnInit {
       .subscribe({
         next: (catalog) => this.applyCatalogPage(catalog, true),
         error: (error) => {
+          // Stop automatic retries; the buyer retries with the button.
+          this.loadMoreFailed.set(true);
           this.error.set(error?.error?.message || 'Listing berikutnya belum dapat dimuat.');
         },
       });
@@ -372,36 +390,15 @@ export class RentalsPage implements OnInit {
 
   listingCountForCategory(categoryId: string): number {
     if (this.session.mode() !== 'demo') {
-      return this.catalogFacets().categoryCounts[categoryId] || 0;
+      const counts = this.selectedCategoryId()
+        ? this.browseCategoryCounts() || this.catalogFacets().categoryCounts
+        : this.catalogFacets().categoryCounts;
+      return counts[categoryId] || 0;
     }
 
     return this.listings().filter(
       (listing) => (listing.asset.categoryId || listing.asset.category?.id) === categoryId,
     ).length;
-  }
-
-  verifiedListingCount(): number {
-    if (this.session.mode() !== 'demo') return this.catalogFacets().verifiedListingCount;
-
-    return this.listings().filter(
-      (listing) => listing.asset.owner?.verificationStatus === 'VERIFIED',
-    ).length;
-  }
-
-  resultLocationCount(): number {
-    if (this.session.mode() !== 'demo') return this.catalogFacets().locationCount;
-
-    return new Set(
-      this.listings()
-        .map((listing) => listing.asset.baseLocation)
-        .filter(Boolean),
-    ).size;
-  }
-
-  availableSlotCount(): number {
-    return this.session.mode() === 'demo'
-      ? this.slots().length
-      : this.catalogFacets().availableSlotCount;
   }
 
   availabilityDayLabel(value: string): string {
@@ -528,6 +525,7 @@ export class RentalsPage implements OnInit {
     this.catalogPage.set(catalog.meta.page);
     this.catalogTotal.set(catalog.meta.total);
     this.catalogFacets.set(catalog.facets);
+    if (!this.filters().categoryId) this.browseCategoryCounts.set(catalog.facets.categoryCounts);
   }
 
   private buildAttributeFilters(): CatalogAttributeFilter[] {

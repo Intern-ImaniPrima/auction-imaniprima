@@ -1629,6 +1629,56 @@ export class WorkspaceStoreService {
     return true;
   }
 
+  acknowledgeAuctionOrder(user: User, orderId: string, note: string): boolean {
+    const order = this.orders().find((item) => item.id === orderId);
+    if (
+      !order ||
+      order.orderType !== 'REVERSE_AUCTION' ||
+      order.vendorId !== user.id ||
+      !user.roles.includes('VENDOR') ||
+      order.status !== 'CONFIRMED' ||
+      note.trim().length > 500
+    )
+      return false;
+    if (order.sellerAcknowledgedAt) return true;
+    const acknowledgedAt = nowIso();
+    this.orders.update((items) =>
+      items.map((item) =>
+        item.id !== orderId
+          ? item
+          : {
+              ...item,
+              sellerAcknowledgedAt: acknowledgedAt,
+              sellerAcknowledgementNote: note.trim() || null,
+              timeline: [
+                ...(item.timeline || []),
+                {
+                  id: id('timeline-order-ready'),
+                  targetType: 'AUCTION_ORDER',
+                  orderId,
+                  actorId: user.id,
+                  actor: user,
+                  eventType: 'STATUS_CHANGED',
+                  title: 'Seller mengonfirmasi kesiapan',
+                  message: note.trim() || 'Seller siap memenuhi penawaran sesuai jadwal.',
+                  metadata: { reason: 'SELLER_ACKNOWLEDGED' },
+                  occurredAt: acknowledgedAt,
+                  createdAt: acknowledgedAt,
+                },
+              ],
+            },
+      ),
+    );
+    this.notifyOrderParties(order.buyerId, order.vendorId, {
+      type: 'ORDER_ACKNOWLEDGED',
+      title: 'Seller siap memenuhi pesanan',
+      message: 'Seller terpilih telah mengonfirmasi kesiapan sesuai penawaran.',
+      referenceType: 'AUCTION_ORDER',
+      referenceId: orderId,
+    });
+    return true;
+  }
+
   completeRentalOrder(user: User, rentalId: string, completionNote: string): boolean {
     const rental = this.rentals().find((item) => item.id === rentalId);
     const normalizedNote = completionNote.trim();

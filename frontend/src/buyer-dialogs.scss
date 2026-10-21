@@ -13,9 +13,9 @@
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
     overflow: hidden;
-    border-radius: 8px;
-    background: #fff;
-    box-shadow: 0 24px 60px rgb(15 23 42 / 28%);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-overlay);
   }
 
   .auction-dialog {
@@ -29,19 +29,18 @@
     justify-content: space-between;
     gap: 14px;
     padding: 17px 20px;
-    border-bottom: 1px solid #dfe5ea;
+    border-bottom: 1px solid var(--color-border);
   }
 
   .form-dialog > header span {
-    color: #0d6c64;
-    font-size: 12px;
-    font-weight: 900;
-    text-transform: uppercase;
+    color: var(--color-success-text);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-bold);
   }
 
   .form-dialog h2 {
     margin: 3px 0 0;
-    font-size: 20px;
+    font-size: var(--text-xl);
     letter-spacing: 0;
   }
 
@@ -55,7 +54,7 @@
     display: grid;
     place-items: center;
     border: 0;
-    color: #667085;
+    color: var(--color-text-secondary);
     background: transparent;
     cursor: pointer;
   }
@@ -64,16 +63,16 @@
     display: grid;
     gap: 4px;
     padding: 12px 20px;
-    background: #eef6f4;
+    background: var(--color-surface-muted);
   }
 
   .dialog-context strong {
-    font-size: 14px;
+    font-size: var(--text-md);
   }
 
   .dialog-context span {
-    color: #5d6a7b;
-    font-size: 12px;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
   }
 
   .form-dialog form {
@@ -91,7 +90,7 @@
 
   .form-section {
     padding: 18px 20px;
-    border-bottom: 1px solid #e3e8ed;
+    border-bottom: 1px solid var(--color-border);
   }
 
   .form-section.form-grid,
@@ -103,8 +102,8 @@
 
   .form-section h3 {
     margin: 0 0 13px;
-    color: #344054;
-    font-size: 14px;
+    color: var(--color-text);
+    font-size: var(--text-md);
   }
 
   .dynamic-fields {
@@ -125,13 +124,13 @@
   }
 
   .form-field label {
-    color: #344054;
-    font-size: 13px;
-    font-weight: 800;
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-bold);
   }
 
   .form-field label > span {
-    color: #b42318;
+    color: var(--color-danger-text);
   }
 
   .form-field input,
@@ -139,12 +138,12 @@
   .form-field textarea {
     width: 100%;
     min-width: 0;
-    border: 1px solid #cbd5df;
-    border-radius: 7px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
     padding: 9px 10px;
     outline: 0;
-    color: #182230;
-    background: #fff;
+    color: var(--color-text);
+    background: var(--color-surface);
   }
 
   .form-field input,
@@ -159,17 +158,17 @@
   .form-field input:focus,
   .form-field select:focus,
   .form-field textarea:focus {
-    border-color: #14776e;
+    border-color: var(--color-success-text);
     box-shadow: 0 0 0 3px rgb(20 119 110 / 12%);
   }
 
   .form-field > small {
-    color: #667085;
-    font-size: 12px;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
   }
 
   .form-field > small.field-error {
-    color: #a52b2b;
+    color: var(--color-danger-text);
   }
 
   .boolean-field {
@@ -177,8 +176,8 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    border: 1px solid #cbd5df;
-    border-radius: 7px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
     padding: 0 10px;
   }
 
@@ -191,13 +190,13 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
-    border: 1px solid #cbd5df;
-    border-radius: 7px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
     overflow: hidden;
   }
 
   .money-field:focus-within {
-    border-color: #14776e;
+    border-color: var(--color-success-text);
     box-shadow: 0 0 0 3px rgb(20 119 110 / 12%);
   }
 
@@ -205,12 +204,12 @@
     align-self: stretch;
     display: grid;
     place-items: center;
-    border-right: 1px solid #d6dee6;
+    border-right: 1px solid var(--color-border);
     padding: 0 10px;
-    color: #475467;
-    background: #f2f4f7;
-    font-size: 13px;
-    font-weight: 850;
+    color: var(--color-text-secondary);
+    background: var(--color-page);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-bold);
   }
 
   .money-field input {
@@ -224,9 +223,9 @@
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    border-top: 1px solid #dfe5ea;
+    border-top: 1px solid var(--color-border);
     padding: 14px 20px;
-    background: #fff;
+    background: var(--color-surface);
   }
 
   .request-dialog footer {
@@ -236,8 +235,8 @@
 
   .form-dialog footer > span {
     margin-right: auto;
-    color: #667085;
-    font-size: 12px;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
   }
 
   .dialog-cancel,
@@ -247,23 +246,23 @@
     align-items: center;
     justify-content: center;
     gap: 7px;
-    border-radius: 7px;
+    border-radius: var(--radius-md);
     padding: 0 13px;
-    font-size: 13px;
-    font-weight: 850;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-bold);
     cursor: pointer;
   }
 
   .dialog-cancel {
-    border: 1px solid #cbd5df;
-    color: #475467;
-    background: #fff;
+    border: 1px solid var(--color-border-strong);
+    color: var(--color-text-secondary);
+    background: var(--color-surface);
   }
 
   .dialog-submit {
-    border: 1px solid #0e6e65;
-    color: #fff;
-    background: #0e6e65;
+    border: 1px solid var(--color-success-text);
+    color: var(--color-text-inverse);
+    background: var(--color-success);
   }
 
   .dialog-cancel:disabled,

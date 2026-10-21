@@ -45,6 +45,7 @@ import {
   listingMediaUrl,
 } from '../../core/listing-media';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
+import { attributeOptionLabel } from '../../core/category-attributes';
 
 type ListingFilter = 'ALL' | 'PENDING_APPROVAL' | 'ACTIVE' | 'REJECTED';
 type ReviewDecision = 'APPROVE' | 'REJECT';
@@ -76,6 +77,7 @@ interface FilterOption {
   templateUrl: './admin-listings-page.html',
   styleUrls: [
     './admin-listings-page.scss',
+    './admin-listings-theme.scss',
     './admin-listings-media.scss',
     './admin-listings-terms.scss',
     './admin-listings-mobile.scss',
@@ -491,7 +493,9 @@ export class AdminListingsPage implements OnInit {
     }
 
     if (typeof value === 'string') {
-      return value;
+      return attribute.categoryAttribute?.attributeType?.valueType === 'SINGLE_SELECT'
+        ? attributeOptionLabel(value, attribute.categoryAttribute?.options)
+        : value;
     }
 
     if (Array.isArray(value)) {
@@ -516,6 +520,7 @@ export class AdminListingsPage implements OnInit {
 
   statusLabel(status: AssetStatus): string {
     return {
+      INVENTORY: 'Aset internal',
       DRAFT: 'Draf',
       PENDING_APPROVAL: 'Perlu direview',
       ACTIVE: 'Aktif',

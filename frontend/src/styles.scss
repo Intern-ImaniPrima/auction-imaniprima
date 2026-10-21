@@ -1,42 +1,26 @@
+@use './app/shared/styles/tokens';
 @use './app/shared/styles/admin-operations-theme';
 @use './mobile';
 
-@import '@fontsource-variable/plus-jakarta-sans/index.css';
+@import '@fontsource/ibm-plex-mono/latin-400.css';
+@import '@fontsource/ibm-plex-mono/latin-500.css';
+@import '@fontsource/ibm-plex-sans/latin-500.css';
+@import '@fontsource/ibm-plex-sans/latin-600.css';
+@import '@fontsource/ibm-plex-sans/latin-700.css';
+// Hanken Grotesk (OFL) for all text; IBM Plex Mono for codes and IDs; IBM Plex Sans for large
+// amounts (--font-figure): clear, tabular figures from the same family as the code face.
+@import '@fontsource/hanken-grotesk/latin-400.css';
+@import '@fontsource/hanken-grotesk/latin-500.css';
+@import '@fontsource/hanken-grotesk/latin-600.css';
+@import '@fontsource/hanken-grotesk/latin-700.css';
 
 :root {
-  --font-heading:
-    'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-  --font-body:
-    'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-  --font-ui:
-    'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-  --ui-brand: #305e63;
-  --ui-brand-deep: #244a4e;
-  --ui-tracking: #0c8769;
-  --ui-action: #ffa809;
-  --ui-action-hover: #ce7000;
-  --ui-cta: #305e63;
-  --ui-cta-hover: #244a4e;
-  --ui-cta-text: #ffffff;
-  --ui-accent: #0c8769;
-  --ui-accent-deep: #305e63;
-  --ui-accent-soft: #dfeeea;
-  --ui-warm: #fff5de;
-  --ui-mint: #dfeeea;
-  --ui-muted-mint: #a7c4bc;
-  --ui-page: #f5f7f6;
-  --ui-surface: #ffffff;
-  --ui-surface-alt: #f8faf9;
-  --ui-border: #d7e1de;
-  --ui-ink: #122421;
-  --ui-text-secondary: #526963;
-  --ui-danger: #b33a3a;
-  --ui-danger-bg: #fdeeee;
-  --ui-warning-bg: #fff5de;
-  --ui-radius-sm: 6px;
-  --ui-radius-md: 8px;
-  --ui-control-height: 40px;
-  --ui-primary-height: 48px;
+  --font-sans: 'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+  --font-heading: var(--font-sans);
+  --font-figure: 'IBM Plex Sans', var(--font-sans);
+  --font-body: var(--font-sans);
+  --font-ui: var(--font-sans);
 }
 
 * {
@@ -44,17 +28,39 @@
 }
 
 html {
-  font-size: 16px;
+  font-size: var(--text-base);
 }
 
 body {
   margin: 0;
   font-family: var(--font-body);
-  font-size: 16px;
+  font-size: var(--text-base);
   line-height: 1.5;
   text-rendering: optimizeLegibility;
   background: var(--ui-page);
   color: var(--ui-ink);
+  // Equal-width digits keep prices, balances and times aligned in lists and tables.
+  font-variant-numeric: tabular-nums;
+}
+
+// Order numbers, references and IDs.
+code,
+kbd,
+samp,
+.ref-code {
+  font-family: var(--font-mono);
+}
+
+// Large amounts read as figures, not body text.
+.price strong,
+.price-block strong,
+.order-total strong,
+.order-price strong,
+.payment-summary strong,
+.balance-copy strong,
+.seller-summary b,
+.card-budget strong {
+  font-family: var(--font-figure);
 }
 
 button,
@@ -65,8 +71,19 @@ textarea {
 }
 
 :focus-visible {
-  outline: 3px solid var(--ui-action);
+  outline: var(--focus-outline);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .page {
@@ -83,23 +100,22 @@ textarea {
 
 .page-title {
   margin: 0;
-  font-size: 24px;
+  font-size: var(--text-2xl);
   line-height: 1.2;
   letter-spacing: 0;
 }
 
 .page-kicker {
-  margin: 0 0 4px;
-  color: var(--ui-tracking);
-  font-size: 14px;
-  font-weight: 800;
-  text-transform: uppercase;
+  margin: 0 0 var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
 }
 
 .page-subtitle {
   margin: 6px 0 0;
-  color: #667085;
-  font-size: 16px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-base);
   line-height: 1.5;
 }
 
@@ -117,9 +133,9 @@ textarea {
 }
 
 .panel {
-  background: #ffffff;
-  border: 1px solid #dde3ea;
-  border-radius: 8px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
   min-width: 0;
 }
 
@@ -130,12 +146,12 @@ textarea {
   justify-content: space-between;
   gap: 12px;
   padding: 14px 16px;
-  border-bottom: 1px solid #edf0f4;
+  border-bottom: 1px solid var(--color-brand-soft);
 }
 
 .panel-title {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--text-lg);
   line-height: 1.3;
 }
 
@@ -150,31 +166,14 @@ textarea {
 }
 
 .metric span {
-  color: #667085;
-  font-size: 14px;
-  font-weight: 700;
-  text-transform: uppercase;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
 }
 
 .metric strong {
-  font-size: 28px;
+  font-size: var(--text-3xl);
   line-height: 1;
-}
-
-.metric.blue {
-  border-top: 3px solid #1d4ed8;
-}
-
-.metric.green {
-  border-top: 3px solid #0f766e;
-}
-
-.metric.orange {
-  border-top: 3px solid #b45309;
-}
-
-.metric.red {
-  border-top: 3px solid #b91c1c;
 }
 
 .form-grid {
@@ -188,9 +187,9 @@ textarea {
 }
 
 .field label {
-  color: #344054;
-  font-size: 14px;
-  font-weight: 700;
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
 }
 
 .field input,
@@ -198,11 +197,11 @@ textarea {
 .field textarea {
   width: 100%;
   min-height: 38px;
-  border: 1px solid #cfd7e2;
-  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
   padding: 8px 10px;
-  color: #17202a;
-  background: #ffffff;
+  color: var(--color-text);
+  background: var(--color-surface);
 }
 
 .field textarea {
@@ -228,34 +227,34 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px solid transparent;
   padding: 0 12px;
-  font-weight: 800;
+  font-weight: var(--weight-bold);
   cursor: pointer;
 }
 
 .btn.primary {
-  background: #0f766e;
-  color: #ffffff;
+  background: var(--color-success);
+  color: var(--color-text-inverse);
 }
 
 .btn.secondary {
-  border-color: #cfd7e2;
-  background: #ffffff;
-  color: #344054;
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
 }
 
 .btn.warn {
-  background: #fff7ed;
-  border-color: #fed7aa;
-  color: #9a3412;
+  background: var(--color-page);
+  border-color: var(--color-warning-border);
+  color: var(--color-danger-text);
 }
 
 .btn.danger {
-  background: #fef2f2;
-  border-color: #fecaca;
-  color: #991b1b;
+  background: var(--color-danger-soft);
+  border-color: var(--color-danger-border);
+  color: var(--color-danger-text);
 }
 
 .btn:disabled {
@@ -276,50 +275,48 @@ textarea {
 .data-table th,
 .data-table td {
   padding: 12px 14px;
-  border-bottom: 1px solid #edf0f4;
+  border-bottom: 1px solid var(--color-brand-soft);
   text-align: left;
   vertical-align: top;
-  font-size: 15px;
+  font-size: var(--text-md);
 }
 
 .data-table th {
-  color: #667085;
-  font-size: 14px;
-  text-transform: uppercase;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
   letter-spacing: 0;
-  background: #fbfcfd;
+  background: var(--color-surface);
 }
 
 .status {
   display: inline-flex;
   align-items: center;
   min-height: 24px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 0 8px;
-  font-size: 14px;
-  font-weight: 800;
-  text-transform: uppercase;
-  background: #eef2ff;
-  color: #3730a3;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  background: var(--color-page);
+  color: var(--color-notice-text);
 }
 
 .status.ok {
-  background: #dcfce7;
-  color: #166534;
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
 }
 
 .status.wait {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--color-highlight-soft);
+  color: var(--color-warning-text);
 }
 
 .status.stop {
-  background: #fee2e2;
-  color: #991b1b;
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
 }
 
 .muted {
-  color: #667085;
+  color: var(--color-text-secondary);
 }
 
 .historical-attribute-badge {
@@ -327,14 +324,14 @@ textarea {
   align-items: center;
   min-height: 20px;
   margin-left: 6px;
-  border: 1px solid #f2cf87;
-  border-radius: 4px;
+  border: 1px solid var(--color-warning-border);
+  border-radius: var(--radius-sm);
   padding: 1px 6px;
-  background: #fff8e8;
-  color: #8a4b08;
-  font-size: 12px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+  font-size: var(--text-xs);
   font-style: normal;
-  font-weight: 800;
+  font-weight: var(--weight-bold);
   line-height: 1;
   vertical-align: middle;
 }
@@ -365,7 +362,7 @@ textarea {
   }
 
   .overview-table tr {
-    border-bottom: 1px solid #dfe4ea;
+    border-bottom: 1px solid var(--color-border);
     padding: 10px 16px;
   }
 
@@ -384,9 +381,9 @@ textarea {
     grid-column: 1;
     grid-row: 1 / span 3;
     content: attr(data-label);
-    color: #667085;
-    font-size: 13px;
-    font-weight: 700;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
     text-transform: none;
   }
 
@@ -416,9 +413,21 @@ textarea {
     margin: 10mm;
   }
 
+  // Receipts carry their own side margins, so "Margins: None" in the print dialog still
+  // leaves white space at the paper edge.
+  @page receipt {
+    size: A4;
+    margin: 12mm 0;
+  }
+
+  // Set on body, not the receipt itself: switching page type mid-document forces a page break.
+  body:has(app-transaction-receipt-page) {
+    page: receipt;
+  }
+
   html,
   body {
-    background: #ffffff !important;
+    background: var(--color-surface) !important;
   }
 
   .app-shell,
@@ -432,7 +441,7 @@ textarea {
     display: block !important;
     margin: 0 !important;
     padding: 0 !important;
-    background: #ffffff !important;
+    background: var(--color-surface) !important;
   }
 
   .sidebar,

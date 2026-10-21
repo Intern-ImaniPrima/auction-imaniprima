@@ -401,6 +401,27 @@ describe('SellerListingDetailPage', () => {
     );
   });
 
+  it('keeps the minimum stable across a minute boundary and refreshes when reopening', async () => {
+    const { fixture } = await render('availability');
+    const component = fixture.componentInstance;
+    const clock = jest.spyOn(Date, 'now');
+    try {
+      clock.mockReturnValue(Date.parse('2099-08-01T02:00:59.999Z'));
+      component.openCreateSchedule();
+      fixture.detectChanges();
+      const firstMinimum = component.minimumScheduleStart();
+      clock.mockReturnValue(Date.parse('2099-08-01T02:01:00.001Z'));
+      expect(() => fixture.detectChanges()).not.toThrow();
+      expect(component.minimumScheduleStart()).toBe(firstMinimum);
+      component.closeScheduleDialog();
+      component.openCreateSchedule();
+      fixture.detectChanges();
+      expect(component.minimumScheduleStart()).not.toBe(firstMinimum);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('previews the daily rate and creates availability independently of booking duration', async () => {
     const { fixture, api } = await render('availability');
     const component = fixture.componentInstance;

@@ -11,6 +11,7 @@ import type {
 } from '../src/app/core/models';
 import { environment } from '../src/environments/environment.e2e';
 import { ensureWalletBalance, findFreeWindow } from './support/live-fixtures';
+import { fillDateTime } from './helpers/date-time';
 
 const API = process.env['E2E_API_BASE_URL'] || environment.apiBaseUrl;
 const PASSWORD = 'ImaniPrima@2026';
@@ -115,16 +116,36 @@ test('buyer completes a real direct booking and wallet payment', async ({ page }
   await listing.getByRole('link', { name: 'Lihat detail' }).click();
   await expect(page.getByRole('heading', { name: LISTING_NAME, exact: true })).toBeVisible();
 
+  const slotList = page.locator('.slot-list');
+  await expect(slotList).toHaveCSS('overflow-y', 'auto');
+  expect(await slotList.evaluate((node) => node.clientHeight)).toBeLessThanOrEqual(352);
+  const lastSlot = slotList.locator('input').last();
+  await lastSlot.focus();
+  await expect(lastSlot).toBeFocused();
+  const focusedSlotIsVisible = await lastSlot.evaluate((node) => {
+    const option = node.closest('label')!.getBoundingClientRect();
+    const list = node.closest('.slot-list')!.getBoundingClientRect();
+    return option.bottom > list.top && option.top < list.bottom;
+  });
+  expect(focusedSlotIsVisible).toBe(true);
+
   const slotOption = page.locator(`input[type="radio"][value="${availability.id}"]`);
   await expect(slotOption).toBeVisible();
   await slotOption.check();
-  const selectedStart = new Date(await page.getByLabel('Mulai sewa').inputValue());
+  const selectedStart = slotStart;
   const selectedEnd = new Date(selectedStart.getTime() + 20 * 60 * 60 * 1000);
-  await page.getByLabel('Selesai sewa').fill(localDateTime(selectedEnd));
+  await fillDateTime(page.locator('main'), 'Mulai sewa', localDateTime(selectedStart));
+  await fillDateTime(page.locator('main'), 'Selesai sewa', localDateTime(selectedEnd));
+  const selectedMonth = new Intl.DateTimeFormat('id-ID', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'Asia/Jakarta',
+  }).format(selectedStart);
+  await expect(page.locator('app-availability-calendar header > strong')).toHaveText(selectedMonth);
   await page
     .getByLabel('Catatan untuk seller')
     .fill('Dokumen prioritas harus ditangani sesuai jadwal perusahaan.');
-  await expect(page.locator('.selected-summary')).toContainText('1 hari x IDR 600.000');
+  await expect(page.locator('.selected-summary')).toContainText('Rp600.000 per hari');
   await capture(page, testInfo, 'direct-booking-detail');
 
   const rentalResponse = page.waitForResponse(
@@ -170,6 +191,11 @@ test('buyer completes a real direct booking and wallet payment', async ({ page }
     page.getByText('Pembayaran berhasil. Booking Anda sudah dikonfirmasi.'),
   ).toBeVisible();
 
+  const supplyQuery = new URLSearchParams({
+    limit: '100',
+    startFrom: slotStart.toISOString(),
+    startTo: slotEnd.toISOString(),
+  });
   const [savedRental, walletAfter, receipt, timeline, sellerSlots] = await Promise.all([
     data<RentalOrder>(
       await page.request.get(`${API}/rentals/${rental.id}`, { headers: buyerHeaders }),
@@ -184,7 +210,7 @@ test('buyer completes a real direct booking and wallet payment', async ({ page }
       await page.request.get(`${API}/rentals/${rental.id}/timeline`, { headers: buyerHeaders }),
     ),
     data<PageResult<Availability>>(
-      await page.request.get(`${API}/assets/${LISTING_ID}/availabilities?limit=100`, {
+      await page.request.get(`${API}/assets/${LISTING_ID}/availabilities?${supplyQuery}`, {
         headers: sellerHeaders,
       }),
     ),

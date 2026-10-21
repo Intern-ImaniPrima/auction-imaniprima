@@ -1,15 +1,13 @@
 @if (snapshot(); as currentSnapshot) {
-  <section class="snapshot-panel" aria-labelledby="snapshot-heading">
+  <section class="snapshot-panel" [class.embedded]="embedded()" aria-labelledby="snapshot-heading">
     <header class="snapshot-header">
       <span class="header-icon"><svg lucideLockKeyhole size="19"></svg></span>
       <div>
-        <p>Data transaksi terkunci</p>
         <h2 id="snapshot-heading">Spesifikasi saat transaksi</h2>
         <small>
-          Disimpan pada {{ currentSnapshot.capturedAt | date: 'dd MMM y, HH:mm' }} WIB
+          Disimpan pada {{ currentSnapshot.capturedAt | date: 'dd MMM y, HH:mm' : '+0700' }} WIB
         </small>
       </div>
-      <span class="snapshot-version">Versi {{ currentSnapshot.version }}</span>
     </header>
 
     @if (currentSnapshot.request; as request) {
@@ -30,35 +28,48 @@
           <div>
             <dt>Jadwal diminta</dt>
             <dd>
-              {{ request.startAt | date: 'dd MMM y, HH:mm' }} -
-              {{ request.endAt | date: 'dd MMM y, HH:mm' }} WIB
+              {{ request.startAt | bookingRange: request.endAt }}
             </dd>
           </div>
           @if (request.originLocation || request.destinationLocation) {
             <div>
               <dt>Lokasi</dt>
               <dd>
-                {{ request.originLocation || 'Tidak dicantumkan' }}
+                {{ transactionAddress(request.metadata, request.originLocation || '') }}
                 @if (request.destinationLocation) {
                   menuju {{ request.destinationLocation }}
                 }
               </dd>
             </div>
           }
+          @if (request.quantity) {
+            <div>
+              <dt>Jumlah diminta</dt>
+              <dd>
+                {{ request.quantity
+                }}{{
+                  request.maxQuantity && request.maxQuantity > request.quantity
+                    ? '-' + request.maxQuantity
+                    : ''
+                }}
+                unit
+              </dd>
+            </div>
+          }
           @if (request.maxBudget !== null && request.maxBudget !== undefined) {
             <div>
               <dt>Anggaran maksimum</dt>
-              <dd>{{ request.currency }} {{ request.maxBudget | number: '1.0-0' }}</dd>
+              <dd>{{ request.maxBudget | money: request.currency }}</dd>
             </div>
           }
         </dl>
 
-        @if (request.attributes.length) {
+        @if (unmatchedRequestAttributes().length) {
           <dl class="attribute-list" aria-label="Atribut kebutuhan buyer">
-            @for (attribute of request.attributes; track attribute.categoryAttributeId) {
+            @for (attribute of unmatchedRequestAttributes(); track attribute.categoryAttributeId) {
               <div>
                 <dt>{{ attribute.label }}</dt>
-                <dd>{{ formatValue(attribute.value) }}</dd>
+                <dd>{{ formatValue(attribute.value, attribute.options) }}</dd>
               </div>
             }
           </dl>
@@ -75,16 +86,28 @@
             <h3>{{ offer.listingName }}</h3>
           </div>
         </div>
+        @if (offer.quantity) {
+          <p class="offer-quantity">Jumlah ditawarkan: {{ offer.quantity }} unit</p>
+        }
         @if (offer.notes) {
           <p>{{ offer.notes }}</p>
         }
-        <dl class="attribute-list" aria-label="Spesifikasi penawaran saat bid">
+        <dl class="attribute-list offer-attributes" aria-label="Spesifikasi penawaran saat bid">
           @for (attribute of offer.attributes; track attribute.categoryAttributeId) {
             <div>
               <dt>
                 {{ attribute.label }}{{ attribute.needsReview ? ' (berbeda dari permintaan)' : '' }}
               </dt>
-              <dd>{{ formatValue(attribute.offered) }}</dd>
+              <dd class="attribute-comparison" [class.deviation]="attribute.needsReview">
+                <span
+                  ><small>Diminta buyer</small
+                  >{{ formatValue(attribute.requested, attribute.options) }}</span
+                >
+                <span
+                  ><small>Ditawarkan seller</small
+                  >{{ formatValue(attribute.offered, attribute.options) }}</span
+                >
+              </dd>
             </div>
           }
         </dl>
@@ -96,7 +119,15 @@
         <div class="block-heading">
           <svg lucidePackageCheck size="18"></svg>
           <div>
-            <p>{{ currentSnapshot.request ? 'Penawaran seller terpilih' : 'Listing dipesan' }}</p>
+            <p>
+              {{
+                currentSnapshot.offer
+                  ? 'Aset yang digunakan'
+                  : currentSnapshot.request
+                    ? 'Penawaran seller terpilih'
+                    : 'Listing dipesan'
+              }}
+            </p>
             <h3>{{ listing.name }}</h3>
           </div>
         </div>
@@ -108,8 +139,14 @@
           </div>
           <div>
             <dt>Lokasi utama</dt>
-            <dd>{{ listing.baseLocation }}</dd>
+            <dd>{{ transactionAddress(listing.metadata, listing.baseLocation) }}</dd>
           </div>
+          @if ((listing.totalQuantity ?? 1) > 1) {
+            <div>
+              <dt>Stok listing</dt>
+              <dd>{{ listing.totalQuantity }} unit</dd>
+            </div>
+          }
           @if (listing.serviceArea) {
             <div>
               <dt>Area layanan</dt>
@@ -127,12 +164,12 @@
           }
         </dl>
 
-        @if (listing.attributes.length) {
+        @if (additionalListingAttributes().length) {
           <dl class="attribute-list" aria-label="Atribut listing yang disepakati">
-            @for (attribute of listing.attributes; track attribute.categoryAttributeId) {
+            @for (attribute of additionalListingAttributes(); track attribute.categoryAttributeId) {
               <div>
                 <dt>{{ attribute.label }}</dt>
-                <dd>{{ formatValue(attribute.value) }}</dd>
+                <dd>{{ formatValue(attribute.value, attribute.options) }}</dd>
               </div>
             }
           </dl>
@@ -147,15 +184,38 @@
           <div>
             <p>Jadwal yang dikunci</p>
             <h3>
-              {{ availability.startAt | date: 'dd MMM y, HH:mm' }} -
-              {{ availability.endAt | date: 'dd MMM y, HH:mm' }} WIB
+              {{ availability.startAt | bookingRange: availability.endAt }}
             </h3>
+            <small class="schedule-duration"
+              >{{ serviceDurationLabel(availability.startAt, availability.endAt) }} layanan</small
+            >
           </div>
         </div>
-        @if (availability.priceAmount !== null && availability.priceAmount !== undefined) {
-          <strong class="snapshot-price">
-            {{ availability.currency }} {{ availability.priceAmount | number: '1.0-0' }}
-          </strong>
+        @if (showPrice()) {
+          @if (fixedOffer() && contractAmount() !== null) {
+            <strong class="snapshot-price">
+              <small>Total penawaran disepakati</small>
+              {{ contractAmount() | money: contractCurrency() }}
+              <small
+                >1 paket untuk
+                {{
+                  (snapshot()?.offer?.quantity ?? 1) > 1
+                    ? snapshot()?.offer?.quantity + ' unit dan '
+                    : ''
+                }}seluruh jadwal</small
+              >
+            </strong>
+          } @else if (availability.priceAmount !== null && availability.priceAmount !== undefined) {
+            <strong class="snapshot-price">
+              <small>Tarif katalog</small>
+              {{ availability.priceAmount | money: availability.currency }}
+              @if (currentSnapshot.listing?.category?.durationUnit; as unit) {
+                / {{ durationUnitLabel(unit) }}
+              } @else {
+                <small>Satuan tidak tersimpan</small>
+              }
+            </strong>
+          }
         }
       </div>
     }

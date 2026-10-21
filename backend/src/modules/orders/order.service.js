@@ -1,8 +1,9 @@
 const prisma = require('../../config/prisma');
-const { AVAILABILITY_STATUSES } = require('../../constants/assets');
+const { releaseAvailability } = require('../availabilities/availability-release.service');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const { ORDER_TIMELINE_EVENT_TYPES } = require('../../constants/order-timeline');
-const { ORDER_STATUSES } = require('../../constants/orders');
+const { ORDER_STATUSES, ORDER_TYPES } = require('../../constants/orders');
+const ROLES = require('../../constants/roles');
 const { PAYMENT_TARGET_TYPES } = require('../../constants/payments');
 const { assertCompletionWindow } = require('../../utils/completion-window');
 const HttpError = require('../../utils/http-error');
@@ -17,7 +18,7 @@ const { orderInclude, serializeOrder } = require('./order.serializer');
 const orderWorkspaceService = require('./order-workspace.service');
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const CANCELLABLE_ORDER_STATUSES = [ORDER_STATUSES.PENDING_PAYMENT, ORDER_STATUSES.CONFIRMED];
+const CANCELLABLE_ORDER_STATUSES = [ORDER_STATUSES.PENDING_PAYMENT];
 
 function assertCanViewOrder(auth, order) {
   if (isAdmin(auth) || order.buyerId === auth.userId || order.vendorId === auth.userId) {
@@ -217,7 +218,10 @@ async function cancel(id, auth, input = {}) {
   assertCanViewOrder(auth, existingOrder);
 
   if (!CANCELLABLE_ORDER_STATUSES.includes(existingOrder.status)) {
-    throw new HttpError(409, 'Only pending payment or confirmed orders can be cancelled');
+    throw new HttpError(
+      409,
+      'Hanya pesanan yang belum dibayar dapat dibatalkan. Pesanan berbayar tidak dapat dibatalkan melalui alur ini.'
+    );
   }
 
   const cancellationReason = typeof input.reason === 'string' ? input.reason.trim() : '';
@@ -246,21 +250,16 @@ async function cancel(id, auth, input = {}) {
     });
 
     if (statusUpdate.count !== 1) {
-      throw new HttpError(409, 'Only pending payment or confirmed orders can be cancelled');
+      throw new HttpError(
+        409,
+        'Hanya pesanan yang belum dibayar dapat dibatalkan. Pesanan berbayar tidak dapat dibatalkan melalui alur ini.'
+      );
     }
 
     let availabilityReleased = false;
 
     if (existingOrder.availabilityId) {
-      const release = await tx.assetAvailability.updateMany({
-        where: {
-          id: existingOrder.availabilityId,
-          status: AVAILABILITY_STATUSES.RESERVED
-        },
-        data: {
-          status: AVAILABILITY_STATUSES.AVAILABLE
-        }
-      });
+      const release = await releaseAvailability(tx, existingOrder.availabilityId);
       availabilityReleased = release.count === 1;
 
       if (!availabilityReleased) {
@@ -423,7 +422,58 @@ async function complete(id, auth, input = {}) {
   return serializeOrder(order);
 }
 
+async function acknowledge(id, auth, input = {}) {
+  const note = typeof input.note === 'string' ? input.note.trim() : '';
+  if (note.length > 500) throw new HttpError(400, 'Readiness note must not exceed 500 characters');
+  const order = await prisma.$transaction(async (tx) => {
+    const existing = await tx.order.findUnique({ where: { id }, include: orderInclude });
+    if (!existing) throw new HttpError(404, 'Order not found');
+    if (existing.vendorId !== auth.userId || !auth.roles.includes(ROLES.VENDOR)) {
+      throw new HttpError(403, 'Only the assigned seller can confirm readiness');
+    }
+    if (existing.orderType !== ORDER_TYPES.REVERSE_AUCTION || existing.status !== ORDER_STATUSES.CONFIRMED) {
+      throw new HttpError(409, 'Only paid and confirmed reverse orders can be acknowledged');
+    }
+    if (existing.sellerAcknowledgedAt) return existing;
+    const acknowledgedAt = new Date();
+    const updated = await tx.order.updateMany({
+      where: { id, vendorId: auth.userId, status: ORDER_STATUSES.CONFIRMED, sellerAcknowledgedAt: null },
+      data: { sellerAcknowledgedAt: acknowledgedAt, sellerAcknowledgementNote: note || null }
+    });
+    if (updated.count === 1) {
+      await orderTimelineService.createEvent(tx, {
+        targetType: PAYMENT_TARGET_TYPES.AUCTION_ORDER,
+        targetId: id,
+        actorId: auth.userId,
+        eventType: ORDER_TIMELINE_EVENT_TYPES.STATUS_CHANGED,
+        title: 'Seller mengonfirmasi kesiapan',
+        message: note || 'Seller siap memenuhi penawaran sesuai jadwal dan spesifikasi yang disepakati.',
+        occurredAt: acknowledgedAt,
+        metadata: { reason: 'SELLER_ACKNOWLEDGED' }
+      });
+      await notificationService.createManyForUsers(
+        tx,
+        [existing.buyerId, existing.vendorId].map((userId) => ({
+          userId,
+          type: NOTIFICATION_TYPES.ORDER_ACKNOWLEDGED,
+          title: 'Seller siap memenuhi pesanan',
+          message: 'Kesiapan pesanan lelang telah dikonfirmasi oleh Seller terpilih.',
+          referenceType: 'AUCTION_ORDER',
+          referenceId: id
+        }))
+      );
+    }
+    const current = await tx.order.findUnique({ where: { id }, include: orderInclude });
+    if (!current || current.vendorId !== auth.userId || current.status !== ORDER_STATUSES.CONFIRMED) {
+      throw new HttpError(409, 'Order status has changed; reload the order');
+    }
+    return current;
+  });
+  return serializeOrder(order);
+}
+
 module.exports = {
+  acknowledge,
   cancel,
   complete,
   getById,

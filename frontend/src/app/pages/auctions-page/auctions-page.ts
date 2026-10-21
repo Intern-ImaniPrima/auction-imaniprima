@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -17,11 +17,14 @@ import { AssetType, Auction, AuctionType, Bid, ServiceRequest } from '../../core
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
 
+import { MoneyPipe } from '../../shared/money.pipe';
+
 @Component({
   selector: 'app-auctions-page',
   imports: [
+    MoneyPipe,
     DatePipe,
-    DecimalPipe,
+
     ReactiveFormsModule,
     RouterLink,
     LucideCircleStop,

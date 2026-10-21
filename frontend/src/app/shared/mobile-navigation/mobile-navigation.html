@@ -90,6 +90,12 @@
           ></svg
         ></a>
       } @else {
+        <a [routerLink]="['/members', session.user().id]"
+          ><svg lucideUserRound size="20"></svg>Profil saya<svg lucideChevronRight size="18"></svg
+        ></a>
+        <a routerLink="/chat"
+          ><svg lucideMessageCircle size="20"></svg>Chat<svg lucideChevronRight size="18"></svg
+        ></a>
         <a routerLink="/verifications"
           ><svg lucideShieldCheck size="20"></svg>Status verifikasi akun<svg
             lucideChevronRight

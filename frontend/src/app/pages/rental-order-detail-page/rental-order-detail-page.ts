@@ -1,4 +1,5 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
+import { MemberActions } from '../../shared/member-actions/member-actions';
 import { FormsModule } from '@angular/forms';
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -27,6 +28,7 @@ import {
 import { listingImageUrl as resolveListingImageUrl } from '../../core/listing-media';
 import { orderCompletionReadiness } from '../../core/order-completion-readiness';
 import { rentalDurationUnitLabel } from '../../core/rental-booking';
+import { transactionAddress } from '../../core/region-address';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
 import { OperationsApiService } from '../../core/operations-api.service';
 import { RealtimeOrderUpdate, realtimeOrderUpdate } from '../../core/order-realtime';
@@ -41,15 +43,21 @@ import {
 import { FulfillmentEvidencePanel } from '../../shared/fulfillment-evidence-panel/fulfillment-evidence-panel';
 import { OrderSpecificationSnapshotPanel } from '../../shared/order-specification-snapshot/order-specification-snapshot';
 
+import { MoneyPipe } from '../../shared/money.pipe';
+import { NotificationTextPipe } from '../../shared/notification-text.pipe';
+
 type RentalStep = 'BOOKED' | 'PAID' | 'FULFILLMENT' | 'DONE';
 type StepState = 'complete' | 'active' | 'upcoming';
 
 @Component({
   selector: 'app-rental-order-detail-page',
   imports: [
+    NotificationTextPipe,
+    MoneyPipe,
+    MemberActions,
     FormsModule,
     DatePipe,
-    DecimalPipe,
+
     RouterLink,
     LucideBadgeCheck,
     LucideBan,
@@ -71,6 +79,7 @@ type StepState = 'complete' | 'active' | 'upcoming';
   styleUrl: './rental-order-detail-page.scss',
 })
 export class RentalOrderDetailPage implements OnInit {
+  readonly transactionAddress = transactionAddress;
   private readonly route = inject(ActivatedRoute);
   private readonly notificationRealtime = inject(NotificationRealtimeService);
   private readonly operationsApi = inject(OperationsApiService);

@@ -137,8 +137,18 @@ function emitAllNotificationsRead(userId, payload) {
   io.to(userRoom(userId)).emit('notifications:read-all', payload);
 }
 
+function emitChatChanged(conversation, reason) {
+  // Invalidation only: private text is fetched through the freshly authenticated API.
+  if (!io) return;
+  io.to(userRoom(conversation.buyerId)).to(userRoom(conversation.sellerId)).emit('chat:changed', {
+    conversationId: conversation.id,
+    reason
+  });
+}
+
 module.exports = {
   closeRealtime,
+  emitChatChanged,
   disconnectSession,
   disconnectUser,
   createHttpServer,

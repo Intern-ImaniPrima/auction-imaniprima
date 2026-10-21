@@ -2,7 +2,6 @@
   @if (listMode()) {
     <header class="workspace-header">
       <div>
-        <p class="eyebrow">LELANG BALIK / PELUANG SELLER</p>
         <h1>Permintaan buyer</h1>
         <p class="header-copy">
           Tinjau jadwal, spesifikasi, dan anggaran buyer sebelum mengajukan penawaran.
@@ -16,7 +15,7 @@
     </a>
   }
 
-  @if (error() && !loadFailed() && !bidMode()) {
+  @if (error() && !loadFailed()) {
     <div class="feedback error" role="alert">
       <svg lucideAlertCircle size="18"></svg>
       <span>{{ error() }}</span>
@@ -161,7 +160,7 @@
             @if (auction.serviceRequest; as request) {
               <article class="opportunity-card">
                 <div class="card-topline">
-                  <span>{{ request.category?.name || request.requestType }}</span>
+                  <span>{{ request.category?.name || 'Tanpa kategori' }}</span>
                   <strong [class.urgent]="hoursUntilForTemplate(auction.endAt) <= 24">
                     {{ deadlineLabel(auction.endAt) }}
                   </strong>
@@ -185,7 +184,9 @@
                     <svg lucideCalendarClock size="16"></svg>
                     <span>
                       <small>Pelaksanaan</small>
-                      <strong>{{ request.startAt | date: 'dd MMM yyyy, HH:mm' }} WIB</strong>
+                      <strong
+                        >{{ request.startAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} WIB</strong
+                      >
                     </span>
                   </div>
                   <div>
@@ -200,9 +201,7 @@
                 <footer>
                   <div class="card-budget">
                     <span>Anggaran maksimum</span>
-                    <strong
-                      >{{ auction.currency }} {{ auction.startingPrice | number: '1.0-0' }}</strong
-                    >
+                    <strong>{{ auction.startingPrice | money: auction.currency }}</strong>
                   </div>
                   <div class="card-readiness" [class.ready]="matchCountFor(auction) > 0">
                     @if (matchCountFor(auction) > 0) {
@@ -222,7 +221,7 @@
                   @if (activeBidFor(auction.id); as activeBid) {
                     <span class="active-bid-note">
                       <svg lucideBadgeDollarSign size="16"></svg>
-                      Bid aktif {{ activeBid.currency }} {{ activeBid.amount | number: '1.0-0' }}
+                      Bid aktif {{ activeBid.amount | money: activeBid.currency }}
                     </span>
                   }
                   <a [routerLink]="['/seller/requests', auction.id]">
@@ -342,7 +341,6 @@
         <section class="bid-history" aria-label="Riwayat penawaran seller">
           <header>
             <div>
-              <p class="eyebrow">Riwayat penawaran</p>
               <h2>{{ bidTotal() }} penawaran</h2>
             </div>
             <span>{{ activeBidCount() }} masih aktif</span>
@@ -358,9 +356,9 @@
                   <small>{{ bid.asset?.name || 'Tanpa listing terkait' }}</small>
                 </div>
                 <div class="bid-amount">
-                  <span>Nilai penawaran</span>
-                  <strong>{{ bid.currency }} {{ bid.amount | number: '1.0-0' }}</strong>
-                  <small>{{ bid.submittedAt | date: 'dd MMM yyyy, HH:mm' }} WIB</small>
+                  <span>Total penawaran</span>
+                  <strong>{{ bid.amount | money: bid.currency }}</strong>
+                  <small>{{ bid.submittedAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} WIB</small>
                 </div>
                 <span class="bid-status" [attr.data-status]="bid.status">{{
                   bidStatusLabel(bid.status)
@@ -426,27 +424,26 @@
         <article class="request-detail-page">
           <header class="detail-heading">
             <div>
-              <div class="detail-kicker">
-                <span>{{ request.category?.name || request.requestType }}</span>
+              <p class="detail-kicker">
+                <span>{{ request.category?.name || 'Tanpa kategori' }}</span>
                 <span class="auction-state">Lelang balik aktif</span>
-              </div>
+              </p>
               <h1>{{ request.title }}</h1>
-              <div class="buyer-line">
-                <svg lucideUserRound size="16"></svg>
-                <span>{{ request.buyer?.name || 'Buyer marketplace' }}</span>
+              <p class="buyer-line">
+                {{ request.buyer?.name || 'Buyer marketplace' }}
                 @if (request.buyer?.verificationStatus === 'VERIFIED') {
                   <span class="verified"
                     ><svg lucideShieldCheck size="14"></svg> Terverifikasi</span
                   >
                 }
-              </div>
+              </p>
             </div>
             <div class="detail-heading-actions">
               <a class="secondary-action" [routerLink]="['/auctions', auction.id]">
                 Pantau lelang
                 <svg lucideArrowRight size="15"></svg>
               </a>
-              @if (eligibleMatches().length > 0 && isAcceptingBids(auction)) {
+              @if (isAcceptingBids(auction) && request.categoryId) {
                 <button type="button" class="primary-action" (click)="openBid()">
                   <svg lucideSend size="17"></svg>
                   Ajukan penawaran
@@ -460,51 +457,54 @@
             </div>
           </header>
 
-          <section class="commercial-summary" aria-label="Ringkasan komersial">
+          <dl class="request-facts" aria-label="Ringkasan permintaan">
             <div>
-              <span>Anggaran maksimum</span>
-              <strong>{{ auction.currency }} {{ auction.startingPrice | number: '1.0-0' }}</strong>
+              <dt>Anggaran maksimum</dt>
+              <dd>{{ auction.startingPrice | money: auction.currency }}</dd>
             </div>
             <div>
-              <span>Keputusan pemenang</span>
-              <strong>Dipilih oleh Buyer</strong>
+              <dt>Waktu layanan</dt>
+              <dd>
+                {{ request.startAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} WIB
+                <span class="fact-secondary"
+                  >sampai {{ request.endAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} WIB</span
+                >
+              </dd>
             </div>
             <div>
-              <span>Tenggat penawaran</span>
-              <strong>{{ deadlineLabel(auction.endAt) }}</strong>
-              <small>{{ auction.endAt | date: 'dd MMM yyyy, HH:mm' }} WIB</small>
+              <dt>{{ request.destinationLocation ? 'Rute layanan' : 'Lokasi pelaksanaan' }}</dt>
+              <dd>
+                {{ request.originLocation || 'Lokasi fleksibel' }}
+                @if (request.destinationLocation) {
+                  <span class="fact-secondary">ke {{ request.destinationLocation }}</span>
+                }
+              </dd>
             </div>
-          </section>
+            <div>
+              <dt>Tenggat penawaran</dt>
+              <dd>
+                {{ deadlineLabel(auction.endAt) }}
+                <span class="fact-secondary"
+                  >{{ auction.endAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} WIB</span
+                >
+              </dd>
+            </div>
+          </dl>
+          <p class="decision-note">
+            Buyer memilih pemenang dari semua penawaran. Harga terendah tidak otomatis menang.
+          </p>
 
           <div class="detail-layout">
             <main class="detail-content">
               <section class="detail-section">
-                <div class="section-title">
-                  <svg lucideFileText size="18"></svg>
-                  <h2>Kebutuhan layanan</h2>
-                </div>
+                <h2>Kebutuhan layanan</h2>
                 <p class="request-description">
                   {{ request.description || auction.description || 'Tidak ada catatan tambahan.' }}
                 </p>
-                <div class="need-grid">
-                  <div>
-                    <span><svg lucideCalendarClock size="16"></svg> Waktu layanan</span>
-                    <strong>{{ request.startAt | date: 'dd MMM yyyy, HH:mm' }} WIB</strong>
-                    <small>sampai {{ request.endAt | date: 'dd MMM yyyy, HH:mm' }} WIB</small>
-                  </div>
-                  <div>
-                    <span><svg lucideRoute size="16"></svg> Rute layanan</span>
-                    <strong>{{ request.originLocation || 'Lokasi fleksibel' }}</strong>
-                    <small>{{ request.destinationLocation || 'Tidak ada tujuan khusus' }}</small>
-                  </div>
-                </div>
               </section>
 
               <section class="detail-section">
-                <div class="section-title">
-                  <svg lucideCheckCircle2 size="18"></svg>
-                  <h2>Spesifikasi diminta</h2>
-                </div>
+                <h2>Spesifikasi diminta</h2>
                 @if ((request.requestedAttributeValues || []).length > 0) {
                   <dl class="specification-list">
                     @for (attribute of request.requestedAttributeValues; track attribute.id) {
@@ -527,52 +527,47 @@
 
             <aside class="detail-sidebar">
               <section class="match-panel">
-                <div class="section-title match-title">
-                  <div>
-                    <svg lucideBoxes size="18"></svg>
-                    <h2>Listing dalam kategori ini</h2>
+                <header class="match-title">
+                  <h2>Listing Anda</h2>
+                  <span>{{ eligibleMatches().length }} bisa dipakai</span>
+                </header>
+                @if (!request.categoryId) {
+                  <div class="inline-empty">
+                    <strong>Kebutuhan ini belum memiliki kategori</strong>
+                    <span
+                      >Penawaran belum bisa dikirim. Buyer perlu memperbaiki kategori kebutuhan
+                      terlebih dahulu.</span
+                    >
                   </div>
-                  <span>{{ eligibleMatches().length }} relevan</span>
-                </div>
-                @if (categoryMatches().length > 0) {
-                  <div class="match-list">
+                } @else if (categoryMatches().length > 0) {
+                  <ul class="match-list">
                     @for (match of categoryMatches(); track match.asset.id) {
-                      <div class="match-row" [class.eligible]="match.eligible">
-                        <div class="match-icon">
-                          @if (match.eligible) {
-                            <svg lucideCheckCircle2 size="19"></svg>
-                          } @else {
-                            <svg lucideAlertCircle size="19"></svg>
-                          }
-                        </div>
+                      <li class="match-row">
                         <div class="match-copy">
                           <strong>{{ match.asset.name }}</strong>
-                          <span
-                            >{{ match.asset.baseLocation }} / {{ match.asset.category?.name }}</span
-                          >
-                          @if (match.issues.length > 0) {
-                            @for (issue of match.issues; track issue) {
-                              <small>{{ issue }}</small>
-                            }
-                          } @else {
+                          <span>{{ match.asset.baseLocation }}</span>
+                          @if (!match.specificationsMatch) {
                             <small
-                              >Kategori sesuai. Tinjau rincian sebelum mengirim penawaran.</small
+                              >Spesifikasi berbeda: {{ match.unmatchedLabels.join(', ') }}</small
                             >
                           }
                         </div>
-                        <span class="match-status">{{
-                          match.eligible ? 'Kategori sesuai' : 'Kategori berbeda'
-                        }}</span>
-                      </div>
+                        @if (!match.eligible) {
+                          <span class="match-status">Belum aktif</span>
+                        }
+                      </li>
                     }
-                  </div>
+                  </ul>
+                  @if (someMatchesLackSchedule()) {
+                    <p class="match-note">
+                      Kalender listing tidak harus mencakup waktu ini. Pastikan Anda siap pada waktu
+                      yang diminta sebelum mengajukan penawaran.
+                    </p>
+                  }
                 } @else {
                   <div class="inline-empty">
-                    <svg lucideAlertCircle size="20"></svg>
-                    <div>
-                      <strong>Belum ada listing pada kategori ini</strong>
-                      <span>Tambahkan listing aktif agar dapat mengajukan penawaran.</span>
-                    </div>
+                    <strong>Belum ada listing di kategori ini</strong>
+                    <span>Tambahkan listing sebelum mengajukan penawaran.</span>
                     <a routerLink="/assets"
                       >Kelola listing <svg lucideArrowRight size="15"></svg
                     ></a>
@@ -582,17 +577,14 @@
 
               @if (selectedAuctionBids().length > 0) {
                 <section class="own-bid-panel">
-                  <div class="section-title">
-                    <svg lucideBadgeDollarSign size="18"></svg>
-                    <h2>Penawaran Anda</h2>
-                  </div>
+                  <h2>Penawaran Anda</h2>
                   @for (bid of selectedAuctionBids(); track bid.id) {
                     <div class="compact-bid">
                       <div>
-                        <strong>{{ bid.currency }} {{ bid.amount | number: '1.0-0' }}</strong>
+                        <strong>{{ bid.amount | money: bid.currency }}</strong>
                         <span
-                          >{{ bid.asset?.name || 'Listing tidak tersedia' }} /
-                          {{ bid.submittedAt | date: 'dd MMM, HH:mm' }}</span
+                          >{{ bid.asset?.name || 'Listing tidak tersedia' }} ·
+                          {{ bid.submittedAt | date: 'dd MMM, HH:mm' : '+0700' }} WIB</span
                         >
                       </div>
                       <span class="bid-status" [attr.data-status]="bid.status">{{
@@ -609,184 +601,6 @@
             </aside>
           </div>
         </article>
-      } @else if (bidMode()) {
-        @if (bidSubmitted()) {
-          <section class="bid-success">
-            <span><svg lucideCheckCircle2 size="34"></svg></span>
-            <p class="eyebrow">Penawaran terkirim</p>
-            <h1>Buyer sudah menerima penawaran Anda</h1>
-            <p>
-              Nilai penawaran dan listing terkait kini tercatat pada reverse auction
-              {{ request.title }}.
-            </p>
-            <div>
-              <a class="secondary-action" [routerLink]="['/seller/requests', auction.id]">
-                Kembali ke detail
-              </a>
-              <a
-                class="primary-action"
-                routerLink="/seller/requests"
-                [queryParams]="{ tab: 'bids' }"
-              >
-                Lihat penawaran saya
-                <svg lucideArrowRight size="16"></svg>
-              </a>
-            </div>
-          </section>
-        } @else {
-          <header class="composer-heading">
-            <div>
-              <p class="eyebrow">LELANG BALIK / PENAWARAN SELLER</p>
-              <h1>Ajukan penawaran layanan</h1>
-              <p>{{ request.title }}</p>
-            </div>
-            <span class="deadline-chip">{{ deadlineLabel(auction.endAt) }}</span>
-          </header>
-
-          <div class="bid-compose-layout">
-            <form class="bid-composer" [formGroup]="bidForm" (ngSubmit)="submitBid()">
-              @if (error()) {
-                <div class="composer-feedback error" role="alert">
-                  <svg lucideAlertCircle size="18"></svg>
-                  <span>{{ error() }}</span>
-                </div>
-              } @else if (bidFormSubmitted() && bidForm.invalid) {
-                <div class="composer-feedback validation" role="alert">
-                  <svg lucideAlertCircle size="18"></svg>
-                  <span>Periksa listing dan nilai penawaran sebelum dikirim.</span>
-                </div>
-              }
-              <section>
-                <div class="composer-section-heading">
-                  <span>1</span>
-                  <div>
-                    <h2>Pilih listing layanan</h2>
-                    <p>Pilih listing dalam kategori kebutuhan Buyer.</p>
-                  </div>
-                </div>
-                <div
-                  class="form-field"
-                  [class.invalid]="bidFormSubmitted() && bidForm.controls.assetId.invalid"
-                >
-                  <label for="bid-asset">Listing layanan</label>
-                  <select id="bid-asset" formControlName="assetId">
-                    @for (match of eligibleMatches(); track match.asset.id) {
-                      <option [value]="match.asset.id">{{ match.asset.name }}</option>
-                    }
-                  </select>
-                  @if (bidFormSubmitted() && bidForm.controls.assetId.invalid) {
-                    <small class="field-error">Pilih listing yang akan digunakan.</small>
-                  }
-                </div>
-                @if (selectedBidMatch(); as match) {
-                  <div class="selected-listing">
-                    <svg lucideCheckCircle2 size="19"></svg>
-                    <div>
-                      <strong>{{ match.asset.name }}</strong>
-                      <span>{{ match.asset.baseLocation }} / jadwal tersedia</span>
-                    </div>
-                    <span>Siap</span>
-                  </div>
-                }
-              </section>
-
-              <section>
-                <div class="composer-section-heading">
-                  <span>2</span>
-                  <div>
-                    <h2>Nilai dan cakupan penawaran</h2>
-                    <p>Nilai tidak boleh melebihi anggaran maksimum buyer.</p>
-                  </div>
-                </div>
-                <div class="composer-fields">
-                  <div
-                    class="form-field"
-                    [class.invalid]="bidFormSubmitted() && bidForm.controls.amount.invalid"
-                  >
-                    <label for="bid-amount">Nilai penawaran</label>
-                    <div class="money-field">
-                      <span>{{ auction.currency }}</span>
-                      <input
-                        id="bid-amount"
-                        type="number"
-                        min="1"
-                        [max]="auction.startingPrice"
-                        formControlName="amount"
-                      />
-                    </div>
-                    @if (bidFormSubmitted() && bidForm.controls.amount.invalid) {
-                      <small class="field-error"
-                        >Masukkan nilai yang valid dan tidak melebihi anggaran.</small
-                      >
-                    }
-                  </div>
-                  <div class="price-reference">
-                    <span>Anggaran buyer</span>
-                    <strong
-                      >{{ auction.currency }} {{ auction.startingPrice | number: '1.0-0' }}</strong
-                    >
-                    <small
-                      >Langkah minimum {{ auction.currency }}
-                      {{ auction.bidStepAmount || 1 | number: '1.0-0' }}</small
-                    >
-                  </div>
-                </div>
-                <div class="form-field">
-                  <label for="bid-notes">Catatan untuk buyer</label>
-                  <textarea
-                    id="bid-notes"
-                    rows="5"
-                    maxlength="1000"
-                    placeholder="Jelaskan cakupan layanan, SLA, dan ketentuan penawaran"
-                    formControlName="notes"
-                  ></textarea>
-                </div>
-              </section>
-
-              <footer>
-                <span>Penawaran dapat ditarik selama statusnya masih aktif.</span>
-                <button type="button" class="secondary-action" (click)="closeBid()">Batal</button>
-                <button type="submit" class="primary-action" [disabled]="action() === 'create-bid'">
-                  <svg lucideSend size="17"></svg>
-                  {{ action() === 'create-bid' ? 'Mengirim...' : 'Kirim penawaran' }}
-                </button>
-              </footer>
-            </form>
-
-            <aside class="bid-review">
-              <p class="eyebrow">Ringkasan penawaran</p>
-              <h2>{{ request.title }}</h2>
-              <div class="review-buyer">
-                <svg lucideUserRound size="16"></svg>
-                <span>{{ request.buyer?.name || 'Buyer marketplace' }}</span>
-              </div>
-              <dl>
-                <div>
-                  <dt>Listing</dt>
-                  <dd>{{ selectedBidMatch()?.asset?.name || 'Belum dipilih' }}</dd>
-                </div>
-                <div>
-                  <dt>Nilai Anda</dt>
-                  <dd>{{ auction.currency }} {{ selectedBidAmount() || 0 | number: '1.0-0' }}</dd>
-                </div>
-                <div>
-                  <dt>{{ bidOverBudget() ? 'Di atas anggaran' : 'Di bawah anggaran' }}</dt>
-                  <dd [class.over-budget]="bidOverBudget()">
-                    {{ auction.currency }} {{ bidDifference() | number: '1.0-0' }}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Tenggat</dt>
-                  <dd>{{ auction.endAt | date: 'dd MMM yyyy, HH:mm' }} WIB</dd>
-                </div>
-              </dl>
-              <div class="review-note">
-                <svg lucideShieldCheck size="18"></svg>
-                <span>Buyer hanya melihat penawaran yang sudah berhasil dikirim.</span>
-              </div>
-            </aside>
-          </div>
-        }
       }
     }
   } @else {

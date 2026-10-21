@@ -1,5 +1,6 @@
 import { Availability, RentalDurationUnit } from './models';
 import { operatingRangeAllowed } from './operating-hours';
+import { MAX_MONEY_MINOR, moneyMinorUnits } from './money';
 
 const DURATION_UNIT_MILLISECONDS: Record<Exclude<RentalDurationUnit, 'booking'>, number> = {
   hour: 60 * 60 * 1000,
@@ -13,6 +14,7 @@ export type RentalBookingEstimateError =
   | 'OUTSIDE_AVAILABILITY'
   | 'OUTSIDE_OPERATING_HOURS'
   | 'INVALID_PRICE'
+  | 'PRICE_LIMIT_EXCEEDED'
   | 'UNSUPPORTED_DURATION_UNIT';
 
 export interface RentalBookingEstimate {
@@ -21,6 +23,8 @@ export interface RentalBookingEstimate {
   unitPriceAmount: number;
   durationUnit: RentalDurationUnit;
   billableUnits: number;
+  /** Units booked; the total is rate x billable duration x quantity. */
+  quantity: number;
   totalPriceAmount: number;
 }
 
@@ -101,6 +105,7 @@ export function calculateRentalBookingEstimate(
   endValue: string | Date,
   configuredDurationUnit?: string | null,
   allowLegacyPackage = false,
+  quantity = 1,
 ): RentalBookingEstimateResult {
   const startAt = parseDate(startValue);
   const endAt = parseDate(endValue);
@@ -119,7 +124,8 @@ export function calculateRentalBookingEstimate(
   if (!operatingRangeAllowed(availability, startAt, endAt)) {
     return { estimate: null, error: 'OUTSIDE_OPERATING_HOURS' };
   }
-  if (!Number.isFinite(unitPriceAmount) || unitPriceAmount <= 0) {
+  const rateMinorUnits = moneyMinorUnits(unitPriceAmount);
+  if (rateMinorUnits === null || rateMinorUnits <= 0) {
     return { estimate: null, error: 'INVALID_PRICE' };
   }
 
@@ -131,6 +137,10 @@ export function calculateRentalBookingEstimate(
     if (!billableUnits) {
       return { estimate: null, error: 'UNSUPPORTED_DURATION_UNIT' };
     }
+    const totalMinorUnits = rateMinorUnits * billableUnits * quantity;
+    if (!Number.isSafeInteger(totalMinorUnits) || totalMinorUnits > MAX_MONEY_MINOR) {
+      return { estimate: null, error: 'PRICE_LIMIT_EXCEEDED' };
+    }
 
     return {
       estimate: {
@@ -139,7 +149,8 @@ export function calculateRentalBookingEstimate(
         unitPriceAmount,
         durationUnit,
         billableUnits,
-        totalPriceAmount: unitPriceAmount * billableUnits,
+        quantity,
+        totalPriceAmount: totalMinorUnits / 100,
       },
       error: null,
     };
@@ -156,7 +167,8 @@ export function calculateRentalBookingEstimate(
         unitPriceAmount,
         durationUnit: 'booking',
         billableUnits: 1,
-        totalPriceAmount: unitPriceAmount,
+        quantity,
+        totalPriceAmount: (rateMinorUnits * quantity) / 100,
       },
       error: null,
     };

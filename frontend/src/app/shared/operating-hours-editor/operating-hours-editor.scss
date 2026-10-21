@@ -6,27 +6,27 @@ fieldset {
   margin: 18px 0;
   padding: 18px;
   min-width: 0;
-  border: 1px solid #c8d8d4;
-  border-radius: 6px;
-  background: #f6faf8;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-page);
 }
 legend {
   padding: 0 6px;
-  font-size: 15px;
-  font-weight: 600;
-  color: #234b4f;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  color: var(--color-brand-text);
 }
 .toggle {
   display: flex;
   gap: 10px;
   align-items: center;
   min-height: 44px;
-  font-size: 15px;
+  font-size: var(--text-md);
 }
 input[type='checkbox'] {
   width: 18px;
   height: 18px;
-  accent-color: #17685d;
+  accent-color: var(--color-brand);
 }
 .weekdays {
   display: flex;
@@ -40,10 +40,10 @@ input[type='checkbox'] {
   gap: 5px;
   min-height: 44px;
   padding: 0 8px;
-  background: white;
-  border: 1px solid #c8d8d4;
-  border-radius: 4px;
-  font-size: 13px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
 }
 .times {
   display: grid;
@@ -53,7 +53,7 @@ input[type='checkbox'] {
 .times label {
   display: grid;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 input[type='time'] {
   width: 100%;
@@ -61,19 +61,19 @@ input[type='time'] {
   box-sizing: border-box;
   height: 48px;
   padding: 10px;
-  border: 1px solid #b9cdca;
-  border-radius: 6px;
-  background: white;
-  color: #183e44;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-brand-text);
   font: inherit;
-  font-size: 16px;
+  font-size: var(--text-base);
 }
 small {
   display: block;
   margin-top: 12px;
-  color: #526b72;
+  color: var(--color-text-secondary);
 }
 p {
-  color: #a62c25;
-  font-size: 13px;
+  color: var(--color-danger-text);
+  font-size: var(--text-sm);
 }

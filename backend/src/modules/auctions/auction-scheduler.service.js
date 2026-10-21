@@ -14,6 +14,59 @@ const SYSTEM_AUTH = {
 let intervalId = null;
 let running = false;
 
+async function openScheduledReverseAuctions({ batchSize = 25, now = new Date() } = {}) {
+  const where = {
+    auctionType: AUCTION_TYPES.REVERSE,
+    status: AUCTION_STATUSES.SCHEDULED,
+    startAt: { lte: now },
+    endAt: { gt: now }
+  };
+  const auctions = await prisma.auction.findMany({
+    where,
+    orderBy: { startAt: 'asc' },
+    take: batchSize,
+    select: { id: true }
+  });
+  const result = { scanned: auctions.length, opened: 0, failed: 0 };
+  for (const auction of auctions) {
+    try {
+      const opened = await prisma.$transaction(async (tx) => {
+        // Conditional transition also serializes competing workers and cancellation.
+        const updated = await tx.auction.updateMany({
+          where: { ...where, id: auction.id },
+          data: { status: AUCTION_STATUSES.OPEN }
+        });
+        if (updated.count !== 1) return false;
+        await auditLogService.create(
+          {
+            actorId: null,
+            actorRole: 'SYSTEM',
+            action: 'AUCTION_AUTO_OPEN',
+            entityType: 'AUCTION',
+            entityId: auction.id,
+            statusCode: 200,
+            metadata: { scheduler: 'reverse-auction-auto-open', openedAt: now.toISOString() }
+          },
+          tx
+        );
+        return true;
+      });
+      if (opened) result.opened += 1;
+    } catch (error) {
+      result.failed += 1;
+      await auditLogService.createSafely({
+        actorRole: 'SYSTEM',
+        action: 'AUCTION_AUTO_OPEN_FAILED',
+        entityType: 'AUCTION',
+        entityId: auction.id,
+        statusCode: error.statusCode || 500,
+        metadata: { scheduler: 'reverse-auction-auto-open', error: error.message }
+      });
+    }
+  }
+  return result;
+}
+
 async function closeExpiredAuctions({ batchSize = 25, now = new Date() } = {}) {
   const expiredAuctions = await prisma.auction.findMany({
     where: {
@@ -86,6 +139,10 @@ async function runOnce() {
   running = true;
 
   try {
+    const activation = await openScheduledReverseAuctions();
+    if (activation.opened > 0 && env.nodeEnv !== 'test') {
+      logger.info('reverse_auction_auto_open_completed', activation);
+    }
     const result = await closeExpiredAuctions();
 
     if (result.closed > 0 && env.nodeEnv !== 'test') {
@@ -124,6 +181,7 @@ function stopAuctionAutoCloseScheduler() {
 }
 
 module.exports = {
+  openScheduledReverseAuctions,
   closeExpiredAuctions,
   startAuctionAutoCloseScheduler,
   stopAuctionAutoCloseScheduler

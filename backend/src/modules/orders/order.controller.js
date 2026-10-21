@@ -92,7 +92,17 @@ async function complete(req, res, next) {
   }
 }
 
+async function acknowledge(req, res, next) {
+  try {
+    const data = await orderService.acknowledge(req.params.id, req.auth, req.body);
+    return successResponse(res, { message: 'Seller readiness confirmed', data });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 module.exports = {
+  acknowledge,
   cancel,
   complete,
   getById,

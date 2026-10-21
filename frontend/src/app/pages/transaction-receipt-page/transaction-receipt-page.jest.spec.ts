@@ -120,7 +120,7 @@ describe('TransactionReceiptPage', () => {
     expect(text).toContain('Seller User');
     expect(text).toContain('Transaksi');
     expect(text).toContain(receipt.disclaimer);
-    expect(text).toContain('Rp 150,000');
+    expect(text).toContain('Rp150.000');
     expect(text).toContain('Cetak / simpan PDF');
   });
 
@@ -130,5 +130,56 @@ describe('TransactionReceiptPage', () => {
     fixture.componentInstance.printReceipt();
 
     expect(printSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a three-hour fixed offer without repricing a legacy paid receipt', () => {
+    const snapshot = {
+      version: 1,
+      capturedAt: receipt.issuedAt,
+      request: null,
+      listing: null,
+      availability: {
+        startAt: '2026-10-20T02:00:00Z',
+        endAt: '2026-10-20T05:00:00Z',
+        priceAmount: 800000,
+        currency: 'IDR',
+      },
+    } as NonNullable<PaymentReceipt['transaction']['specificationSnapshot']>;
+    const legacy = {
+      ...receipt,
+      payment: { ...receipt.payment, amount: 800000 },
+      transaction: { ...receipt.transaction, specificationSnapshot: snapshot },
+    };
+    const frozen = JSON.stringify(legacy);
+    fixture.componentInstance.receipt.set(legacy);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.serviceSchedule()?.duration).toBe('3 jam');
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('1 paket penawaran untuk seluruh jadwal');
+    expect(text).toContain('Rp800.000');
+    expect(text).not.toContain('2.400.000');
+    expect(text).not.toContain('Tarif katalog');
+    expect(text).toContain('09.00');
+    expect(text).toContain('12.00');
+    expect(JSON.stringify(legacy)).toBe(frozen);
+  });
+
+  it('prefers frozen accepted pricing dates over the original requested interval', () => {
+    fixture.componentInstance.receipt.set({
+      ...receipt,
+      transaction: {
+        ...receipt.transaction,
+        pricing: {
+          basis: 'FIXED_OFFER',
+          totalAmount: 150000,
+          bookingStartAt: '2026-10-20T02:00:00Z',
+          bookingEndAt: '2026-10-20T05:30:00Z',
+          unitPriceAmount: 150000,
+          durationUnit: 'auction',
+          billableUnits: 1,
+        },
+      },
+    });
+    expect(fixture.componentInstance.serviceSchedule()?.duration).toBe('3 jam 30 menit');
   });
 });

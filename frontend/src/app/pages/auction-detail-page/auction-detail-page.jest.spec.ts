@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import { MarketApiService } from '../../core/market-api.service';
 import { Asset, Auction, Availability, Bid, Notification, RoleName, User } from '../../core/models';
@@ -127,14 +127,7 @@ const AVAILABILITY: Availability = {
   currency: 'IDR',
 };
 
-function pageResult<T>(items: T[]) {
-  return {
-    items,
-    meta: { page: 1, limit: 50, total: items.length, totalPages: items.length ? 1 : 0 },
-  };
-}
-
-async function render(user: User, bids: Bid[]) {
+async function render(user: User, bids: Bid[], auction: Auction = AUCTION) {
   const marketApi = {
     getAuction: jest.fn<MarketApiService['getAuction']>(),
     listAllAuctionBids: jest.fn<MarketApiService['listAllAuctionBids']>(),
@@ -145,10 +138,10 @@ async function render(user: User, bids: Bid[]) {
     cancelAuction: jest.fn<MarketApiService['cancelAuction']>(),
   };
   const sellerApi = {
-    listMyListings: jest.fn<SellerApiService['listMyListings']>(),
-    listAvailableSlots: jest.fn<SellerApiService['listAvailableSlots']>(),
+    listBidResources: jest.fn<SellerApiService['listBidResources']>(),
+    listCalendarSlots: jest.fn<SellerApiService['listCalendarSlots']>(),
   };
-  marketApi.getAuction.mockReturnValue(of(AUCTION));
+  marketApi.getAuction.mockReturnValue(of(auction));
   marketApi.listAllAuctionBids.mockReturnValue(of(bids));
   marketApi.createBid.mockReturnValue(of(BEST_BID));
   marketApi.selectAuctionWinner.mockReturnValue(
@@ -168,8 +161,8 @@ async function render(user: User, bids: Bid[]) {
       },
     }),
   );
-  sellerApi.listMyListings.mockReturnValue(of(pageResult([SELLER_ASSET])));
-  sellerApi.listAvailableSlots.mockReturnValue(of([AVAILABILITY]));
+  sellerApi.listBidResources.mockReturnValue(of([SELLER_ASSET]));
+  sellerApi.listCalendarSlots.mockReturnValue(of([AVAILABILITY]));
 
   const session = {
     mode: signal<'api'>('api'),
@@ -209,8 +202,143 @@ async function render(user: User, bids: Bid[]) {
 }
 
 describe('AuctionDetailPage', () => {
+  it('uses the catalog schedule calculation only after an explicit seller choice', async () => {
+    const { fixture } = await render(SELLER, []);
+    const component = fixture.componentInstance;
+    component.assets.set([
+      {
+        ...SELLER_ASSET,
+        metadata: { rentalPricing: { unitPriceAmount: 50000, currency: 'IDR' } },
+        category: { ...AUCTION.serviceRequest!.category!, durationUnit: 'hour' },
+      },
+    ]);
+    component.openBid();
+    component.bidForm.controls.amount.setValue(123456);
+    fixture.detectChanges();
+    expect(component.referencePrice()?.amount).toBe(400000);
+    expect(component.bidForm.controls.amount.value).toBe(123456);
+    component.bidForm.controls.confirmed.setValue(true);
+    component.useReferencePrice();
+    expect(component.bidForm.controls.amount.value).toBe(400000);
+    expect(component.bidForm.controls.confirmed.value).toBe(false);
+    component.bidForm.patchValue({
+      alternativeTime: true,
+      offeredStartAt: '2099-08-02T09:00',
+      offeredEndAt: '2099-08-02T12:00',
+    });
+    fixture.detectChanges();
+    expect(component.offerDuration()).toBe('3 jam');
+    expect(component.referencePrice()?.amount).toBe(150000);
+    expect(component.bidForm.controls.amount.value).toBe(400000);
+  });
+
+  it('cannot apply a reference price exceeding the budget or using another currency', async () => {
+    const { fixture } = await render(SELLER, []);
+    const component = fixture.componentInstance;
+    const priced = {
+      ...SELLER_ASSET,
+      metadata: { rentalPricing: { unitPriceAmount: 800000, currency: 'IDR' } },
+      category: { ...AUCTION.serviceRequest!.category!, durationUnit: 'hour' },
+    };
+    component.assets.set([priced]);
+    component.openBid();
+    component.bidForm.controls.amount.setValue(123456);
+    fixture.detectChanges();
+    expect(component.referenceExceedsBudget()).toBe(true);
+    component.useReferencePrice();
+    expect(component.bidForm.controls.amount.value).toBe(123456);
+    component.assets.set([
+      { ...priced, metadata: { rentalPricing: { unitPriceAmount: 1, currency: 'USD' } } },
+    ]);
+    expect(component.referencePrice()).toBeNull();
+  });
+  it('allows preparing a proposal without public listings, but cannot send without a resource', async () => {
+    const { fixture, marketApi } = await render(SELLER, []);
+    const component = fixture.componentInstance;
+    component.assets.set([]);
+    component.openBid();
+    fixture.detectChanges();
+    expect(component.showBidForm()).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Buat aset baru');
+    component.submitBid();
+    expect(marketApi.createBid).not.toHaveBeenCalled();
+  });
+
+  it('uses internal inventory and checks conflicts against the offered, not requested, interval', async () => {
+    const { fixture, marketApi } = await render(SELLER, []);
+    const component = fixture.componentInstance;
+    component.assets.set([{ ...SELLER_ASSET, status: 'INVENTORY' }]);
+    component.availabilityByAsset.set({
+      [SELLER_ASSET.id]: [{ ...AVAILABILITY, status: 'RESERVED' }],
+    });
+    component.openBid();
+    fixture.detectChanges();
+    expect(component.eligibleMatches()).toHaveLength(1);
+    expect(component.scheduleError()).toContain('sudah dipesan');
+    component.bidForm.patchValue({
+      alternativeTime: true,
+      offeredStartAt: '2099-08-02T09:17',
+      offeredEndAt: '2099-08-02T17:30',
+      confirmed: true,
+    });
+    fixture.detectChanges();
+    expect(component.scheduleError()).toBeNull();
+    component.submitBid();
+    expect(marketApi.createBid).toHaveBeenCalledWith(
+      expect.objectContaining({
+        assetId: SELLER_ASSET.id,
+        offeredStartAt: '2099-08-02T02:17:00.000Z',
+        offeredEndAt: '2099-08-02T10:30:00.000Z',
+      }),
+    );
+  });
+
+  it('blocks dates before the deadline and expired default service schedules', async () => {
+    const { fixture, marketApi } = await render(SELLER, []);
+    const component = fixture.componentInstance;
+    component.openBid();
+    component.bidForm.patchValue({
+      alternativeTime: true,
+      offeredStartAt: '2099-07-30T09:00',
+      offeredEndAt: '2099-07-30T17:00',
+      confirmed: true,
+    });
+    fixture.detectChanges();
+    expect(component.scheduleError()).toContain('batas akhir');
+    component.submitBid();
+    expect(marketApi.createBid).not.toHaveBeenCalled();
+    component.bidForm.patchValue({ alternativeTime: false });
+    component.now.set(Date.parse('2099-08-01T02:00:00Z'));
+    fixture.detectChanges();
+    expect(component.scheduleError()).toContain('masa mendatang');
+    expect(component.bidScheduleFuture(BEST_BID)).toBe(false);
+  });
   afterEach(() => {
     TestBed.resetTestingModule();
+    jest.useRealTimers();
+  });
+
+  it('refreshes due scheduled auctions without reload, overlapping requests or permanent failure', async () => {
+    const { fixture, marketApi } = await render(SELLER, []);
+    jest.useFakeTimers();
+    fixture.destroy();
+    const live = TestBed.createComponent(AuctionDetailPage);
+    marketApi.getAuction.mockReturnValue(of({ ...AUCTION, status: 'SCHEDULED' }));
+    live.detectChanges();
+    const initialCalls = marketApi.getAuction.mock.calls.length;
+    const pending = new Subject<Auction>();
+    marketApi.getAuction.mockReturnValue(pending);
+    jest.advanceTimersByTime(15000);
+    expect(marketApi.getAuction).toHaveBeenCalledTimes(initialCalls + 1);
+    pending.error(new Error('Temporary outage'));
+    marketApi.getAuction.mockReturnValue(of(AUCTION));
+    jest.advanceTimersByTime(5000);
+    expect(live.componentInstance.auction()?.status).toBe('OPEN');
+    const callsAfterOpen = marketApi.getAuction.mock.calls.length;
+    jest.advanceTimersByTime(20000);
+    expect(marketApi.getAuction).toHaveBeenCalledTimes(callsAfterOpen);
+    expect(live.componentInstance.canSubmitBid()).toBe(true);
+    live.destroy();
   });
 
   it('lets the buyer compare bids and select a winning seller', async () => {
@@ -219,7 +347,7 @@ describe('AuctionDetailPage', () => {
 
     expect(component.sortedBids().map((bid) => bid.id)).toEqual([BEST_BID.id, SECOND_BID.id]);
     expect(component.canSelectWinner()).toBe(true);
-    expect(sellerApi.listMyListings).not.toHaveBeenCalled();
+    expect(sellerApi.listBidResources).not.toHaveBeenCalled();
     expect(fixture.nativeElement.textContent).toContain('Perbandingan seller');
     expect(component.savingsFromBudget(BEST_BID)).toBe(80000);
 
@@ -237,9 +365,9 @@ describe('AuctionDetailPage', () => {
     const { fixture, marketApi, sellerApi } = await render(SELLER, []);
     const component = fixture.componentInstance;
 
-    expect(sellerApi.listMyListings).toHaveBeenCalled();
-    expect(sellerApi.listAvailableSlots).toHaveBeenCalledTimes(1);
-    expect(sellerApi.listAvailableSlots).toHaveBeenCalledWith(SELLER_ASSET.id);
+    expect(sellerApi.listBidResources).toHaveBeenCalled();
+    expect(sellerApi.listCalendarSlots).toHaveBeenCalledTimes(1);
+    expect(sellerApi.listCalendarSlots).toHaveBeenCalledWith(SELLER_ASSET.id);
     expect(component.eligibleMatches()).toHaveLength(1);
     expect(fixture.nativeElement.textContent).toContain('Penawaran Anda');
 
@@ -252,11 +380,32 @@ describe('AuctionDetailPage', () => {
       auctionId: AUCTION.id,
       assetId: SELLER_ASSET.id,
       amount: AUCTION.startingPrice,
+      quantity: 1,
       currency: AUCTION.currency,
       notes: undefined,
     });
     expect(component.bids()).toHaveLength(1);
     expect(component.notice()).toBe('Penawaran berhasil dikirim kepada buyer.');
+  });
+
+  it('does not let a seller bid on an older request without a category', async () => {
+    const uncategorized: Auction = {
+      ...AUCTION,
+      serviceRequest: { ...AUCTION.serviceRequest!, categoryId: null, category: null },
+    };
+    const { fixture, marketApi } = await render(SELLER, [], uncategorized);
+    const component = fixture.componentInstance;
+
+    expect(component.requestNeedsCategory()).toBe(true);
+    expect(component.canSubmitBid()).toBe(false);
+    expect(component.eligibleMatches()).toHaveLength(0);
+    expect(fixture.nativeElement.textContent).toContain('Kebutuhan ini belum memiliki kategori');
+    expect(fixture.nativeElement.textContent).toContain('Tanpa kategori');
+
+    component.openBid();
+
+    expect(component.error()).toContain('belum memiliki kategori');
+    expect(marketApi.createBid).not.toHaveBeenCalled();
   });
 
   it('keeps load failures distinct from an invalid auction and can retry', async () => {

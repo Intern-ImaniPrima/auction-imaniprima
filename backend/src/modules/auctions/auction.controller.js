@@ -1,6 +1,19 @@
 const { successResponse } = require('../../utils/api-response');
 const auctionService = require('./auction.service');
 const sellerOpportunityService = require('./seller-opportunity.service');
+const allocationService = require('./auction-allocation.service');
+
+async function previewAllocation(req, res, next) {
+  try {
+    const data = await allocationService.preview(req.params.id, req.auth, req.body);
+    return successResponse(res, {
+      message: 'Pratinjau alokasi berhasil dihitung. Belum ada pesanan atau pembayaran.',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
 
 async function create(req, res, next) {
   try {
@@ -134,6 +147,7 @@ async function selectWinner(req, res, next) {
 }
 
 module.exports = {
+  previewAllocation,
   cancel,
   close,
   create,

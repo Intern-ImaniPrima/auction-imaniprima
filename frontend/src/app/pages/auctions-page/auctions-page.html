@@ -1,7 +1,6 @@
 <div class="page">
   <header class="page-header">
     <div>
-      <p class="page-kicker">Market</p>
       <h1 class="page-title">Forward & Reverse Auctions</h1>
       <p class="page-subtitle">
         {{ auctions().length }} auctions · {{ serviceRequests().length }} service requests ·
@@ -214,8 +213,7 @@
             <select id="reverse-request" formControlName="serviceRequestId">
               @for (request of openServiceRequests(); track request.id) {
                 <option [value]="request.id">
-                  {{ request.title }} · {{ request.currency }}
-                  {{ request.maxBudget || 0 | number: '1.0-0' }}
+                  {{ request.title }} · {{ request.maxBudget || 0 | money: request.currency }}
                 </option>
               }
             </select>
@@ -375,7 +373,7 @@
                 {{ request.startAt | date: 'dd MMM HH:mm' }} -
                 {{ request.endAt | date: 'dd MMM HH:mm' }}
               </td>
-              <td>{{ request.currency }} {{ request.maxBudget || 0 | number: '1.0-0' }}</td>
+              <td>{{ request.maxBudget || 0 | money: request.currency }}</td>
             </tr>
           }
           @if (serviceRequests().length === 0) {
@@ -412,8 +410,7 @@
                   {{ auction.title }}
                 </a>
                 <div class="muted">
-                  {{ auction.auctionType }} · {{ auction.currency }}
-                  {{ auction.startingPrice | number: '1.0-0' }}
+                  {{ auction.auctionType }} · {{ auction.startingPrice | money: auction.currency }}
                 </div>
               </td>
               <td>{{ sourceLabel(auction) }}</td>
@@ -433,7 +430,7 @@
               </td>
               <td>
                 @if (bestBid(auction); as bid) {
-                  <strong>{{ bid.currency }} {{ bid.amount | number: '1.0-0' }}</strong>
+                  <strong>{{ bid.amount | money: bid.currency }}</strong>
                   <div class="muted">
                     {{ bid.status }} · {{ bidsForAuction(auction.id).length }} bids
                   </div>
@@ -529,7 +526,7 @@
                   {{ bid.status }}
                 </span>
               </td>
-              <td>{{ bid.currency }} {{ bid.amount | number: '1.0-0' }}</td>
+              <td>{{ bid.amount | money: bid.currency }}</td>
               <td>
                 <button
                   type="button"

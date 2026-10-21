@@ -3,6 +3,8 @@ const {
   timelineInclude
 } = require('../order-timeline/order-timeline.serializer');
 const { serializeAssetMedia } = require('../assets/asset.serializer');
+const { serializeBuffer } = require('../availabilities/booking-buffer');
+const { serializePeriods } = require('../../utils/quantity-periods');
 const {
   fulfillmentEvidenceInclude,
   serializeFulfillmentEvidence
@@ -38,6 +40,9 @@ function serializeAssetSummary(asset) {
     id: asset.id,
     ownerId: asset.ownerId,
     name: asset.name,
+    totalQuantity: asset.totalQuantity ?? 1,
+    sharedInventory: Boolean(asset.inventoryPoolId),
+    ...serializeBuffer(asset),
     description: asset.description,
     assetType: asset.assetType,
     status: asset.status,
@@ -69,6 +74,10 @@ function serializeAvailabilitySummary(availability) {
     id: availability.id,
     assetId: availability.assetId,
     status: availability.status,
+    quantity: availability.quantity ?? 1,
+    ...serializePeriods(availability),
+    ...(availability.capacitySegments ? { capacitySegments: availability.capacitySegments } : {}),
+    ...serializeBuffer(availability),
     startAt: availability.startAt,
     endAt: availability.endAt,
     priceAmount: decimalToNumber(availability.priceAmount),
@@ -99,6 +108,7 @@ function serializeRentalOrder(rental) {
     unitPriceAmount: decimalToNumber(rental.unitPriceAmount),
     durationUnit: rental.durationUnit,
     billableUnits: rental.billableUnits,
+    quantity: rental.quantity ?? 1,
     priceAmount: decimalToNumber(rental.priceAmount),
     currency: rental.currency,
     status: rental.status,

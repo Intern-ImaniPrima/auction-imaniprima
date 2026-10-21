@@ -1,3 +1,6 @@
+const { serializePeriods } = require('../../utils/quantity-periods');
+const { serializeQuote } = require('./reverse-quote');
+
 function decimalToNumber(value) {
   if (value === null || value === undefined) {
     return null;
@@ -54,7 +57,8 @@ function serializeAssetSummary(asset) {
     assetType: asset.assetType,
     status: asset.status,
     baseLocation: asset.baseLocation,
-    serviceArea: asset.serviceArea
+    serviceArea: asset.serviceArea,
+    totalQuantity: asset.totalQuantity ?? 1
   };
 }
 
@@ -65,6 +69,9 @@ function serializeBid(bid) {
     bidderId: bid.bidderId,
     assetId: bid.assetId,
     amount: decimalToNumber(bid.amount),
+    ...serializeQuote(bid),
+    quantity: bid.quantity ?? 1,
+    ...serializePeriods(bid),
     currency: bid.currency,
     status: bid.status,
     notes: bid.notes,

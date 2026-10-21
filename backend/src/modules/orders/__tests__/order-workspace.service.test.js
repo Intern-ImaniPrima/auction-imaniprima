@@ -57,6 +57,17 @@ function rental(overrides = {}) {
 }
 
 describe('order workspace service', () => {
+  it('prioritizes paid reverse orders awaiting readiness and clears the action after acknowledgement', async () => {
+    prisma.rentalOrder.findMany.mockResolvedValue([]);
+    prisma.order.findMany.mockResolvedValue([order({ bookingEndAt: new Date('2099-01-01T00:00:00Z') })]);
+    const actor = { userId: vendorId, roles: ['VENDOR'] };
+    const query = { statusGroup: 'ACTION_REQUIRED', kind: 'AUCTION', page: 1, limit: 6 };
+    expect((await workspaceService.list(actor, query)).items).toHaveLength(1);
+    prisma.order.findMany.mockResolvedValue([
+      order({ bookingEndAt: new Date('2099-01-01T00:00:00Z'), sellerAcknowledgedAt: new Date() })
+    ]);
+    expect((await workspaceService.list(actor, query)).items).toHaveLength(0);
+  });
   beforeEach(() => jest.clearAllMocks());
 
   it('places paid rentals awaiting seller readiness in action required even before service ends', async () => {

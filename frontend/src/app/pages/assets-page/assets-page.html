@@ -1,7 +1,6 @@
 <div class="seller-page">
   <header class="seller-header">
     <div>
-      <p class="eyebrow">Seller workspace</p>
       <h1>Listing & jadwal</h1>
       <p>Kelola layanan yang ditampilkan di marketplace dan waktu pemesanannya.</p>
     </div>
@@ -20,43 +19,20 @@
     <div class="feedback error" role="alert">{{ error() }}</div>
   }
 
-  <section class="listing-brief" aria-label="Alur publikasi listing">
-    <div class="brief-copy">
-      <p>Alur publikasi</p>
-      <h2>
-        {{
-          summary().total
-            ? summary().total + ' listing sedang dikelola'
-            : 'Siapkan listing pertama Anda'
-        }}
-      </h2>
-      <span>Lengkapi layanan, kirim untuk ditinjau, lalu buka jadwal pemesanan.</span>
-    </div>
-
-    <div class="brief-stages">
-      <div [class.attention]="summary().draft > 0">
-        <span>Perlu dilengkapi</span>
-        <strong>{{ summary().draft }}</strong>
-        <small>Draft atau revisi</small>
-      </div>
-      <div [class.attention]="summary().review > 0">
-        <span>Dalam tinjauan</span>
-        <strong>{{ summary().review }}</strong>
-        <small>Menunggu admin</small>
-      </div>
-      <div class="ready">
-        <span>Sudah tayang</span>
-        <strong>{{ summary().active }}</strong>
-        <small>Dapat ditemukan buyer</small>
-      </div>
-    </div>
-
-    <div class="slot-callout">
-      <span>Slot siap dipesan</span>
-      <strong>{{ summary().availableSlots }}</strong>
-      <small>Dari seluruh listing aktif</small>
-    </div>
-  </section>
+  <p class="listing-summary" aria-label="Ringkasan listing">
+    <span [class.attention]="summary().draft > 0"
+      ><strong>{{ summary().draft }}</strong> perlu dilengkapi</span
+    >
+    <span [class.attention]="summary().review > 0"
+      ><strong>{{ summary().review }}</strong> dalam tinjauan</span
+    >
+    <span
+      ><strong>{{ summary().active }}</strong> tayang</span
+    >
+    <span
+      ><strong>{{ summary().availableSlots }}</strong> periode bisa dipesan</span
+    >
+  </p>
 
   <nav class="workspace-tabs" role="tablist" aria-label="Tampilan Seller Workspace">
     <button
@@ -77,7 +53,7 @@
     >
       <svg lucideCalendarDays size="17"></svg>
       Jadwal
-      <span class="tab-count">{{ summary().availableSlots }}</span>
+      <span class="tab-count">{{ summary().totalSlots }}</span>
     </button>
   </nav>
 
@@ -110,6 +86,7 @@
           <select [value]="statusFilter()" (change)="updateStatusFilter($event)">
             <option value="ALL">Semua status</option>
             <option value="DRAFT">Draft</option>
+            <option value="INVENTORY">Aset internal</option>
             <option value="PENDING_APPROVAL">Menunggu tinjauan</option>
             <option value="ACTIVE">Aktif</option>
             <option value="REJECTED">Perlu revisi</option>
@@ -144,23 +121,7 @@
                       (error)="markThumbnailBroken(asset.id)"
                     />
                   } @else {
-                    @switch (asset.assetType) {
-                      @case ('COURIER_SERVICE') {
-                        <svg lucideTruck size="22"></svg>
-                      }
-                      @case ('WAREHOUSE') {
-                        <svg lucideWarehouse size="22"></svg>
-                      }
-                      @case ('MANPOWER') {
-                        <svg lucideUsers size="22"></svg>
-                      }
-                      @case ('DOCUMENT_HANDLING') {
-                        <svg lucideFileText size="22"></svg>
-                      }
-                      @default {
-                        <svg lucideBoxes size="22"></svg>
-                      }
-                    }
+                    <svg lucideImage size="20"></svg>
                   }
                 </span>
                 <span class="listing-copy">
@@ -194,8 +155,10 @@
               </div>
 
               <div class="listing-updated">
-                <strong>{{ asset.updatedAt || asset.createdAt | date: 'dd MMM y' }}</strong>
-                <span>{{ asset.updatedAt || asset.createdAt | date: 'HH:mm' }} WIB</span>
+                <strong>{{
+                  asset.updatedAt || asset.createdAt | date: 'dd MMM y' : '+0700'
+                }}</strong>
+                <span>{{ asset.updatedAt || asset.createdAt | date: 'HH:mm' : '+0700' }} WIB</span>
               </div>
 
               <div class="listing-actions">
@@ -221,6 +184,7 @@
                     class="icon-action"
                     [routerLink]="['/assets', asset.id]"
                     title="Buka detail listing"
+                    aria-label="Ubah listing"
                   >
                     <svg lucidePencilLine size="16"></svg>
                   </a>
@@ -229,6 +193,7 @@
                     [routerLink]="['/assets', asset.id]"
                     [queryParams]="{ tab: 'availability' }"
                     title="Kelola jadwal"
+                    aria-label="Kelola jadwal"
                   >
                     <svg lucideCalendarDays size="16"></svg>
                   </a>
@@ -364,8 +329,7 @@
                     availabilityStatusLabel(availability.status)
                   }}</span>
                   <strong class="schedule-price"
-                    >{{ availability.currency }}
-                    {{ availability.priceAmount || 0 | number: '1.0-0' }} /
+                    >{{ availability.priceAmount || 0 | money: availability.currency }} /
                     {{ pricingUnitLabel() }}</strong
                   >
                   <div class="schedule-actions">
@@ -434,9 +398,23 @@
     >
       <header class="modal-header">
         <div>
-          <p>{{ createdListing() ? 'Draft tersimpan' : 'Listing baru' }}</p>
+          <p>
+            {{
+              inventoryMode
+                ? 'Aset internal untuk penawaran'
+                : createdListing()
+                  ? 'Draft tersimpan'
+                  : 'Listing baru'
+            }}
+          </p>
           <h2 id="listing-dialog-title">
-            {{ createdListing() ? 'Lanjutkan persiapan listing' : 'Buat listing baru' }}
+            {{
+              inventoryMode
+                ? 'Buat aset baru'
+                : createdListing()
+                  ? 'Lanjutkan persiapan listing'
+                  : 'Buat listing baru'
+            }}
           </h2>
         </div>
         <button
@@ -525,7 +503,7 @@
                   <p>Kategori menentukan spesifikasi dan satuan harga listing.</p>
                 </div>
                 <div class="category-choice-grid" role="radiogroup" aria-label="Kategori">
-                  @for (category of categories(); track category.id) {
+                  @for (category of creatorCategories(); track category.id) {
                     <button
                       type="button"
                       role="radio"
@@ -564,7 +542,7 @@
                 </div>
                 <div class="form-grid">
                   <label class="field-control">
-                    <span>Nama listing</span>
+                    <span>{{ inventoryMode ? 'Nama aset' : 'Nama listing' }}</span>
                     <input
                       type="text"
                       formControlName="name"
@@ -600,13 +578,38 @@
                 </label>
                 <app-address-picker (changed)="setAddress($event)" />
                 <label class="field-control">
-                  <span>Tarif dasar per {{ categoryDurationLabel(selectedCategory()!) }}</span>
+                  <span
+                    >Tarif dasar per {{ categoryDurationLabel(selectedCategory()!)
+                    }}{{ inventoryMode ? ' (opsional)' : '' }}</span
+                  >
                   <input
                     type="number"
-                    min="1"
+                    [min]="inventoryMode ? 0 : 1"
                     formControlName="defaultPriceAmount"
                     placeholder="Tarif sewa"
                   />
+                </label>
+                <label class="field-control">
+                  <span>Jumlah unit</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="10000"
+                    step="1"
+                    inputmode="numeric"
+                    formControlName="totalQuantity"
+                  />
+                  @if (
+                    listingForm.controls.totalQuantity.touched &&
+                    listingForm.controls.totalQuantity.invalid
+                  ) {
+                    <small role="alert">Isi bilangan bulat 1 sampai 10.000.</small>
+                  } @else {
+                    <small
+                      >Unit setara dengan spesifikasi, lokasi, tarif, dan jam operasional yang sama.
+                      Unit yang berbeda dibuat sebagai listing terpisah.</small
+                    >
+                  }
                 </label>
                 @if (
                   listingForm.controls.baseLocation.touched &&
@@ -663,7 +666,9 @@
                             >
                               <option value="">Pilih nilai</option>
                               @for (option of attributeOptions(attribute); track option) {
-                                <option [value]="option">{{ option }}</option>
+                                <option [value]="option">
+                                  {{ attributeOptionLabel(option, attribute.options) }}
+                                </option>
                               }
                             </select>
                           } @else if (attribute.attributeType?.valueType === 'NUMBER') {
@@ -706,9 +711,19 @@
                 <section class="form-section review-step">
                   <div class="wizard-section-heading">
                     <span>Langkah 4</span>
-                    <h3>Tinjau draft sebelum disimpan</h3>
+                    <h3>
+                      {{
+                        inventoryMode
+                          ? 'Tinjau aset sebelum disimpan'
+                          : 'Tinjau draft sebelum disimpan'
+                      }}
+                    </h3>
                     <p>
-                      Pastikan informasi dasar sudah sesuai. Foto dan jadwal ditambahkan berikutnya.
+                      {{
+                        inventoryMode
+                          ? 'Periksa identitas dan spesifikasi aset yang akan ditawarkan.'
+                          : 'Pastikan informasi dasar sudah sesuai. Foto dan jadwal ditambahkan berikutnya.'
+                      }}
                     </p>
                   </div>
 
@@ -736,7 +751,11 @@
                     </div>
                     <div>
                       <dt>Satuan harga</dt>
-                      <dd>Per {{ categoryDurationLabel(category) }}</dd>
+                      <dd>Per unit per {{ categoryDurationLabel(category) }}</dd>
+                    </div>
+                    <div>
+                      <dt>Jumlah unit</dt>
+                      <dd>{{ listingForm.controls.totalQuantity.value }} unit</dd>
                     </div>
                     <div>
                       <dt>Spesifikasi</dt>
@@ -774,9 +793,14 @@
                   <div class="draft-next-note">
                     <svg lucideCalendarDays size="21"></svg>
                     <p>
-                      <strong>Draft belum langsung tayang.</strong>
-                      Setelah disimpan, tambahkan foto layanan serta jadwal dan harga sebelum
-                      dikirim kepada Admin.
+                      @if (inventoryMode) {
+                        <strong>Aset disimpan secara internal.</strong>
+                        Harga dan jadwal penawaran tetap ditinjau sebelum dikirim kepada Buyer.
+                      } @else {
+                        <strong>Draft belum langsung tayang.</strong>
+                        Setelah disimpan, tambahkan foto layanan serta jadwal dan harga sebelum
+                        dikirim kepada Admin.
+                      }
                     </p>
                   </div>
                 </section>
@@ -814,7 +838,13 @@
                   [disabled]="action() === 'CREATE_LISTING'"
                 >
                   <svg lucidePlus size="17"></svg>
-                  {{ action() === 'CREATE_LISTING' ? 'Menyimpan...' : 'Simpan draft' }}
+                  {{
+                    action() === 'CREATE_LISTING'
+                      ? 'Menyimpan...'
+                      : inventoryMode
+                        ? 'Simpan aset'
+                        : 'Simpan draft'
+                  }}
                 </button>
               }
             </div>
@@ -939,11 +969,10 @@
                   <span>Tarif sewa</span>
                   <strong>
                     {{
-                      scheduleForm.controls.currency.value.toUpperCase() === 'IDR'
-                        ? 'Rp'
-                        : scheduleForm.controls.currency.value.toUpperCase()
+                      plan.unitPriceAmount || 0
+                        | money: scheduleForm.controls.currency.value.toUpperCase()
                     }}
-                    {{ plan.unitPriceAmount || 0 | number: '1.0-0' }} / {{ pricingUnitLabel() }}
+                    / {{ pricingUnitLabel() }}
                   </strong>
                 </div>
               } @else {

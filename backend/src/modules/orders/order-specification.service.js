@@ -1,3 +1,6 @@
+const { hasBuffer, bufferPolicy } = require('../availabilities/booking-buffer');
+const { serializePeriods } = require('../../utils/quantity-periods');
+
 function decimalToNumber(value) {
   if (value === null || value === undefined) {
     return null;
@@ -88,6 +91,7 @@ function serializeListing(listing) {
     serviceArea: listing.serviceArea || null,
     capacityValue: decimalToNumber(listing.capacityValue),
     capacityUnit: listing.capacityUnit || null,
+    totalQuantity: listing.totalQuantity ?? 1,
     metadata: cloneJson(listing.metadata),
     category: serializeCategory(listing.category),
     attributes: serializeAttributeValues(listing.attributeValues)
@@ -110,6 +114,9 @@ function serializeServiceRequest(serviceRequest) {
     startAt: dateToIso(serviceRequest.startAt),
     endAt: dateToIso(serviceRequest.endAt),
     maxBudget: decimalToNumber(serviceRequest.maxBudget),
+    quantity: serviceRequest.quantity ?? 1,
+    ...serializePeriods(serviceRequest),
+    maxQuantity: serviceRequest.maxQuantity ?? null,
     currency: serviceRequest.currency,
     status: serviceRequest.status,
     metadata: cloneJson(serviceRequest.metadata),
@@ -126,6 +133,15 @@ function serializeAvailability(availability) {
   return {
     id: availability.id,
     assetId: availability.assetId,
+    quantity: availability.quantity ?? 1,
+    ...serializePeriods(availability),
+    ...(hasBuffer(availability)
+      ? {
+          ...bufferPolicy(availability),
+          occupiedStartAt: dateToIso(availability.occupiedStartAt),
+          occupiedEndAt: dateToIso(availability.occupiedEndAt)
+        }
+      : {}),
     startAt: dateToIso(availability.startAt),
     endAt: dateToIso(availability.endAt),
     priceAmount: decimalToNumber(availability.priceAmount),

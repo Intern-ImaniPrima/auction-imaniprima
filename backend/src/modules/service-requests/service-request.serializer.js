@@ -1,3 +1,6 @@
+const { serializePeriods } = require('../../utils/quantity-periods');
+const { serializeFulfillmentMode } = require('../bids/reverse-quote');
+
 function decimalToNumber(value) {
   if (value === null || value === undefined) {
     return null;
@@ -95,6 +98,10 @@ function serializeServiceRequest(serviceRequest) {
     startAt: serviceRequest.startAt,
     endAt: serviceRequest.endAt,
     maxBudget: decimalToNumber(serviceRequest.maxBudget),
+    quantity: serviceRequest.quantity ?? 1,
+    ...serializePeriods(serviceRequest),
+    ...serializeFulfillmentMode(serviceRequest),
+    maxQuantity: serviceRequest.maxQuantity ?? null,
     currency: serviceRequest.currency,
     status: serviceRequest.status,
     metadata: serviceRequest.metadata || null,

@@ -12,6 +12,10 @@ const {
 } = require('../marketplace-config/marketplace-policy.service');
 const { serializeAvailability } = require('./availability.serializer');
 const { assertOperatingWindow } = require('./operating-hours');
+const auditLogService = require('../audit-logs/audit-log.service');
+const { assertCalendarEditable, inventoryCalendar } = require('./inventory-capacity');
+const { rethrowCapacityError } = require('../../utils/rental-quantity');
+const { serializeBuffer } = require('./booking-buffer');
 
 const NON_OVERLAP_STATUSES = [
   AVAILABILITY_STATUSES.AVAILABLE,
@@ -76,7 +80,7 @@ function rethrowAvailabilityConstraintError(error) {
     throw new HttpError(409, AVAILABILITY_CONTENTION_MESSAGE);
   }
 
-  throw error;
+  return rethrowCapacityError(error);
 }
 
 async function getAssetOrThrow(assetId) {
@@ -136,6 +140,7 @@ function buildAvailabilityData(payload) {
 async function updateAvailabilityIfUnchanged(availability, data, conflictMessage) {
   try {
     return await prisma.$transaction(async (tx) => {
+      await assertCalendarEditable(tx, availability);
       const updateResult = await tx.assetAvailability.updateMany({
         where: {
           id: availability.id,
@@ -172,6 +177,9 @@ async function create(assetId, auth, user, payload) {
   }
 
   const status = payload.status || AVAILABILITY_STATUSES.AVAILABLE;
+  if (status === AVAILABILITY_STATUSES.BLOCKED) {
+    return blockRange(asset, auth, payload, currency);
+  }
   const priceAmount = payload.priceAmount ?? asset.metadata?.rentalPricing?.unitPriceAmount;
   assertAvailabilityHasUsablePrice(status, priceAmount);
   assertOperatingWindow(payload.operatingHours, payload.startAt, payload.endAt);
@@ -197,6 +205,99 @@ async function create(assetId, auth, user, payload) {
   }
 
   return serializeAvailability(availability);
+}
+
+async function blockRange(asset, auth, payload, currency) {
+  const { startAt, endAt } = payload;
+  if (!(startAt < endAt)) throw new HttpError(400, 'End time must be after start time');
+  try {
+    const blocked = await prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw`
+        SELECT "id", "owner_id" AS "ownerId", "status" FROM "assets"
+        WHERE "id" = CAST(${asset.id} AS uuid) FOR UPDATE
+      `;
+      if (
+        locked.length !== 1 ||
+        locked[0].ownerId !== asset.ownerId ||
+        locked[0].status === ASSET_STATUSES.ARCHIVED
+      ) {
+        throw new HttpError(409, 'Listing changed while its calendar was being updated. Please retry');
+      }
+      const overlaps = await tx.assetAvailability.findMany({
+        where: {
+          assetId: asset.id,
+          status: { in: NON_OVERLAP_STATUSES },
+          startAt: { lt: endAt },
+          endAt: { gt: startAt }
+        },
+        include: availabilityManagementInclude,
+        orderBy: { startAt: 'asc' }
+      });
+      // Check every conflict before modifying supply. Reservations are never displaced.
+      for (const slot of overlaps) {
+        assertAvailabilityCanBeManaged(slot);
+        if (slot.status !== AVAILABILITY_STATUSES.AVAILABLE) {
+          throw new HttpError(409, AVAILABILITY_OVERLAP_MESSAGE);
+        }
+      }
+      for (const slot of overlaps) {
+        const retired = await tx.assetAvailability.updateMany({
+          where: { id: slot.id, status: AVAILABILITY_STATUSES.AVAILABLE, updatedAt: slot.updatedAt },
+          data: { status: AVAILABILITY_STATUSES.CANCELLED }
+        });
+        if (retired.count !== 1) throw new HttpError(409, AVAILABILITY_CONTENTION_MESSAGE);
+        const remainders = [];
+        if (slot.startAt < startAt) remainders.push([slot.startAt, startAt]);
+        if (endAt < slot.endAt) remainders.push([endAt, slot.endAt]);
+        for (const [remainderStart, remainderEnd] of remainders) {
+          await tx.assetAvailability.create({
+            data: {
+              assetId: asset.id,
+              status: AVAILABILITY_STATUSES.AVAILABLE,
+              startAt: remainderStart,
+              endAt: remainderEnd,
+              priceAmount: slot.priceAmount,
+              currency: slot.currency,
+              notes: slot.notes,
+              ...(slot.operatingHours ? { operatingHours: slot.operatingHours } : {})
+            }
+          });
+        }
+      }
+      const result = await tx.assetAvailability.create({
+        data: {
+          assetId: asset.id,
+          status: AVAILABILITY_STATUSES.BLOCKED,
+          startAt,
+          endAt,
+          priceAmount: payload.priceAmount ?? null,
+          currency,
+          notes: payload.notes || null
+        }
+      });
+      await auditLogService.create(
+        {
+          actorId: auth.userId,
+          actorRole: isAdmin(auth) ? 'ADMIN' : 'VENDOR',
+          action: 'AVAILABILITY_BLOCK_RANGE',
+          entityType: 'ASSET_AVAILABILITY',
+          entityId: result.id,
+          statusCode: 201,
+          metadata: {
+            assetId: asset.id,
+            startAt: startAt.toISOString(),
+            endAt: endAt.toISOString(),
+            splitAvailabilityIds: overlaps.map((slot) => slot.id)
+          }
+        },
+        tx
+      );
+      return result;
+    });
+    return serializeAvailability(blocked);
+  } catch (error) {
+    return rethrowAvailabilityConstraintError(error);
+  }
 }
 
 async function list(assetId, auth, query) {
@@ -250,13 +351,18 @@ async function list(assetId, auth, query) {
     })
   ]);
 
+  const capacitySlots = await inventoryCalendar(prisma, asset, availabilities);
   return {
-    items: availabilities.map((item) => {
+    items: capacitySlots.map((item) => {
       if (query.view !== 'calendar' && canViewPrivate) return serializeAvailability(item);
       // Public calendar exposes supply states only, never reservation notes or participants.
       return {
         id: item.id,
         assetId: item.assetId,
+        quantity: item.quantity ?? 1,
+        totalQuantity: asset.totalQuantity ?? 1,
+        ...(item.capacitySegments ? { capacitySegments: item.capacitySegments } : {}),
+        ...(item.status === AVAILABILITY_STATUSES.AVAILABLE ? serializeBuffer(item) : {}),
         status: item.status,
         startAt: item.startAt,
         endAt: item.endAt,

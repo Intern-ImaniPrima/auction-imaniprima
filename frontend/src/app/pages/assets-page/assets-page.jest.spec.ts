@@ -6,6 +6,7 @@ import { of, throwError } from 'rxjs';
 import type { Asset, Availability, Category } from '../../core/models';
 import { toDatetimeLocalValue } from '../../core/rental-booking';
 import { SellerApiService } from '../../core/seller-api.service';
+import { ReverseBidDraftService } from '../../core/reverse-bid-draft.service';
 import { AssetsPage } from './assets-page';
 
 const CATEGORY: Category = {
@@ -66,7 +67,11 @@ async function render() {
 
   await TestBed.configureTestingModule({
     imports: [AssetsPage],
-    providers: [provideRouter([]), { provide: SellerApiService, useValue: api }],
+    providers: [
+      provideRouter([]),
+      { provide: SellerApiService, useValue: api },
+      { provide: ReverseBidDraftService, useValue: { read: () => null } },
+    ],
   }).compileComponents();
 
   const fixture = TestBed.createComponent(AssetsPage);

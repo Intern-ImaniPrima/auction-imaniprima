@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { EMPTY, Observable, expand, map, reduce, throwError } from 'rxjs';
 
 import { ApiClientService } from './api-client.service';
 import { Asset, AssetType, Availability, PageResult, RentalOrder } from './models';
@@ -65,6 +65,7 @@ export interface CreateRentalPayload {
   availabilityId: string;
   startAt: string;
   endAt: string;
+  quantity?: number;
   notes?: string;
 }
 
@@ -117,8 +118,27 @@ export class RentalApiService {
   }
 
   listAssetAvailabilities(assetId: string): Observable<PageResult<Availability>> {
-    return this.api.get<PageResult<Availability>>(
-      `/assets/${assetId}/availabilities?view=calendar&limit=100`,
+    const fetchPage = (page: number) =>
+      this.api.get<PageResult<Availability>>(
+        `/assets/${assetId}/availabilities?view=calendar&limit=100&page=${page}`,
+      );
+    return fetchPage(1).pipe(
+      expand((result) => {
+        if (result.meta.page >= result.meta.totalPages) return EMPTY;
+        if (result.meta.page >= 100)
+          return throwError(() => new Error('Jumlah halaman jadwal melampaui batas pemuatan.'));
+        return fetchPage(result.meta.page + 1);
+      }, 1),
+      reduce((slots, result) => [...slots, ...result.items], [] as Availability[]),
+      map((items) => ({
+        items,
+        meta: {
+          page: 1,
+          limit: items.length,
+          total: items.length,
+          totalPages: items.length ? 1 : 0,
+        },
+      })),
     );
   }
 

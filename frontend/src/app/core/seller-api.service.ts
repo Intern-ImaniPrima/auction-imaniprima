@@ -27,6 +27,7 @@ export interface ListingAttributePayload {
 }
 
 export interface CreateListingPayload {
+  purpose?: 'LISTING' | 'INVENTORY';
   name: string;
   description?: string;
   categoryId: string;
@@ -37,11 +38,12 @@ export interface CreateListingPayload {
   serviceArea?: string;
   capacityValue?: number;
   capacityUnit?: string;
+  totalQuantity?: number;
   terms?: string[];
   attributeValues: ListingAttributePayload[];
 }
 
-export type UpdateListingPayload = Partial<CreateListingPayload>;
+export type UpdateListingPayload = Partial<Omit<CreateListingPayload, 'purpose'>>;
 
 export interface CreateAvailabilityPayload {
   operatingHours?: OperatingHours | null;
@@ -81,6 +83,28 @@ export class SellerApiService {
 
   getListing(id: string): Observable<Asset> {
     return this.api.get<Asset>(`/assets/${id}`);
+  }
+
+  listBidResources(categoryId?: string): Observable<Asset[]> {
+    const fetchPage = (page: number) =>
+      this.api.get<PageResult<Asset>>(
+        `/assets/me?limit=100&page=${page}${categoryId ? '&categoryId=' + encodeURIComponent(categoryId) : ''}`,
+      );
+    return fetchPage(1).pipe(
+      expand((result) => {
+        if (result.meta.page >= result.meta.totalPages) return EMPTY;
+        if (result.meta.page >= 100)
+          return throwError(() => new Error('Jumlah aset melampaui batas pemuatan.'));
+        return fetchPage(result.meta.page + 1);
+      }, 1),
+      reduce(
+        (assets, result) => [
+          ...assets,
+          ...result.items.filter((asset) => ['ACTIVE', 'INVENTORY'].includes(asset.status)),
+        ],
+        [] as Asset[],
+      ),
+    );
   }
 
   createListing(payload: CreateListingPayload): Observable<Asset> {
@@ -126,9 +150,13 @@ export class SellerApiService {
   }
 
   listAvailableSlots(assetId: string): Observable<Availability[]> {
+    return this.listCalendarSlots(assetId, 'AVAILABLE');
+  }
+
+  listCalendarSlots(assetId: string, status?: AvailabilityStatus): Observable<Availability[]> {
     const fetchPage = (page: number) =>
       this.api.get<PageResult<Availability>>(
-        `/assets/${assetId}/availabilities?status=AVAILABLE&limit=100&page=${page}`,
+        `/assets/${assetId}/availabilities?${status ? 'status=' + status + '&' : ''}limit=100&page=${page}`,
       );
 
     return fetchPage(1).pipe(

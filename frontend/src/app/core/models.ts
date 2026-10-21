@@ -9,7 +9,7 @@ export type AttributeValueType =
 export type AssetType =
   'DOCUMENT_HANDLING' | 'COURIER_SERVICE' | 'VEHICLE' | 'WAREHOUSE' | 'MANPOWER' | 'OTHER';
 export type AssetStatus =
-  'DRAFT' | 'PENDING_APPROVAL' | 'ACTIVE' | 'REJECTED' | 'INACTIVE' | 'ARCHIVED';
+  'DRAFT' | 'INVENTORY' | 'PENDING_APPROVAL' | 'ACTIVE' | 'REJECTED' | 'INACTIVE' | 'ARCHIVED';
 export type AvailabilityStatus = 'AVAILABLE' | 'RESERVED' | 'BLOCKED' | 'CANCELLED';
 export type AuctionType = 'FORWARD' | 'REVERSE';
 export type AuctionStatus = 'DRAFT' | 'SCHEDULED' | 'OPEN' | 'CLOSED' | 'CANCELLED';
@@ -36,6 +36,7 @@ export type NotificationType =
   | 'RENTAL_CANCELLED'
   | 'RENTAL_COMPLETED'
   | 'RENTAL_ACKNOWLEDGED'
+  | 'ORDER_ACKNOWLEDGED'
   | 'VERIFICATION_APPROVED'
   | 'VERIFICATION_REJECTED'
   | 'LISTING_APPROVED'
@@ -126,6 +127,8 @@ export interface Asset {
   serviceArea?: string | null;
   capacityValue?: number | null;
   capacityUnit?: string | null;
+  /** Interchangeable units in this listing; 1 for single-resource listings. */
+  totalQuantity?: number;
   metadata?: Record<string, unknown> | null;
   terms?: string[];
   submittedAt?: string | null;
@@ -217,11 +220,25 @@ export interface OperatingHours {
   closesAt: string;
 }
 
+export interface CapacitySegment {
+  startAt: string;
+  endAt: string;
+  reservedQuantity: number;
+  availableQuantity: number;
+}
+
 export interface Availability {
   operatingHours?: OperatingHours | null;
   id: string;
   assetId: string;
   status: AvailabilityStatus;
+  /** Units held by this row: a pooled reservation's booked count, otherwise 1. */
+  quantity?: number;
+  pooledReservation?: boolean;
+  /** Listing pool size, sent with calendar rows of multi-unit listings. */
+  totalQuantity?: number;
+  /** Remaining units over time inside an AVAILABLE source window of a multi-unit listing. */
+  capacitySegments?: CapacitySegment[];
   startAt: string;
   endAt: string;
   priceAmount?: number | null;
@@ -243,6 +260,7 @@ export interface AvailabilityAsset {
   serviceArea?: string | null;
   capacityValue?: number | null;
   capacityUnit?: string | null;
+  totalQuantity?: number;
   metadata?: Record<string, unknown> | null;
   category?: Category | null;
   media?: AssetMedia[];
@@ -293,6 +311,8 @@ export interface Bid {
   bidderId: string;
   assetId?: string | null;
   amount: number;
+  /** Units offered; amount is the complete total for all of them. */
+  quantity?: number;
   currency: string;
   status: BidStatus;
   notes?: string | null;
@@ -302,11 +322,15 @@ export interface Bid {
     version: number;
     listingName: string;
     baseLocation?: string;
+    quantity?: number;
+    requestedQuantity?: number;
+    requestedMaxQuantity?: number;
     attributes: {
       categoryAttributeId: string;
       label: string;
       requested: unknown;
       offered: unknown;
+      options?: unknown;
       needsReview: boolean;
     }[];
   } | null;
@@ -326,6 +350,7 @@ export interface Bid {
     | 'status'
     | 'baseLocation'
     | 'serviceArea'
+    | 'totalQuantity'
   > | null;
 }
 
@@ -341,6 +366,9 @@ export interface ServiceRequest {
   startAt: string;
   endAt: string;
   maxBudget?: number | null;
+  /** Minimum units required; maxQuantity null means exactly this many. */
+  quantity?: number;
+  maxQuantity?: number | null;
   currency: string;
   status: ServiceRequestStatus;
   metadata?: Record<string, unknown> | null;
@@ -416,6 +444,7 @@ export interface SpecificationSnapshotListing {
   serviceArea?: string | null;
   capacityValue?: number | null;
   capacityUnit?: string | null;
+  totalQuantity?: number;
   metadata?: Record<string, unknown> | null;
   category?: SpecificationSnapshotCategory | null;
   attributes: SpecificationSnapshotAttribute[];
@@ -432,6 +461,8 @@ export interface SpecificationSnapshotRequest {
   startAt: string;
   endAt: string;
   maxBudget?: number | null;
+  quantity?: number;
+  maxQuantity?: number | null;
   currency: string;
   status: ServiceRequestStatus;
   metadata?: Record<string, unknown> | null;
@@ -442,6 +473,7 @@ export interface SpecificationSnapshotRequest {
 export interface SpecificationSnapshotAvailability {
   id: string;
   assetId: string;
+  quantity?: number;
   startAt: string;
   endAt: string;
   priceAmount?: number | null;
@@ -477,6 +509,8 @@ export interface FulfillmentEvidence {
 }
 
 export interface Order {
+  sellerAcknowledgedAt?: string | null;
+  sellerAcknowledgementNote?: string | null;
   id: string;
   orderType: OrderType;
   auctionId: string;
@@ -491,6 +525,7 @@ export interface Order {
   unitPriceAmount?: number | null;
   durationUnit?: string | null;
   billableUnits?: number | null;
+  quantity?: number;
   amount: number;
   currency: string;
   status: OrderStatus;
@@ -555,6 +590,7 @@ export interface RentalOrder {
   unitPriceAmount?: number | null;
   durationUnit?: string | null;
   billableUnits?: number | null;
+  quantity?: number;
   priceAmount: number;
   currency: string;
   status: RentalOrderStatus;
@@ -656,6 +692,17 @@ export interface PaymentReceipt {
     createdAt: string;
     notes?: string | null;
     specificationSnapshot?: OrderSpecificationSnapshot | null;
+    pricing?: {
+      basis: 'FIXED_OFFER' | 'DURATION_RATE';
+      totalAmount: number;
+      bookingStartAt: string | null;
+      bookingEndAt: string | null;
+      unitPriceAmount: number | null;
+      durationUnit: string | null;
+      billableUnits: number | null;
+      /** Present on receipts issued after unit quantities were introduced. */
+      quantity?: number;
+    };
   };
   parties: {
     buyer: PaymentReceiptParty;

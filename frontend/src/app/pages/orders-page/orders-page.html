@@ -1,12 +1,7 @@
 <div class="orders-page" [class.seller-view]="session.hasRole('VENDOR')">
   <header class="orders-header">
-    <div>
-      <p class="eyebrow">
-        {{ session.hasRole('VENDOR') ? 'PESANAN / PEMENUHAN SELLER' : 'TRANSAKSI' }}
-      </p>
-      <h1>{{ pageTitle() }}</h1>
-      <p>{{ pageSubtitle() }}</p>
-    </div>
+    <h1>{{ pageTitle() }}</h1>
+    <p>{{ pageSubtitle() }}</p>
   </header>
 
   @if (notice()) {
@@ -14,45 +9,6 @@
   }
   @if (error() && !loadFailed()) {
     <div class="notice error" role="alert">{{ error() }}</div>
-  }
-
-  @if (session.hasRole('VENDOR')) {
-    <section class="seller-order-brief" aria-label="Alur pemenuhan seller">
-      <div>
-        <span>ALUR PEMENUHAN</span>
-        <strong>{{ overview().total }} pesanan dari buyer</strong>
-        <p>
-          {{ overview().actionRequired }} perlu tindakan dan {{ overview().inProgress }} sedang
-          berjalan.
-        </p>
-      </div>
-      <ol aria-label="Tahap pemenuhan pesanan">
-        <li><b>1</b><span>Buyer membayar</span></li>
-        <li><b>2</b><span>Seller memenuhi</span></li>
-        <li><b>3</b><span>Pesanan selesai</span></li>
-      </ol>
-    </section>
-  } @else {
-    <section class="orders-overview" aria-label="Ringkasan pesanan">
-      <div class="overview-copy">
-        <span>Ringkasan transaksi</span>
-        <strong>{{ overview().total }} pesanan tercatat</strong>
-      </div>
-      <dl class="overview-metrics">
-        <div class="attention">
-          <dt>Perlu tindakan</dt>
-          <dd>{{ overview().actionRequired }}</dd>
-        </div>
-        <div>
-          <dt>Sedang berjalan</dt>
-          <dd>{{ overview().inProgress }}</dd>
-        </div>
-        <div>
-          <dt>Selesai</dt>
-          <dd>{{ overview().completed }}</dd>
-        </div>
-      </dl>
-    </section>
   }
 
   <section class="order-controls" aria-label="Penyaring pesanan">
@@ -149,154 +105,103 @@
           [attr.data-status]="item.status"
           [attr.aria-labelledby]="'order-title-' + index"
         >
-          <header class="card-topline">
-            <div class="order-kind">
-              <span class="type-icon">
-                @if (item.kind === 'AUCTION') {
-                  <svg lucideGavel size="18"></svg>
-                } @else {
-                  <svg lucideCalendarDays size="18"></svg>
-                }
-              </span>
-              <span>{{ item.typeLabel }}</span>
-              <code>#{{ shortReference(item.id) }}</code>
-            </div>
-            <span class="order-status" [attr.data-status]="item.status">
-              {{ statusLabel(item.status) }}
-            </span>
-          </header>
-
           <div class="order-card-body">
-            <div class="order-visual" [class.has-image]="itemImageUrl(item)">
-              @if (itemImageUrl(item); as imageUrl) {
-                <img [src]="imageUrl" [alt]="item.title" (error)="markItemImageBroken(item)" />
-              } @else if (item.kind === 'AUCTION') {
-                <svg lucideGavel size="28"></svg>
-              } @else {
-                <svg lucideCalendarDays size="28"></svg>
-              }
-            </div>
+            @if (itemImageUrl(item); as imageUrl) {
+              <div class="order-visual">
+                <img [src]="imageUrl" alt="" (error)="markItemImageBroken(item)" />
+              </div>
+            }
 
             <div class="order-primary-info">
+              <p class="order-kind">
+                @if (item.kind === 'AUCTION') {
+                  <svg lucideGavel size="15"></svg>
+                } @else {
+                  <svg lucideCalendarDays size="15"></svg>
+                }
+                <span>{{ item.typeLabel }}</span>
+                <code>#{{ shortReference(item.id) }}</code>
+              </p>
               <h2 [id]="'order-title-' + index">{{ item.title }}</h2>
               <p class="counterparty">
-                <svg lucideUserRound size="16"></svg>
-                <span>{{ item.counterpartyRole }}:</span>
+                <span>{{ item.counterpartyRole }}</span>
                 <strong>{{ item.counterpartyName }}</strong>
                 @if (item.counterpartyVerified) {
                   <small><svg lucideCheckCircle2 size="14"></svg>Terverifikasi</small>
                 }
               </p>
-              <div class="schedule-line">
-                <svg lucideCalendarDays size="16"></svg>
+              <p class="schedule-line">
                 @if (item.startAt && item.endAt) {
-                  <span>
-                    {{ item.startAt | date: 'dd MMM y, HH.mm' }} -
-                    {{ item.endAt | date: 'dd MMM y, HH.mm' }} WIB
-                  </span>
+                  {{ item.startAt | bookingRange: item.endAt }}
                 } @else {
-                  <span>Jadwal belum ditentukan</span>
+                  Jadwal belum ditentukan
                 }
-              </div>
+              </p>
             </div>
 
             <div class="order-price">
-              <span>Total transaksi</span>
-              <strong>
-                {{ currencyPrefix(item.currency) }} {{ item.amount | number: '1.0-0' }}
-              </strong>
-              <small>Dibuat {{ item.createdAt | date: 'dd MMM y, HH.mm' }} WIB</small>
+              <span class="order-status" [attr.data-status]="item.status">
+                {{ statusLabel(item.status) }}
+              </span>
+              <strong>{{ item.amount | money: item.currency }}</strong>
+              <small>Dibuat {{ item.createdAt | date: 'dd MMM y, HH.mm' : '+0700' }} WIB</small>
             </div>
           </div>
 
-          <div class="status-context" [attr.data-status]="item.status">
-            <span class="context-icon">
+          @if (showStatusContext(item)) {
+            <div class="status-context" [attr.data-status]="item.status">
               @if (item.status === 'PENDING_PAYMENT') {
-                <svg lucideCreditCard size="18"></svg>
-              } @else if (item.status === 'COMPLETED') {
-                <svg lucideCheckCircle2 size="18"></svg>
-              } @else if (item.status === 'CANCELLED') {
-                <svg lucideBan size="18"></svg>
+                <svg lucideCreditCard size="17"></svg>
               } @else {
-                <svg lucideClock3 size="18"></svg>
+                <svg lucideClock3 size="17"></svg>
               }
-            </span>
-            <p>{{ actionHint(item) }}</p>
-            @if (item.status === 'PENDING_PAYMENT' && item.paymentExpiresAt) {
-              <strong class="payment-deadline">
-                Bayar sebelum {{ item.paymentExpiresAt | date: 'dd MMM, HH.mm' }} WIB
-              </strong>
-            }
-          </div>
-
-          @if (session.hasRole('VENDOR') && item.status !== 'CANCELLED') {
-            <ol class="fulfillment-progress" aria-label="Tahap pemenuhan pesanan">
-              @for (
-                step of [
-                  { number: 1, label: 'Buyer membayar' },
-                  { number: 2, label: 'Penuhi layanan' },
-                  { number: 3, label: 'Selesai' },
-                ];
-                track step.number
-              ) {
-                <li
-                  [class.complete]="sellerFulfillmentPosition(item) > step.number"
-                  [class.active]="sellerFulfillmentPosition(item) === step.number"
-                >
-                  <span>
-                    @if (sellerFulfillmentPosition(item) > step.number) {
-                      <svg lucideCheckCircle2 size="16"></svg>
-                    } @else {
-                      {{ step.number }}
-                    }
-                  </span>
-                  <b>{{ step.label }}</b>
-                </li>
+              <p>{{ actionHint(item) }}</p>
+              @if (item.status === 'PENDING_PAYMENT' && item.paymentExpiresAt) {
+                <strong class="payment-deadline">
+                  Bayar sebelum {{ item.paymentExpiresAt | date: 'dd MMM, HH.mm' : '+0700' }} WIB
+                </strong>
               }
-            </ol>
+            </div>
           }
 
           <footer class="order-card-footer">
-            <span class="order-reference">Nomor pesanan: #{{ shortReference(item.id) }}</span>
-            <div class="card-actions">
-              @if (canCancel(item)) {
-                <button
-                  type="button"
-                  class="icon-action danger"
-                  [disabled]="actionBusy() !== null"
-                  (click)="requestConfirmation(item, 'CANCEL')"
-                >
-                  <svg lucideBan size="17"></svg>
-                  <span>Batalkan</span>
-                </button>
-              }
+            @if (canCancel(item)) {
+              <button
+                type="button"
+                class="icon-action danger"
+                [disabled]="actionBusy() !== null"
+                (click)="requestConfirmation(item, 'CANCEL')"
+              >
+                <svg lucideBan size="16"></svg>
+                <span>Batalkan</span>
+              </button>
+            }
 
-              @if (receiptRoute(item); as receipt) {
-                <a [routerLink]="receipt" class="receipt-link">
-                  <svg lucideReceiptText size="17"></svg>
-                  Bukti transaksi
-                </a>
-              }
+            @if (receiptRoute(item); as receipt) {
+              <a [routerLink]="receipt" class="receipt-link">
+                <svg lucideReceiptText size="16"></svg>
+                Bukti transaksi
+              </a>
+            }
 
-              @if (detailRoute(item); as route) {
-                <a
-                  [routerLink]="route"
-                  class="detail-link"
-                  [class.primary]="canPay(item) || needsSellerReadiness(item)"
-                >
-                  @if (canPay(item)) {
-                    <svg lucideCreditCard size="17"></svg>
-                    Bayar sekarang
-                  } @else if (session.hasRole('VENDOR')) {
-                    {{ sellerDetailActionLabel(item) }}
-                    <svg lucideArrowRight size="17"></svg>
-                  } @else {
-                    Lihat detail
-                    <svg lucideArrowRight size="17"></svg>
-                  }
-                </a>
-              }
-            </div>
+            @if (detailRoute(item); as route) {
+              <a
+                [routerLink]="route"
+                class="detail-link"
+                [class.primary]="canPay(item) || needsSellerReadiness(item)"
+              >
+                @if (canPay(item)) {
+                  <svg lucideCreditCard size="16"></svg>
+                  Bayar sekarang
+                } @else if (session.hasRole('VENDOR')) {
+                  {{ sellerDetailActionLabel(item) }}
+                  <svg lucideArrowRight size="16"></svg>
+                } @else {
+                  Lihat detail
+                  <svg lucideArrowRight size="16"></svg>
+                }
+              </a>
+            }
           </footer>
         </article>
       }

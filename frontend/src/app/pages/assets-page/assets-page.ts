@@ -1,10 +1,11 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { DateTimeField } from '../../shared/date-time-field/date-time-field';
 import { OperatingHoursEditor } from '../../shared/operating-hours-editor/operating-hours-editor';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ReverseBidDraftService } from '../../core/reverse-bid-draft.service';
 import {
   LucideArchive,
   LucideArrowRight,
@@ -13,15 +14,13 @@ import {
   LucideCheckCircle2,
   LucideClock3,
   LucideFileText,
+  LucideImage,
   LucideMapPin,
   LucidePencilLine,
   LucidePlus,
   LucideRefreshCw,
   LucideSearch,
   LucideSend,
-  LucideTruck,
-  LucideUsers,
-  LucideWarehouse,
   LucideX,
   LucideXCircle,
 } from '@lucide/angular';
@@ -38,29 +37,23 @@ import {
 } from '../../core/models';
 import { CreateListingPayload, SellerApiService } from '../../core/seller-api.service';
 import { activeCategoryAttributes as selectActiveCategoryAttributes } from '../../core/category-attributes';
-import { rentalDurationUnitLabel, toDatetimeLocalValue } from '../../core/rental-booking';
+import { attributeOptionLabel, locationAttributeFallback } from '../../core/category-attributes';
+import { rentalDurationUnitLabel } from '../../core/rental-booking';
+import { wibDateTime as toDatetimeLocalValue } from '../../core/wib-date-time';
 import { listingThumbnailUrl } from '../../core/listing-media';
 import { AddressPicker } from '../../shared/address-picker/address-picker';
 import { RegionAddress, regionAddressLabel } from '../../core/region-address';
 import { planSellerAvailability } from '../../core/seller-availability-plan';
 import type { SellerAvailabilityPlanError } from '../../core/seller-availability-plan';
 
+import { MoneyPipe } from '../../shared/money.pipe';
+
 type SellerTab = 'LISTINGS' | 'SCHEDULES';
 type ListingStatusFilter = AssetStatus | 'ALL';
 type ListingCreatorStep = 1 | 2 | 3 | 4;
 
 function toLocalDateTime(daysFromNow: number, hour: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + daysFromNow);
-  date.setHours(hour, 0, 0, 0);
-  const pad = (value: number) => String(value).padStart(2, '0');
-
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-function roundUpToScheduleStep(date: Date): Date {
-  const stepMilliseconds = 30 * 60 * 1000;
-  return new Date(Math.ceil(date.getTime() / stepMilliseconds) * stepMilliseconds);
+  return `${toDatetimeLocalValue(Date.now() + daysFromNow * 86400000).slice(0, 10)}T${String(hour).padStart(2, '0')}:00`;
 }
 
 function parseListingTerms(value: string): string[] {
@@ -82,11 +75,13 @@ function listingTermsValidator(control: AbstractControl<string>) {
 @Component({
   selector: 'app-assets-page',
   imports: [
+    LucideImage,
+    MoneyPipe,
     DateTimeField,
     OperatingHoursEditor,
     AddressPicker,
     DatePipe,
-    DecimalPipe,
+
     ReactiveFormsModule,
     RouterLink,
     LucideArchive,
@@ -102,9 +97,7 @@ function listingTermsValidator(control: AbstractControl<string>) {
     LucideRefreshCw,
     LucideSearch,
     LucideSend,
-    LucideTruck,
-    LucideUsers,
-    LucideWarehouse,
+
     LucideX,
     LucideXCircle,
   ],
@@ -112,6 +105,7 @@ function listingTermsValidator(control: AbstractControl<string>) {
   styleUrls: ['./assets-page.scss', './assets-listing-wizard.scss', './assets-mobile.scss'],
 })
 export class AssetsPage implements OnInit {
+  readonly attributeOptionLabel = attributeOptionLabel;
   readonly address = signal<RegionAddress | null>(null);
   setAddress(address: RegionAddress | null): void {
     this.address.set(address);
@@ -127,6 +121,18 @@ export class AssetsPage implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(SellerApiService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly bidDrafts = inject(ReverseBidDraftService);
+  readonly bidFor = this.route.snapshot.queryParamMap.get('bidFor') || '';
+  readonly inventoryMode = Boolean(this.bidFor && this.bidDrafts.read(this.bidFor));
+  private readonly bidCategoryId = this.inventoryMode
+    ? this.bidDrafts.read(this.bidFor)?.categoryId
+    : null;
+  readonly creatorCategories = computed(() =>
+    this.inventoryMode
+      ? this.categories().filter((category) => category.id === this.bidCategoryId)
+      : this.categories(),
+  );
 
   readonly activeTab = signal<SellerTab>('LISTINGS');
   readonly assets = signal<Asset[]>([]);
@@ -167,6 +173,10 @@ export class AssetsPage implements OnInit {
     baseLocation: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(180)]],
     serviceArea: ['', [Validators.maxLength(300)]],
     defaultPriceAmount: [0, [Validators.min(0)]],
+    totalQuantity: [
+      1,
+      [Validators.required, Validators.min(1), Validators.max(10000), Validators.pattern(/^\d+$/)],
+    ],
   });
 
   readonly scheduleForm = this.fb.nonNullable.group({
@@ -253,7 +263,11 @@ export class AssetsPage implements OnInit {
       review: assets.filter((asset) => asset.status === 'PENDING_APPROVAL').length,
       draft: assets.filter((asset) => ['DRAFT', 'REJECTED', 'INACTIVE'].includes(asset.status))
         .length,
-      availableSlots: allSlots.filter((slot) => slot.status === 'AVAILABLE').length,
+      totalSlots: allSlots.length,
+      // Only periods that have not ended can still be booked.
+      availableSlots: allSlots.filter(
+        (slot) => slot.status === 'AVAILABLE' && Date.parse(slot.endAt) > Date.now(),
+      ).length,
     };
   });
   readonly schedulePlanResult = computed(() =>
@@ -330,6 +344,13 @@ export class AssetsPage implements OnInit {
             Object.entries(result).map(([assetId, response]) => [assetId, response.items]),
           );
           this.availabilityByAsset.set(availabilityMap);
+          if (this.inventoryMode && !this.showListingCreator()) {
+            this.openListingForm();
+            const categoryId = this.bidDrafts.read(this.bidFor)?.categoryId;
+            if (categoryId && this.categories().some((category) => category.id === categoryId)) {
+              this.selectCategory(categoryId);
+            }
+          }
         },
         error: (error) => {
           this.loadFailed.set(true);
@@ -366,6 +387,7 @@ export class AssetsPage implements OnInit {
       baseLocation: '',
       serviceArea: '',
       defaultPriceAmount: 0,
+      totalQuantity: 1,
     });
     this.selectedCategoryId.set('');
     this.attributeValues.set({});
@@ -378,7 +400,14 @@ export class AssetsPage implements OnInit {
   }
 
   closeListingForm(): void {
-    if (this.action() !== 'CREATE_LISTING') this.showListingCreator.set(false);
+    if (this.action() === 'CREATE_LISTING') return;
+    this.showListingCreator.set(false);
+    if (this.inventoryMode) this.returnToBid();
+  }
+
+  private returnToBid(assetId?: string): void {
+    if (assetId) this.bidDrafts.selectAsset(this.bidFor, assetId);
+    void this.router.navigate(['/seller/requests', this.bidFor, 'bid'], { replaceUrl: true });
   }
 
   chooseCategory(event: Event): void {
@@ -386,6 +415,11 @@ export class AssetsPage implements OnInit {
   }
 
   selectCategory(categoryId: string): void {
+    const bidCategory = this.bidCategoryId;
+    if (bidCategory && categoryId !== bidCategory) {
+      this.error.set('Kategori aset harus sama dengan kategori kebutuhan Buyer.');
+      return;
+    }
     if (categoryId === this.selectedCategoryId()) return;
     this.listingForm.controls.categoryId.setValue(categoryId);
     this.selectedCategoryId.set(categoryId);
@@ -435,7 +469,14 @@ export class AssetsPage implements OnInit {
   }
 
   attributeValue(attributeId: string): unknown {
-    return this.attributeValues()[attributeId];
+    return (
+      this.attributeValues()[attributeId] ??
+      locationAttributeFallback(
+        this.selectedCategory(),
+        attributeId,
+        this.address() ? regionAddressLabel(this.address()!) : '',
+      )
+    );
   }
 
   attributeOptions(attribute: CategoryAttribute): string[] {
@@ -450,11 +491,15 @@ export class AssetsPage implements OnInit {
   }
 
   createListing(): void {
+    if (this.action()) return;
     this.listingFormSubmitted.set(true);
     this.listingForm.markAllAsTouched();
 
     const category = this.selectedCategory();
-    if (this.listingForm.invalid || !category || !this.dynamicAttributesValid(category)) return;
+    if (this.listingForm.invalid || !category || !this.dynamicAttributesValid(category)) {
+      this.error.set('Periksa informasi aset dan spesifikasi wajib sebelum menyimpan.');
+      return;
+    }
 
     let attributeValues: CreateListingPayload['attributeValues'];
     try {
@@ -477,6 +522,7 @@ export class AssetsPage implements OnInit {
 
     this.api
       .createListing({
+        ...(this.inventoryMode ? { purpose: 'INVENTORY' as const } : {}),
         name: value.name.trim(),
         description: value.description.trim() || undefined,
         terms: parseListingTerms(value.termsText),
@@ -486,11 +532,16 @@ export class AssetsPage implements OnInit {
         address: this.address() || undefined,
         defaultPriceAmount: value.defaultPriceAmount > 0 ? value.defaultPriceAmount : undefined,
         serviceArea: value.serviceArea.trim() || undefined,
+        totalQuantity: value.totalQuantity,
         attributeValues,
       })
       .pipe(finalize(() => this.action.set(null)))
       .subscribe({
         next: (asset) => {
+          if (this.inventoryMode) {
+            this.returnToBid(asset.id);
+            return;
+          }
           this.assets.update((assets) => [asset, ...assets]);
           this.availabilityByAsset.update((map) => ({ ...map, [asset.id]: [] }));
           this.selectedAssetId.set(asset.id);
@@ -603,6 +654,16 @@ export class AssetsPage implements OnInit {
           }));
           this.showScheduleCreator.set(false);
           this.notice.set('Jadwal baru berhasil ditambahkan.');
+          if (value.status === 'BLOCKED') {
+            this.api.listAvailabilities(asset.id).subscribe({
+              next: (result) =>
+                this.availabilityByAsset.update((map) => ({ ...map, [asset.id]: result.items })),
+              error: () =>
+                this.error.set(
+                  'Waktu sudah diblokir, tetapi kalender terbaru belum dapat dimuat. Buka kembali listing untuk melihat perubahan.',
+                ),
+            });
+          }
         },
         error: (error) =>
           this.error.set(this.errorMessage(error, 'Jadwal belum berhasil ditambahkan.')),
@@ -640,7 +701,7 @@ export class AssetsPage implements OnInit {
   }
 
   canSubmit(asset: Asset): boolean {
-    return ['DRAFT', 'REJECTED', 'INACTIVE'].includes(asset.status);
+    return ['DRAFT', 'INVENTORY', 'REJECTED', 'INACTIVE'].includes(asset.status);
   }
 
   slotCount(assetId: string): number {
@@ -654,6 +715,7 @@ export class AssetsPage implements OnInit {
 
   statusLabel(status: AssetStatus): string {
     const labels: Record<AssetStatus, string> = {
+      INVENTORY: 'Aset internal',
       DRAFT: 'Draft',
       PENDING_APPROVAL: 'Menunggu tinjauan',
       ACTIVE: 'Aktif',
@@ -705,11 +767,11 @@ export class AssetsPage implements OnInit {
     if (Array.isArray(value)) return value.join(', ');
     if (value && typeof value === 'object') return Object.values(value).join(' x ');
     if (typeof value === 'string' && labels[value]) return labels[value];
-    return String(value ?? 'Belum diisi');
+    return attributeOptionLabel(String(value ?? 'Belum diisi'), attribute.options);
   }
 
   minimumScheduleStart(): string {
-    return toDatetimeLocalValue(roundUpToScheduleStep(new Date(Date.now() + 30 * 60 * 1000)));
+    return toDatetimeLocalValue(new Date(Math.ceil((Date.now() + 1) / 60_000) * 60_000));
   }
 
   private loadAvailabilityRequests(
@@ -748,7 +810,12 @@ export class AssetsPage implements OnInit {
     if (step === 2) {
       this.listingForm.controls.name.markAsTouched();
       this.listingForm.controls.baseLocation.markAsTouched();
-      return this.listingForm.controls.name.valid && this.listingForm.controls.baseLocation.valid;
+      this.listingForm.controls.totalQuantity.markAsTouched();
+      return (
+        this.listingForm.controls.name.valid &&
+        this.listingForm.controls.baseLocation.valid &&
+        this.listingForm.controls.totalQuantity.valid
+      );
     }
 
     if (step === 3) {

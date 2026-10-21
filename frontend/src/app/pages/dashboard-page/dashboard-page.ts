@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
@@ -35,6 +35,7 @@ import { orderCompletionReadiness } from '../../core/order-completion-readiness'
 import { SellerApiService } from '../../core/seller-api.service';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
+import { MoneyPipe } from '../../shared/money.pipe';
 
 interface BuyerActivity {
   id: string;
@@ -50,8 +51,8 @@ interface BuyerActivity {
 @Component({
   selector: 'app-dashboard-page',
   imports: [
+    MoneyPipe,
     DatePipe,
-    DecimalPipe,
     RouterLink,
     LucideActivity,
     LucideArrowRight,
@@ -139,6 +140,7 @@ export class DashboardPage implements OnInit {
   );
   readonly reverseAuctions = computed(() =>
     [...this.sellerAuctions()]
+      .filter((auction) => Date.parse(auction.endAt) > Date.now())
       .sort((left, right) => Date.parse(left.endAt) - Date.parse(right.endAt))
       .slice(0, 3),
   );
@@ -181,7 +183,9 @@ export class DashboardPage implements OnInit {
       inProgress: [...this.sellerOrders(), ...this.sellerRentals()].filter((item) =>
         ['PENDING_PAYMENT', 'CONFIRMED'].includes(item.status),
       ).length,
-      openOpportunities: this.sellerAuctions().length,
+      openOpportunities: this.sellerAuctions().filter(
+        (auction) => Date.parse(auction.endAt) > now.getTime(),
+      ).length,
     };
   });
   readonly adminMetrics = computed(() => {
@@ -417,6 +421,7 @@ export class DashboardPage implements OnInit {
 
   assetStatusLabel(status: string): string {
     const labels: Record<string, string> = {
+      INVENTORY: 'Aset internal',
       DRAFT: 'Draft',
       PENDING_APPROVAL: 'Menunggu review',
       ACTIVE: 'Aktif',

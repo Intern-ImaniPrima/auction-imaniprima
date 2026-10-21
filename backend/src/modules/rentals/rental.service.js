@@ -9,7 +9,7 @@ const ROLES = require('../../constants/roles');
 const { assertCompletionWindow } = require('../../utils/completion-window');
 const HttpError = require('../../utils/http-error');
 const { isAdmin } = require('../assets/asset.service');
-const { assertBuyerEligible, assertBuyerRole } = require('../marketplace-config/marketplace-policy.service');
+const { assertBuyerRole } = require('../marketplace-config/marketplace-policy.service');
 const notificationService = require('../notifications/notification.service');
 const {
   buildOrderSpecificationSnapshot,
@@ -21,12 +21,20 @@ const {
 } = require('../order-timeline/order-timeline.serializer');
 const orderTimelineService = require('../order-timeline/order-timeline.service');
 const { reserveAvailabilityRange } = require('../availabilities/availability-reservation.service');
+const { inventoryCalendars } = require('../availabilities/inventory-capacity');
 const { calculateRentalPricing } = require('./rental-pricing.service');
+const {
+  assertBookingActors,
+  assertListingCommitment,
+  publicListingWhere
+} = require('../marketplace-config/booking-eligibility.service');
+const configService = require('../marketplace-config/marketplace-config.service');
+const { releaseAvailability } = require('../availabilities/availability-release.service');
 const { rentalInclude, serializeAvailableSlot, serializeRentalOrder } = require('./rental.serializer');
 
 const MINUTE_IN_MS = 60 * 1000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const CANCELLABLE_RENTAL_STATUSES = [RENTAL_ORDER_STATUSES.PENDING_PAYMENT, RENTAL_ORDER_STATUSES.CONFIRMED];
+const CANCELLABLE_RENTAL_STATUSES = [RENTAL_ORDER_STATUSES.PENDING_PAYMENT];
 
 function createPaymentDeadline(now = new Date()) {
   if (!Number.isFinite(env.rentalPaymentExpiryMinutes) || env.rentalPaymentExpiryMinutes <= 0) {
@@ -52,8 +60,8 @@ function assertCanManageVendorSide(auth, rental) {
   throw new HttpError(403, 'Rental management is not allowed');
 }
 
-async function getAvailabilityForRental(availabilityId) {
-  const availability = await prisma.assetAvailability.findUnique({
+async function getAvailabilityForRental(availabilityId, client = prisma) {
+  const availability = await client.assetAvailability.findUnique({
     where: {
       id: availabilityId
     },
@@ -96,19 +104,30 @@ function assertAvailabilityCanBeRented(auth, availability, bookingStartAt, now =
 async function create(auth, user, payload) {
   assertBuyerRole(user);
 
-  const availability = await getAvailabilityForRental(payload.availabilityId);
-  const now = new Date();
-  assertAvailabilityCanBeRented(auth, availability, payload.startAt || availability.startAt, now);
-  const pricing = calculateRentalPricing(availability, payload);
-  await assertBuyerEligible(user, pricing.totalPriceAmount, availability.currency);
-  const paymentExpiresAt = createPaymentDeadline(now);
-
+  const initial = await getAvailabilityForRental(payload.availabilityId);
   const rental = await prisma.$transaction(async (tx) => {
+    await assertListingCommitment(tx, initial.assetId);
+    const availability = await getAvailabilityForRental(payload.availabilityId, tx);
+    const now = new Date();
+    assertAvailabilityCanBeRented(auth, availability, payload.startAt || availability.startAt, now);
+    const pricing = calculateRentalPricing(availability, payload);
+    await assertBookingActors(
+      tx,
+      auth.userId,
+      availability.asset.ownerId,
+      pricing.totalPriceAmount,
+      availability.currency
+    );
     const reservedAvailability = await reserveAvailabilityRange(
       tx,
       availability,
       pricing.bookingStartAt,
-      pricing.bookingEndAt
+      pricing.bookingEndAt,
+      undefined,
+      pricing.quantity
+    );
+    const paymentExpiresAt = new Date(
+      Math.min(+createPaymentDeadline(now), +(reservedAvailability.occupiedStartAt || pricing.bookingStartAt))
     );
     const snapshotAvailability = {
       ...reservedAvailability,
@@ -120,12 +139,13 @@ async function create(auth, user, payload) {
         buyerId: auth.userId,
         vendorId: availability.asset.ownerId,
         assetId: availability.assetId,
-        availabilityId: availability.id,
+        availabilityId: reservedAvailability.id,
         bookingStartAt: pricing.bookingStartAt,
         bookingEndAt: pricing.bookingEndAt,
         unitPriceAmount: pricing.unitPriceAmount,
         durationUnit: pricing.durationUnit,
         billableUnits: pricing.billableUnits,
+        quantity: pricing.quantity,
         priceAmount: pricing.totalPriceAmount,
         currency: availability.currency,
         notes: payload.notes || null,
@@ -152,6 +172,7 @@ async function create(auth, user, payload) {
               unitPriceAmount: pricing.unitPriceAmount.toString(),
               durationUnit: pricing.durationUnit,
               billableUnits: pricing.billableUnits,
+              quantity: pricing.quantity,
               totalPriceAmount: pricing.totalPriceAmount.toString(),
               paymentExpiresAt: paymentExpiresAt.toISOString()
             }
@@ -215,7 +236,7 @@ async function listAvailableSlots(auth, query) {
   const now = new Date();
   const earliestStartAt = query.startFrom && query.startFrom > now ? query.startFrom : now;
   const assetWhere = {
-    status: ASSET_STATUSES.ACTIVE
+    ...publicListingWhere(await configService.ensureConfig())
   };
   const where = {
     status: AVAILABILITY_STATUSES.AVAILABLE,
@@ -300,8 +321,21 @@ async function listAvailableSlots(auth, query) {
     })
   ]);
 
+  const slotsByAsset = new Map();
+  for (const slot of availabilities) {
+    if (!slotsByAsset.has(slot.assetId)) slotsByAsset.set(slot.assetId, []);
+    slotsByAsset.get(slot.assetId).push(slot);
+  }
+  const enriched = new Map();
+  const calendarAssets = await inventoryCalendars(
+    prisma,
+    [...slotsByAsset.values()].map((slots) => ({ ...slots[0].asset, availabilities: slots }))
+  );
+  for (const asset of calendarAssets) {
+    for (const slot of asset.availabilities) enriched.set(slot.id, slot);
+  }
   return {
-    items: availabilities.map(serializeAvailableSlot),
+    items: availabilities.map((slot) => serializeAvailableSlot(enriched.get(slot.id))),
     meta: {
       page,
       limit,
@@ -434,7 +468,10 @@ async function cancel(id, auth, input = {}) {
   assertCanViewRental(auth, existingRental);
 
   if (!CANCELLABLE_RENTAL_STATUSES.includes(existingRental.status)) {
-    throw new HttpError(409, 'Only pending payment or confirmed rentals can be cancelled');
+    throw new HttpError(
+      409,
+      'Hanya pesanan yang belum dibayar dapat dibatalkan. Pesanan berbayar tidak dapat dibatalkan melalui alur ini.'
+    );
   }
 
   const cancellationReason = typeof input.reason === 'string' ? input.reason.trim() : '';
@@ -463,18 +500,13 @@ async function cancel(id, auth, input = {}) {
     });
 
     if (statusUpdate.count !== 1) {
-      throw new HttpError(409, 'Only pending payment or confirmed rentals can be cancelled');
+      throw new HttpError(
+        409,
+        'Hanya pesanan yang belum dibayar dapat dibatalkan. Pesanan berbayar tidak dapat dibatalkan melalui alur ini.'
+      );
     }
 
-    const availabilityRelease = await tx.assetAvailability.updateMany({
-      where: {
-        id: existingRental.availabilityId,
-        status: AVAILABILITY_STATUSES.RESERVED
-      },
-      data: {
-        status: AVAILABILITY_STATUSES.AVAILABLE
-      }
-    });
+    const availabilityRelease = await releaseAvailability(tx, existingRental.availabilityId);
 
     if (availabilityRelease.count !== 1) {
       throw new HttpError(409, 'Rental availability could not be released');

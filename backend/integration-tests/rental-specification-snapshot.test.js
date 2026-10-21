@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 
 const prisma = require('../src/config/prisma');
+const { assignFixtureRoles } = require('./support/fixture-roles');
 const ROLES = require('../src/constants/roles');
 const rentalService = require('../src/modules/rentals/rental.service');
 
@@ -50,6 +51,10 @@ async function seedFixture() {
       }
     ]
   });
+  await assignFixtureRoles(prisma, [
+    [fixture.buyerId, 'BUYER'],
+    [fixture.sellerId, 'VENDOR']
+  ]);
 
   await prisma.category.create({
     data: {

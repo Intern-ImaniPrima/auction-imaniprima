@@ -2,6 +2,7 @@ const {
   serializeOrderTimelineEvent,
   timelineInclude
 } = require('../order-timeline/order-timeline.serializer');
+const { serializePeriods } = require('../../utils/quantity-periods');
 const {
   fulfillmentEvidenceInclude,
   serializeFulfillmentEvidence
@@ -52,6 +53,8 @@ function serializeBidSummary(bid) {
     id: bid.id,
     bidderId: bid.bidderId,
     amount: decimalToNumber(bid.amount),
+    quantity: bid.quantity ?? 1,
+    ...serializePeriods(bid),
     currency: bid.currency,
     status: bid.status,
     submittedAt: bid.submittedAt
@@ -67,6 +70,7 @@ function serializeAssetSummary(asset) {
     id: asset.id,
     ownerId: asset.ownerId,
     name: asset.name,
+    totalQuantity: asset.totalQuantity ?? 1,
     assetType: asset.assetType,
     status: asset.status,
     baseLocation: asset.baseLocation,
@@ -83,6 +87,7 @@ function serializeAvailabilitySummary(availability) {
     id: availability.id,
     assetId: availability.assetId,
     status: availability.status,
+    ...serializePeriods(availability),
     startAt: availability.startAt,
     endAt: availability.endAt,
     priceAmount: decimalToNumber(availability.priceAmount),
@@ -101,6 +106,7 @@ function serializeServiceRequestSummary(serviceRequest) {
     requestType: serviceRequest.requestType,
     title: serviceRequest.title,
     status: serviceRequest.status,
+    ...serializePeriods(serviceRequest),
     startAt: serviceRequest.startAt,
     endAt: serviceRequest.endAt,
     maxBudget: decimalToNumber(serviceRequest.maxBudget),
@@ -124,6 +130,7 @@ function serializeOrder(order) {
     unitPriceAmount: decimalToNumber(order.unitPriceAmount),
     durationUnit: order.durationUnit,
     billableUnits: order.billableUnits,
+    quantity: order.quantity ?? 1,
     amount: decimalToNumber(order.amount),
     currency: order.currency,
     status: order.status,
@@ -131,6 +138,8 @@ function serializeOrder(order) {
     specificationSnapshot: order.specificationSnapshot || null,
     paymentExpiresAt: order.paymentExpiresAt,
     confirmedAt: order.confirmedAt,
+    sellerAcknowledgedAt: order.sellerAcknowledgedAt || null,
+    sellerAcknowledgementNote: order.sellerAcknowledgementNote || null,
     cancelledAt: order.cancelledAt,
     completedAt: order.completedAt,
     createdAt: order.createdAt,

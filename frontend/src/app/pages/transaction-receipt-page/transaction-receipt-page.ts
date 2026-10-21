@@ -1,39 +1,48 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
-  LucideCalendarClock,
   LucideCheckCircle2,
   LucideChevronLeft,
   LucidePrinter,
   LucideReceiptText,
   LucideShieldCheck,
-  LucideUsersRound,
 } from '@lucide/angular';
 
 import { FinanceApiService } from '../../core/finance-api.service';
+import { attributeOptionLabel } from '../../core/category-attributes';
+import { transactionAddress } from '../../core/region-address';
 import { PaymentReceipt, PaymentSimulationMode, PaymentTargetType } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
+import { serviceDurationLabel } from '../../core/service-pricing';
+import { rentalDurationUnitLabel } from '../../core/rental-booking';
+import { BookingRangePipe } from '../../shared/booking-range.pipe';
+import { OrderSpecificationSnapshotPanel } from '../../shared/order-specification-snapshot/order-specification-snapshot';
+
+import { MoneyPipe } from '../../shared/money.pipe';
 
 @Component({
   selector: 'app-transaction-receipt-page',
   imports: [
+    MoneyPipe,
     DatePipe,
-    DecimalPipe,
+    BookingRangePipe,
+    OrderSpecificationSnapshotPanel,
+
     RouterLink,
-    LucideCalendarClock,
     LucideCheckCircle2,
     LucideChevronLeft,
     LucidePrinter,
     LucideReceiptText,
     LucideShieldCheck,
-    LucideUsersRound,
   ],
   templateUrl: './transaction-receipt-page.html',
   styleUrl: './transaction-receipt-page.scss',
 })
 export class TransactionReceiptPage implements OnInit {
+  readonly durationUnitLabel = rentalDurationUnitLabel;
+  readonly transactionAddress = transactionAddress;
   private readonly route = inject(ActivatedRoute);
   private readonly financeApi = inject(FinanceApiService);
   private readonly session = inject(SessionService);
@@ -42,6 +51,22 @@ export class TransactionReceiptPage implements OnInit {
   readonly receipt = signal<PaymentReceipt | null>(null);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
+  readonly serviceSchedule = computed(() => {
+    const transaction = this.receipt()?.transaction;
+    const snapshot = transaction?.specificationSnapshot;
+    const pricing = transaction?.pricing;
+    const start =
+      pricing?.bookingStartAt ||
+      snapshot?.offer?.startAt ||
+      snapshot?.availability?.startAt ||
+      snapshot?.request?.startAt;
+    const end =
+      pricing?.bookingEndAt ||
+      snapshot?.offer?.endAt ||
+      snapshot?.availability?.endAt ||
+      snapshot?.request?.endAt;
+    return start && end ? { start, end, duration: serviceDurationLabel(start, end) } : null;
+  });
 
   private targetType: PaymentTargetType = 'AUCTION_ORDER';
   private targetId = '';
@@ -106,7 +131,7 @@ export class TransactionReceiptPage implements OnInit {
     return reference.length > 12 ? reference.slice(-8).toUpperCase() : reference.toUpperCase();
   }
 
-  formatValue(value: unknown): string {
+  formatValue(value: unknown, options?: unknown): string {
     if (value === null || value === undefined || value === '') {
       return 'Tidak dicantumkan';
     }
@@ -129,7 +154,7 @@ export class TransactionReceiptPage implements OnInit {
         .join(', ');
     }
 
-    return String(value);
+    return attributeOptionLabel(String(value), options);
   }
 
   printReceipt(): void {

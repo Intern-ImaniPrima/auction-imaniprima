@@ -1,3 +1,11 @@
+@if (session.restorationIssue(); as issue) {
+  <div class="session-action-error" role="alert">
+    <p>{{ issue.message }}</p>
+    <button type="button" (click)="recoverSession()">
+      <svg lucideShieldCheck size="18"></svg> Pulihkan sesi
+    </button>
+  </div>
+}
 @if (sessionError()) {
   <p class="session-action-error" role="alert">{{ sessionError() }}</p>
 }
@@ -31,9 +39,17 @@
         </nav>
 
         <div class="marketplace-actions">
+          <a routerLink="/chat" class="marketplace-icon-button" title="Chat" aria-label="Chat"
+            ><svg lucideMessageCircle size="19"></svg>
+            @if (notificationRealtime.unreadChatCount() > 0) {
+              <span class="marketplace-notification-badge">{{
+                notificationRealtime.unreadChatCount()
+              }}</span>
+            }
+          </a>
           <a
             routerLink="/account/security"
-            class="marketplace-icon-button"
+            class="marketplace-icon-button marketplace-security"
             title="Keamanan akun"
             aria-label="Keamanan akun"
             ><svg lucideShieldCheck size="19"></svg
@@ -45,6 +61,25 @@
               <strong>{{ buyerWalletLabel() }}</strong>
             </span>
           </a>
+          <button
+            type="button"
+            class="marketplace-icon-button"
+            [title]="themeLabel()"
+            [attr.aria-label]="themeLabel()"
+            (click)="theme.cycle()"
+          >
+            @switch (theme.preference()) {
+              @case ('light') {
+                <svg lucideSun size="19"></svg>
+              }
+              @case ('dark') {
+                <svg lucideMoon size="19"></svg>
+              }
+              @default {
+                <svg lucideMonitor size="19"></svg>
+              }
+            }
+          </button>
           <a routerLink="/notifications" class="marketplace-icon-button" aria-label="Notifikasi">
             <svg lucideBell size="19"></svg>
             @if (unreadNotifications() > 0) {
@@ -53,12 +88,8 @@
           </a>
           <a
             class="marketplace-identity"
-            [routerLink]="
-              session.mode() === 'api' && !session.user().emailVerifiedAt
-                ? '/account/email-verification'
-                : '/verifications'
-            "
-            aria-label="Status akun Buyer"
+            [routerLink]="['/members', session.user().id]"
+            aria-label="Profil akun Buyer"
           >
             <span class="marketplace-avatar">{{ buyerInitials() }}</span>
             <span class="marketplace-identity-copy">
@@ -118,7 +149,7 @@
         }
 
         @if (session.hasRole('VENDOR')) {
-          <span class="nav-section">Seller Workspace</span>
+          <span class="nav-section">Ruang kerja</span>
           <a routerLink="/dashboard" routerLinkActive="active">
             <svg lucideLayoutDashboard size="18"></svg>
             <span>Ringkasan</span>
@@ -138,7 +169,7 @@
         }
 
         @if (session.hasRole('ADMIN')) {
-          <span class="nav-section">Administration</span>
+          <span class="nav-section">Administrasi</span>
           <a routerLink="/dashboard" routerLinkActive="active">
             <svg lucideLayoutDashboard size="18"></svg>
             <span>Ringkasan</span>
@@ -148,7 +179,7 @@
             routerLinkActive="active"
             [routerLinkActiveOptions]="{ exact: true }"
           >
-            <svg lucideShieldCheck size="18"></svg>
+            <svg lucideActivity size="18"></svg>
             <span>Operasional</span>
           </a>
           <a routerLink="/admin/configuration" routerLinkActive="active">
@@ -156,7 +187,7 @@
             <span>Konfigurasi</span>
           </a>
           <a routerLink="/admin/verifications" routerLinkActive="active">
-            <svg lucideShieldCheck size="18"></svg>
+            <svg lucideBadgeCheck size="18"></svg>
             <span>Verifikasi Akun</span>
           </a>
           <a routerLink="/admin/listings" routerLinkActive="active">
@@ -166,6 +197,14 @@
         }
 
         <span class="nav-section">Akun</span>
+        @if (!session.hasRole('ADMIN')) {
+          <a routerLink="/chat" routerLinkActive="active"
+            ><svg lucideMessageCircle size="18"></svg><span>Chat</span></a
+          >
+          <a [routerLink]="['/members', session.user().id]" routerLinkActive="active"
+            ><svg lucideUserRound size="18"></svg><span>Profil saya</span></a
+          >
+        }
         <a routerLink="/account/security" routerLinkActive="active"
           ><svg lucideShieldCheck size="18"></svg><span>Keamanan akun</span></a
         >
@@ -177,8 +216,8 @@
         }
         @if (!session.hasRole('ADMIN')) {
           <a routerLink="/verifications" routerLinkActive="active">
-            <svg lucideShieldCheck size="18"></svg>
-            <span>Verifikasi</span>
+            <svg lucideBadgeCheck size="18"></svg>
+            <span>Verifikasi KYC/KYB</span>
           </a>
         }
         <a class="account-notification-link" routerLink="/notifications" routerLinkActive="active">
@@ -189,6 +228,27 @@
           }
         </a>
       </nav>
+
+      <a class="sidebar-account" [routerLink]="['/members', session.user().id]">
+        <span class="sidebar-account-avatar" aria-hidden="true">{{ buyerInitials() }}</span>
+        <span>
+          <strong>{{ session.user().name }}</strong>
+          <span class="sidebar-account-meta">{{ sessionRoleLabel() }}</span>
+        </span>
+        @if (!session.hasRole('ADMIN')) {
+          <span
+            class="sidebar-account-status"
+            [class.verified]="session.user().verificationStatus === 'VERIFIED'"
+          >
+            <svg lucideShieldCheck size="16"></svg>
+            {{
+              session.user().verificationStatus === 'VERIFIED'
+                ? 'Akun terverifikasi'
+                : 'Verifikasi belum selesai'
+            }}
+          </span>
+        }
+      </a>
     </aside>
 
     <main class="workspace">
@@ -207,6 +267,33 @@
         </div>
 
         <div class="topbar-actions">
+          @if (!session.hasRole('ADMIN')) {
+            <a routerLink="/chat" class="notification-button" title="Chat" aria-label="Chat"
+              ><svg lucideMessageCircle size="19"></svg>
+              @if (notificationRealtime.unreadChatCount() > 0) {
+                <span>{{ notificationRealtime.unreadChatCount() }}</span>
+              }
+            </a>
+          }
+          <button
+            type="button"
+            class="notification-button"
+            [title]="themeLabel()"
+            [attr.aria-label]="themeLabel()"
+            (click)="theme.cycle()"
+          >
+            @switch (theme.preference()) {
+              @case ('light') {
+                <svg lucideSun size="19"></svg>
+              }
+              @case ('dark') {
+                <svg lucideMoon size="19"></svg>
+              }
+              @default {
+                <svg lucideMonitor size="19"></svg>
+              }
+            }
+          </button>
           <a routerLink="/notifications" class="notification-button" aria-label="Notifikasi">
             <svg lucideBell size="19"></svg>
             @if (unreadNotifications() > 0) {

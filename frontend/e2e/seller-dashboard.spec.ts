@@ -23,16 +23,9 @@ test('seller starts daily work from an actionable summary', async ({ page }, tes
 
   await expect(page.getByRole('heading', { level: 1, name: /Selamat datang/ })).toBeVisible();
 
-  const dailyBrief = page.locator('.seller-day-brief');
-  await expect(dailyBrief.getByText('Prioritas hari ini')).toBeVisible();
-  await expect(dailyBrief.getByRole('link', { name: 'Buka antrean kerja' })).toHaveAttribute(
-    'href',
-    '/orders',
-  );
-  await expect(dailyBrief.getByRole('link', { name: 'Atur listing & jadwal' })).toHaveAttribute(
-    'href',
-    '/assets',
-  );
+  // The task list leads; there is no separate hero band repeating its counts.
+  await expect(page.locator('.seller-day-brief')).toHaveCount(0);
+  await expect(page.locator('.work-list a').first()).toHaveAttribute('href', '/orders');
   await expect(
     page.getByRole('heading', { name: 'Selesaikan dari yang paling mendesak' }),
   ).toBeVisible();

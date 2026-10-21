@@ -1,4 +1,6 @@
 const prisma = require('../../config/prisma');
+const { Prisma } = require('@prisma/client');
+const { MAX_MONEY, isMoney } = require('../../utils/money');
 const { IDEMPOTENCY_OPERATIONS } = require('../../constants/idempotency');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const { WALLET_TRANSACTION_STATUSES, WALLET_TRANSACTION_TYPES } = require('../../constants/wallets');
@@ -47,6 +49,8 @@ async function getMine(auth) {
 }
 
 async function topUp(auth, payload, idempotencyKey) {
+  if (!isMoney(payload.amount))
+    throw new HttpError(400, 'Nominal top up tidak valid. Gunakan maksimal 2 angka desimal.');
   return idempotencyService.execute({
     userId: auth.userId,
     operation: IDEMPOTENCY_OPERATIONS.WALLET_TOP_UP,
@@ -58,19 +62,26 @@ async function topUp(auth, payload, idempotencyKey) {
       const existingWallet = await ensureWalletForUser(auth.userId, currency, tx);
       assertWalletCurrency(existingWallet, currency);
 
-      const updatedWallet = await tx.wallet.update({
-        where: {
-          id: existingWallet.id
-        },
-        data: {
-          balance: {
-            increment: payload.amount
+      let updatedWallet;
+      try {
+        updatedWallet = await tx.wallet.update({
+          where: {
+            id: existingWallet.id,
+            balance: { lte: Number(new Prisma.Decimal(MAX_MONEY).sub(payload.amount)) }
+          },
+          data: {
+            balance: {
+              increment: payload.amount
+            }
           }
-        }
-      });
+        });
+      } catch (error) {
+        if (error?.code === 'P2025') throw new HttpError(409, 'Top up melebihi batas saldo wallet.');
+        throw error;
+      }
 
       const balanceAfter = toNumber(updatedWallet.balance);
-      const balanceBefore = balanceAfter - payload.amount;
+      const balanceBefore = Number(new Prisma.Decimal(updatedWallet.balance).sub(payload.amount));
 
       await tx.walletTransaction.create({
         data: {

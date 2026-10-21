@@ -196,6 +196,39 @@ describe('Asset service', () => {
     expect(result.capacityValue).toBe(10);
   });
 
+  it('registers validated internal inventory without publishing or skipping category fields', async () => {
+    prisma.category.findUnique.mockResolvedValue(createCategory());
+    prisma.asset.create.mockResolvedValue(createAsset({ status: 'INVENTORY' }));
+    prisma.asset.findUnique.mockResolvedValue(createAsset({ status: 'INVENTORY' }));
+    const payload = {
+      purpose: 'INVENTORY',
+      name: 'Internal resource',
+      categoryId,
+      assetType: 'OTHER',
+      baseLocation: 'Jakarta',
+      attributeValues: [{ categoryAttributeId: requiredAttributeId, value: 25 }]
+    };
+    const result = await assetService.create(vendorAuth, createUser(), payload);
+    expect(result.status).toBe('INVENTORY');
+    expect(prisma.asset.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ ownerId, status: 'INVENTORY' })
+    });
+    expect(prisma.asset.updateMany).not.toHaveBeenCalled();
+    await expect(
+      assetService.create(vendorAuth, createUser(), { ...payload, attributeValues: [] })
+    ).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('keeps internal inventory private and applies the existing publication approval policy', async () => {
+    prisma.asset.findUnique.mockResolvedValue(createAsset({ status: 'INVENTORY' }));
+    await expect(assetService.getById(assetId, buyerAuth)).rejects.toMatchObject({ statusCode: 403 });
+    prisma.asset.updateMany.mockResolvedValue({ count: 1 });
+    await assetService.submit(assetId, vendorAuth, createUser());
+    expect(prisma.asset.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'PENDING_APPROVAL' }) })
+    );
+  });
+
   it('creates category-driven asset attributes for selected category', async () => {
     prisma.category.findUnique.mockResolvedValue(createCategory());
     prisma.asset.create.mockResolvedValue(
@@ -361,7 +394,9 @@ describe('Asset service', () => {
     expect(prisma.asset.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          status: ASSET_STATUSES.ACTIVE
+          status: ASSET_STATUSES.ACTIVE,
+          category: { is: { status: 'ACTIVE' } },
+          owner: { is: { status: 'ACTIVE', verificationStatus: 'VERIFIED' } }
         }
       })
     );
@@ -408,6 +443,8 @@ describe('Asset service', () => {
         where: {
           categoryId,
           status: ASSET_STATUSES.ACTIVE,
+          category: { is: { status: 'ACTIVE' } },
+          owner: { is: { status: 'ACTIVE', verificationStatus: 'VERIFIED' } },
           AND: [
             {
               attributeValues: {

@@ -153,12 +153,112 @@ describe('RentalsPage', () => {
 
     expect(fixture.nativeElement.querySelectorAll('.listing-card').length).toBe(8);
     expect(fixture.nativeElement.textContent).toContain('Menampilkan 8 dari 10 listing');
+    const cta = fixture.nativeElement.querySelector('.request-cta');
+    expect(cta.previousElementSibling.classList).toContain('listing-card');
+    expect(cta.querySelector('a').getAttribute('href')).toBe('/buyer/requests/new');
 
+    // jsdom has no IntersectionObserver, so the manual fallback button is shown.
     fixture.nativeElement.querySelector('.load-more-button').click();
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelectorAll('.listing-card').length).toBe(10);
     expect(fixture.nativeElement.querySelector('.load-more-button')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Semua 10 listing sudah ditampilkan');
+    expect(fixture.nativeElement.querySelectorAll('.request-cta').length).toBe(1);
     expect(rentalApi.listCatalog.mock.calls.map(([filters]) => filters?.page)).toEqual([1, 2]);
+  });
+
+  it('stops loading automatically after a failed batch and offers a retry', async () => {
+    const assets = Array.from({ length: 10 }, (_, index) => catalogAsset(index + 1));
+    const slots = Array.from({ length: 10 }, (_, index) => catalogAvailability(index + 1));
+    const marketApi = { listCategories: jest.fn<MarketApiService['listCategories']>() };
+    const rentalApi = { listCatalog: jest.fn<RentalApiService['listCatalog']>() };
+    marketApi.listCategories.mockReturnValue(of(emptyPage<Category>()));
+    rentalApi.listCatalog
+      .mockReturnValueOnce(of(catalogPage(assets.slice(0, 8), slots, 1, 10)))
+      .mockReturnValueOnce(throwError(() => ({ error: { message: 'Koneksi terputus.' } })))
+      .mockReturnValueOnce(of(catalogPage(assets.slice(8), slots, 2, 10)));
+
+    await TestBed.configureTestingModule({
+      imports: [RentalsPage],
+      providers: [
+        provideRouter([]),
+        { provide: MarketApiService, useValue: marketApi },
+        { provide: RentalApiService, useValue: rentalApi },
+        {
+          provide: SessionService,
+          useValue: { mode: signal<'api'>('api'), user: signal(BUYER) },
+        },
+        { provide: WorkspaceStoreService, useValue: {} },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(RentalsPage);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+
+    component.showMoreListings();
+    fixture.detectChanges();
+
+    expect(component.loadMoreFailed()).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Koneksi terputus.');
+    const retry = fixture.nativeElement.querySelector('.load-more-button');
+    expect(retry.textContent.trim()).toBe('Coba lagi');
+
+    retry.click();
+    fixture.detectChanges();
+
+    expect(component.loadMoreFailed()).toBe(false);
+    expect(fixture.nativeElement.querySelectorAll('.listing-card').length).toBe(10);
+  });
+
+  it('hides empty categories and keeps the others after one is selected', async () => {
+    const category = (id: string): Category => ({
+      id,
+      name: `Kategori ${id}`,
+      slug: id,
+      status: 'ACTIVE',
+    });
+    const withCounts = (categoryCounts: Record<string, number>): RentalCatalogPage => {
+      const page = catalogPage([], [], 1, 0);
+      return { ...page, facets: { ...page.facets, categoryCounts } };
+    };
+    const marketApi = { listCategories: jest.fn<MarketApiService['listCategories']>() };
+    const rentalApi = { listCatalog: jest.fn<RentalApiService['listCatalog']>() };
+    marketApi.listCategories.mockReturnValue(
+      of({ ...emptyPage<Category>(), items: [category('a'), category('b'), category('empty')] }),
+    );
+    // The API counts inside the active category filter, so selecting "a" reports 0 for "b".
+    rentalApi.listCatalog
+      .mockReturnValueOnce(of(withCounts({ a: 3, b: 2 })))
+      .mockReturnValueOnce(of(withCounts({ a: 3 })));
+
+    await TestBed.configureTestingModule({
+      imports: [RentalsPage],
+      providers: [
+        provideRouter([]),
+        { provide: MarketApiService, useValue: marketApi },
+        { provide: RentalApiService, useValue: rentalApi },
+        {
+          provide: SessionService,
+          useValue: { mode: signal<'api'>('api'), user: signal(BUYER) },
+        },
+        { provide: WorkspaceStoreService, useValue: {} },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(RentalsPage);
+    fixture.detectChanges();
+    const chipLabels = () =>
+      [...fixture.nativeElement.querySelectorAll('.category-card')].map((chip: Element) =>
+        chip.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+
+    expect(chipLabels()).toEqual(['Semua', 'Kategori a 3', 'Kategori b 2']);
+
+    fixture.componentInstance.selectCategory('a');
+    fixture.detectChanges();
+
+    expect(chipLabels()).toEqual(['Semua', 'Kategori a 3', 'Kategori b 2']);
   });
 });

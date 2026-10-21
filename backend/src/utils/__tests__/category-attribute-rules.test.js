@@ -17,6 +17,38 @@ function createAttribute(overrides = {}) {
 }
 
 describe('Category attribute rules', () => {
+  it('validates location semantics without category-name-specific branches', () => {
+    const type = { valueType: ATTRIBUTE_VALUE_TYPES.LOCATION };
+    for (const addressSource of ['PRIMARY_AREA', 'MANUAL']) {
+      expect(() => assertCategoryAttributeConfiguration(type, { addressSource })).not.toThrow();
+    }
+    expect(() => assertCategoryAttributeConfiguration(type, { addressSource: 'invented' })).toThrow(
+      'Address source'
+    );
+    expect(() =>
+      assertCategoryAttributeConfiguration({ valueType: 'NUMBER' }, { addressSource: 'PRIMARY_AREA' })
+    ).toThrow('Address source');
+  });
+
+  it('accepts display labels only for configured select values and bounds their length', () => {
+    const type = { valueType: ATTRIBUTE_VALUE_TYPES.SINGLE_SELECT };
+    expect(() =>
+      assertCategoryAttributeConfiguration(type, { values: ['A', 'B'], labels: { A: 'Pilihan A' } })
+    ).not.toThrow();
+    for (const labels of [
+      [],
+      null,
+      { OTHER: 'Tidak dikenal' },
+      { A: '' },
+      { A: 12 },
+      { A: 'x'.repeat(141) }
+    ]) {
+      expect(() => assertCategoryAttributeConfiguration(type, { values: ['A', 'B'], labels })).toThrow();
+    }
+    expect(() =>
+      assertCategoryAttributeConfiguration({ valueType: 'TEXT' }, { labels: { A: 'Pilihan' } })
+    ).toThrow('single-select');
+  });
   it('normalizes a numeric value inside the configured range', () => {
     expect(normalizeAndValidateNumericAttributeValue(createAttribute(), '25')).toBe(25);
   });

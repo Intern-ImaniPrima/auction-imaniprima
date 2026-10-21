@@ -17,7 +17,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  color: #8a9a96;
+  color: var(--color-text-secondary);
 }
 
 .flow-step:not(:last-child)::after {
@@ -38,17 +38,17 @@
   flex: 0 0 30px;
   display: grid;
   place-items: center;
-  border: 0;
+  border: 1px solid var(--color-border-strong);
   border-radius: 50%;
-  background: var(--ui-mint);
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 800;
+  background: var(--ui-surface);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
 }
 
 .step-label {
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
   white-space: nowrap;
 }
 
@@ -58,28 +58,45 @@
 }
 
 .flow-step.active .step-marker {
+  border-color: var(--ui-action);
   background: var(--ui-action);
-  color: var(--ui-ink);
+  color: var(--color-on-accent);
 }
 
 .flow-step.complete .step-marker {
+  border-color: var(--ui-tracking);
   background: var(--ui-tracking);
-  color: #ffffff;
+  color: var(--color-text-inverse);
 }
 
 @media (max-width: 680px) {
   .flow-steps {
     width: 100%;
-    justify-content: flex-start;
-    overflow-x: auto;
+    justify-content: space-between;
+  }
+
+  .flow-step {
+    gap: 6px;
+  }
+
+  .flow-step:not(:last-child) {
+    flex: 1 1 auto;
   }
 
   .flow-step:not(:last-child)::after {
+    width: auto;
+    min-width: 8px;
+    flex: 1 1 auto;
+    margin: 0 6px;
+  }
+
+  .step-marker {
     width: 24px;
-    margin: 0 5px;
+    height: 24px;
+    flex-basis: 24px;
   }
 
   .step-label {
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
 }

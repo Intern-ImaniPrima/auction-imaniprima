@@ -1,0 +1,156 @@
+[
+  {
+    "id": "03-buyer-rental-catalog",
+    "label": "Buyer - Rental Catalog",
+    "role": "buyer",
+    "route": "/rentals",
+    "sourceUrl": "http://localhost:4300/rentals",
+    "viewport": "desktop",
+    "image": "desktop/03-buyer-rental-catalog.png",
+    "width": 1440,
+    "height": 1024
+  },
+  {
+    "id": "04-buyer-rental-detail",
+    "label": "Buyer - Rental Detail",
+    "role": "buyer",
+    "route": "/rentals/20000000-0000-4000-8000-000000000001",
+    "sourceUrl": "http://localhost:4300/rentals/20000000-0000-4000-8000-000000000001",
+    "viewport": "desktop",
+    "image": "desktop/04-buyer-rental-detail.png",
+    "width": 1440,
+    "height": 1092
+  },
+  {
+    "id": "05-buyer-rental-checkout",
+    "label": "Buyer - Rental Checkout",
+    "role": "buyer",
+    "route": "/checkout/rentals/70000000-0000-4000-8000-000000000002",
+    "sourceUrl": "http://localhost:4300/checkout/rentals/70000000-0000-4000-8000-000000000002",
+    "viewport": "desktop",
+    "image": "desktop/05-buyer-rental-checkout.png",
+    "width": 1440,
+    "height": 1024
+  },
+  {
+    "id": "06-buyer-request-list",
+    "label": "Buyer - Reverse Auction Requests",
+    "role": "buyer",
+    "route": "/buyer/requests",
+    "sourceUrl": "http://localhost:4300/buyer/requests",
+    "viewport": "desktop",
+    "image": "desktop/06-buyer-request-list.png",
+    "width": 1440,
+    "height": 1024
+  },
+  {
+    "id": "07-buyer-create-request-dialog",
+    "label": "Buyer - Create Request Dialog",
+    "role": "buyer",
+    "route": "/buyer/requests",
+    "sourceUrl": "http://localhost:4300/buyer/requests",
+    "viewport": "desktop",
+    "image": "desktop/07-buyer-create-request-dialog.png",
+    "width": 1440,
+    "height": 1024
+  },
+  {
+    "id": "08-buyer-request-detail",
+    "label": "Buyer - Request Detail",
+    "role": "buyer",
+    "route": "/buyer/requests/40000000-0000-4000-8000-000000000001",
+    "sourceUrl": "http://localhost:4300/buyer/requests/40000000-0000-4000-8000-000000000001",
+    "viewport": "desktop",
+    "image": "desktop/08-buyer-request-detail.png",
+    "width": 1440,
+    "height": 1024
+  },
+  {
+    "id": "09-buyer-auction-list",
+    "label": "Buyer - Auction List",
+    "role": "buyer",
+    "route": "/auctions",
+    "sourceUrl": "http://localhost:4300/auctions",
+    "viewport": "desktop",
+    "image": "desktop/09-buyer-auction-list.png",
+    "width": 1440,
+    "height": 2185
+  },
+  {
+    "id": "10-buyer-auction-room",
+    "label": "Buyer - Auction Room",
+    "role": "buyer",
+    "route": "/auctions/50000000-0000-4000-8000-000000000002",
+    "sourceUrl": "http://localhost:4300/auctions/50000000-0000-4000-8000-000000000002",
+    "viewport": "desktop",
+    "image": "desktop/10-buyer-auction-room.png",
+    "width": 1440,
+    "height": 1385
+  },
+  {
+    "id": "11-buyer-orders",
+    "label": "Buyer - Orders",
+    "role": "buyer",
+    "route": "/orders",
+    "sourceUrl": "http://localhost:4300/orders",
+    "viewport": "desktop",
+    "image": "desktop/11-buyer-orders.png",
+    "width": 1440,
+    "height": 1024
+  },
+  {
+    "id": "12-buyer-rental-order",
+    "label": "Buyer - Rental Order Detail",
+    "role": "buyer",
+    "route": "/orders/rentals/70000000-0000-4000-8000-000000000002",
+    "sourceUrl": "http://localhost:4300/orders/rentals/70000000-0000-4000-8000-000000000002",
+    "viewport": "desktop",
+    "image": "desktop/12-buyer-rental-order.png",
+    "width": 1440,
+    "height": 1952
+  },
+  {
+    "id": "13-buyer-auction-order",
+    "label": "Buyer - Auction Order Detail",
+    "role": "buyer",
+    "route": "/orders/70000000-0000-4000-8000-000000000001",
+    "sourceUrl": "http://localhost:4300/orders/70000000-0000-4000-8000-000000000001",
+    "viewport": "desktop",
+    "image": "desktop/13-buyer-auction-order.png",
+    "width": 1440,
+    "height": 1906
+  },
+  {
+    "id": "14-buyer-wallet",
+    "label": "Buyer - Wallet and Simulated Payment",
+    "role": "buyer",
+    "route": "/finance",
+    "sourceUrl": "http://localhost:4300/finance",
+    "viewport": "desktop",
+    "image": "desktop/14-buyer-wallet.png",
+    "width": 1440,
+    "height": 1079
+  },
+  {
+    "id": "15-buyer-verification",
+    "label": "Buyer - Account Verification",
+    "role": "buyer",
+    "route": "/verifications",
+    "sourceUrl": "http://localhost:4300/verifications",
+    "viewport": "desktop",
+    "image": "desktop/15-buyer-verification.png",
+    "width": 1440,
+    "height": 1024
+  },
+  {
+    "id": "16-buyer-notifications",
+    "label": "Buyer - Notifications",
+    "role": "buyer",
+    "route": "/notifications",
+    "sourceUrl": "http://localhost:4300/notifications",
+    "viewport": "desktop",
+    "image": "desktop/16-buyer-notifications.png",
+    "width": 1440,
+    "height": 1024
+  }
+]

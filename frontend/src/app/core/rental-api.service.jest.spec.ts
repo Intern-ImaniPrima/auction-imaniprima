@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { TestBed } from '@angular/core/testing';
+import { of, throwError } from 'rxjs';
 
 import { ApiClientService } from './api-client.service';
 import {
@@ -36,6 +37,72 @@ describe('RentalApiService', () => {
 
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(api.post).toHaveBeenCalledWith('/rentals', payload);
+  });
+
+  it('loads all public calendar pages, including reserved and blocked states', () => {
+    api.get
+      .mockReturnValueOnce(
+        of({
+          items: [
+            { id: 'available', status: 'AVAILABLE' },
+            { id: 'reserved', status: 'RESERVED' },
+          ],
+          meta: { page: 1, totalPages: 2 },
+        }),
+      )
+      .mockReturnValueOnce(
+        of({
+          items: [
+            { id: 'later', status: 'AVAILABLE' },
+            { id: 'blocked', status: 'BLOCKED' },
+          ],
+          meta: { page: 2, totalPages: 2 },
+        }),
+      );
+    const next = jest.fn();
+    service.listAssetAvailabilities('listing-1').subscribe(next);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(next).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: [
+          { id: 'available', status: 'AVAILABLE' },
+          { id: 'reserved', status: 'RESERVED' },
+          { id: 'later', status: 'AVAILABLE' },
+          { id: 'blocked', status: 'BLOCKED' },
+        ],
+      }),
+    );
+    expect(api.get).toHaveBeenLastCalledWith(
+      '/assets/listing-1/availabilities?view=calendar&limit=100&page=2',
+    );
+  });
+
+  it('fails the calendar rather than silently showing partial availability', () => {
+    api.get
+      .mockReturnValueOnce(of({ items: [{ id: 'first' }], meta: { page: 1, totalPages: 2 } }))
+      .mockReturnValueOnce(throwError(() => new Error('Connection failed')));
+    const next = jest.fn();
+    const error = jest.fn();
+    service.listAssetAvailabilities('listing-1').subscribe({ next, error });
+    expect(next).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalled();
+  });
+
+  it('bounds excessive calendar pagination and supports an empty calendar', () => {
+    api.get.mockReturnValue(of({ items: [], meta: { page: 1, totalPages: 0 } }));
+    const empty = jest.fn();
+    service.listAssetAvailabilities('empty').subscribe(empty);
+    expect(empty).toHaveBeenCalledWith(expect.objectContaining({ items: [] }));
+    let page = 0;
+    api.get.mockImplementation(<T>() =>
+      of({ items: [], meta: { page: ++page, totalPages: 101 } } as T),
+    );
+    const next = jest.fn();
+    const error = jest.fn();
+    service.listAssetAvailabilities('large').subscribe({ next, error });
+    expect(page).toBe(100);
+    expect(next).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalled();
   });
 
   it('sends readiness to the assigned rental endpoint', () => {

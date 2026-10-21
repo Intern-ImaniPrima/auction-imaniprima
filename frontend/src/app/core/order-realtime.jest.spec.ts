@@ -36,6 +36,23 @@ describe('realtimeOrderUpdate', () => {
     });
   });
 
+  it('refreshes reverse readiness on the awarded order, not the auction itself', () => {
+    expect(
+      realtimeOrderUpdate(
+        notification({
+          type: 'ORDER_ACKNOWLEDGED',
+          referenceType: 'AUCTION_ORDER',
+          referenceId: 'order-1',
+        }),
+      ),
+    ).toEqual({
+      notificationId: 'notification-1',
+      targetType: 'AUCTION_ORDER',
+      targetId: 'order-1',
+      message: 'Seller terpilih telah mengonfirmasi kesiapan pesanan Anda.',
+    });
+  });
+
   it('maps auction completion notifications despite their business reference type', () => {
     expect(
       realtimeOrderUpdate(

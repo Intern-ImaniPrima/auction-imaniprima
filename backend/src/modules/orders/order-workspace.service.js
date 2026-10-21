@@ -1,5 +1,5 @@
 const prisma = require('../../config/prisma');
-const { ORDER_STATUSES } = require('../../constants/orders');
+const { ORDER_STATUSES, ORDER_TYPES } = require('../../constants/orders');
 const ROLES = require('../../constants/roles');
 const { rentalInclude, serializeRentalOrder } = require('../rentals/rental.serializer');
 const { orderInclude, serializeOrder } = require('./order.serializer');
@@ -57,7 +57,12 @@ function normalizeOrder(order, sellerView, now) {
     amount: Number(order.amount),
     startAt: order.bookingStartAt,
     createdAt: order.createdAt,
-    actionRequired: actionRequired(order, sellerView, now)
+    actionRequired:
+      (sellerView &&
+        order.orderType === ORDER_TYPES.REVERSE_AUCTION &&
+        order.status === ORDER_STATUSES.CONFIRMED &&
+        !order.sellerAcknowledgedAt) ||
+      actionRequired(order, sellerView, now)
   };
 }
 

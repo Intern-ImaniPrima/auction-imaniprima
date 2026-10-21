@@ -1,6 +1,10 @@
 <section aria-label="Kalender ketersediaan">
   <header>
-    <strong>{{ month() | date: 'MMMM yyyy' }}</strong>
+    <strong
+      ><time [attr.datetime]="month() | date: 'yyyy-MM' : '+0000'">{{
+        month() | date: 'MMMM yyyy' : '+0000'
+      }}</time></strong
+    >
     <div>
       <button type="button" aria-label="Bulan sebelumnya" (click)="moveMonth(-1)">
         <svg lucideChevronLeft size="19"></svg></button
@@ -37,15 +41,16 @@
       <button
         type="button"
         [disabled]="!day.available"
+        [attr.data-date]="day.date | date: 'yyyy-MM-dd' : '+0000'"
         [class.outside]="!day.current"
         [class.selected]="day.selected"
         [class.reserved]="day.reserved && !day.available"
         [class.partial]="day.reserved && day.available"
         [attr.aria-label]="
-          (day.date | date: 'd MMMM yyyy') +
+          (day.date | date: 'd MMMM yyyy' : '+0000') +
           (day.available
             ? day.reserved
-              ? ', tersedia sebagian'
+              ? ', sebagian jam sudah dipesan'
               : ', tersedia'
             : day.reserved
               ? ', dipesan'
@@ -54,9 +59,11 @@
         [attr.aria-pressed]="day.selected"
         (click)="choose(day.date)"
       >
-        {{ day.date.getDate() }}
-        @if (day.reserved) {
+        {{ day.date.getUTCDate() }}
+        @if (day.reserved && !day.available) {
           <svg lucideLockKeyhole size="11" class="day-symbol"></svg>
+        } @else if (day.reserved) {
+          <i class="partial-mark" aria-hidden="true"></i>
         } @else if (day.selected) {
           <svg lucideCheck size="11" class="day-symbol"></svg>
         }
@@ -64,11 +71,62 @@
     }
   </div>
   <div class="legend">
-    <span><i class="available"></i>Tersedia</span><span><i class="reserved-key"></i>Dipesan</span
+    <span><i class="available"></i>Tersedia</span>
+    @if (hourly() || pooled()) {
+      <span
+        ><i class="partial-key"></i
+        >{{ pooled() ? 'Sebagian unit dipesan' : 'Sebagian jam dipesan' }}</span
+      >
+    }
+    <span
+      ><i class="reserved-key"></i
+      >{{ pooled() ? 'Unit tidak cukup' : hourly() ? 'Penuh dipesan' : 'Dipesan' }}</span
     ><span><i class="unavailable"></i>Tidak tersedia</span
     ><span><i class="selection"></i>Pilihan Anda</span>
   </div>
+  @if (timeChips().length) {
+    <section class="time-board" aria-labelledby="time-board-title">
+      <header>
+        <div>
+          <h3 id="time-board-title">
+            Jam {{ scheduleDate() + 'T00:00:00Z' | date: 'EEEE, d MMMM' : '+0000' }}
+          </h3>
+          <span>
+            {{ hourSummary().free }} jam tersedia
+            @if (hourSummary().booked) {
+              · {{ hourSummary().booked }} jam
+              {{ pooled() ? 'tidak cukup untuk ' + quantity() + ' unit' : 'sudah dipesan' }}
+            }
+          </span>
+        </div>
+      </header>
+      <p class="time-hint">Klik jam mulai, lalu klik jam terakhir untuk menyewa lebih lama.</p>
+      <div class="time-grid" role="group" aria-label="Pilih jam sewa">
+        @for (chip of timeChips(); track chip.start.getTime()) {
+          <button
+            type="button"
+            class="time-chip"
+            [attr.data-state]="chip.state"
+            [class.selected]="chip.selected && chip.state === 'available'"
+            [disabled]="chip.state !== 'available'"
+            [attr.aria-pressed]="chip.selected && chip.state === 'available'"
+            [attr.aria-label]="
+              (chip.start | date: 'HH.mm' : '+0700') +
+              ' sampai ' +
+              (chip.end | date: 'HH.mm' : '+0700') +
+              ', ' +
+              timeChipLabel(chip)
+            "
+            (click)="chooseTime(chip)"
+          >
+            <strong>{{ chip.start | date: 'HH.mm' : '+0700' }}</strong>
+            <small>{{ timeChipLabel(chip) }}</small>
+          </button>
+        }
+      </div>
+    </section>
+  }
   @if (message()) {
-    <p role="alert">{{ message() }}</p>
+    <p class="calendar-message" role="alert">{{ message() }}</p>
   }
 </section>

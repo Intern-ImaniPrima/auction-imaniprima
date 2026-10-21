@@ -7,6 +7,7 @@ jest.mock('../src/modules/marketplace-config/marketplace-config.service', () => 
 }));
 
 const prisma = require('../src/config/prisma');
+const { assignFixtureRoles } = require('./support/fixture-roles');
 const bidService = require('../src/modules/bids/bid.service');
 const auctionService = require('../src/modules/auctions/auction.service');
 const fixtures = [];
@@ -35,6 +36,7 @@ async function fixture() {
       status: 'ACTIVE'
     }))
   });
+  await assignFixtureRoles(prisma, [[f.buyerId, 'BUYER'], ...f.sellerIds.map((id) => [id, 'VENDOR'])]);
   await prisma.category.create({
     data: {
       id: f.categoryId,

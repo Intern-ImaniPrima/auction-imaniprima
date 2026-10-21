@@ -27,6 +27,8 @@ export interface CreateServiceRequestPayload {
   startAt: string;
   endAt: string;
   maxBudget?: number | null;
+  quantity?: number;
+  maxQuantity?: number | null;
   currency: string;
   status?: ServiceRequestStatus;
   requestedAttributeValues?: RequestedAttributePayload[];
@@ -55,6 +57,7 @@ export interface CreateBidPayload {
   auctionId: string;
   assetId?: string;
   amount: number;
+  quantity?: number;
   currency: string;
   notes?: string | null;
   offeredStartAt?: string;

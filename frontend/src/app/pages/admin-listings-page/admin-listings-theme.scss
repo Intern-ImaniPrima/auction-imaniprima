@@ -1,0 +1,8 @@
+// Shared admin review workspace look, applied after the page rules.
+@use '../../shared/styles/admin-review-theme' as reviewTheme;
+
+@include reviewTheme.workspace;
+
+.media-stage:has(.media-placeholder) {
+  aspect-ratio: auto;
+}

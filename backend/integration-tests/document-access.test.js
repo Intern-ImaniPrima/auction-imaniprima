@@ -4,20 +4,11 @@ const os = require('node:os');
 const path = require('node:path');
 const bcrypt = require('bcrypt');
 const request = require('supertest');
+const { assertFixtureDatabase } = require('./support/fixture-roles');
 
-const database = new URL(process.env.DATABASE_URL || 'http://invalid');
-const uatIntegration = database.port === '5435' && database.pathname === '/auction_imaniprima_integration';
-const ciIntegration =
-  process.env.GITHUB_ACTIONS === 'true' && database.port === '5432' && database.pathname === '/auction_ci';
-if (
-  process.env.NODE_ENV !== 'test' ||
-  database.hostname !== '127.0.0.1' ||
-  (!uatIntegration && !ciIntegration) ||
-  (process.env.STORAGE_PROVIDER || 'local') !== 'local'
-) {
-  throw new Error(
-    'Document access tests require the isolated integration or GitHub CI database and local storage.'
-  );
+assertFixtureDatabase();
+if ((process.env.STORAGE_PROVIDER || 'local') !== 'local') {
+  throw new Error('Document access tests require local fixture storage.');
 }
 const uploadRoot = path.join(os.tmpdir(), `auction-document-access-${crypto.randomUUID()}`);
 process.env.UPLOAD_ROOT = uploadRoot;

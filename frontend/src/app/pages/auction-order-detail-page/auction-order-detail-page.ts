@@ -1,6 +1,7 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { MemberActions } from '../../shared/member-actions/member-actions';
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   LucideArrowRight,
@@ -38,6 +39,13 @@ import {
 } from '../../shared/admin-order-action-dialog/admin-order-action-dialog';
 import { FulfillmentEvidencePanel } from '../../shared/fulfillment-evidence-panel/fulfillment-evidence-panel';
 import { OrderSpecificationSnapshotPanel } from '../../shared/order-specification-snapshot/order-specification-snapshot';
+import { PaymentReviewDialog } from '../../shared/payment-review-dialog/payment-review-dialog';
+import { BookingRangePipe } from '../../shared/booking-range.pipe';
+import { serviceDurationLabel } from '../../core/service-pricing';
+import { subtractMoney } from '../../core/money';
+
+import { MoneyPipe } from '../../shared/money.pipe';
+import { NotificationTextPipe } from '../../shared/notification-text.pipe';
 
 type AuctionOrderStep = 'REQUEST' | 'AUCTION' | 'SELECTED' | 'PAYMENT' | 'FULFILLMENT';
 type StepState = 'complete' | 'active' | 'upcoming';
@@ -45,9 +53,15 @@ type StepState = 'complete' | 'active' | 'upcoming';
 @Component({
   selector: 'app-auction-order-detail-page',
   imports: [
+    NotificationTextPipe,
+    MoneyPipe,
+    MemberActions,
     DatePipe,
+    BookingRangePipe,
+    PaymentReviewDialog,
     DecimalPipe,
     ReactiveFormsModule,
+    FormsModule,
     RouterLink,
     LucideArrowRight,
     LucideBadgeCheck,
@@ -71,9 +85,10 @@ type StepState = 'complete' | 'active' | 'upcoming';
     OrderSpecificationSnapshotPanel,
   ],
   templateUrl: './auction-order-detail-page.html',
-  styleUrl: './auction-order-detail-page.scss',
+  styleUrls: ['./auction-order-detail-page.scss', './order-workspace.scss'],
 })
 export class AuctionOrderDetailPage implements OnInit {
+  readonly serviceDurationLabel = serviceDurationLabel;
   private readonly fb = inject(FormBuilder);
   private readonly route = inject(ActivatedRoute);
   private readonly financeApi = inject(FinanceApiService);
@@ -85,6 +100,9 @@ export class AuctionOrderDetailPage implements OnInit {
   readonly order = signal<Order | null>(null);
   readonly wallet = signal<Wallet | null>(null);
   readonly payment = signal<Payment | null>(null);
+  readonly acknowledgementBusy = signal(false);
+  acknowledgementNote = '';
+  readonly paymentReviewOpen = signal(false);
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
   readonly action = signal<'TOP_UP' | 'PAY' | null>(null);
@@ -95,13 +113,21 @@ export class AuctionOrderDetailPage implements OnInit {
   private readonly completionClock = signal(new Date());
 
   readonly topUpForm = this.fb.nonNullable.group({
-    amount: [100000, [Validators.required, Validators.min(1)]],
+    amount: [100000, [Validators.required, Validators.min(0.01), Validators.max(999999999999.99)]],
   });
 
   readonly isBuyer = computed(() => this.order()?.buyerId === this.session.user().id);
   readonly isSeller = computed(() => this.order()?.vendorId === this.session.user().id);
   readonly isAdmin = computed(() => this.session.user().roles.includes('ADMIN'));
   readonly isPaid = computed(() => ['CONFIRMED', 'COMPLETED'].includes(this.order()?.status || ''));
+  readonly paymentExpired = computed(() => {
+    const order = this.order();
+    return (
+      order?.status === 'PENDING_PAYMENT' &&
+      Boolean(order.paymentExpiresAt) &&
+      Date.parse(order.paymentExpiresAt!) <= this.completionClock().getTime()
+    );
+  });
   readonly completionReadiness = computed(() => {
     const order = this.order();
     if (!order) {
@@ -134,7 +160,7 @@ export class AuctionOrderDetailPage implements OnInit {
   readonly shortfall = computed(() => {
     const order = this.order();
     if (!order) return 0;
-    return Math.max(0, order.amount - (this.wallet()?.balance || 0));
+    return Math.max(0, subtractMoney(order.amount, this.wallet()?.balance || 0));
   });
   readonly timeline = computed(() =>
     [...(this.order()?.timeline || [])].sort(
@@ -161,6 +187,9 @@ export class AuctionOrderDetailPage implements OnInit {
   private realtimeRefreshSequence = 0;
 
   constructor() {
+    effect(() => {
+      if (this.order()?.status !== 'PENDING_PAYMENT') this.paymentReviewOpen.set(false);
+    });
     effect((onCleanup) => {
       const intervalId = window.setInterval(() => this.completionClock.set(new Date()), 30_000);
       onCleanup(() => window.clearInterval(intervalId));
@@ -261,6 +290,7 @@ export class AuctionOrderDetailPage implements OnInit {
       !this.isBuyer() ||
       order.status !== 'PENDING_PAYMENT' ||
       this.shortfall() > 0 ||
+      this.paymentExpired() ||
       this.action()
     ) {
       return;
@@ -274,6 +304,7 @@ export class AuctionOrderDetailPage implements OnInit {
         this.payment.set(this.store.payAuctionOrder(this.session.user(), order.id));
         this.order.set(this.store.orders().find((item) => item.id === order.id) || order);
         this.wallet.set(this.store.ensureWallet(this.session.user()));
+        this.paymentReviewOpen.set(false);
       } catch (error) {
         this.error.set(error instanceof Error ? error.message : 'Pembayaran belum berhasil.');
       } finally {
@@ -284,6 +315,7 @@ export class AuctionOrderDetailPage implements OnInit {
 
     this.financeApi.pay('AUCTION_ORDER', order.id).subscribe({
       next: (payment) => {
+        this.paymentReviewOpen.set(false);
         this.payment.set(payment);
         this.refreshAfterPayment(order.id);
       },
@@ -297,6 +329,50 @@ export class AuctionOrderDetailPage implements OnInit {
   suggestedTopUp(): number {
     const shortfall = this.shortfall();
     return shortfall > 0 ? Math.ceil(shortfall / 10000) * 10000 : 100000;
+  }
+
+  acknowledgeReadiness(): void {
+    const order = this.order();
+    if (
+      !order ||
+      order.orderType !== 'REVERSE_AUCTION' ||
+      !this.isSeller() ||
+      order.status !== 'CONFIRMED' ||
+      order.sellerAcknowledgedAt ||
+      this.acknowledgementBusy() ||
+      this.orderActionBusy()
+    )
+      return;
+    if (this.acknowledgementNote.trim().length > 500) {
+      this.error.set('Catatan kesiapan maksimal 500 karakter.');
+      return;
+    }
+    this.clearFeedback();
+    this.acknowledgementBusy.set(true);
+    if (this.session.mode() === 'demo') {
+      const success = this.store.acknowledgeAuctionOrder(
+        this.session.user(),
+        order.id,
+        this.acknowledgementNote,
+      );
+      if (success) {
+        this.order.set(this.store.orders().find((item) => item.id === order.id) || order);
+        this.notice.set('Kesiapan dikonfirmasi. Buyer telah diberi tahu.');
+      } else this.error.set('Kesiapan belum dapat dikonfirmasi.');
+      this.acknowledgementBusy.set(false);
+      return;
+    }
+    this.operationsApi.acknowledgeOrder(order.id, this.acknowledgementNote.trim()).subscribe({
+      next: (updated) => {
+        this.order.set(updated);
+        this.notice.set('Kesiapan dikonfirmasi. Buyer telah diberi tahu.');
+        this.acknowledgementBusy.set(false);
+      },
+      error: (error) => {
+        this.error.set(error?.error?.message || 'Kesiapan belum tersimpan. Silakan coba lagi.');
+        this.acknowledgementBusy.set(false);
+      },
+    });
   }
 
   useSuggestedTopUp(): void {

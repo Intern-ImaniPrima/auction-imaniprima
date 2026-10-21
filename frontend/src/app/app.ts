@@ -10,6 +10,8 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import {
+  LucideActivity,
+  LucideBadgeCheck,
   LucideBoxes,
   LucideBell,
   LucideClipboardList,
@@ -18,19 +20,32 @@ import {
   LucideLayoutDashboard,
   LucideLogOut,
   LucideMailCheck,
+  LucideMessageCircle,
+  LucideMonitor,
+  LucideMoon,
   LucideSettings2,
   LucideShieldCheck,
+  LucideSun,
   LucideUserRound,
   LucideWalletCards,
 } from '@lucide/angular';
 
 import { ApiClientService } from './core/api-client.service';
+import { authReturnUrl } from './core/auth-return-url';
 import { reportNavigationFailure } from './core/navigation-result';
 import { Wallet } from './core/models';
 import { NotificationRealtimeService } from './core/notification-realtime.service';
 import { SessionService } from './core/session.service';
 import { WorkspaceStoreService } from './core/workspace-store.service';
+import { FinanceApiService } from './core/finance-api.service';
 import { MobileNavigation } from './shared/mobile-navigation/mobile-navigation';
+import { ThemePreference, ThemeService } from './core/theme.service';
+
+const THEME_LABELS: Record<ThemePreference, string> = {
+  system: 'Tema mengikuti sistem. Klik untuk tema terang',
+  light: 'Tema terang. Klik untuk tema gelap',
+  dark: 'Tema gelap. Klik untuk mengikuti sistem',
+};
 
 @Component({
   selector: 'app-root',
@@ -39,6 +54,8 @@ import { MobileNavigation } from './shared/mobile-navigation/mobile-navigation';
     RouterLink,
     RouterLinkActive,
     MobileNavigation,
+    LucideActivity,
+    LucideBadgeCheck,
     LucideBoxes,
     LucideBell,
     LucideClipboardList,
@@ -47,7 +64,11 @@ import { MobileNavigation } from './shared/mobile-navigation/mobile-navigation';
     LucideLayoutDashboard,
     LucideLogOut,
     LucideMailCheck,
+    LucideMessageCircle,
+    LucideMonitor,
+    LucideMoon,
     LucideSettings2,
+    LucideSun,
     LucideShieldCheck,
     LucideUserRound,
     LucideWalletCards,
@@ -56,6 +77,8 @@ import { MobileNavigation } from './shared/mobile-navigation/mobile-navigation';
   styleUrls: ['./app.scss', './app-mobile.scss'],
 })
 export class App implements OnInit {
+  readonly theme = inject(ThemeService);
+  readonly themeLabel = computed(() => THEME_LABELS[this.theme.preference()]);
   readonly session = inject(SessionService);
   readonly api = inject(ApiClientService);
   readonly notificationRealtime = inject(NotificationRealtimeService);
@@ -77,9 +100,9 @@ export class App implements OnInit {
     );
   });
   readonly store = inject(WorkspaceStoreService);
+  private readonly finance = inject(FinanceApiService);
   private readonly apiWallet = signal<Wallet | null>(null);
   private readonly apiWalletUnavailable = signal(false);
-  private walletLoadKey: string | null = null;
   readonly sessionError = signal<string | null>(null);
 
   readonly unreadNotifications = computed(() =>
@@ -108,7 +131,8 @@ export class App implements OnInit {
       );
     }
 
-    return this.apiWallet();
+    const shared = this.finance.currentWallet();
+    return shared?.userId === this.session.user().id ? shared : this.apiWallet();
   });
   readonly buyerWalletLabel = computed(() => {
     const wallet = this.buyerWallet();
@@ -131,7 +155,7 @@ export class App implements OnInit {
   });
   readonly workspaceTitle = computed(() => {
     if (this.session.hasRole('BUYER')) return 'Marketplace Sewa & Layanan';
-    if (this.session.hasRole('VENDOR')) return 'Seller Workspace';
+    if (this.session.hasRole('VENDOR')) return 'Ruang kerja Seller';
     if (this.session.hasRole('ADMIN')) return 'Administrasi Marketplace';
     return 'Imani Marketplace';
   });
@@ -153,11 +177,11 @@ export class App implements OnInit {
 
   constructor() {
     effect(() => {
-      if (this.api.authExpired()) this.navigateToAuth();
+      if (this.api.authExpired()) this.navigateToAuth(true);
     });
     this.router.events.subscribe(() => this.revealActiveNav());
 
-    effect(() => {
+    effect((onCleanup) => {
       const mode = this.session.mode();
       const user = this.session.user();
       const buyerSession =
@@ -167,18 +191,15 @@ export class App implements OnInit {
         !user.roles.includes('ADMIN');
 
       if (!buyerSession) {
-        this.walletLoadKey = null;
         this.apiWallet.set(null);
         this.apiWalletUnavailable.set(false);
         return;
       }
 
-      const loadKey = `${mode}:${user.id}`;
-      if (this.walletLoadKey === loadKey) return;
-
-      this.walletLoadKey = loadKey;
+      this.finance.walletRevision();
       this.apiWalletUnavailable.set(false);
-      this.api.get<Wallet>('/wallet/me').subscribe({
+      this.apiWallet.set(null);
+      const subscription = this.finance.getWallet().subscribe({
         next: (wallet) => {
           this.apiWallet.set(wallet);
           this.apiWalletUnavailable.set(false);
@@ -188,6 +209,7 @@ export class App implements OnInit {
           this.apiWalletUnavailable.set(true);
         },
       });
+      onCleanup(() => subscription.unsubscribe());
     });
   }
 
@@ -212,6 +234,19 @@ export class App implements OnInit {
     });
   }
 
+  recoverSession(): void {
+    const returnUrl = this.router.parseUrl(this.router.url).queryParams['returnUrl'];
+    this.session.ensureRestored().subscribe((restored) => {
+      if (!restored || !this.session.isActiveSession()) return;
+      const target = this.session.user().mfaEnrollmentRequired
+        ? this.session.homeRoute()
+        : authReturnUrl(returnUrl, this.session.homeRoute());
+      reportNavigationFailure(this.router.navigateByUrl(target), () => {
+        this.sessionError.set('Sesi berhasil dipulihkan, tetapi halaman belum dapat dibuka.');
+      });
+    });
+  }
+
   private scrollNav(): void {
     if (innerWidth > 560) return;
 
@@ -223,11 +258,19 @@ export class App implements OnInit {
       activeLink.offsetLeft - (navigation.clientWidth - activeLink.offsetWidth) / 2;
   }
 
-  private navigateToAuth(): void {
-    reportNavigationFailure(this.router.navigate(['/auth']), () => {
-      this.sessionError.set(
-        'Halaman masuk belum dapat dibuka. Muat ulang halaman untuk melanjutkan.',
-      );
-    });
+  private navigateToAuth(preserveDestination = false): void {
+    const destination =
+      this.router.getCurrentNavigation()?.extractedUrl?.toString() || this.router.url;
+    if (preserveDestination && destination.startsWith('/auth')) return;
+    reportNavigationFailure(
+      preserveDestination && destination !== '/'
+        ? this.router.navigate(['/auth'], { queryParams: { returnUrl: destination } })
+        : this.router.navigate(['/auth']),
+      () => {
+        this.sessionError.set(
+          'Halaman masuk belum dapat dibuka. Muat ulang halaman untuk melanjutkan.',
+        );
+      },
+    );
   }
 }

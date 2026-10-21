@@ -13,6 +13,7 @@ const {
 } = require('../fulfillment-evidence/fulfillment-evidence.validation');
 const orderController = require('./order.controller');
 const {
+  acknowledgeOrderSchema,
   adminListOrderQuerySchema,
   cancelOrderSchema,
   completeOrderSchema,
@@ -54,6 +55,13 @@ router.delete(
 );
 router.get('/:id/timeline', validateParams(orderIdParamsSchema), orderController.listTimeline);
 router.get('/:id', validateParams(orderIdParamsSchema), orderController.getById);
+router.patch(
+  '/:id/acknowledge',
+  authorizeRoles(ROLES.VENDOR),
+  validateParams(orderIdParamsSchema),
+  validateBody(acknowledgeOrderSchema),
+  orderController.acknowledge
+);
 router.patch(
   '/:id/cancel',
   validateParams(orderIdParamsSchema),

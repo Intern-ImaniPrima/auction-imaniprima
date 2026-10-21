@@ -1,4 +1,6 @@
 const prisma = require('../../config/prisma');
+const { Prisma } = require('@prisma/client');
+const { requestPeriodData } = require('../../utils/quantity-periods');
 const { AUCTION_STATUSES, AUCTION_TYPES } = require('../../constants/auctions');
 const { BID_STATUSES } = require('../../constants/bids');
 const { ATTRIBUTE_VALUE_TYPES, CATEGORY_STATUSES } = require('../../constants/marketplace');
@@ -18,6 +20,8 @@ const {
 } = require('../marketplace-config/marketplace-policy.service');
 const { serializeServiceRequest, serviceRequestInclude } = require('./service-request.serializer');
 const { validateAddress, addressLabel } = require('../regions/region.service');
+const { bindRequestLocation } = require('./request-location');
+const { assertRequestCategory } = require('./service-request-category.service');
 
 const CANCELLABLE_REVERSE_AUCTION_STATUSES = [AUCTION_STATUSES.SCHEDULED, AUCTION_STATUSES.OPEN];
 
@@ -53,12 +57,15 @@ function assertFutureServiceSchedule(startAt, now = new Date()) {
   }
 }
 
-function buildServiceRequestData(payload) {
+function buildServiceRequestData(payload, existing = {}) {
   const data = {};
 
   if (payload.requestType !== undefined) data.requestType = payload.requestType;
   if (payload.categoryId !== undefined) data.categoryId = payload.categoryId;
   if (payload.title !== undefined) data.title = payload.title;
+  if (payload.quantity !== undefined) data.quantity = payload.quantity;
+  if (payload.fulfillmentMode !== undefined) data.fulfillmentMode = payload.fulfillmentMode;
+  if (payload.maxQuantity !== undefined) data.maxQuantity = payload.maxQuantity;
   if (payload.description !== undefined) data.description = payload.description || null;
   if (payload.originLocation !== undefined) data.originLocation = payload.originLocation || null;
   if (payload.destinationLocation !== undefined)
@@ -69,7 +76,9 @@ function buildServiceRequestData(payload) {
   if (payload.currency !== undefined) data.currency = payload.currency;
   if (payload.metadata !== undefined) data.metadata = payload.metadata;
 
-  return data;
+  const periodData = requestPeriodData(payload, existing);
+  if (periodData.quantityPeriods === null) periodData.quantityPeriods = Prisma.DbNull;
+  return { ...data, ...periodData };
 }
 
 async function updateServiceRequestIfUnchanged(client, serviceRequest, data, conflictMessage) {
@@ -182,7 +191,7 @@ async function getActiveCategoryWithAttributes(categoryId) {
   }
 
   if (category.status !== CATEGORY_STATUSES.ACTIVE) {
-    throw new HttpError(409, 'Only active categories can be used for service requests');
+    throw new HttpError(409, 'Kategori kebutuhan tidak aktif. Pilih kategori layanan yang aktif.');
   }
 
   return category;
@@ -242,12 +251,20 @@ async function prepareRequestedAttributeValuesForCreate(payload) {
   }
 
   const category = await getActiveCategoryWithAttributes(payload.categoryId);
-  return validateAndNormalizeRequestedAttributeValues(category, payload.requestedAttributeValues || []);
+  return validateAndNormalizeRequestedAttributeValues(
+    category,
+    bindRequestLocation(
+      category,
+      payload.requestedAttributeValues || [],
+      payload.address ? payload.metadata?.address : null
+    )
+  );
 }
 
 async function prepareRequestedAttributeValuesForUpdate(existingServiceRequest, payload) {
   const categoryProvided = Object.prototype.hasOwnProperty.call(payload, 'categoryId');
-  const valuesProvided = Object.prototype.hasOwnProperty.call(payload, 'requestedAttributeValues');
+  const valuesProvided =
+    Object.prototype.hasOwnProperty.call(payload, 'requestedAttributeValues') || Boolean(payload.address);
 
   if (!categoryProvided && !valuesProvided) {
     return {
@@ -290,7 +307,11 @@ async function prepareRequestedAttributeValuesForUpdate(existingServiceRequest, 
     categoryChanged,
     values: validateAndNormalizeRequestedAttributeValues(
       category,
-      payload.requestedAttributeValues || [],
+      bindRequestLocation(
+        category,
+        payload.requestedAttributeValues || [],
+        payload.address ? payload.metadata?.address : null
+      ),
       existingAttributeValues
     )
   };
@@ -353,7 +374,7 @@ async function create(auth, user, payload) {
   const currency = await resolveMarketplaceCurrency(payload.currency, marketplaceConfig);
   const requestedAttributeValues = await prepareRequestedAttributeValuesForCreate(payload);
 
-  if (requestedAttributeValues.length === 0) {
+  if (requestedAttributeValues.length === 0 && status !== SERVICE_REQUEST_STATUSES.OPEN) {
     const serviceRequest = await prisma.serviceRequest.create({
       data: {
         buyerId: auth.userId,
@@ -369,6 +390,7 @@ async function create(auth, user, payload) {
   }
 
   const serviceRequest = await prisma.$transaction(async (tx) => {
+    if (status === SERVICE_REQUEST_STATUSES.OPEN) await assertRequestCategory(tx, payload.categoryId);
     const createdServiceRequest = await tx.serviceRequest.create({
       data: {
         buyerId: auth.userId,
@@ -535,6 +557,12 @@ async function update(id, auth, user, payload) {
   }
 
   const nextStartAt = payload.startAt || existingServiceRequest.startAt;
+  const nextQuantity = payload.quantity ?? existingServiceRequest.quantity ?? 1;
+  const nextMaxQuantity =
+    payload.maxQuantity === undefined ? existingServiceRequest.maxQuantity : payload.maxQuantity;
+  if (nextMaxQuantity != null && nextMaxQuantity < nextQuantity) {
+    throw new HttpError(400, 'Jumlah maksimum tidak boleh kurang dari jumlah minimum.');
+  }
   const nextEndAt = payload.endAt || existingServiceRequest.endAt;
   const nextMaxBudget =
     payload.maxBudget !== undefined ? payload.maxBudget : existingServiceRequest.maxBudget;
@@ -568,11 +596,16 @@ async function update(id, auth, user, payload) {
   );
 
   const serviceRequest = await prisma.$transaction(async (tx) => {
+    if (existingServiceRequest.status === SERVICE_REQUEST_STATUSES.OPEN) {
+      const categoryId =
+        payload.categoryId !== undefined ? payload.categoryId : existingServiceRequest.categoryId;
+      await assertRequestCategory(tx, categoryId);
+    }
     await updateServiceRequestIfUnchanged(
       tx,
       existingServiceRequest,
       {
-        ...buildServiceRequestData(payload),
+        ...buildServiceRequestData(payload, existingServiceRequest),
         updatedAt: new Date()
       },
       'Service request changed while being updated. Please retry'
@@ -624,6 +657,7 @@ async function open(id, auth, user) {
   }
 
   const serviceRequest = await prisma.$transaction(async (tx) => {
+    await assertRequestCategory(tx, existingServiceRequest.categoryId);
     await updateServiceRequestIfUnchanged(
       tx,
       existingServiceRequest,

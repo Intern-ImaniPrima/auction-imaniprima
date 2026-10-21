@@ -4,12 +4,18 @@ export default defineConfig({
   testDir: './e2e',
   // Live-write scenarios require their dedicated database and storage configurations.
   testIgnore: [
+    '**/demo-catalog-live.spec.ts',
+    '**/exploratory-readonly-live.spec.ts',
+    '**/reverse-receipt-live.spec.ts',
+    '**/reverse-inventory-live.spec.ts',
     '**/listing-publication-live.spec.ts',
     '**/admin-storage-live.spec.ts',
     '**/direct-booking-live.spec.ts',
     '**/reverse-auction-live.spec.ts',
     '**/category-onboarding-live.spec.ts',
     '**/generic-rental-live.spec.ts',
+    '**/generic-reverse-live.spec.ts',
+    '**/scheduled-auction-live.spec.ts',
     '**/uat-container-shell.spec.ts',
     '**/mfa-security-live.spec.ts',
     '**/password-throttle-live.spec.ts',

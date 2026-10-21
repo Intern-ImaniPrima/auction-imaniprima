@@ -1,4 +1,7 @@
 const { z } = require('zod');
+const { positiveMoneySchema } = require('../../utils/money');
+const { quantitySchema } = require('../../utils/rental-quantity');
+const { quantityPeriodsSchema } = require('../../utils/quantity-periods');
 const { addressSchema } = require('../regions/region.service');
 
 const { ASSET_TYPES } = require('../../constants/assets');
@@ -13,6 +16,13 @@ function normalizeCurrency(value) {
 }
 
 function validateDateRange(value, ctx) {
+  if (value.maxQuantity != null && value.maxQuantity < (value.quantity ?? 1)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['maxQuantity'],
+      message: 'Jumlah maksimum tidak boleh kurang dari jumlah minimum.'
+    });
+  }
   if (value.startAt && value.endAt && value.endAt <= value.startAt) {
     ctx.addIssue({
       code: 'custom',
@@ -41,7 +51,11 @@ const createServiceRequestSchema = z
     destinationLocation: z.string().trim().min(2).max(180).optional(),
     startAt: z.coerce.date(),
     endAt: z.coerce.date(),
-    maxBudget: z.coerce.number().positive().max(999999999999.99).optional(),
+    maxBudget: positiveMoneySchema.optional(),
+    quantity: quantitySchema.optional(),
+    quantityPeriods: quantityPeriodsSchema.optional(),
+    fulfillmentMode: z.enum(['SINGLE_SELLER', 'MULTI_SELLER']).optional(),
+    maxQuantity: quantitySchema.nullable().optional(),
     currency: z.string().trim().length(3).transform(normalizeCurrency).optional(),
     status: z.enum(createStatusValues).default(SERVICE_REQUEST_STATUSES.DRAFT),
     metadata: metadataSchema.optional(),
@@ -60,7 +74,11 @@ const updateServiceRequestSchema = z
     destinationLocation: z.string().trim().min(2).max(180).nullable().optional(),
     startAt: z.coerce.date().optional(),
     endAt: z.coerce.date().optional(),
-    maxBudget: z.coerce.number().positive().max(999999999999.99).nullable().optional(),
+    maxBudget: positiveMoneySchema.nullable().optional(),
+    quantity: quantitySchema.optional(),
+    quantityPeriods: quantityPeriodsSchema.nullable().optional(),
+    fulfillmentMode: z.enum(['SINGLE_SELLER', 'MULTI_SELLER']).optional(),
+    maxQuantity: quantitySchema.nullable().optional(),
     currency: z.string().trim().length(3).transform(normalizeCurrency).optional(),
     metadata: metadataSchema.nullable().optional(),
     requestedAttributeValues: z.array(requestedAttributeValueSchema).max(80).optional()

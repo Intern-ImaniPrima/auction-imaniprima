@@ -115,7 +115,7 @@ describe('App', () => {
     );
     expect(compiled.querySelector('.marketplace-status-strip')).toBeNull();
     expect(compiled.querySelector('.backend-context')).toBeNull();
-    expect(compiled.querySelector('[aria-label="Status akun Buyer"]')).toBeTruthy();
+    expect(compiled.querySelector('[aria-label="Profil akun Buyer"]')).toBeTruthy();
     expect(compiled.querySelector('[aria-label="Keluar"]')).toBeTruthy();
   });
 

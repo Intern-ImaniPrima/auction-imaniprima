@@ -1,4 +1,7 @@
 const { z } = require('zod');
+const { positiveMoneySchema } = require('../../utils/money');
+const { quantitySchema } = require('../../utils/rental-quantity');
+const { bufferMinutesSchema } = require('../availabilities/booking-buffer');
 const { addressSchema } = require('../regions/region.service');
 
 const { ASSET_REVIEW_DECISIONS, ASSET_STATUSES, ASSET_TYPES } = require('../../constants/assets');
@@ -67,14 +70,17 @@ const listAttributeFilterSchema = z
     }
   );
 
-const createAssetSchema = z.object({
+const assetFieldsSchema = z.object({
   name: z.string().trim().min(2).max(160),
   description: z.string().trim().min(2).max(1000).optional(),
   categoryId: z.string().uuid().optional(),
   assetType: z.enum(assetTypeValues),
   baseLocation: z.string().trim().min(2).max(180),
   address: addressSchema.optional(),
-  defaultPriceAmount: z.coerce.number().positive().max(999999999999.99).optional(),
+  defaultPriceAmount: positiveMoneySchema.optional(),
+  totalQuantity: quantitySchema.optional(),
+  bufferBeforeMinutes: bufferMinutesSchema.optional(),
+  bufferAfterMinutes: bufferMinutesSchema.optional(),
   serviceArea: z.string().trim().min(2).max(300).optional(),
   capacityValue: z.coerce.number().positive().max(9999999999.99).optional(),
   capacityUnit: z.string().trim().min(1).max(30).optional(),
@@ -88,7 +94,16 @@ const createAssetSchema = z.object({
   attributeValues: z.array(listingAttributeValueSchema).optional()
 });
 
-const updateAssetSchema = createAssetSchema.partial().refine((value) => Object.keys(value).length > 0, {
+const createAssetSchema = assetFieldsSchema
+  .extend({
+    purpose: z.enum(['LISTING', 'INVENTORY']).optional()
+  })
+  .refine((value) => value.purpose !== 'INVENTORY' || Boolean(value.categoryId), {
+    path: ['categoryId'],
+    message: 'Internal inventory requires an active category'
+  });
+
+const updateAssetSchema = assetFieldsSchema.partial().refine((value) => Object.keys(value).length > 0, {
   message: 'At least one field is required'
 });
 

@@ -456,7 +456,7 @@ test('seller edits a listing and manages its availability calendar', async ({ pa
   await dialog.getByLabel('Tarif per hari').fill('525000');
   await dialog.getByLabel('Catatan').fill('Armada pagi dan petugas cadangan tersedia.');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
-  await expect(dialog.getByText('IDR 525.000', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Rp525.000', { exact: true })).toBeVisible();
   await expect(saveButton).toBeEnabled();
   await saveButton.click();
 
@@ -464,7 +464,7 @@ test('seller edits a listing and manages its availability calendar', async ({ pa
   const updatedAvailableRow = page
     .locator('article.agenda-row')
     .filter({ hasText: 'Armada pagi dan petugas cadangan tersedia.' });
-  await expect(updatedAvailableRow.getByText('IDR 525.000')).toBeVisible();
+  await expect(updatedAvailableRow.getByText('Rp525.000')).toBeVisible();
   expect(requests.availabilityUpdates).toHaveLength(1);
   expect(requests.availabilityUpdates[0]).toEqual(
     expect.objectContaining({ priceAmount: 525000, status: 'AVAILABLE' }),

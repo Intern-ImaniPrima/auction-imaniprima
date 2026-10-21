@@ -12,9 +12,9 @@
   display: grid;
   align-content: start;
   gap: 8px;
-  color: #315d64;
-  font-size: 15px;
-  font-weight: 600;
+  color: var(--color-brand-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
 }
 .region-field button {
   display: flex;
@@ -37,26 +37,26 @@ textarea {
 }
 button,
 textarea {
-  border: 1px solid #c9d9dc;
-  border-radius: 6px;
-  background: #fff;
-  color: #183b40;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-brand-text);
 }
 button {
   cursor: pointer;
 }
 button:hover:not(:disabled) {
-  background: #eef6f4;
+  background: var(--color-surface-muted);
 }
 button:disabled {
-  background: #f0f4f3;
-  color: #647b7c;
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
   cursor: default;
 }
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid #008b72;
+  outline: 2px solid var(--color-success-text);
   outline-offset: 3px;
 }
 .street-field {
@@ -68,21 +68,21 @@ textarea {
   padding: 13px 14px;
   resize: vertical;
   min-height: 78px;
-  font-weight: 400;
+  font-weight: var(--weight-regular);
 }
 .legacy-address {
-  font-size: 14px;
-  color: #526d70;
+  font-size: var(--text-md);
+  color: var(--color-text-secondary);
 }
 dialog {
   box-sizing: border-box;
   width: min(480px, calc(100% - 28px));
   max-height: min(640px, 85dvh);
   padding: 22px;
-  border: 1px solid #d0dddd;
-  border-radius: 8px;
-  color: #183b40;
-  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-brand-text);
+  background: var(--color-surface);
 }
 dialog::backdrop {
   background: rgb(15 34 39 / 45%);
@@ -96,7 +96,7 @@ header {
 }
 h3 {
   margin: 0;
-  font-size: 21px;
+  font-size: var(--text-xl);
 }
 header button {
   display: grid;
@@ -110,15 +110,15 @@ header button {
   display: flex;
   gap: 10px;
   align-items: center;
-  border: 1px solid #c9d9dc;
-  border-radius: 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
   padding: 12px;
 }
 .search input {
   border: 0;
   width: 100%;
   min-width: 0;
-  font-size: 16px;
+  font-size: var(--text-base);
   background: transparent;
 }
 .options {
@@ -135,11 +135,11 @@ header button {
   text-align: left;
   border: 0;
   border-radius: 0;
-  font-size: 16px;
+  font-size: var(--text-base);
 }
 .options p {
   padding: 12px;
-  font-size: 15px;
+  font-size: var(--text-md);
 }
 @media (max-width: 560px) {
   .address-fields {

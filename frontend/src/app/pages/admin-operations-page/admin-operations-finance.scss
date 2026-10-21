@@ -19,27 +19,25 @@
   min-width: 174px;
   display: grid;
   gap: 3px;
-  border-left: 3px solid #98a2b3;
   padding: 5px 0 5px 12px;
 }
 
 .settlement-mode span {
-  color: #667085;
-  font-size: 12px;
-  font-weight: 700;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
 }
 
 .settlement-mode strong {
-  color: #475467;
-  font-size: 14px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
 }
 
 .settlement-mode.is-enabled {
-  border-left-color: #0a8f72;
 }
 
 .settlement-mode.is-enabled strong {
-  color: #087961;
+  color: var(--color-success-text);
 }
 
 .settlement-mode-guidance {
@@ -47,11 +45,11 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 13px;
-  border-top: 1px solid #ead195;
-  border-bottom: 1px solid #ead195;
+  border-top: 1px solid var(--color-warning-border);
+  border-bottom: 1px solid var(--color-warning-border);
   padding: 14px 20px;
-  background: #fff8e6;
-  color: #7b5707;
+  background: var(--color-accent-soft);
+  color: var(--color-warning-text);
 }
 
 .settlement-mode-guidance > div {
@@ -60,12 +58,12 @@
 }
 
 .settlement-mode-guidance strong {
-  color: #654700;
-  font-size: 14px;
+  color: var(--color-warning-text);
+  font-size: var(--text-md);
 }
 
 .settlement-mode-guidance span {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 1.45;
 }
 
@@ -85,7 +83,7 @@
   justify-content: center;
   gap: 10px;
   padding: 24px;
-  color: #526c69;
+  color: var(--color-text-secondary);
 }
 
 .settlement-loading svg {
@@ -108,9 +106,9 @@
   grid-template-columns: minmax(240px, 1.45fr) minmax(190px, 1fr) minmax(150px, 0.7fr) auto;
   align-items: center;
   gap: 20px;
-  border-top: 1px solid #e2e9e8;
+  border-top: 1px solid var(--color-border);
   padding: 17px 20px;
-  background: #ffffff;
+  background: var(--color-surface);
 }
 
 .settlement-row:first-child {
@@ -118,7 +116,7 @@
 }
 
 .settlement-row.is-ineligible {
-  background: #fafbfb;
+  background: var(--color-surface);
 }
 
 .settlement-subject,
@@ -132,52 +130,52 @@
 .settlement-subject > span,
 .settlement-deadline > span,
 .settlement-amount > span {
-  color: #667085;
-  font-size: 12px;
-  font-weight: 700;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
 }
 
 .settlement-subject strong,
 .settlement-deadline strong,
 .settlement-amount strong {
-  color: #182230;
-  font-size: 14px;
+  color: var(--color-text);
+  font-size: var(--text-md);
   overflow-wrap: anywhere;
 }
 
 .settlement-subject small,
 .settlement-deadline small {
-  color: #667085;
-  font-size: 12px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
   line-height: 1.4;
 }
 
 .settlement-amount strong {
-  font-size: 16px;
+  font-size: var(--text-base);
   white-space: nowrap;
 }
 
 .settlement-action,
 .payment-confirm-button {
-  border-color: #157b69;
-  background: #157b69;
-  color: #ffffff;
+  border-color: var(--color-success-text);
+  background: var(--color-success);
+  color: var(--color-text-inverse);
 }
 
 .settlement-action:hover:not(:disabled),
 .payment-confirm-button:hover:not(:disabled) {
-  border-color: #0d6657;
-  background: #0d6657;
+  border-color: var(--color-success-text);
+  background: var(--color-success);
 }
 
 .settlement-action:disabled {
-  border-color: #d0d5dd;
-  background: #eaecf0;
-  color: #98a2b3;
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
 }
 
 .settlement-empty {
-  border-top: 1px solid #e2e9e8;
+  border-top: 1px solid var(--color-border);
 }
 
 .payment-dialog-backdrop {
@@ -194,19 +192,19 @@
 .payment-confirmation-dialog {
   width: min(100%, 590px);
   overflow: hidden;
-  border: 1px solid #cddbd8;
-  border-radius: 8px;
-  background: #ffffff;
-  box-shadow: 0 24px 70px rgb(16 44 42 / 24%);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
 }
 
 .payment-confirmation-dialog > header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid #e2e9e8;
+  border-bottom: 1px solid var(--color-border);
   padding: 16px 20px;
-  background: #edf6f4;
+  background: var(--color-surface-muted);
 }
 
 .payment-confirmation-dialog > header > button {
@@ -215,15 +213,15 @@
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: #526c69;
+  color: var(--color-text-secondary);
   cursor: pointer;
 }
 
 .payment-confirmation-dialog > header > button:hover:not(:disabled) {
-  background: #dcebe8;
-  color: #164f50;
+  background: var(--color-brand-soft);
+  color: var(--color-brand-text);
 }
 
 .payment-confirmation-icon {
@@ -232,8 +230,8 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #dcefe9;
-  color: #087961;
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
 }
 
 .payment-confirmation-body {
@@ -244,10 +242,9 @@
 
 .payment-confirmation-body > p:first-child {
   margin: 0;
-  color: #087961;
-  font-size: 12px;
-  font-weight: 800;
-  text-transform: uppercase;
+  color: var(--color-success-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
 }
 
 .payment-confirmation-body h2,
@@ -256,13 +253,13 @@
 }
 
 .payment-confirmation-body h2 {
-  color: #142d2b;
-  font-size: 23px;
+  color: var(--color-text);
+  font-size: var(--text-2xl);
   line-height: 1.25;
 }
 
 .payment-confirmation-body > p:not(:first-child) {
-  color: #526c69;
+  color: var(--color-text-secondary);
   line-height: 1.55;
 }
 
@@ -270,15 +267,15 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 2px 0;
-  border: 1px solid #d7e1df;
-  border-radius: 7px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
 }
 
 .payment-confirmation-body dl > div {
   min-width: 0;
   display: grid;
   gap: 4px;
-  border-right: 1px solid #d7e1df;
+  border-right: 1px solid var(--color-border);
   padding: 12px;
 }
 
@@ -287,24 +284,24 @@
 }
 
 .payment-confirmation-body dt {
-  color: #667085;
-  font-size: 12px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
 }
 
 .payment-confirmation-body dd {
   margin: 0;
-  color: #182230;
-  font-size: 13px;
-  font-weight: 800;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
   overflow-wrap: anywhere;
 }
 
 .payment-note-field {
   display: grid;
   gap: 7px;
-  color: #344054;
-  font-size: 13px;
-  font-weight: 800;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
 }
 
 .payment-note-field > span {
@@ -316,9 +313,9 @@
 
 .payment-note-field > span small,
 .payment-note-field > small {
-  color: #7b8d8b;
-  font-size: 12px;
-  font-weight: 500;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
 }
 
 .payment-note-field > small {
@@ -328,39 +325,38 @@
 .payment-note-field textarea {
   width: 100%;
   resize: vertical;
-  border: 1px solid #bfcfcd;
-  border-radius: 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
   padding: 11px 12px;
-  background: #fbfdfc;
-  color: #182230;
+  background: var(--color-surface);
+  color: var(--color-text);
   font: inherit;
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   line-height: 1.5;
 }
 
 .payment-note-field textarea:focus {
-  border-color: #157b69;
+  border-color: var(--color-success-text);
   outline: 3px solid rgb(21 123 105 / 14%);
 }
 
 .payment-note-field textarea[aria-invalid='true'] {
-  border-color: #c9372c;
+  border-color: var(--color-danger);
 }
 
 .payment-note-error {
-  color: #b42318 !important;
-  font-size: 13px;
+  color: var(--color-danger) !important;
+  font-size: var(--text-sm);
 }
 
 .payment-simulation-warning {
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  border-left: 3px solid #d79700;
   padding: 10px 12px;
-  background: #fff8e6;
-  color: #765500;
-  font-size: 13px;
+  background: var(--color-accent-soft);
+  color: var(--color-warning-text);
+  font-size: var(--text-sm);
   line-height: 1.45;
 }
 
@@ -372,9 +368,9 @@
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  border-top: 1px solid #e2e9e8;
+  border-top: 1px solid var(--color-border);
   padding: 16px 24px;
-  background: #fafcfc;
+  background: var(--color-surface);
 }
 
 @media (max-width: 980px) {
@@ -451,7 +447,7 @@
 
   .payment-confirmation-body dl > div {
     border-right: 0;
-    border-bottom: 1px solid #d7e1df;
+    border-bottom: 1px solid var(--color-border);
   }
 
   .payment-confirmation-body dl > div:last-child {

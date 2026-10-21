@@ -39,7 +39,10 @@ const completeOrderSchema = z.object({
   completionNote: z.string().trim().min(10).max(1000)
 });
 
+const acknowledgeOrderSchema = z.object({ note: z.string().trim().max(500).optional() }).default({});
+
 module.exports = {
+  acknowledgeOrderSchema,
   adminListOrderQuerySchema,
   cancelOrderSchema,
   completeOrderSchema,

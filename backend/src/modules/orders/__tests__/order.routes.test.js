@@ -33,6 +33,7 @@ jest.mock('../../../middlewares/auth.middleware', () => ({
 }));
 
 jest.mock('../order.service', () => ({
+  acknowledge: jest.fn(),
   cancel: jest.fn(),
   complete: jest.fn(),
   getById: jest.fn(),
@@ -105,6 +106,31 @@ function createTimelineEvent(overrides = {}) {
 }
 
 describe('Order routes', () => {
+  it('accepts Seller readiness with a validated optional note', async () => {
+    mockAuthState.roles = ['VENDOR'];
+    orderService.acknowledge.mockResolvedValue(
+      createOrder({ orderType: 'REVERSE_AUCTION', status: 'CONFIRMED' })
+    );
+    await request(app).patch(`/api/v1/orders/${orderId}/acknowledge`).send({ note: ' siap ' }).expect(200);
+    expect(orderService.acknowledge).toHaveBeenCalledWith(
+      orderId,
+      expect.objectContaining({ roles: ['VENDOR'] }),
+      { note: 'siap' }
+    );
+  });
+  it.each(['BUYER', 'ADMIN'])('does not allow %s to acknowledge as Seller', async (role) => {
+    mockAuthState.roles = [role];
+    await request(app).patch(`/api/v1/orders/${orderId}/acknowledge`).send({}).expect(403);
+    expect(orderService.acknowledge).not.toHaveBeenCalled();
+  });
+  it('rejects an oversized readiness note', async () => {
+    mockAuthState.roles = ['VENDOR'];
+    await request(app)
+      .patch(`/api/v1/orders/${orderId}/acknowledge`)
+      .send({ note: 'x'.repeat(501) })
+      .expect(400);
+    expect(orderService.acknowledge).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
     jest.clearAllMocks();
     mockAuthState.userId = '11111111-1111-4111-8111-111111111111';

@@ -4,6 +4,7 @@ import type { io, Socket } from 'socket.io-client';
 
 import { environment } from '../../environments/environment';
 import { ApiClientService } from './api-client.service';
+import { ChatApiService } from './chat-api.service';
 import { Notification } from './models';
 import { NotificationApiService } from './notification-api.service';
 import { SessionService } from './session.service';
@@ -22,6 +23,7 @@ export const NOTIFICATION_SOCKET_LOADER = new InjectionToken<() => Promise<typeo
 export class NotificationRealtimeService {
   private readonly api = inject(ApiClientService);
   private readonly notificationApi = inject(NotificationApiService);
+  private readonly chatApi = inject(ChatApiService);
   private readonly session = inject(SessionService);
   private readonly loadSocket = inject(NOTIFICATION_SOCKET_LOADER);
   private readonly destroyRef = inject(DestroyRef);
@@ -30,16 +32,23 @@ export class NotificationRealtimeService {
   private activeUserId: string | null = null;
   private connectionRevision = 0;
   private unreadRevision = 0;
+  private chatRevision = 0;
   private destroyed = false;
 
   readonly connected = signal(false);
+  readonly chatChange = signal<{ conversationId: string; revision: number } | null>(null);
   readonly unreadCount = signal(0);
+  readonly unreadChatCount = signal(0);
   readonly latestNotification = signal<Notification | null>(null);
   readonly latestReadNotification = signal<Notification | null>(null);
   readonly latestReadAll = signal<{ readAt: string; updatedCount: number } | null>(null);
 
   constructor() {
+    const chatPoll = setInterval(() => {
+      if (!document.hidden) this.refreshChatCount();
+    }, 30000);
     this.destroyRef.onDestroy(() => {
+      clearInterval(chatPoll);
       this.destroyed = true;
       this.disconnect();
     });
@@ -51,16 +60,19 @@ export class NotificationRealtimeService {
       if (mode !== 'api' || !token || !userId || this.session.user().mfaEnrollmentRequired) {
         this.disconnect();
         this.unreadCount.set(0);
+        this.unreadChatCount.set(0);
         this.clearLatestNotifications();
         return;
       }
 
       if (this.activeUserId !== userId) {
         this.unreadCount.set(0);
+        this.unreadChatCount.set(0);
         this.clearLatestNotifications();
       }
       void this.connect(token, userId);
       this.refreshUnreadCount();
+      this.refreshChatCount();
     });
   }
 
@@ -87,6 +99,31 @@ export class NotificationRealtimeService {
       });
   }
 
+  refreshChatCount(): void {
+    const token = this.api.getAccessToken();
+    const user = this.session.user();
+    if (
+      !token ||
+      !this.sessionMatches(token, user.id) ||
+      this.destroyed ||
+      !user.roles.some((role) => role === 'BUYER' || role === 'VENDOR')
+    )
+      return;
+    const revision = ++this.chatRevision;
+    this.chatApi
+      .unreadCount()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result) => {
+          if (revision === this.chatRevision && this.sessionMatches(token, user.id))
+            this.unreadChatCount.set(result.unread);
+        },
+        error: () => {
+          /* Keep the last known count during a temporary connection failure. */
+        },
+      });
+  }
+
   private async connect(token: string, userId: string): Promise<void> {
     if (this.activeToken === token && this.activeUserId === userId) {
       return;
@@ -108,7 +145,17 @@ export class NotificationRealtimeService {
         transports: ['websocket'],
       });
       this.socket.on('connect', () => {
-        if (current()) this.connected.set(true);
+        if (current()) {
+          this.connected.set(true);
+          this.chatChange.set({ conversationId: '', revision: Date.now() });
+          this.refreshChatCount();
+        }
+      });
+      this.socket.on('chat:changed', (event: { conversationId: string }) => {
+        if (current()) {
+          this.chatChange.set({ conversationId: event.conversationId, revision: Date.now() });
+          this.refreshChatCount();
+        }
       });
       this.socket.on('disconnect', () => {
         if (current()) this.connected.set(false);
@@ -145,6 +192,7 @@ export class NotificationRealtimeService {
   private disconnect(): void {
     this.connectionRevision++;
     this.unreadRevision++;
+    this.chatRevision++;
     this.socket?.removeAllListeners();
     this.socket?.disconnect();
     this.socket = null;
@@ -163,6 +211,7 @@ export class NotificationRealtimeService {
   }
 
   private clearLatestNotifications(): void {
+    this.chatChange.set(null);
     this.latestNotification.set(null);
     this.latestReadNotification.set(null);
     this.latestReadAll.set(null);

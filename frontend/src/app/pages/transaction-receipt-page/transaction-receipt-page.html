@@ -1,115 +1,160 @@
 <div class="receipt-page">
   <nav class="receipt-toolbar" aria-label="Tindakan bukti transaksi">
-    <a [routerLink]="backRoute()" class="back-link">
-      <svg lucideChevronLeft size="18"></svg>
-      <span class="desktop-label">Kembali ke pesanan</span>
-      <span class="mobile-label">Kembali</span>
-    </a>
+    <a [routerLink]="backRoute()" class="back-link"
+      ><svg lucideChevronLeft size="18"></svg><span class="desktop-label">Kembali ke pesanan</span
+      ><span class="mobile-label">Kembali</span></a
+    >
     @if (receipt()) {
       <button type="button" class="print-button" (click)="printReceipt()">
-        <svg lucidePrinter size="18"></svg>
-        <span class="desktop-label">Cetak / simpan PDF</span>
-        <span class="mobile-label">Simpan PDF</span>
+        <svg lucidePrinter size="18"></svg><span class="desktop-label">Cetak / simpan PDF</span
+        ><span class="mobile-label">Simpan PDF</span>
       </button>
     }
   </nav>
-
   @if (loading()) {
     <section class="receipt-state">Menyiapkan bukti transaksi...</section>
   } @else if (receipt(); as currentReceipt) {
     <article class="receipt-document" aria-labelledby="receipt-title">
       <header class="receipt-header">
         <div class="issuer">
-          <img class="issuer-logo" src="/images/brand/imani-prima-logo.png" alt="Imani Prima" />
+          <span class="issuer-brand"
+            ><img class="issuer-logo" src="/images/brand/imani-prima-logo.png" alt="Imani Prima"
+          /></span>
           <div>
             <strong>{{ currentReceipt.issuer.name }}</strong>
             <span>Marketplace sewa dan layanan</span>
           </div>
         </div>
         <div class="receipt-heading">
-          <p>Bukti pembayaran</p>
           <h1 id="receipt-title">Bukti Transaksi</h1>
-          <span class="success-status">
-            <svg lucideCheckCircle2 size="17"></svg>
-            Pembayaran berhasil
-          </span>
+          <span class="success-status"
+            ><svg lucideCheckCircle2 size="16"></svg>Pembayaran berhasil</span
+          >
         </div>
       </header>
 
-      <section class="receipt-reference" aria-label="Identitas bukti transaksi">
+      <dl class="receipt-reference" aria-label="Identitas bukti transaksi">
         <div>
-          <span>Nomor bukti</span>
-          <strong>{{ currentReceipt.receiptNumber }}</strong>
+          <dt>Nomor bukti</dt>
+          <dd class="technical-id">{{ currentReceipt.receiptNumber }}</dd>
         </div>
         <div>
-          <span>Diterbitkan</span>
-          <strong>{{ currentReceipt.issuedAt | date: 'dd MMM y, HH:mm' }} WIB</strong>
+          <dt>Diterbitkan</dt>
+          <dd>{{ currentReceipt.issuedAt | date: 'dd MMM y, HH:mm' : '+0700' }} WIB</dd>
         </div>
         <div>
-          <span>Jenis transaksi</span>
-          <strong>{{ transactionTypeLabel(currentReceipt) }}</strong>
+          <dt>Jenis transaksi</dt>
+          <dd>{{ transactionTypeLabel(currentReceipt) }}</dd>
         </div>
         <div>
-          <span>Metode</span>
-          <strong>{{ paymentModeLabel(currentReceipt.payment.simulationMode) }}</strong>
+          <dt>Metode</dt>
+          <dd>{{ paymentModeLabel(currentReceipt.payment.simulationMode) }}</dd>
+        </div>
+      </dl>
+
+      <section class="receipt-section" aria-labelledby="service-title">
+        <h2 id="service-title">Rincian layanan</h2>
+        <dl class="row-list">
+          <div>
+            <dt>Layanan</dt>
+            <dd>{{ currentReceipt.transaction.title }}</dd>
+          </div>
+          @if (serviceSchedule(); as schedule) {
+            <div>
+              <dt>Jadwal layanan</dt>
+              <dd>{{ schedule.start | bookingRange: schedule.end }}</dd>
+            </div>
+            <div>
+              <dt>Durasi layanan</dt>
+              <dd>{{ schedule.duration }}</dd>
+            </div>
+          }
+          @if (currentReceipt.transaction.orderType !== 'DIRECT_RENTAL') {
+            <div>
+              <dt>Dasar harga</dt>
+              <dd>
+                1 paket penawaran untuk
+                {{
+                  (currentReceipt.transaction.pricing?.quantity ?? 1) > 1
+                    ? currentReceipt.transaction.pricing?.quantity + ' unit dan '
+                    : ''
+                }}seluruh jadwal
+              </dd>
+            </div>
+          } @else if (currentReceipt.transaction.pricing; as pricing) {
+            @if (pricing.billableUnits !== null && pricing.unitPriceAmount !== null) {
+              <div>
+                <dt>Perhitungan harga</dt>
+                <dd>
+                  {{ (pricing.quantity ?? 1) > 1 ? pricing.quantity + ' unit × ' : ''
+                  }}{{ pricing.billableUnits }}
+                  {{ durationUnitLabel(pricing.durationUnit) }} &times;
+                  {{ pricing.unitPriceAmount | money: currentReceipt.payment.currency }}
+                </dd>
+              </div>
+            }
+          }
+        </dl>
+        @if (currentReceipt.transaction.orderType !== 'DIRECT_RENTAL') {
+          <p class="pricing-note">
+            Harga penawaran mencakup seluruh jadwal layanan, bukan tarif per jam atau per hari.
+          </p>
+        }
+
+        <div class="payment-summary" aria-label="Total transaksi">
+          <div>
+            <span>
+              {{
+                currentReceipt.transaction.orderType === 'DIRECT_RENTAL'
+                  ? 'Total dibayar'
+                  : 'Total penawaran disepakati'
+              }}
+            </span>
+            <small>
+              Lunas pada
+              {{ currentReceipt.payment.paidAt | date: 'dd MMM y, HH:mm:ss' : '+0700' }} WIB
+            </small>
+          </div>
+          <strong>{{
+            currentReceipt.payment.amount | money: currentReceipt.payment.currency
+          }}</strong>
         </div>
       </section>
 
-      <section class="payment-summary" aria-label="Total transaksi">
-        <div>
-          <span>Total pembayaran</span>
-          <strong>
-            {{ currencyPrefix(currentReceipt.payment.currency) }}
-            {{ currentReceipt.payment.amount | number: '1.0-0' }}
-          </strong>
-        </div>
-        <p>Lunas pada {{ currentReceipt.payment.paidAt | date: 'dd MMM y, HH:mm:ss' }} WIB</p>
+      <section class="receipt-section" aria-labelledby="parties-title">
+        <h2 id="parties-title">Pihak transaksi</h2>
+        <dl class="field-grid">
+          <div>
+            <dt>Buyer</dt>
+            <dd>{{ currentReceipt.parties.buyer.name }}</dd>
+            <dd class="secondary">{{ currentReceipt.parties.buyer.email }}</dd>
+          </div>
+          <div>
+            <dt>Seller</dt>
+            <dd>{{ currentReceipt.parties.seller.name }}</dd>
+            <dd class="secondary">{{ currentReceipt.parties.seller.email }}</dd>
+          </div>
+        </dl>
       </section>
 
-      <section class="receipt-section">
-        <div class="section-title">
-          <svg lucideUsersRound size="19"></svg>
-          <div>
-            <p>Pihak transaksi</p>
-            <h2>Buyer dan seller</h2>
-          </div>
-        </div>
-        <div class="party-grid">
-          <div>
-            <span>Buyer</span>
-            <strong>{{ currentReceipt.parties.buyer.name }}</strong>
-            <p>{{ currentReceipt.parties.buyer.email }}</p>
-          </div>
-          <div>
-            <span>Seller</span>
-            <strong>{{ currentReceipt.parties.seller.name }}</strong>
-            <p>{{ currentReceipt.parties.seller.email }}</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="receipt-section">
-        <div class="section-title">
-          <svg lucideReceiptText size="19"></svg>
-          <div>
-            <p>Rincian pesanan</p>
-            <h2>{{ currentReceipt.transaction.title }}</h2>
-          </div>
-        </div>
-        <dl class="transaction-grid">
+      <section class="receipt-section" aria-labelledby="reference-title">
+        <h2 id="reference-title">Referensi pesanan</h2>
+        <dl class="field-grid">
           <div>
             <dt>Nomor pesanan</dt>
             <dd class="technical-id">{{ currentReceipt.transaction.targetId }}</dd>
           </div>
           <div>
-            <dt>Status pesanan</dt>
+            <dt>Status saat pembayaran</dt>
             <dd>
               {{ currentReceipt.transaction.status === 'COMPLETED' ? 'Selesai' : 'Dikonfirmasi' }}
             </dd>
           </div>
           <div>
-            <dt>Dibuat</dt>
-            <dd>{{ currentReceipt.transaction.createdAt | date: 'dd MMM y, HH:mm' }} WIB</dd>
+            <dt>Pesanan dibuat</dt>
+            <dd>
+              {{ currentReceipt.transaction.createdAt | date: 'dd MMM y, HH:mm' : '+0700' }} WIB
+            </dd>
           </div>
           <div>
             <dt>Referensi pembayaran</dt>
@@ -131,125 +176,27 @@
       </section>
 
       @if (currentReceipt.transaction.specificationSnapshot; as snapshot) {
-        <section class="receipt-section specification-section">
-          <div class="section-title">
-            <svg lucideShieldCheck size="19"></svg>
-            <div>
-              <p>Snapshot terkunci</p>
-              <h2>Spesifikasi saat transaksi</h2>
-            </div>
-          </div>
-
-          @if (snapshot.request; as request) {
-            <div class="specification-block">
-              <h3>Kebutuhan buyer</h3>
-              <dl class="specification-grid">
-                <div>
-                  <dt>Judul</dt>
-                  <dd>{{ request.title }}</dd>
-                </div>
-                <div>
-                  <dt>Kategori</dt>
-                  <dd>{{ request.category?.name || 'Tanpa kategori' }}</dd>
-                </div>
-                <div>
-                  <dt>Jadwal kebutuhan</dt>
-                  <dd>
-                    {{ request.startAt | date: 'dd MMM y, HH:mm' }} -
-                    {{ request.endAt | date: 'dd MMM y, HH:mm' }} WIB
-                  </dd>
-                </div>
-                @if (request.originLocation || request.destinationLocation) {
-                  <div>
-                    <dt>Lokasi</dt>
-                    <dd>
-                      {{ request.originLocation || 'Tidak dicantumkan' }}
-                      @if (request.destinationLocation) {
-                        menuju {{ request.destinationLocation }}
-                      }
-                    </dd>
-                  </div>
-                }
-              </dl>
-              @if (request.attributes.length) {
-                <dl class="attribute-list">
-                  @for (attribute of request.attributes; track attribute.categoryAttributeId) {
-                    <div>
-                      <dt>{{ attribute.label }}</dt>
-                      <dd>{{ formatValue(attribute.value) }}</dd>
-                    </div>
-                  }
-                </dl>
-              }
-            </div>
-          }
-
-          @if (snapshot.listing; as listing) {
-            <div class="specification-block">
-              <h3>{{ snapshot.request ? 'Penawaran seller' : 'Listing yang dipesan' }}</h3>
-              <dl class="specification-grid">
-                <div>
-                  <dt>Nama listing</dt>
-                  <dd>{{ listing.name }}</dd>
-                </div>
-                <div>
-                  <dt>Kategori</dt>
-                  <dd>{{ listing.category?.name || 'Tanpa kategori' }}</dd>
-                </div>
-                <div>
-                  <dt>Lokasi utama</dt>
-                  <dd>{{ listing.baseLocation }}</dd>
-                </div>
-                @if (listing.serviceArea) {
-                  <div>
-                    <dt>Area layanan</dt>
-                    <dd>{{ listing.serviceArea }}</dd>
-                  </div>
-                }
-              </dl>
-              @if (listing.attributes.length) {
-                <dl class="attribute-list">
-                  @for (attribute of listing.attributes; track attribute.categoryAttributeId) {
-                    <div>
-                      <dt>{{ attribute.label }}</dt>
-                      <dd>{{ formatValue(attribute.value) }}</dd>
-                    </div>
-                  }
-                </dl>
-              }
-            </div>
-          }
-
-          @if (snapshot.availability; as availability) {
-            <div class="locked-schedule">
-              <svg lucideCalendarClock size="19"></svg>
-              <div>
-                <span>Jadwal yang dikunci</span>
-                <strong>
-                  {{ availability.startAt | date: 'dd MMM y, HH:mm' }} -
-                  {{ availability.endAt | date: 'dd MMM y, HH:mm' }} WIB
-                </strong>
-                @if (availability.notes) {
-                  <p>{{ availability.notes }}</p>
-                }
-              </div>
-            </div>
-          }
-        </section>
+        <div class="receipt-specification">
+          <app-order-specification-snapshot
+            [embedded]="true"
+            [showPrice]="false"
+            [snapshot]="snapshot"
+            [fixedOffer]="currentReceipt.transaction.orderType !== 'DIRECT_RENTAL'"
+            [contractAmount]="currentReceipt.payment.amount"
+            [contractCurrency]="currentReceipt.payment.currency"
+          />
+        </div>
       }
 
       <footer class="receipt-footer">
-        <div class="simulation-disclaimer">
-          <svg lucideShieldCheck size="19"></svg>
-          <div>
-            <strong>Transaksi</strong>
-            <p>{{ currentReceipt.disclaimer }}</p>
-          </div>
-        </div>
-        <div class="document-verification">
+        <p class="simulation-disclaimer">
+          <svg lucideShieldCheck size="16"></svg>
+          <span>{{ currentReceipt.disclaimer }}</span>
+        </p>
+        <p class="document-verification">
           <span>Dokumen versi {{ currentReceipt.version }}</span>
-          <strong>{{ currentReceipt.receiptNumber }}</strong>
-        </div>
+          <span class="technical-id">{{ currentReceipt.receiptNumber }}</span>
+        </p>
       </footer>
     </article>
   } @else {

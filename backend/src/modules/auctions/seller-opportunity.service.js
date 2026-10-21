@@ -28,10 +28,12 @@ function sortOpportunities(opportunities, sort) {
   });
 }
 
-function buildAuctionWhere(query) {
+function buildAuctionWhere(query, now = new Date()) {
   const where = {
     auctionType: AUCTION_TYPES.REVERSE,
-    status: AUCTION_STATUSES.OPEN
+    status: AUCTION_STATUSES.OPEN,
+    startAt: { lte: now },
+    endAt: { gt: now }
   };
 
   if (query.categoryId) {
@@ -70,13 +72,13 @@ async function list(auth, query) {
   const now = new Date();
   const [auctions, assets] = await Promise.all([
     prisma.auction.findMany({
-      where: buildAuctionWhere(query),
+      where: buildAuctionWhere(query, now),
       include: auctionInclude
     }),
     prisma.asset.findMany({
       where: {
         ownerId: auth.userId,
-        status: ASSET_STATUSES.ACTIVE
+        status: { in: [ASSET_STATUSES.ACTIVE, ASSET_STATUSES.INVENTORY] }
       },
       include: assetInclude
     })

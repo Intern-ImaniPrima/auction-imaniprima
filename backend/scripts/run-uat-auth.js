@@ -22,8 +22,8 @@ const baseUrl = 'http://127.0.0.1:4402';
 const mailpitUrl = 'http://127.0.0.1:8125';
 const marker = crypto.randomUUID();
 const email = `uat.email.${marker}@imaniprima.local`;
-const password = crypto.randomBytes(24).toString('base64url');
-const newPassword = crypto.randomBytes(24).toString('base64url');
+const password = `${crypto.randomBytes(24).toString('base64url')}Aa1!`;
+const newPassword = `${crypto.randomBytes(24).toString('base64url')}Aa1!`;
 const report = { startedAt: new Date().toISOString(), email, checks: [], status: 'running' };
 
 function check(condition, label) {
@@ -38,6 +38,8 @@ async function post(endpoint, body, expectedStatus) {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(15000)
   });
+  if (response.status !== expectedStatus)
+    report.failureStatus = { endpoint, received: response.status, expected: expectedStatus };
   check(
     response.status === expectedStatus,
     `${endpoint}: expected HTTP ${expectedStatus}, got ${response.status}`

@@ -10,6 +10,7 @@ jest.mock('../src/modules/marketplace-config/marketplace-config.service', () => 
 }));
 
 const prisma = require('../src/config/prisma');
+const { assignFixtureRoles } = require('./support/fixture-roles');
 const { AUCTION_STATUSES, AUCTION_TYPES } = require('../src/constants/auctions');
 const { BID_STATUSES } = require('../src/constants/bids');
 const { NOTIFICATION_TYPES } = require('../src/constants/notifications');
@@ -24,6 +25,8 @@ const { waitForBlockedTableQuery } = require('./support/postgres-lock');
 const fixture = {
   buyerId: crypto.randomUUID(),
   sellerIds: [crypto.randomUUID(), crypto.randomUUID()],
+  assetIds: [crypto.randomUUID(), crypto.randomUUID()],
+  categoryId: crypto.randomUUID(),
   serviceRequestId: crypto.randomUUID(),
   auctionId: crypto.randomUUID()
 };
@@ -102,6 +105,8 @@ async function cleanupFixture() {
       id: fixture.serviceRequestId
     }
   });
+  await prisma.asset.deleteMany({ where: { id: { in: fixture.assetIds } } });
+  await prisma.category.deleteMany({ where: { id: fixture.categoryId } });
   await prisma.user.deleteMany({
     where: {
       id: {
@@ -134,11 +139,37 @@ async function seedFixture() {
       }))
     ]
   });
+  await assignFixtureRoles(prisma, [
+    [fixture.buyerId, 'BUYER'],
+    ...fixture.sellerIds.map((id) => [id, 'VENDOR'])
+  ]);
+  await prisma.category.create({
+    data: {
+      id: fixture.categoryId,
+      slug: fixture.categoryId,
+      name: 'Concurrent bid category',
+      durationUnit: 'hour',
+      status: 'ACTIVE'
+    }
+  });
+  await prisma.asset.createMany({
+    data: fixture.assetIds.map((id, index) => ({
+      id,
+      ownerId: fixture.sellerIds[index],
+      categoryId: fixture.categoryId,
+      name: 'Concurrent bid resource',
+      assetType: 'OTHER',
+      status: 'INVENTORY',
+      baseLocation: 'Jakarta',
+      metadata: { rentalPricing: { unitPriceAmount: 100000, currency: 'IDR' } }
+    }))
+  });
 
   await prisma.serviceRequest.create({
     data: {
       id: fixture.serviceRequestId,
       buyerId: fixture.buyerId,
+      categoryId: fixture.categoryId,
       requestType: 'OTHER',
       title: 'Concurrent reverse auction request',
       startAt: new Date(now + 24 * 60 * 60 * 1000),
@@ -239,9 +270,10 @@ describe('PostgreSQL bid concurrency', () => {
 
   it('accepts equal reverse proposals concurrently without silently choosing a winner', async () => {
     const results = await Promise.allSettled(
-      fixture.sellerIds.map((sellerId) =>
+      fixture.sellerIds.map((sellerId, index) =>
         bidService.create(sellerAuth(sellerId), sellerUser(sellerId), {
           auctionId: fixture.auctionId,
+          assetId: fixture.assetIds[index],
           amount: 480000,
           currency: 'IDR'
         })
@@ -353,6 +385,7 @@ describe('PostgreSQL bid concurrency', () => {
     const [bidResult, cancelResult] = await Promise.allSettled([
       bidService.create(sellerAuth(fixture.sellerIds[0]), sellerUser(fixture.sellerIds[0]), {
         auctionId: fixture.auctionId,
+        assetId: fixture.assetIds[0],
         amount: 480000,
         currency: 'IDR'
       }),
@@ -440,6 +473,7 @@ describe('PostgreSQL bid concurrency', () => {
         id: selectedBidId,
         auctionId: fixture.auctionId,
         bidderId: fixture.sellerIds[0],
+        assetId: fixture.assetIds[0],
         amount: 480000,
         currency: 'IDR',
         status: BID_STATUSES.ACTIVE
@@ -449,6 +483,7 @@ describe('PostgreSQL bid concurrency', () => {
     const [bidResult, winnerResult] = await Promise.allSettled([
       bidService.create(sellerAuth(fixture.sellerIds[1]), sellerUser(fixture.sellerIds[1]), {
         auctionId: fixture.auctionId,
+        assetId: fixture.assetIds[1],
         amount: 470000,
         currency: 'IDR'
       }),
@@ -509,6 +544,7 @@ describe('PostgreSQL bid concurrency', () => {
       await expect(
         bidService.create(sellerAuth(fixture.sellerIds[0]), sellerUser(fixture.sellerIds[0]), {
           auctionId: fixture.auctionId,
+          assetId: fixture.assetIds[0],
           amount: 480000,
           currency: 'IDR'
         })

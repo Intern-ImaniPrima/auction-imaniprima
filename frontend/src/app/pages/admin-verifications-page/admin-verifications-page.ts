@@ -73,7 +73,11 @@ interface VerificationDocumentPreview {
     LucideXCircle,
   ],
   templateUrl: './admin-verifications-page.html',
-  styleUrls: ['./admin-verifications-page.scss', './admin-verifications-mobile.scss'],
+  styleUrls: [
+    './admin-verifications-page.scss',
+    './admin-verifications-theme.scss',
+    './admin-verifications-mobile.scss',
+  ],
 })
 export class AdminVerificationsPage implements OnInit, OnDestroy {
   private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef);

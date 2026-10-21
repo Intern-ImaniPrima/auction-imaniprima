@@ -10,7 +10,7 @@
 
   :host-context(.seller-shell) .verification-header h1 {
     margin-top: 9px;
-    font-size: 36px;
+    font-size: var(--text-4xl);
   }
 
   :host-context(.seller-shell) .status-overview {
@@ -25,14 +25,14 @@
     min-height: 112px;
     border-left: 0;
     padding: 24px 28px;
-    background: #eaf3f0;
+    background: var(--color-brand-soft);
   }
 
   :host-context(.seller-shell) .status-icon {
     width: 46px;
     height: 46px;
-    border-radius: 4px;
-    background: #d5e7e1;
+    border-radius: var(--radius-sm);
+    background: var(--color-success-soft);
   }
 
   :host-context(.seller-shell) .verification-progress {
@@ -55,7 +55,7 @@
     grid-template-columns: minmax(0, 1.7fr) minmax(250px, 0.62fr);
     gap: 36px;
     border: 0;
-    border-top: 1px solid #cfdbd7;
+    border-top: 1px solid var(--color-border);
     border-radius: 0;
     background: transparent;
   }
@@ -73,30 +73,29 @@
   }
 
   :host-context(.seller-shell) .field :is(input, select, textarea) {
-    background: #fff;
+    background: var(--color-surface);
   }
 
   :host-context(.seller-shell) .document-dropzone {
     min-height: 128px;
-    border-color: #aebfba;
-    border-radius: 4px;
+    border-color: var(--color-border-strong);
+    border-radius: var(--radius-sm);
     padding: 22px;
-    background: #f7faf9;
+    background: var(--color-page);
   }
 
   :host-context(.seller-shell) .form-actions {
     margin-top: 24px;
     padding-top: 20px;
-    border-top: 1px solid #e0e7e4;
+    border-top: 1px solid var(--color-border);
   }
 
   :host-context(.seller-shell) .document-checklist {
     align-self: start;
     margin-top: 30px;
     border: 0;
-    border-top: 4px solid #d4a33d;
     padding: 24px;
-    background: #f3f0e8;
+    background: var(--color-surface-muted);
   }
 
   :host-context(.seller-shell) .document-checklist ul {
@@ -104,12 +103,12 @@
   }
 
   :host-context(.seller-shell) .request-list {
-    border-top: 1px solid #cfdbd7;
+    border-top: 1px solid var(--color-border);
   }
 
   :host-context(.seller-shell) .request-item {
     border: 0;
-    border-bottom: 1px solid #dfe7e4;
+    border-bottom: 1px solid var(--color-border);
     border-radius: 0;
     background: transparent;
   }
@@ -128,14 +127,14 @@
   }
 
   :host-context(.seller-shell) .request-item footer {
-    border-top: 1px solid #e3e9e7;
+    border-top: 1px solid var(--color-border);
     padding: 14px 0 22px;
     background: transparent;
   }
 
   :host-context(.seller-shell) :is(.loading-state, .empty-state) {
     border: 0;
-    border-top: 1px solid #cfdbd7;
+    border-top: 1px solid var(--color-border);
     border-radius: 0;
     background: transparent;
   }
@@ -153,7 +152,7 @@
 
   @media (max-width: 720px) {
     :host-context(.seller-shell) .verification-header h1 {
-      font-size: 30px;
+      font-size: var(--text-3xl);
     }
 
     :host-context(.seller-shell) .status-overview {
@@ -192,22 +191,21 @@
   }
 
   :host-context(.seller-shell) .notifications-header h1 {
-    font-size: 36px;
+    font-size: var(--text-4xl);
   }
 
   :host-context(.seller-shell) .inbox-overview {
     min-height: 104px;
     border: 0;
-    border-left: 4px solid #16836d;
     padding: 23px 26px;
-    background: #eaf3f0;
+    background: var(--color-brand-soft);
   }
 
   :host-context(.seller-shell) .overview-icon {
     width: 42px;
     height: 42px;
     border: 0;
-    color: #17685d;
+    color: var(--color-success-text);
   }
 
   :host-context(.seller-shell) .inbox-tabs {
@@ -224,8 +222,8 @@
 
   :host-context(.seller-shell) .notification-inbox > header {
     min-height: 58px;
-    border-top: 1px solid #cfdbd7;
-    border-bottom: 1px solid #cfdbd7;
+    border-top: 1px solid var(--color-border);
+    border-bottom: 1px solid var(--color-border);
     padding: 16px 0;
   }
 
@@ -237,13 +235,12 @@
     grid-template-columns: 28px minmax(0, 1fr);
     gap: 14px;
     padding: 22px 18px;
-    border-bottom-color: #dfe7e4;
     background: var(--ui-surface);
   }
 
   :host-context(.seller-shell) .notification-item.unread {
     box-shadow: none;
-    background: #eaf3f0;
+    background: var(--color-brand-soft);
   }
 
   :host-context(.seller-shell) .notification-icon {
@@ -251,7 +248,7 @@
     height: 24px;
     align-self: start;
     border: 0;
-    color: var(--ui-brand);
+    color: var(--color-brand-text);
   }
 
   :host-context(.seller-shell) .notification-title {
@@ -284,25 +281,25 @@
   :host-context(.seller-shell) .open-button,
   :host-context(.seller-shell) .read-button {
     min-height: 44px;
-    font-weight: 650;
+    font-weight: var(--weight-semibold);
   }
 
   :host-context(.seller-shell) .read-button {
     width: 44px;
     height: 44px;
     border-color: var(--ui-border);
-    border-radius: 6px;
-    color: var(--ui-brand);
+    border-radius: var(--radius-sm);
+    color: var(--color-brand-text);
     background: transparent;
   }
 
   :host-context(.seller-shell) .empty-inbox {
-    border-bottom: 1px solid #dfe7e4;
+    border-bottom: 1px solid var(--color-border);
   }
 
   @media (max-width: 720px) {
     :host-context(.seller-shell) .notifications-header h1 {
-      font-size: 30px;
+      font-size: var(--text-3xl);
     }
 
     :host-context(.seller-shell) .inbox-overview {
@@ -324,13 +321,13 @@
     }
 
     :host-context(.seller-shell) .notification-inbox > header h2 {
-      font-size: 20px;
+      font-size: var(--text-xl);
       line-height: 1.4;
     }
 
     :host-context(.seller-shell) .notification-inbox > header > span {
       flex-shrink: 0;
-      font-size: 12px;
+      font-size: var(--text-xs);
     }
 
     :host-context(.seller-shell) .notification-content {
@@ -348,26 +345,26 @@
     }
 
     :host-context(.seller-shell) .notification-category {
-      font-size: 12px;
-      font-weight: 600;
+      font-size: var(--text-xs);
+      font-weight: var(--weight-semibold);
       line-height: 24px;
       color: var(--ui-text-secondary);
     }
 
     :host-context(.seller-shell) .notification-title strong {
-      font-size: 16px;
+      font-size: var(--text-base);
       line-height: 1.45;
     }
 
     :host-context(.seller-shell) .notification-time {
       margin-top: 5px;
-      font-size: 12px;
+      font-size: var(--text-xs);
     }
 
     :host-context(.seller-shell) .notification-content > p {
       grid-column: 1 / -1;
       margin-top: 12px;
-      font-size: 14px;
+      font-size: var(--text-md);
       line-height: 1.6;
       overflow-wrap: anywhere;
     }
@@ -378,7 +375,7 @@
     }
 
     :host-context(.seller-shell) .open-button {
-      font-size: 13px;
+      font-size: var(--text-sm);
     }
   }
 }
@@ -392,16 +389,16 @@
   :host-context(.seller-shell) .access-heading {
     margin-top: 34px;
     padding-bottom: 26px;
-    border-bottom: 1px solid #cfdbd7;
+    border-bottom: 1px solid var(--color-border);
   }
 
   :host-context(.seller-shell) .access-heading h1 {
-    font-size: 36px;
+    font-size: var(--text-4xl);
   }
 
   :host-context(.seller-shell) .access-heading > p:last-child {
     max-width: 650px;
-    font-size: 17px;
+    font-size: var(--text-lg);
   }
 
   :host-context(.seller-shell) .access-form {
@@ -414,15 +411,13 @@
     :is(.completion-state, .dev-preview, .missing-token, .confirmation-copy) {
     max-width: 650px;
     border: 0;
-    border-left: 4px solid #16836d;
     border-radius: 0;
     padding: 22px;
-    background: #eaf3f0;
+    background: var(--color-brand-soft);
   }
 
   :host-context(.seller-shell) .dev-preview {
-    border-left-color: #d4a33d;
-    background: #f5f2e9;
+    background: var(--color-surface-muted);
   }
 
   :host-context(.seller-shell) .primary-button.full {
@@ -432,7 +427,7 @@
 
   @media (max-width: 720px) {
     :host-context(.seller-shell) .access-heading h1 {
-      font-size: 30px;
+      font-size: var(--text-3xl);
     }
 
     :host-context(.seller-shell) .primary-button.full {

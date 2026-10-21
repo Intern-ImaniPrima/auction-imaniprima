@@ -12,8 +12,11 @@ export interface SellerAssetMatch {
   categoryMatches: boolean;
   specificationsMatch: boolean;
   scheduleMatches: boolean;
+  /** The listing pool holds at least the minimum units the buyer asked for. */
+  quantityMatches: boolean;
   eligible: boolean;
   issues: string[];
+  unmatchedLabels: string[];
 }
 
 function comparableText(value: unknown): string {
@@ -65,11 +68,12 @@ export function evaluateSellerAssetMatch(
   availabilities: Availability[],
 ): SellerAssetMatch {
   const issues: string[] = [];
-  const categoryMatches = request.categoryId
-    ? asset.categoryId === request.categoryId
-    : asset.assetType === request.requestType;
+  // The backend rejects bids on uncategorized (legacy) requests, so no listing can match them.
+  const categoryMatches = Boolean(request.categoryId) && asset.categoryId === request.categoryId;
 
-  if (!categoryMatches) {
+  if (!request.categoryId) {
+    issues.push('Kebutuhan buyer belum memiliki kategori.');
+  } else if (!categoryMatches) {
     issues.push('Kategori listing berbeda dari kebutuhan buyer.');
   }
 
@@ -82,11 +86,18 @@ export function evaluateSellerAssetMatch(
   });
   const specificationsMatch = unmatchedAttributes.length === 0;
 
+  const unmatchedLabels = unmatchedAttributes.map(
+    (value) => value.categoryAttribute?.label || 'atribut wajib',
+  );
   if (!specificationsMatch) {
-    const labels = unmatchedAttributes.map(
-      (value) => value.categoryAttribute?.label || 'atribut wajib',
-    );
-    issues.push(`Spesifikasi belum cocok: ${labels.join(', ')}.`);
+    issues.push(`Spesifikasi belum cocok: ${unmatchedLabels.join(', ')}.`);
+  }
+
+  const stock = asset.totalQuantity ?? 1;
+  const required = request.quantity ?? 1;
+  const quantityMatches = stock >= required;
+  if (!quantityMatches) {
+    issues.push(`Stok listing ${stock} unit, buyer membutuhkan minimal ${required} unit.`);
   }
 
   const scheduleMatches = availabilities.some((availability) =>
@@ -102,7 +113,9 @@ export function evaluateSellerAssetMatch(
     categoryMatches,
     specificationsMatch,
     scheduleMatches,
-    eligible: categoryMatches && asset.status === 'ACTIVE',
+    quantityMatches,
+    eligible: categoryMatches && quantityMatches && ['ACTIVE', 'INVENTORY'].includes(asset.status),
     issues,
+    unmatchedLabels,
   };
 }

@@ -1,6 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   LucideArrowDownUp,
   LucideArrowRight,
@@ -16,6 +16,7 @@ import {
 } from '@lucide/angular';
 
 import { ApiClientService } from '../../core/api-client.service';
+import { authReturnUrl } from '../../core/auth-return-url';
 import { reportNavigationFailure } from '../../core/navigation-result';
 import { SessionService } from '../../core/session.service';
 import { PasswordRequirements } from '../../shared/password-requirements/password-requirements';
@@ -51,6 +52,7 @@ type AuthView = 'login' | 'register';
 export class AuthPage implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   readonly api = inject(ApiClientService);
   readonly session = inject(SessionService);
 
@@ -118,7 +120,13 @@ export class AuthPage implements OnInit {
           return;
         }
         this.loginForm.reset();
-        reportNavigationFailure(this.router.navigateByUrl(this.session.homeRoute()), () => {
+        const target = data.user.mfaEnrollmentRequired
+          ? this.session.homeRoute()
+          : authReturnUrl(
+              this.route.snapshot.queryParamMap.get('returnUrl'),
+              this.session.homeRoute(),
+            );
+        reportNavigationFailure(this.router.navigateByUrl(target), () => {
           this.error.set(
             'Anda sudah masuk, tetapi halaman tujuan belum terbuka. Muat ulang halaman.',
           );

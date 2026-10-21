@@ -1,7 +1,6 @@
 <div class="finance-page" [class.load-failed]="loadFailed()">
   <header class="finance-header">
     <div>
-      <p class="eyebrow">Keuangan</p>
       <h1>Wallet dan pembayaran</h1>
       <p>Kelola saldo dan selesaikan pembayaran pesanan dari satu tempat.</p>
     </div>
@@ -35,7 +34,7 @@
         <span>Saldo tersedia</span>
         <strong>
           <small>{{ currencyLabel(wallet()?.currency) }}</small>
-          {{ wallet()?.balance || 0 | number: '1.0-0' }}
+          {{ wallet()?.balance || 0 | number: '1.0-2' }}
         </strong>
       </div>
 
@@ -43,8 +42,7 @@
         <div>
           <span>Tagihan menunggu</span>
           <strong>
-            {{ currencyLabel(wallet()?.currency) }}
-            {{ totalPendingAmount() | number: '1.0-0' }}
+            {{ totalPendingAmount() | money: wallet()?.currency }}
           </strong>
         </div>
         <div>
@@ -67,7 +65,7 @@
         <div class="quick-amounts" aria-label="Pilihan nominal cepat">
           @for (amount of [500000, 1000000, 2000000]; track amount) {
             <button type="button" (click)="chooseTopUpAmount(amount)">
-              Rp {{ amount | number: '1.0-0' }}
+              {{ amount | money }}
             </button>
           }
         </div>
@@ -109,7 +107,6 @@
   <section class="bills-section" aria-labelledby="pending-bills-title">
     <header class="section-heading">
       <div>
-        <p>Perlu diselesaikan</p>
         <h2 id="pending-bills-title">Tagihan tertunda</h2>
       </div>
       <span> {{ pendingAuctionOrders().length + pendingRentals().length }} tagihan </span>
@@ -129,7 +126,7 @@
                 <span class="payment-status"><i></i>{{ statusLabel(order.status) }}</span>
               </div>
               <p>
-                Pesanan #{{ shortReference(order.id) }}
+                Pesanan <span class="ref-code">#{{ shortReference(order.id) }}</span>
                 <span aria-hidden="true">&middot;</span>
                 {{ orderTypeLabel(order.orderType) }}
               </p>
@@ -137,7 +134,7 @@
             <div class="bill-amount">
               <span>Total pembayaran</span>
               <strong>
-                {{ currencyLabel(order.currency) }} {{ order.amount | number: '1.0-0' }}
+                {{ order.amount | money: order.currency }}
               </strong>
             </div>
             <button
@@ -164,7 +161,7 @@
                 <span class="payment-status"><i></i>{{ statusLabel(rental.status) }}</span>
               </div>
               <p>
-                Pesanan #{{ shortReference(rental.id) }}
+                Pesanan <span class="ref-code">#{{ shortReference(rental.id) }}</span>
                 @if (rental.vendor?.name || rental.asset?.owner?.name) {
                   <span aria-hidden="true">&middot;</span>
                   {{ rental.vendor?.name || rental.asset?.owner?.name }}
@@ -174,8 +171,7 @@
             <div class="bill-amount">
               <span>Total pembayaran</span>
               <strong>
-                {{ currencyLabel(rental.currency) }}
-                {{ rental.priceAmount | number: '1.0-0' }}
+                {{ rental.priceAmount | money: rental.currency }}
               </strong>
             </div>
             <button
@@ -204,7 +200,6 @@
   <section class="history-section" aria-labelledby="finance-history-title">
     <header class="history-header">
       <div>
-        <p>Aktivitas</p>
         <h2 id="finance-history-title">Riwayat keuangan</h2>
       </div>
       <div class="history-tabs" role="tablist" aria-label="Jenis riwayat">
@@ -245,7 +240,9 @@
               <tr [class.highlighted]="isPaymentHighlighted(payment)">
                 <td data-label="Transaksi">
                   <strong>{{ paymentTargetLabel(payment.targetType) }}</strong>
-                  <span>#{{ shortReference(payment.orderId || payment.rentalOrderId) }}</span>
+                  <span class="ref-code"
+                    >#{{ shortReference(payment.orderId || payment.rentalOrderId) }}</span
+                  >
                 </td>
                 <td data-label="Status">
                   <span class="history-status" [attr.data-status]="statusClass(payment.status)">
@@ -257,7 +254,7 @@
                 </td>
                 <td data-label="Nominal" class="align-right">
                   <strong>
-                    {{ currencyLabel(payment.currency) }} {{ payment.amount | number: '1.0-0' }}
+                    {{ payment.amount | money: payment.currency }}
                   </strong>
                 </td>
               </tr>
@@ -292,8 +289,7 @@
                   {{ transaction.createdAt | date: 'dd MMM yyyy, HH:mm' }}
                 </td>
                 <td data-label="Saldo akhir">
-                  {{ currencyLabel(transaction.currency) }}
-                  {{ transaction.balanceAfter | number: '1.0-0' }}
+                  {{ transaction.balanceAfter | money: transaction.currency }}
                 </td>
                 <td
                   data-label="Perubahan"
@@ -302,8 +298,7 @@
                 >
                   <strong>
                     {{ transaction.type === 'PAYMENT' ? '-' : '+'
-                    }}{{ currencyLabel(transaction.currency) }}
-                    {{ transaction.amount | number: '1.0-0' }}
+                    }}{{ transaction.amount | money: transaction.currency }}
                   </strong>
                 </td>
               </tr>
@@ -330,9 +325,11 @@
       >
         <header class="drawer-header">
           <div>
-            <span class="drawer-eyebrow">Tinjauan pembayaran</span>
             <h2>{{ payable.title }}</h2>
-            <p>{{ payable.subtitle }} #{{ shortReference(payable.targetId) }}</p>
+            <p>
+              {{ payable.subtitle }}
+              <span class="ref-code">#{{ shortReference(payable.targetId) }}</span>
+            </p>
           </div>
           <button type="button" class="icon-button" title="Tutup" (click)="closeReview()">
             <svg lucideX size="18"></svg>
@@ -342,7 +339,7 @@
         <div class="drawer-amount">
           <span>Total yang dibayar</span>
           <strong>
-            {{ currencyLabel(payable.currency) }} {{ payable.amount | number: '1.0-0' }}
+            {{ payable.amount | money: payable.currency }}
           </strong>
           <small><i></i>{{ statusLabel(payable.status) }}</small>
         </div>
@@ -371,14 +368,13 @@
             <span>Saldo wallet</span>
             <strong>
               {{ currencyLabel(wallet()?.currency || payable.currency) }}
-              {{ wallet()?.balance || 0 | number: '1.0-0' }}
+              {{ wallet()?.balance || 0 | number: '1.0-2' }}
             </strong>
           </div>
           <div>
             <span>Saldo setelah bayar</span>
             <strong>
-              {{ currencyLabel(payable.currency) }}
-              {{ selectedBalanceAfter() || 0 | number: '1.0-0' }}
+              {{ selectedBalanceAfter() || 0 | money: payable.currency }}
             </strong>
           </div>
         </section>
@@ -388,8 +384,7 @@
             <div>
               <strong>Saldo belum cukup</strong>
               <span>
-                Tambahkan {{ currencyLabel(payable.currency) }}
-                {{ selectedShortfall() | number: '1.0-0' }} untuk melanjutkan.
+                Tambahkan {{ selectedShortfall() | money: payable.currency }} untuk melanjutkan.
               </span>
             </div>
             <button type="button" (click)="prepareShortfallTopUp()">Siapkan isi saldo</button>

@@ -1,15 +1,15 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
+  LucideCircleX,
   LucideAlertCircle,
   LucideArrowRight,
   LucideCheck,
   LucideCheckCircle2,
   LucideChevronLeft,
-  LucideClock3,
   LucideFileText,
   LucidePlus,
   LucideRefreshCw,
@@ -31,40 +31,58 @@ import {
   Bid,
   Category,
   CategoryAttribute,
+  OrderStatus,
   RequestedAttributeValue,
   ServiceRequest,
   ServiceRequestStatus,
 } from '../../core/models';
 import { activeCategoryAttributes as selectActiveCategoryAttributes } from '../../core/category-attributes';
+import {
+  attributeOptionLabel,
+  locationAttributeFallback,
+  isPrimaryLocationAttribute,
+} from '../../core/category-attributes';
 import { BuyerRequestCard } from './buyer-request-card/buyer-request-card';
 import { AddressPicker } from '../../shared/address-picker/address-picker';
 import { DateTimeField } from '../../shared/date-time-field/date-time-field';
 import { RegionAddress, regionAddressLabel } from '../../core/region-address';
+import { serviceDurationLabel } from '../../core/service-pricing';
+import { quantityRangeLabel } from '../../core/rental-capacity';
+import { BookingRangePipe } from '../../shared/booking-range.pipe';
+import {
+  nextWibMinute,
+  parseWibDateTime,
+  shiftWibMinute,
+  wibDateTime,
+} from '../../core/wib-date-time';
+
+import { MoneyPipe } from '../../shared/money.pipe';
+import { MoneyInputDirective } from '../../shared/money-input.directive';
 
 type RequestFilter = 'ALL' | 'ACTIVE' | 'HISTORY' | 'BIDDING' | 'SELECTED' | ServiceRequestStatus;
 
 type RequestSort = 'UPDATED_DESC' | 'SERVICE_ASC' | 'BUDGET_DESC';
 
 function toLocalDateTime(date: Date): string {
-  const pad = (value: number) => String(value).padStart(2, '0');
-
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return wibDateTime(date);
 }
 
 function localDateTime(daysFromNow: number, hour: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + daysFromNow);
-  date.setHours(hour, 0, 0, 0);
-  return toLocalDateTime(date);
+  const day = wibDateTime(Date.now() + daysFromNow * 86400000).slice(0, 10);
+  return `${day}T${String(hour).padStart(2, '0')}:00`;
 }
 
 @Component({
   selector: 'app-buyer-requests-page',
   imports: [
+    LucideCircleX,
+    MoneyPipe,
+    MoneyInputDirective,
     AddressPicker,
+    BookingRangePipe,
     DateTimeField,
     DatePipe,
-    DecimalPipe,
+
     ReactiveFormsModule,
     RouterLink,
     BuyerRequestCard,
@@ -73,7 +91,7 @@ function localDateTime(daysFromNow: number, hour: number): string {
     LucideCheck,
     LucideCheckCircle2,
     LucideChevronLeft,
-    LucideClock3,
+
     LucideFileText,
     LucidePlus,
     LucideRefreshCw,
@@ -82,9 +100,26 @@ function localDateTime(daysFromNow: number, hour: number): string {
     LucideX,
   ],
   templateUrl: './buyer-requests-page.html',
-  styleUrls: ['./buyer-requests-page.scss', './buyer-requests-mobile.scss'],
+  styleUrls: [
+    './buyer-requests-page.scss',
+    './buyer-requests-mobile.scss',
+    './buyer-requests-create.scss',
+    './buyer-requests-dialogs.scss',
+  ],
 })
 export class BuyerRequestsPage implements OnInit, OnDestroy {
+  readonly serviceDurationLabel = serviceDurationLabel;
+  readonly wibDateTime = wibDateTime;
+  readonly shiftWibMinute = shiftWibMinute;
+  readonly parseWibDateTime = parseWibDateTime;
+  isoFromWib(value: string): string | null {
+    const date = parseWibDateTime(value);
+    return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+  }
+  futureServiceMin(): string {
+    return nextWibMinute();
+  }
+  readonly attributeOptionLabel = attributeOptionLabel;
   readonly address = signal<RegionAddress | null>(null);
   readonly addressEdited = signal(false);
   readonly hasDestination = signal(false);
@@ -150,6 +185,11 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   readonly cancelRequestConfirmationId = signal<string | null>(null);
   readonly cancelAuctionConfirmationId = signal<string | null>(null);
   readonly activeCategoryAttributes = selectActiveCategoryAttributes;
+  requestInputAttributes(category: Category): CategoryAttribute[] {
+    return this.activeCategoryAttributes(category).filter(
+      (attribute) => !isPrimaryLocationAttribute(category, attribute),
+    );
+  }
 
   readonly requestForm = this.fb.nonNullable.group({
     categoryId: ['', Validators.required],
@@ -160,6 +200,15 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     startAt: [localDateTime(4, 9), Validators.required],
     endAt: [localDateTime(4, 17), Validators.required],
     maxBudget: [0, [Validators.required, Validators.min(1)]],
+    quantity: [
+      1,
+      [Validators.required, Validators.min(1), Validators.max(10000), Validators.pattern(/^\d+$/)],
+    ],
+    maxQuantity: this.fb.control<number | null>(null, [
+      Validators.min(1),
+      Validators.max(10000),
+      Validators.pattern(/^\d+$/),
+    ]),
     currency: ['IDR', [Validators.required, Validators.minLength(3), Validators.maxLength(3)]],
   });
 
@@ -310,6 +359,8 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
       startAt: localDateTime(4, 9),
       endAt: localDateTime(4, 17),
       maxBudget: 0,
+      quantity: 1,
+      maxQuantity: null,
       currency: 'IDR',
     });
     this.selectedCategoryId.set('');
@@ -344,7 +395,14 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   }
 
   attributeValue(attributeId: string): unknown {
-    return this.attributeValues()[attributeId];
+    return (
+      this.attributeValues()[attributeId] ??
+      locationAttributeFallback(
+        this.selectedCategory(),
+        attributeId,
+        this.address() ? regionAddressLabel(this.address()!) : '',
+      )
+    );
   }
 
   attributeOptions(attribute: CategoryAttribute): string[] {
@@ -392,8 +450,8 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     if (this.requestForm.invalid || !category || !this.dynamicAttributesValid(category)) return;
 
     const value = this.requestForm.getRawValue();
-    const startAt = new Date(value.startAt);
-    const endAt = new Date(value.endAt);
+    const startAt = parseWibDateTime(value.startAt);
+    const endAt = parseWibDateTime(value.endAt);
 
     if (startAt.getTime() <= Date.now()) {
       this.error.set('Jadwal layanan harus dimulai di masa mendatang.');
@@ -432,6 +490,9 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
         startAt: startAt.toISOString(),
         endAt: endAt.toISOString(),
         maxBudget: value.maxBudget,
+        quantity: value.quantity,
+        maxQuantity:
+          value.maxQuantity && value.maxQuantity > value.quantity ? value.maxQuantity : null,
         currency: value.currency.toUpperCase(),
         status: 'DRAFT',
         requestedAttributeValues,
@@ -480,10 +541,12 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     }
 
     const serviceStart = new Date(request.startAt).getTime();
-    const auctionStart = new Date(Date.now() - 60_000);
-    const preferredEnd = Math.min(Date.now() + 48 * 3_600_000, serviceStart - 24 * 3_600_000);
-    const fallbackEnd = serviceStart - 15 * 60_000;
-    const auctionEnd = new Date(preferredEnd > Date.now() ? preferredEnd : fallbackEnd);
+    const auctionStart = new Date();
+    const preferredEnd = Math.min(
+      Date.now() + 48 * 3_600_000,
+      Date.now() + (serviceStart - Date.now()) / 2,
+    );
+    const auctionEnd = new Date(Math.floor(preferredEnd / 60000) * 60000);
 
     if (auctionEnd.getTime() <= Date.now()) {
       this.error.set('Jadwal layanan terlalu dekat untuk membuka periode penawaran baru.');
@@ -515,8 +578,8 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     if (!request || this.auctionForm.invalid || this.action()) return;
 
     const value = this.auctionForm.getRawValue();
-    const startAt = new Date(value.startAt);
-    const endAt = new Date(value.endAt);
+    const startAt = parseWibDateTime(value.startAt);
+    const endAt = parseWibDateTime(value.endAt);
     const serviceStart = new Date(request.startAt);
 
     if (endAt <= startAt) {
@@ -715,6 +778,16 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     return labels[status];
   }
 
+  orderStatusLabel(status: OrderStatus): string {
+    const labels: Record<OrderStatus, string> = {
+      PENDING_PAYMENT: 'Menunggu pembayaran',
+      CONFIRMED: 'Pesanan dikonfirmasi',
+      COMPLETED: 'Pesanan selesai',
+      CANCELLED: 'Pesanan dibatalkan',
+    };
+    return labels[status];
+  }
+
   requestStatusLabel(status: ServiceRequestStatus): string {
     const labels: Record<ServiceRequestStatus, string> = {
       DRAFT: 'Draft',
@@ -747,15 +820,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
     if (value && typeof value === 'object') return JSON.stringify(value);
     if (typeof value === 'string') {
-      const labels: Record<string, string> = {
-        STANDARD: 'Standar',
-        SECURE: 'Aman',
-        PRIORITY: 'Prioritas',
-        NEW: 'Baru',
-        GOOD: 'Baik',
-        FAIR: 'Cukup',
-      };
-      return labels[value] || value.replaceAll('_', ' ');
+      return attributeOptionLabel(value, attribute.categoryAttribute?.options);
     }
     return String(value ?? '-');
   }
@@ -772,6 +837,21 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     return 1;
   }
 
+  readonly quantityRangeLabel = quantityRangeLabel;
+
+  quantityRangeValid(): boolean {
+    const { quantity, maxQuantity } = this.requestForm.controls;
+    return (
+      quantity.valid &&
+      maxQuantity.valid &&
+      (maxQuantity.value === null || maxQuantity.value >= quantity.value)
+    );
+  }
+
+  scheduleStarted(request: ServiceRequest): boolean {
+    return new Date(request.startAt).getTime() <= Date.now();
+  }
+
   savingsFromBudget(bid: Bid, request: ServiceRequest): number | null {
     if (!request.maxBudget) return null;
     return request.maxBudget - bid.amount;
@@ -786,7 +866,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     const category = this.selectedCategory();
     if (!category) return [];
 
-    return this.activeCategoryAttributes(category)
+    return this.requestInputAttributes(category)
       .filter((attribute) => this.attributeValue(attribute.id) !== undefined)
       .map((attribute) => ({
         label: attribute.label,
@@ -862,12 +942,25 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     controls.categoryId.markAsTouched();
     controls.title.markAsTouched();
     controls.description.markAsTouched();
+    if (
+      category &&
+      this.activeCategoryAttributes(category).some(
+        (attribute) => attribute.isRequired && isPrimaryLocationAttribute(category, attribute),
+      ) &&
+      !this.address()
+    ) {
+      this.error.set('Lengkapi lokasi pelaksanaan dari provinsi hingga alamat jalan.');
+      return false;
+    }
 
+    controls.quantity.markAsTouched();
+    controls.maxQuantity.markAsTouched();
     return Boolean(
       category &&
       controls.categoryId.valid &&
       controls.title.valid &&
       controls.description.valid &&
+      this.quantityRangeValid() &&
       this.dynamicAttributesValid(category),
     );
   }
@@ -889,8 +982,8 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
       return false;
     }
 
-    const startAt = new Date(controls.startAt.value);
-    const endAt = new Date(controls.endAt.value);
+    const startAt = parseWibDateTime(controls.startAt.value);
+    const endAt = parseWibDateTime(controls.endAt.value);
     if (startAt.getTime() <= Date.now()) {
       this.error.set('Jadwal layanan harus dimulai di masa mendatang.');
       return false;

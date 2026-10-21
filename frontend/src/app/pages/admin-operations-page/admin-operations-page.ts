@@ -97,6 +97,8 @@ import {
 } from './admin-audit-read-model';
 import { AdminStorageState, storageErrorMessage } from './admin-storage-state';
 
+import { MoneyPipe } from '../../shared/money.pipe';
+
 type AdminSection = 'overview' | 'orders' | 'finance' | 'activity' | 'storage';
 type StorageAction = 'preview' | 'cleanup';
 type StorageModeFilter = StorageCleanupMode | '';
@@ -128,6 +130,7 @@ const STORAGE_POLL_INTERVAL_MS = 5_000;
   selector: 'app-admin-operations-page',
   providers: [AdminStorageState],
   imports: [
+    MoneyPipe,
     DatePipe,
     DecimalPipe,
     RouterLink,
@@ -504,7 +507,7 @@ export class AdminOperationsPage implements OnInit {
       .subscribe(() => this.refreshRunningStorage());
   }
 
-  load(successMessage = 'Data operasional berhasil diperbarui.'): void {
+  load(successMessage: string | null = null): void {
     this.notice.set(null);
     this.error.set(null);
 
@@ -542,7 +545,7 @@ export class AdminOperationsPage implements OnInit {
         this.verifications.set(result.verifications.items);
         this.walletTransactions.set(result.walletTransactions.items);
         this.notifications.set(result.notifications.items);
-        this.notice.set(successMessage);
+        if (successMessage) this.notice.set(successMessage);
         this.loading.set(false);
       },
       error: () => {
@@ -1519,8 +1522,8 @@ export class AdminOperationsPage implements OnInit {
   closeAuction(auction: Auction): void {
     this.runAction({
       actionKey: `auction-close-${auction.id}`,
-      successMessage: `Auction ${auction.id} berhasil ditutup.`,
-      failureMessage: 'Auction tidak dapat ditutup.',
+      successMessage: `Lelang "${auction.title}" ditutup.`,
+      failureMessage: 'Lelang tidak dapat ditutup.',
       demoAction: () => {
         this.store.closeAuction(auction.id);
         return true;
@@ -1532,8 +1535,8 @@ export class AdminOperationsPage implements OnInit {
   cancelOrder(order: Order, reason?: string): void {
     this.runAction({
       actionKey: `order-cancel-${order.id}`,
-      successMessage: `Order auction ${order.id} berhasil dibatalkan.`,
-      failureMessage: 'Order auction tidak dapat dibatalkan.',
+      successMessage: `Pesanan lelang #${order.id.slice(0, 8).toUpperCase()} dibatalkan.`,
+      failureMessage: 'Pesanan lelang tidak dapat dibatalkan.',
       demoAction: () => this.store.cancelAuctionOrder(this.session.user(), order.id),
       apiAction: () => this.adminApi.cancelOrder(order.id, reason),
     });
@@ -1542,8 +1545,8 @@ export class AdminOperationsPage implements OnInit {
   completeOrder(order: Order, completionNote: string): void {
     this.runAction({
       actionKey: `order-complete-${order.id}`,
-      successMessage: `Order auction ${order.id} berhasil diselesaikan.`,
-      failureMessage: 'Order auction tidak dapat diselesaikan.',
+      successMessage: `Pesanan lelang #${order.id.slice(0, 8).toUpperCase()} diselesaikan.`,
+      failureMessage: 'Pesanan lelang tidak dapat diselesaikan.',
       demoAction: () =>
         this.store.completeAuctionOrder(this.session.user(), order.id, completionNote),
       apiAction: () => this.adminApi.completeOrder(order.id, completionNote),
@@ -1553,7 +1556,7 @@ export class AdminOperationsPage implements OnInit {
   cancelRental(rental: RentalOrder, reason?: string): void {
     this.runAction({
       actionKey: `rental-cancel-${rental.id}`,
-      successMessage: `Sewa langsung ${rental.id} berhasil dibatalkan.`,
+      successMessage: `Sewa langsung #${rental.id.slice(0, 8).toUpperCase()} dibatalkan.`,
       failureMessage: 'Sewa langsung tidak dapat dibatalkan.',
       demoAction: () => this.store.cancelRental(rental.id),
       apiAction: () => this.adminApi.cancelRental(rental.id, reason),
@@ -1563,7 +1566,7 @@ export class AdminOperationsPage implements OnInit {
   completeRental(rental: RentalOrder, completionNote: string): void {
     this.runAction({
       actionKey: `rental-complete-${rental.id}`,
-      successMessage: `Sewa langsung ${rental.id} berhasil diselesaikan.`,
+      successMessage: `Sewa langsung #${rental.id.slice(0, 8).toUpperCase()} diselesaikan.`,
       failureMessage: 'Sewa langsung tidak dapat diselesaikan.',
       demoAction: () =>
         this.store.completeRentalOrder(this.session.user(), rental.id, completionNote),

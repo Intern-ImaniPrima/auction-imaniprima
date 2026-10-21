@@ -8,6 +8,7 @@ const ENTITY_TYPES = {
   auth: 'AUTH',
   availabilities: 'AVAILABILITY',
   bids: 'BID',
+  chat: 'CHAT',
   notifications: 'NOTIFICATION',
   orders: 'ORDER',
   payments: 'PAYMENT',
@@ -124,7 +125,7 @@ function buildMetadata(req, responseBody, idempotencyReplayed = false) {
     idempotencyReplayed,
     method: req.method,
     path: req.originalUrl.split('?')[0],
-    requestBody: req.body,
+    requestBody: getPathSegments(req)[0] === 'chat' ? { ...req.body, body: undefined } : req.body,
     responseMessage: responseBody?.message || null
   });
 }

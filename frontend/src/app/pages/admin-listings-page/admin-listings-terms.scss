@@ -12,12 +12,12 @@
   grid-template-columns: 28px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
-  border-top: 1px solid #e5e9ef;
+  border-top: 1px solid var(--color-border);
   padding: 10px 0;
 }
 
 .listing-terms-list li:last-child {
-  border-bottom: 1px solid #e5e9ef;
+  border-bottom: 1px solid var(--color-border);
 }
 
 .listing-terms-list li > span {
@@ -26,15 +26,15 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #edf7f5;
-  color: #0f766e;
-  font-size: 12px;
-  font-weight: 850;
+  background: var(--color-surface-muted);
+  color: var(--color-success-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
 }
 
 .listing-terms-list p {
   margin: 0;
-  color: #344054;
-  font-size: 14px;
+  color: var(--color-text);
+  font-size: var(--text-md);
   line-height: 1.55;
 }

@@ -1,0 +1,216 @@
+<div class="member-page">
+  @if (loading() && !profile()) {
+    <section class="profile-hero skeleton" aria-label="Memuat profil">
+      <div class="hero-band"></div>
+      <div class="hero-body"><span class="avatar"></span></div>
+    </section>
+  }
+  @if (error()) {
+    <div class="empty" role="alert">
+      <h2>Profil tidak tersedia</h2>
+      <p>{{ error() }}</p>
+      <button type="button" (click)="reload()">Coba lagi</button>
+    </div>
+  }
+  @if (profile(); as profile) {
+    <section class="profile-hero" aria-labelledby="member-name">
+      <div class="hero-band"></div>
+      <div class="hero-body">
+        <span class="avatar" aria-hidden="true">{{ initials(profile.member.name) }}</span>
+        <div class="identity">
+          <h1 id="member-name">{{ profile.member.name }}</h1>
+          <p class="identity-meta">
+            <span class="role-chip">{{
+              profile.member.role === 'VENDOR' ? 'Seller' : 'Buyer'
+            }}</span>
+            @if (profile.member.verified) {
+              <span class="verified"><svg lucideBadgeCheck size="16"></svg>Terverifikasi</span>
+            } @else {
+              <span class="unverified">Belum terverifikasi</span>
+            }
+          </p>
+        </div>
+        <app-member-actions
+          [memberId]="profile.member.id"
+          [role]="profile.member.role"
+          [showProfile]="false"
+        />
+      </div>
+
+      <dl class="hero-facts">
+        <div>
+          <dt>Bergabung</dt>
+          <dd>{{ profile.member.joinedAt | date: 'MMMM y' }}</dd>
+        </div>
+        <div>
+          <dt>Lama di marketplace</dt>
+          <dd>{{ memberSince(profile.member.joinedAt) }}</dd>
+        </div>
+        @if (profile.member.role === 'VENDOR') {
+          <div>
+            <dt>Listing tayang</dt>
+            <dd>{{ profile.listings.meta.total }}</dd>
+          </div>
+        }
+      </dl>
+    </section>
+
+    @if (isOwnProfile(profile.member.id)) {
+      <section class="account-menu" aria-labelledby="account-menu-title">
+        <h2 id="account-menu-title">Akun saya</h2>
+        <ul>
+          @for (item of accountMenu(profile.member.role); track item.route) {
+            <li>
+              <a [routerLink]="item.route">
+                <span class="menu-icon">
+                  @switch (item.icon) {
+                    @case ('orders') {
+                      <svg lucideClipboardList size="20"></svg>
+                    }
+                    @case ('requests') {
+                      <svg lucideGavel size="20"></svg>
+                    }
+                    @case ('listings') {
+                      <svg lucideBoxes size="20"></svg>
+                    }
+                    @case ('dashboard') {
+                      <svg lucideLayoutGrid size="20"></svg>
+                    }
+                    @case ('wallet') {
+                      <svg lucideWalletCards size="20"></svg>
+                    }
+                    @case ('chat') {
+                      <svg lucideMessageCircle size="20"></svg>
+                    }
+                    @case ('notifications') {
+                      <svg lucideBell size="20"></svg>
+                    }
+                    @case ('verification') {
+                      <svg lucideShieldCheck size="20"></svg>
+                    }
+                    @case ('email') {
+                      <svg lucideMailCheck size="20"></svg>
+                    }
+                    @default {
+                      <svg lucideLock size="20"></svg>
+                    }
+                  }
+                </span>
+                <span class="menu-copy">
+                  <strong>{{ item.label }}</strong>
+                  <small>{{ item.hint }}</small>
+                </span>
+                <svg class="menu-chevron" lucideChevronRight size="18"></svg>
+              </a>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    @if (profile.member.role === 'VENDOR') {
+      <section class="catalog" aria-labelledby="catalog-title">
+        <div class="catalog-heading">
+          <h2 id="catalog-title">
+            Listing <span>{{ profile.listings.meta.total }}</span>
+          </h2>
+          <form class="search" (submit)="search($event)">
+            <input
+              type="search"
+              aria-label="Cari listing di toko"
+              placeholder="Cari di toko ini"
+              [value]="query()"
+              (input)="setQuery($event)"
+              maxlength="120"
+            /><button aria-label="Cari" title="Cari"><svg lucideSearch size="18"></svg></button>
+          </form>
+        </div>
+        @if (!loading() && !profile.listings.items.length) {
+          <div class="empty">
+            <svg lucideStore size="32"></svg>
+            <h3>Belum ada listing yang ditampilkan</h3>
+          </div>
+        }
+        <div class="listing-grid">
+          @for (listing of profile.listings.items; track listing.id) {
+            <article class="listing">
+              <a
+                [routerLink]="
+                  session.hasRole('BUYER')
+                    ? ['/rentals', listing.id]
+                    : session.user().id === profile.member.id
+                      ? ['/assets', listing.id]
+                      : null
+                "
+                [attr.aria-label]="listing.name"
+              >
+                <div class="image">
+                  @if (listing.image) {
+                    <img [src]="listing.image" [alt]="listing.name" loading="lazy" />
+                  } @else {
+                    <svg lucideBoxes size="32"></svg>
+                  }
+                </div>
+                <div class="listing-copy">
+                  <small>{{ listing.category }}</small>
+                  <h3>{{ listing.name }}</h3>
+                  @if (listing.price !== null) {
+                    <p class="price">
+                      {{ listing.price | money: listing.currency }}
+                      <span>/ {{ unit(listing.durationUnit) }}</span>
+                    </p>
+                  }
+                  <p class="availability" [class.closed]="!listing.hasAvailability">
+                    {{ listing.hasAvailability ? 'Jadwal tersedia' : 'Jadwal belum tersedia' }}
+                  </p>
+                </div>
+              </a>
+            </article>
+          }
+        </div>
+        @if (profile.listings.meta.totalPages > 1) {
+          <nav class="pagination" aria-label="Halaman listing">
+            <button
+              type="button"
+              aria-label="Sebelumnya"
+              (click)="turnPage(page() - 1)"
+              [disabled]="page() <= 1 || loading()"
+            >
+              <svg lucideChevronLeft size="18"></svg></button
+            ><span>{{ page() }} / {{ profile.listings.meta.totalPages }}</span
+            ><button
+              type="button"
+              aria-label="Selanjutnya"
+              (click)="turnPage(page() + 1)"
+              [disabled]="page() >= profile.listings.meta.totalPages || loading()"
+            >
+              <svg lucideChevronRight size="18"></svg>
+            </button>
+          </nav>
+        }
+      </section>
+    } @else if (!isOwnProfile(profile.member.id)) {
+      <section class="about-member" aria-labelledby="about-title">
+        <h2 id="about-title">Tentang buyer</h2>
+        <ul>
+          <li>
+            <svg lucideBadgeCheck size="18"></svg>
+            {{
+              profile.member.verified
+                ? 'Identitas sudah diverifikasi oleh admin marketplace.'
+                : 'Identitas belum diverifikasi.'
+            }}
+          </li>
+          <li>
+            <svg lucideCalendarDays size="18"></svg>
+            Bergabung sejak {{ profile.member.joinedAt | date: 'd MMMM y' }}.
+          </li>
+          <li>
+            <svg lucideMessageCircle size="18"></svg>
+            Gunakan chat untuk menanyakan detail kebutuhan sebelum menawar.
+          </li>
+        </ul>
+      </section>
+    }
+  }
+</div>

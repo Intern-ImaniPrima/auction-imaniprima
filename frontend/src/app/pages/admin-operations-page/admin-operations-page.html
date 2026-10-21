@@ -1,7 +1,6 @@
 <div class="page admin-operations-page">
   <header class="page-header">
     <div>
-      <p class="page-kicker">Admin</p>
       <h1 class="page-title">Pusat Operasional</h1>
       <p class="page-subtitle">
         Pantau transaksi marketplace, antrean verifikasi, aktivitas, dan kesehatan penyimpanan.
@@ -10,10 +9,6 @@
   </header>
 
   <nav class="operations-navigation" aria-label="Area operasional">
-    <div class="operations-navigation-copy">
-      <strong>Area kerja</strong>
-      <span>Pilih data yang ingin ditinjau</span>
-    </div>
     <div class="section-tabs" role="tablist">
       <button
         type="button"
@@ -87,63 +82,24 @@
     }
 
     @if (activeSection() === 'overview') {
-      <section class="operations-brief" aria-label="Briefing operasional admin">
-        <div class="operations-priority">
-          <p>Antrean hari ini</p>
-          <div class="operations-priority-heading">
-            <strong>{{ priorityWorkCount() }}</strong>
-            <span>item membutuhkan tindak lanjut</span>
-          </div>
-          <p class="operations-priority-copy">
-            Selesaikan keputusan akun dan supply lebih dahulu, kemudian lanjutkan transaksi yang
-            masih tertahan.
-          </p>
-
-          <div class="operations-priority-links">
-            <a routerLink="/admin/verifications">
-              <span><svg lucideShieldCheck size="17"></svg> Verifikasi akun</span>
-              <strong>{{ pendingVerifications() }}</strong>
-            </a>
-            <a routerLink="/admin/listings">
-              <span><svg lucideBoxes size="17"></svg> Review listing</span>
-              <strong>{{ pendingListings() }}</strong>
-            </a>
-            <button type="button" (click)="setSection('orders')">
-              <span><svg lucideGavel size="17"></svg> Transaksi diproses</span>
-              <strong>{{ pendingFulfillment() }}</strong>
-            </button>
-          </div>
-        </div>
-
-        <div class="operations-pulse">
-          <header>
-            <div>
-              <p>Aliran marketplace</p>
-              <h2>Kondisi operasional terbaru</h2>
-            </div>
-            <span><i aria-hidden="true"></i> Data terbaru</span>
-          </header>
-
-          <dl>
-            <div>
-              <dt>Lelang aktif</dt>
-              <dd>{{ openAuctions() }}</dd>
-            </div>
-            <div>
-              <dt>Notifikasi baru</dt>
-              <dd>{{ unreadNotifications() }}</dd>
-            </div>
-            <div class="operations-money">
-              <dt>Pembayaran berhasil</dt>
-              <dd>Rp{{ successfulPaymentAmount() | number: '1.0-0' }}</dd>
-            </div>
-            <div class="operations-money">
-              <dt>Top up wallet</dt>
-              <dd>Rp{{ topUpAmount() | number: '1.0-0' }}</dd>
-            </div>
-          </dl>
-        </div>
-      </section>
+      <nav class="operations-priority-links" aria-label="Perlu tindakan">
+        <a routerLink="/admin/verifications" [class.attention]="pendingVerifications() > 0">
+          <span><svg lucideShieldCheck size="17"></svg> Verifikasi akun</span>
+          <strong>{{ pendingVerifications() }}</strong>
+        </a>
+        <a routerLink="/admin/listings" [class.attention]="pendingListings() > 0">
+          <span><svg lucideBoxes size="17"></svg> Review listing</span>
+          <strong>{{ pendingListings() }}</strong>
+        </a>
+        <button
+          type="button"
+          [class.attention]="pendingFulfillment() > 0"
+          (click)="setSection('orders')"
+        >
+          <span><svg lucideGavel size="17"></svg> Transaksi diproses</span>
+          <strong>{{ pendingFulfillment() }}</strong>
+        </button>
+      </nav>
     }
   }
 
@@ -151,7 +107,7 @@
     <section class="grid two operations-overview-grid operations-overview-primary">
       <article class="panel operations-queue-panel">
         <div class="panel-header">
-          <h2 class="panel-title">Antrean Operasional</h2>
+          <h2 class="panel-title">Volume marketplace</h2>
           <svg lucideShieldCheck size="18"></svg>
         </div>
         <div class="panel-body queue-list">
@@ -199,7 +155,7 @@
                     <span>{{ displayUser(bid.bidderId, bid.bidder?.name) }}</span>
                   </td>
                   <td data-label="Nominal">
-                    <span>{{ bid.currency }} {{ bid.amount | number: '1.0-0' }}</span>
+                    <span>{{ bid.amount | money: bid.currency }}</span>
                   </td>
                   <td data-label="Status">
                     <span
@@ -225,7 +181,7 @@
             <h2 class="panel-title">Antrean Verifikasi</h2>
             <p class="panel-caption">Pengajuan identitas dan legalitas yang menunggu keputusan.</p>
           </div>
-          <a class="btn secondary" routerLink="/admin/verifications"> Buka antrean </a>
+          <a class="panel-link" routerLink="/admin/verifications">Buka antrean</a>
         </div>
         <div class="table-wrap">
           <table class="data-table compact overview-table">
@@ -290,7 +246,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (auction of auctions(); track auction.id) {
+              @for (auction of auctions().slice(0, 8); track auction.id) {
                 <tr>
                   <td data-label="Lelang">
                     <strong>{{ auction.title }}</strong>
@@ -333,6 +289,12 @@
             </tbody>
           </table>
         </div>
+        @if (auctions().length > 8) {
+          <footer class="panel-more">
+            <span>Menampilkan 8 dari {{ auctions().length }} lelang</span>
+            <button type="button" (click)="setSection('orders')">Buka marketplace</button>
+          </footer>
+        }
       </article>
     </section>
   }
@@ -341,7 +303,6 @@
     <section class="market-workspace" [attr.aria-busy]="marketLoading()">
       <header class="market-intro">
         <div class="market-intro-copy">
-          <p>Pengawasan transaksi</p>
           <h2>Jaga pembayaran dan pemenuhan tetap bergerak</h2>
           <span>
             Telusuri transaksi Sewa Langsung dan Lelang Balik, lalu buka detail sebelum mengambil
@@ -473,7 +434,6 @@
             <article class="panel market-panel">
               <div class="panel-header market-panel-header">
                 <div>
-                  <p class="page-kicker">Lelang Balik</p>
                   <h2 class="panel-title">Pesanan hasil penawaran seller</h2>
                 </div>
                 <span class="market-count">{{ orderMeta().total }} transaksi</span>
@@ -508,7 +468,7 @@
                             {{ displayUser(order.vendorId, order.vendor?.name) }}
                           </td>
                           <td data-label="Nilai">
-                            {{ order.currency }} {{ order.amount | number: '1.0-0' }}
+                            {{ order.amount | money: order.currency }}
                           </td>
                           <td data-label="Status">
                             <div class="market-status-cell">
@@ -602,7 +562,6 @@
             <article class="panel market-panel">
               <div class="panel-header market-panel-header">
                 <div>
-                  <p class="page-kicker">Sewa Langsung</p>
                   <h2 class="panel-title">Pesanan dari ketersediaan listing</h2>
                 </div>
                 <span class="market-count">{{ rentalMeta().total }} transaksi</span>
@@ -637,7 +596,7 @@
                             {{ displayUser(rental.vendorId, rental.vendor?.name) }}
                           </td>
                           <td data-label="Nilai">
-                            {{ rental.currency }} {{ rental.priceAmount | number: '1.0-0' }}
+                            {{ rental.priceAmount | money: rental.currency }}
                           </td>
                           <td data-label="Status">
                             <div class="market-status-cell">
@@ -738,7 +697,6 @@
     <section class="finance-workspace">
       <header class="finance-intro">
         <div>
-          <p class="page-kicker">Rekonsiliasi internal</p>
           <h2>Arus pembayaran marketplace</h2>
           <span>
             Cocokkan pembayaran transaksi dengan mutasi wallet dan bukti yang diterbitkan sistem.
@@ -749,22 +707,22 @@
       <div class="finance-summary" aria-label="Ringkasan keuangan">
         <div class="finance-summary-primary">
           <span>Pembayaran berhasil</span>
-          <strong>Rp{{ successfulPaymentAmount() | number: '1.0-0' }}</strong>
+          <strong>{{ successfulPaymentAmount() | money }}</strong>
           <small>{{ successfulPaymentCount() }} transaksi tercatat</small>
         </div>
         <div>
           <span>Menunggu pencatatan</span>
-          <strong>Rp{{ pendingPaymentAmount() | number: '1.0-0' }}</strong>
+          <strong>{{ pendingPaymentAmount() | money }}</strong>
           <small>{{ pendingPaymentCount() }} transaksi</small>
         </div>
         <div>
           <span>Top up wallet</span>
-          <strong>Rp{{ topUpAmount() | number: '1.0-0' }}</strong>
+          <strong>{{ topUpAmount() | money }}</strong>
           <small>Saldo masuk</small>
         </div>
         <div>
           <span>Pembayaran wallet</span>
-          <strong>Rp{{ walletPaymentAmount() | number: '1.0-0' }}</strong>
+          <strong>{{ walletPaymentAmount() | money }}</strong>
           <small>Saldo terpakai</small>
         </div>
       </div>
@@ -772,7 +730,6 @@
       <article class="panel settlement-panel" [attr.aria-busy]="settlementLoading()">
         <div class="panel-header settlement-header">
           <div>
-            <p class="page-kicker">Antrean konfirmasi</p>
             <h2 class="panel-title">Transaksi menunggu pembayaran</h2>
             <p class="panel-caption">
               Konfirmasi hanya dapat dilakukan untuk transaksi yang masih aktif dan belum memiliki
@@ -843,7 +800,7 @@
                 </div>
                 <div class="settlement-amount">
                   <span>Nilai transaksi</span>
-                  <strong>{{ target.currency }} {{ target.amount | number: '1.0-0' }}</strong>
+                  <strong>{{ target.amount | money: target.currency }}</strong>
                 </div>
                 <button
                   type="button"
@@ -869,7 +826,6 @@
       <article class="panel finance-ledger-panel">
         <div class="panel-header finance-panel-header">
           <div>
-            <p class="page-kicker">Register pembayaran</p>
             <h2 class="panel-title">Pembayaran transaksi</h2>
             <p class="panel-caption">{{ payments().length }} catatan terbaru dari backend</p>
           </div>
@@ -915,7 +871,7 @@
                       <span>{{ paymentTargetLabel(payment.targetType) }}</span>
                     </td>
                     <td data-label="Nominal" class="finance-amount">
-                      {{ payment.currency }} {{ payment.amount | number: '1.0-0' }}
+                      {{ payment.amount | money: payment.currency }}
                     </td>
                     <td data-label="Status">
                       <div class="finance-status-cell">
@@ -946,7 +902,6 @@
       <article class="panel finance-ledger-panel">
         <div class="panel-header finance-panel-header">
           <div>
-            <p class="page-kicker">Buku mutasi</p>
             <h2 class="panel-title">Aktivitas wallet terbaru</h2>
             <p class="panel-caption">Saldo sebelum dan sesudah setiap mutasi</p>
           </div>
@@ -994,11 +949,11 @@
                       class="wallet-movement"
                       [class.is-debit]="transaction.type === 'PAYMENT'"
                     >
-                      {{ walletAmountPrefix(transaction.type) }}{{ transaction.currency }}
-                      {{ transaction.amount | number: '1.0-0' }}
+                      {{ walletAmountPrefix(transaction.type)
+                      }}{{ transaction.amount | money: transaction.currency }}
                     </td>
                     <td data-label="Saldo akhir" class="finance-amount">
-                      {{ transaction.currency }} {{ transaction.balanceAfter | number: '1.0-0' }}
+                      {{ transaction.balanceAfter | money: transaction.currency }}
                     </td>
                     <td data-label="Status">
                       <span
@@ -1040,7 +995,6 @@
       <section class="activity-workspace">
         <header class="activity-intro">
           <div>
-            <p class="page-kicker">Tata kelola</p>
             <h2>Riwayat aktivitas sistem</h2>
             <p>Telusuri keputusan dan perubahan penting di seluruh alur marketplace.</p>
           </div>
@@ -1279,7 +1233,6 @@
     } @else if (storageDiagnostics(); as diagnostics) {
       <header class="storage-intro">
         <div class="storage-intro-copy">
-          <p class="page-kicker">Operasional berkas</p>
           <h2>Integritas penyimpanan</h2>
           <p>
             Periksa file marketplace, temukan referensi bermasalah, lalu tinjau cleanup per area.
@@ -1349,7 +1302,6 @@
         <section class="storage-alerts" aria-labelledby="storage-alert-title">
           <div class="storage-section-heading">
             <div>
-              <p>Perlu ditinjau</p>
               <h2 id="storage-alert-title">Temuan integritas</h2>
             </div>
             <span>{{ diagnostics.alerts.length }} temuan</span>
@@ -1419,7 +1371,6 @@
           <article class="panel integrity-panel">
             <div class="panel-header">
               <div>
-                <p class="panel-eyebrow">Integritas namespace</p>
                 <h2 class="panel-title">{{ storageNamespaceLabel(selectedStorageNamespace()) }}</h2>
               </div>
               <span
@@ -1496,7 +1447,6 @@
           <article class="panel cleanup-panel">
             <div class="panel-header">
               <div>
-                <p class="panel-eyebrow">Cleanup manual</p>
                 <h2 class="panel-title">Pratinjau sebelum menghapus</h2>
               </div>
               <span
@@ -1633,7 +1583,6 @@
       <section class="panel history-panel">
         <div class="history-header">
           <div>
-            <p class="panel-eyebrow">Audit operasional</p>
             <h2>Riwayat cleanup {{ storageNamespaceLabel(selectedStorageNamespace()) }}</h2>
           </div>
           <div class="history-filters">
@@ -1792,7 +1741,6 @@
     >
       <header>
         <div>
-          <p class="page-kicker">Detail aktivitas</p>
           <h2 id="audit-dialog-title">{{ auditActivityTitle(auditLog.action) }}</h2>
           <code>{{ auditLog.id }}</code>
         </div>
@@ -1952,7 +1900,7 @@
           </div>
           <div>
             <dt>Nominal</dt>
-            <dd>{{ settlement.currency }} {{ settlement.amount | number: '1.0-0' }}</dd>
+            <dd>{{ settlement.amount | money: settlement.currency }}</dd>
           </div>
         </dl>
 

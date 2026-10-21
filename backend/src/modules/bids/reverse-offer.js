@@ -29,6 +29,9 @@ function compareOfferAttributes(asset, request) {
     return {
       categoryAttributeId: required.categoryAttributeId,
       label: required.categoryAttribute?.label || 'Spesifikasi',
+      ...(required.categoryAttribute?.options
+        ? { options: JSON.parse(JSON.stringify(required.categoryAttribute.options)) }
+        : {}),
       requested: required.value,
       offered: offered?.value ?? null,
       needsReview: !matches
@@ -47,17 +50,30 @@ function resolveOfferSchedule(payload, auction) {
   const startAt = payload.offeredStartAt || request?.startAt;
   const endAt = payload.offeredEndAt || request?.endAt;
   if (!startAt || !endAt) return null;
-  if (startAt >= endAt) throw new HttpError(400, 'Proposed end must be after start');
-  if (payload.offeredStartAt && (startAt < auction.endAt || startAt <= new Date())) {
-    throw new HttpError(400, 'Proposed service must start after the bidding deadline and in the future');
+  if (!Number.isFinite(+startAt) || !Number.isFinite(+endAt) || startAt >= endAt) {
+    throw new HttpError(400, 'Proposed end must be after start');
+  }
+  if (startAt <= new Date() || startAt < auction.endAt) {
+    throw new HttpError(
+      400,
+      'Proposed service must start at or after the bidding deadline and in the future'
+    );
   }
   return { startAt, endAt };
 }
 
-function buildOfferSnapshot(asset, request) {
+function buildOfferSnapshot(asset, request, quantity = 1) {
   if (!asset || !request) return null;
   const attributes = compareOfferAttributes(asset, request);
-  return { version: 1, listingName: asset.name, baseLocation: asset.baseLocation, attributes };
+  return {
+    version: 1,
+    listingName: asset.name,
+    baseLocation: asset.baseLocation,
+    quantity,
+    requestedQuantity: request.quantity ?? 1,
+    requestedMaxQuantity: request.maxQuantity ?? request.quantity ?? 1,
+    attributes
+  };
 }
 
 module.exports = { buildOfferSnapshot, compareOfferAttributes, resolveOfferSchedule };

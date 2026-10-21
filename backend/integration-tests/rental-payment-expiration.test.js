@@ -11,6 +11,7 @@ jest.mock('../src/modules/marketplace-config/marketplace-config.service', () => 
 }));
 
 const prisma = require('../src/config/prisma');
+const { assignFixtureRoles } = require('./support/fixture-roles');
 const { PAYMENT_TARGET_TYPES } = require('../src/constants/payments');
 const ROLES = require('../src/constants/roles');
 const paymentService = require('../src/modules/payments/payment.service');
@@ -158,6 +159,10 @@ describe('PostgreSQL rental payment expiration', () => {
         }))
       ]
     });
+    await assignFixtureRoles(prisma, [
+      ...fixture.buyerIds.map((id) => [id, 'BUYER']),
+      [fixture.sellerId, 'VENDOR']
+    ]);
 
     await prisma.asset.create({
       data: {
@@ -548,7 +553,7 @@ describe('PostgreSQL rental payment expiration', () => {
     ).rejects.toThrow('payment receipt is immutable once created');
   });
 
-  it('cancels a confirmed rental, releases availability, and preserves successful payment history', async () => {
+  it('rejects paid cancellation and preserves payment, reservation and receipt', async () => {
     const rental = await createRental(0);
     await paymentService.create(
       buyerAuth(0),
@@ -560,9 +565,11 @@ describe('PostgreSQL rental payment expiration', () => {
       crypto.randomUUID()
     );
 
-    await rentalService.cancel(rental.id, buyerAuth(0), {
-      reason: 'Kebutuhan penggunaan aset dibatalkan setelah pembayaran.'
-    });
+    await expect(
+      rentalService.cancel(rental.id, buyerAuth(0), {
+        reason: 'Kebutuhan penggunaan aset dibatalkan setelah pembayaran.'
+      })
+    ).rejects.toMatchObject({ statusCode: 409 });
 
     const [persistedRental, payment, availability, wallet, cancellationTimeline, notifications] =
       await Promise.all([
@@ -586,24 +593,18 @@ describe('PostgreSQL rental payment expiration', () => {
       ]);
 
     expect(persistedRental).toMatchObject({
-      status: 'CANCELLED',
+      status: 'CONFIRMED',
       confirmedAt: expect.any(Date),
-      cancelledAt: expect.any(Date)
+      cancelledAt: null
     });
     expect(payment).toMatchObject({
       status: 'SUCCEEDED',
       receiptNumber: expect.stringMatching(/^SIM-/)
     });
-    expect(availability.status).toBe('AVAILABLE');
+    expect(availability.status).toBe('RESERVED');
     expect(Number(wallet.balance)).toBe(375000);
-    expect(cancellationTimeline).toMatchObject({
-      fromStatus: 'CONFIRMED',
-      toStatus: 'CANCELLED',
-      metadata: expect.objectContaining({
-        availabilityReleased: true
-      })
-    });
-    expect(notifications).toHaveLength(2);
+    expect(cancellationTimeline).toBeNull();
+    expect(notifications).toHaveLength(0);
     await expect(
       paymentService.getReceipt(PAYMENT_TARGET_TYPES.RENTAL_ORDER, rental.id, sellerAuth)
     ).resolves.toEqual(payment.receiptSnapshot);

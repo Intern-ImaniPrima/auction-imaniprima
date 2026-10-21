@@ -1,0 +1,205 @@
+// Design tokens: the single source for colour, type, spacing, radius and elevation.
+// Semantic names describe intent; pages should use these instead of raw values.
+// Contrast of each text token was measured against page, surface and brand-soft backgrounds
+// (all >= 4.5:1 for normal text).
+
+:root {
+  color-scheme: light;
+  // Neutrals
+  --color-page: #f5f7f6;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f1f5f3;
+  --color-border: #dde5e2;
+  --color-border-strong: #c3cfcb;
+  --color-text: #142421;
+  --color-text-secondary: #526963;
+  --color-text-inverse: #ffffff;
+  --color-text-inverse-muted: #c9d9d5;
+
+  // Brand: teal leads, amber is the single accent for attention
+  --color-brand: #305e63;
+  --color-brand-strong: #244a4e;
+  --color-brand-soft: #e4efec;
+  // Opaque hover on brand surfaces (brand mixed with 8% white), 5.9:1 against white text
+  --color-brand-hover: #416b6f;
+  // Seller/Admin sidebar: a near-black teal so the workspace reads as a separate frame
+  --color-sidebar: #16292c;
+  --color-sidebar-hover: #213b3f;
+  --color-sidebar-active: var(--color-brand);
+  --color-accent: #ffa809;
+  --color-accent-soft: #fff4dc;
+  --color-accent-text: #8a5300;
+  --color-accent-on-brand: #ffd27a;
+  // Text placed on the amber accent stays dark in both themes
+  --color-on-accent: #142421;
+
+  // Status (text colours are AA on their soft backgrounds and on surface)
+  --color-success-text: #0b7a5f;
+  --color-success-soft: #e3f2ec;
+  --color-warning-text: #8a5300;
+  --color-warning-soft: #fff4dc;
+  --color-danger: #b42318;
+  --color-danger-text: #a12a22;
+  --color-danger-soft: #fdecea;
+  --color-info-text: #305e63;
+  --color-info-soft: #e4efec;
+  // Role tokens: brand colour used as text, solid status fills and status borders
+  --color-brand-text: #305e63;
+  --color-success: #0b7a5f;
+  --color-success-border: #9ed8c7;
+  --color-warning-border: #ead195;
+  --color-danger-border: #efbcb7;
+  --color-notice-text: #285d89;
+  --color-notice-soft: #e8f0f8;
+  --color-accent-hover: #ce7000;
+  // Completed workflow steps
+  --color-highlight: #ddf247;
+  --color-highlight-soft: #eef8c8;
+  --color-highlight-border: #a3e635;
+  --color-highlight-text: #43520a;
+  // Light status text placed on the dark sidebar or brand surfaces
+  --color-danger-on-dark: #ffb4ad;
+  --color-success-on-dark: #92e2c7;
+
+  // Focus ring: brand teal stays >= 3:1 against page and surface
+  --focus-ring: 0 0 0 3px rgb(48 94 99 / 35%);
+  --focus-outline: 2px solid var(--color-brand);
+
+  // Type scale (minimum size is 12px). Body copy is 14px; page titles top out at 32px.
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+  --text-2xl: 24px;
+  --text-3xl: 28px;
+  --text-4xl: 32px;
+  --leading-tight: 1.15;
+  --leading-snug: 1.35;
+  --leading-normal: 1.5;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  // Spacing (4px grid)
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  // Radius: one soft language
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  // Elevation: most surfaces are flat
+  --shadow-raised: 0 1px 2px rgb(20 36 33 / 6%);
+  --shadow-overlay: 0 12px 32px rgb(20 36 33 / 16%);
+
+  // Motion
+  --duration-fast: 120ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+
+  // Layout
+  --content-max: 1280px;
+  --control-height: 40px;
+  --control-height-lg: 48px;
+
+  // Legacy aliases kept so existing pages pick up the token values
+  --ui-brand: var(--color-brand);
+  --ui-brand-deep: var(--color-brand-strong);
+  --ui-tracking: var(--color-success-text);
+  --ui-action: var(--color-accent);
+  --ui-action-hover: var(--color-accent-hover);
+  --ui-cta: var(--color-brand);
+  --ui-cta-hover: var(--color-brand-strong);
+  --ui-cta-text: var(--color-text-inverse);
+  --ui-accent: var(--color-success-text);
+  --ui-accent-deep: var(--color-brand);
+  --ui-accent-soft: var(--color-brand-soft);
+  --ui-warm: var(--color-accent-soft);
+  --ui-mint: var(--color-brand-soft);
+  --ui-muted-mint: var(--color-text-inverse-muted);
+  --ui-page: var(--color-page);
+  --ui-surface: var(--color-surface);
+  --ui-surface-alt: var(--color-surface-muted);
+  --ui-border: var(--color-border);
+  --ui-ink: var(--color-text);
+  --ui-text-secondary: var(--color-text-secondary);
+  --ui-danger: var(--color-danger);
+  --ui-danger-bg: var(--color-danger-soft);
+  --ui-warning-bg: var(--color-warning-soft);
+  --ui-radius-sm: var(--radius-sm);
+  --ui-radius-md: var(--radius-md);
+  --ui-control-height: var(--control-height);
+  --ui-primary-height: var(--control-height-lg);
+}
+
+// Dark theme. <html data-theme> is set before first paint by public/theme-init.js and kept
+// in sync by ThemeService (explicit choice, or the system preference). Screen only: printed
+// receipts keep the light palette.
+@mixin dark-palette {
+  color-scheme: dark;
+  --color-page: #0e1817;
+  --color-surface: #152220;
+  --color-surface-muted: #1b2b29;
+  --color-border: #283b38;
+  --color-border-strong: #55706a;
+  --color-text: #e3eeeb;
+  --color-text-secondary: #a2b7b1;
+  --color-text-inverse: #ffffff;
+  --color-text-inverse-muted: #c9d9d5;
+
+  --color-brand: #2f6466;
+  --color-brand-strong: #285758;
+  --color-brand-soft: #1d3533;
+  --color-brand-hover: #3a7072;
+  --color-brand-text: #8fcfcc;
+  --color-sidebar: #0a1413;
+  --color-sidebar-hover: #16292c;
+  --color-accent: #ffa809;
+  --color-accent-soft: #36290c;
+  --color-accent-text: #f2b65c;
+  --color-accent-on-brand: #ffd27a;
+  --color-accent-hover: #ffbb3d;
+
+  --color-success: #1d7f63;
+  --color-success-text: #6fd2ad;
+  --color-success-soft: #12332a;
+  --color-success-border: #2e6b58;
+  --color-warning-text: #f2b65c;
+  --color-warning-soft: #36290c;
+  --color-warning-border: #6d5524;
+  --color-danger: #c4413a;
+  --color-danger-text: #ff9d93;
+  --color-danger-soft: #3a1a17;
+  --color-danger-border: #6e2f2a;
+  --color-info-text: #8fcfcc;
+  --color-info-soft: #1d3533;
+  --color-notice-text: #9cc3ef;
+  --color-notice-soft: #172738;
+  --color-highlight: #3c4a12;
+  --color-highlight-soft: #262f0e;
+  --color-highlight-border: #7a9a1c;
+  --color-highlight-text: #d4ec6a;
+
+  --focus-ring: 0 0 0 3px rgb(143 207 204 / 40%);
+  --focus-outline: 2px solid var(--color-brand-text);
+  --shadow-raised: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-overlay: 0 12px 32px rgb(0 0 0 / 55%);
+}
+
+@media screen {
+  :root[data-theme='dark'] {
+    @include dark-palette;
+  }
+}

@@ -1,5 +1,5 @@
-import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Injectable, inject, signal } from '@angular/core';
+import { Observable, tap } from 'rxjs';
 
 import {
   Order,
@@ -18,9 +18,16 @@ import { ApiClientService } from './api-client.service';
 })
 export class FinanceApiService {
   private readonly api = inject(ApiClientService);
+  readonly currentWallet = signal<Wallet | null>(null);
+  readonly walletRevision = signal(0);
 
   getWallet(): Observable<Wallet> {
-    return this.api.get<Wallet>('/wallet/me');
+    const revision = this.walletRevision();
+    return this.api.get<Wallet>('/wallet/me').pipe(
+      tap((wallet) => {
+        if (revision === this.walletRevision()) this.publishWallet(wallet);
+      }),
+    );
   }
 
   topUp(
@@ -29,15 +36,17 @@ export class FinanceApiService {
     description?: string,
     idempotencyKey = crypto.randomUUID(),
   ): Observable<Wallet> {
-    return this.api.post<Wallet>(
-      '/wallet/top-ups',
-      {
-        amount,
-        currency,
-        description,
-      },
-      { idempotencyKey },
-    );
+    return this.api
+      .post<Wallet>(
+        '/wallet/top-ups',
+        {
+          amount,
+          currency,
+          description,
+        },
+        { idempotencyKey },
+      )
+      .pipe(tap((wallet) => this.publishWallet(wallet)));
   }
 
   listWalletTransactions(): Observable<PageResult<WalletTransaction>> {
@@ -61,17 +70,34 @@ export class FinanceApiService {
     targetId: string,
     idempotencyKey = crypto.randomUUID(),
   ): Observable<Payment> {
-    return this.api.post<Payment>(
-      '/payments',
-      {
-        targetType,
-        targetId,
-      },
-      { idempotencyKey },
-    );
+    return this.api
+      .post<Payment>(
+        '/payments',
+        {
+          targetType,
+          targetId,
+        },
+        { idempotencyKey },
+      )
+      .pipe(
+        tap(() => {
+          this.currentWallet.set(null);
+          this.walletRevision.update((revision) => revision + 1);
+        }),
+      );
   }
 
   getReceipt(targetType: PaymentTargetType, targetId: string): Observable<PaymentReceipt> {
     return this.api.get<PaymentReceipt>(`/payments/receipts/${targetType}/${targetId}`);
+  }
+
+  private publishWallet(wallet: Wallet): void {
+    const current = this.currentWallet();
+    if (
+      current?.userId === wallet.userId &&
+      Date.parse(current.updatedAt) > Date.parse(wallet.updatedAt)
+    )
+      return;
+    this.currentWallet.set(wallet);
   }
 }

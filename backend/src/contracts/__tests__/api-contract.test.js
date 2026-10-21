@@ -103,6 +103,24 @@ describe('API contract', () => {
 
     expect(idempotentEndpoints.sort()).toEqual(requiredEndpoints.sort());
   });
+  it('declares allocation as Buyer-only read-only preview, not completed group checkout', () => {
+    expect(
+      API_ENDPOINTS.find((endpoint) => endpoint.operationId === 'previewReverseAllocation')
+    ).toMatchObject({
+      method: 'POST',
+      roles: [ROLES.BUYER],
+      successStatus: 200,
+      idempotencyRequired: false,
+      authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY
+    });
+    expect(API_CAPABILITIES.primaryMechanisms.reverseAuction.multiSellerAllocation).toEqual({
+      status: 'PREVIEW_ONLY',
+      maxSelections: 20,
+      canConfirm: false,
+      atomicAward: false,
+      groupPayment: false
+    });
+  });
 
   it('generates one OpenAPI operation for every contract endpoint', () => {
     const document = buildOpenApiDocument();

@@ -1,33 +1,28 @@
-import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import {
-  LucideArrowRight,
-  LucideCalendarDays,
-  LucideCheck,
-  LucideClock3,
-  LucideMapPin,
-} from '@lucide/angular';
+import { LucideArrowRight, LucideCalendarDays, LucideCheck, LucideMapPin } from '@lucide/angular';
 
 import { Auction, Bid, ServiceRequest, ServiceRequestStatus } from '../../../core/models';
+import { MoneyPipe } from '../../../shared/money.pipe';
+import { quantityRangeLabel } from '../../../core/rental-capacity';
 
 @Component({
   selector: 'app-buyer-request-card',
   imports: [
-    CurrencyPipe,
+    MoneyPipe,
     DatePipe,
-    DecimalPipe,
     RouterLink,
     LucideArrowRight,
     LucideCalendarDays,
     LucideCheck,
-    LucideClock3,
     LucideMapPin,
   ],
   templateUrl: './buyer-request-card.html',
-  styleUrls: ['./buyer-request-card.scss', './buyer-request-card-mobile.scss'],
+  styleUrl: './buyer-request-card.scss',
 })
 export class BuyerRequestCard {
+  readonly quantityRangeLabel = quantityRangeLabel;
   readonly request = input.required<ServiceRequest>();
   readonly auction = input<Auction | null>(null);
   readonly bids = input<Bid[]>([]);
@@ -49,8 +44,23 @@ export class BuyerRequestCard {
 
   readonly hasOrder = computed(() => Boolean(this.auction()?.order));
 
+  readonly orderStatus = computed(() => this.auction()?.order?.status || null);
+
+  readonly stateTone = computed(() => {
+    const orderStatus = this.orderStatus();
+    if (orderStatus === 'PENDING_PAYMENT') return 'attention';
+    if (orderStatus === 'CANCELLED' || this.request().status === 'CANCELLED') return 'muted';
+    if (orderStatus || this.request().status === 'CLOSED') return 'success';
+    if (this.request().status === 'DRAFT') return 'muted';
+    return 'info';
+  });
+
   readonly stateLabel = computed(() => {
-    if (this.hasOrder()) return 'Seller dipilih';
+    const orderStatus = this.orderStatus();
+    if (orderStatus === 'PENDING_PAYMENT') return 'Menunggu pembayaran';
+    if (orderStatus === 'CONFIRMED') return 'Pesanan dikonfirmasi';
+    if (orderStatus === 'COMPLETED') return 'Pesanan selesai';
+    if (orderStatus === 'CANCELLED') return 'Pesanan dibatalkan';
     if (this.request().status === 'ON_AUCTION') return 'Menerima bid';
     return this.requestStatusLabel(this.request().status);
   });

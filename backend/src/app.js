@@ -9,7 +9,11 @@ const auditMiddleware = require('./middlewares/audit.middleware');
 const notFoundMiddleware = require('./middlewares/not-found.middleware');
 const errorMiddleware = require('./middlewares/error.middleware');
 const { listingMediaDelivery } = require('./middlewares/listing-media-delivery.middleware');
-const { authRateLimiter, mutationRateLimiter } = require('./middlewares/rate-limit.middleware');
+const {
+  authRateLimiter,
+  sessionRateLimiter,
+  mutationRateLimiter
+} = require('./middlewares/rate-limit.middleware');
 const { requestContextMiddleware } = require('./middlewares/request-context.middleware');
 const requestLoggerMiddleware = require('./middlewares/request-logger.middleware');
 
@@ -26,7 +30,7 @@ app.use(
   cors({
     origin: createOriginPolicy(env).corsOrigin,
     credentials: true,
-    exposedHeaders: ['Idempotency-Replayed', 'X-Request-Id']
+    exposedHeaders: ['Idempotency-Replayed', 'X-Request-Id', 'Retry-After']
   })
 );
 
@@ -37,6 +41,7 @@ if (env.nodeEnv !== 'test') {
 if (env.rateLimitEnabled && env.nodeEnv !== 'test') {
   app.use(mutationRateLimiter);
   app.use('/api/v1/auth', authRateLimiter);
+  app.use('/api/v1/auth', sessionRateLimiter);
 }
 
 app.use(express.json());

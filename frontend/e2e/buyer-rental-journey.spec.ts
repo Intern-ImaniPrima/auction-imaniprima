@@ -197,8 +197,8 @@ test('guest sees authentication before marketplace content', async ({ page }, te
   );
   await expect(page.locator('.sidebar')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
-  await expect(page.locator('body')).toHaveCSS('font-family', /Plus Jakarta Sans Variable/);
-  expect(await page.evaluate(() => document.fonts.check('16px "Plus Jakarta Sans Variable"'))).toBe(
+  await expect(page.locator('body')).toHaveCSS('font-family', /IBM Plex Sans Variable/);
+  expect(await page.evaluate(() => document.fonts.check('16px "IBM Plex Sans Variable"'))).toBe(
     true,
   );
   await expectNoHorizontalOverflow(page);
@@ -247,18 +247,23 @@ test.describe('buyer rental journey', () => {
       await route.fulfill({ response, json: payload });
     });
 
-    await expect(
-      page.getByRole('heading', { name: 'Temukan layanan dan aset yang siap disewa.' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sewa langsung', level: 1 })).toBeVisible();
     await expect(page.getByRole('button', { name: /Semua/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Venue Rental/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Heavy Equipment Rental/ })).toBeVisible();
     await expect(
       page.getByRole('button', { name: /Logistics & Transportation Services/ }),
     ).toBeVisible();
-    await expect(page.locator('article.listing-card')).toHaveCount(8);
-    await expect(page.getByText('Menampilkan 8 dari 12 listing', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Muat 4 listing lagi' })).toBeVisible();
+    // One batch holds 12 listings, so the seeded catalog fits without loading more.
+    await expect(page.locator('article.listing-card')).toHaveCount(12);
+    await expect(
+      page.getByText('Semua 12 listing sudah ditampilkan', { exact: true }),
+    ).toBeVisible();
+    await expect(page.locator('.scroll-sentinel')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /Buat permintaan/ })).toHaveAttribute(
+      'href',
+      '/buyer/requests/new',
+    );
     const listing = page
       .locator('article.listing-card')
       .filter({ hasText: 'Priority Cargo Van Service' });
@@ -286,7 +291,7 @@ test.describe('buyer rental journey', () => {
     await expect(page.locator('article.listing-card')).toHaveCount(3);
 
     await page.getByRole('button', { name: /Semua/ }).click();
-    await expect(page.locator('article.listing-card')).toHaveCount(8);
+    await expect(page.locator('article.listing-card')).toHaveCount(12);
     await expectNoHorizontalOverflow(page);
     await capture(page, testInfo.outputPath('rental-catalog.png'));
 
@@ -308,8 +313,7 @@ test.describe('buyer rental journey', () => {
       page.getByText('Buyer memastikan akses bongkar muat tersedia pada waktu yang dipesan.'),
     ).toBeVisible();
     await expect(page.getByText('Ketentuan platform', { exact: true })).toBeVisible();
-    await page.getByRole('tab', { name: 'Ulasan' }).click();
-    await expect(page.getByText('Belum ada ulasan', { exact: true })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Ulasan' })).toHaveCount(0);
     await page.getByRole('tab', { name: 'Spesifikasi' }).click();
     await expect(page.getByRole('heading', { name: 'Jadwal tersedia' })).toBeVisible();
     await expect(page.getByLabel('Mulai sewa')).toBeVisible();
@@ -425,13 +429,13 @@ test.describe('buyer rental journey', () => {
     const selectedStart = new Date(await page.getByLabel('Mulai sewa').inputValue());
     const selectedEnd = new Date(selectedStart.getTime() + 20 * 60 * 60 * 1000);
     await page.getByLabel('Selesai sewa').fill(toDatetimeLocalValue(selectedEnd));
-    await expect(page.locator('.selected-summary')).toContainText('1 hari x IDR 600.000');
+    await expect(page.locator('.selected-summary')).toContainText('Rp600.000 per hari');
     await page.getByLabel('Catatan untuk seller').fill('Dokumen perlu ditangani dengan hati-hati.');
     await page.getByRole('button', { name: 'Lanjutkan pemesanan' }).click();
 
     await expect(page).toHaveURL(new RegExp(`/checkout/rentals/${JOURNEY_RENTAL_ID}$`));
-    await expect(page.getByRole('heading', { name: 'Pesanan sewa langsung' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Pilih pembayaran' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Detail penggunaan' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Pembayaran', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Bayar sekarang' }).click();
     await page.getByRole('button', { name: 'Konfirmasi dan bayar' }).click();
 

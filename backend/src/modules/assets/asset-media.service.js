@@ -28,6 +28,10 @@ function assertCanManageMedia(asset, auth) {
     throw new HttpError(403, 'Only the listing owner can manage listing media');
   }
 
+  if (asset.status === ASSET_STATUSES.INVENTORY) {
+    throw new HttpError(409, 'Internal inventory does not support public listing photos');
+  }
+
   if (asset.status === ASSET_STATUSES.ARCHIVED) {
     throw new HttpError(409, 'Archived listing media cannot be changed');
   }

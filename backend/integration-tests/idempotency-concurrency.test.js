@@ -10,6 +10,7 @@ jest.mock('../src/modules/marketplace-config/marketplace-config.service', () => 
 }));
 
 const prisma = require('../src/config/prisma');
+const { assignFixtureRoles } = require('./support/fixture-roles');
 const { IDEMPOTENCY_OPERATIONS } = require('../src/constants/idempotency');
 const { PAYMENT_TARGET_TYPES } = require('../src/constants/payments');
 const ROLES = require('../src/constants/roles');
@@ -138,6 +139,10 @@ describe('PostgreSQL idempotency and payment concurrency', () => {
         }
       ]
     });
+    await assignFixtureRoles(prisma, [
+      [fixture.buyerId, 'BUYER'],
+      [fixture.vendorId, 'VENDOR']
+    ]);
 
     await prisma.asset.create({
       data: {

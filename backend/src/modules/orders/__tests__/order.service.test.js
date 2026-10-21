@@ -1,3 +1,13 @@
+// Coalescing is covered by availability-release and real PostgreSQL regression tests.
+jest.mock('../../availabilities/availability-release.service', () => ({
+  releaseAvailability: jest.fn((tx, id) =>
+    tx.assetAvailability.updateMany({
+      where: { id, status: 'RESERVED' },
+      data: { status: 'AVAILABLE' }
+    })
+  )
+}));
+
 jest.mock('../../../config/prisma', () => ({
   $transaction: jest.fn(),
   assetAvailability: {
@@ -22,6 +32,7 @@ const prisma = require('../../../config/prisma');
 const { ORDER_STATUSES, ORDER_TYPES } = require('../../../constants/orders');
 const ROLES = require('../../../constants/roles');
 const orderService = require('../order.service');
+const notificationService = require('../../notifications/notification.service');
 
 const orderId = '11111111-1111-4111-8111-111111111111';
 const auctionId = '22222222-2222-4222-8222-222222222222';
@@ -130,6 +141,84 @@ function createTimelineEvent(overrides = {}) {
 }
 
 describe('Order service', () => {
+  describe('reverse Seller readiness', () => {
+    let notify;
+    beforeEach(() => {
+      notify = jest.spyOn(notificationService, 'createManyForUsers').mockResolvedValue([]);
+    });
+    afterEach(() => notify.mockRestore());
+    it('records readiness once without changing the paid order amount, dates or status', async () => {
+      const existing = createOrder({ orderType: 'REVERSE_AUCTION', status: 'CONFIRMED' });
+      const updated = {
+        ...existing,
+        sellerAcknowledgedAt: new Date(),
+        sellerAcknowledgementNote: 'Unit siap'
+      };
+      prisma.order.findUnique.mockResolvedValueOnce(existing).mockResolvedValueOnce(updated);
+      prisma.order.updateMany.mockResolvedValue({ count: 1 });
+      prisma.orderTimelineEvent.create.mockResolvedValue(
+        createTimelineEvent({ eventType: 'STATUS_CHANGED' })
+      );
+      const result = await orderService.acknowledge(orderId, vendorAuth, { note: 'Unit siap' });
+      expect(result).toMatchObject({
+        status: 'CONFIRMED',
+        amount: 150000,
+        sellerAcknowledgementNote: 'Unit siap'
+      });
+      expect(prisma.order.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { sellerAcknowledgedAt: expect.any(Date), sellerAcknowledgementNote: 'Unit siap' }
+        })
+      );
+      expect(notify).toHaveBeenCalledWith(
+        prisma,
+        expect.arrayContaining([
+          expect.objectContaining({
+            userId: buyerId,
+            type: 'ORDER_ACKNOWLEDGED',
+            referenceType: 'AUCTION_ORDER',
+            referenceId: orderId
+          })
+        ])
+      );
+    });
+    it('does not duplicate events or overwrite the first note on retries', async () => {
+      prisma.order.findUnique.mockResolvedValue(
+        createOrder({
+          orderType: 'REVERSE_AUCTION',
+          status: 'CONFIRMED',
+          sellerAcknowledgedAt: new Date(),
+          sellerAcknowledgementNote: 'First note'
+        })
+      );
+      const result = await orderService.acknowledge(orderId, vendorAuth, { note: 'Different retry' });
+      expect(result.sellerAcknowledgementNote).toBe('First note');
+      expect(prisma.order.updateMany).not.toHaveBeenCalled();
+      expect(prisma.orderTimelineEvent.create).not.toHaveBeenCalled();
+      expect(notify).not.toHaveBeenCalled();
+    });
+    it.each([buyerAuth, adminAuth, { userId: 'other-seller', roles: ['VENDOR'] }])(
+      'rejects an actor other than the assigned Seller',
+      async (actor) => {
+        prisma.order.findUnique.mockResolvedValue(
+          createOrder({ orderType: 'REVERSE_AUCTION', status: 'CONFIRMED' })
+        );
+        await expect(orderService.acknowledge(orderId, actor)).rejects.toMatchObject({ statusCode: 403 });
+        expect(prisma.order.updateMany).not.toHaveBeenCalled();
+      }
+    );
+    it.each(['PENDING_PAYMENT', 'CANCELLED', 'COMPLETED'])('rejects readiness in %s', async (status) => {
+      prisma.order.findUnique.mockResolvedValue(createOrder({ orderType: 'REVERSE_AUCTION', status }));
+      await expect(orderService.acknowledge(orderId, vendorAuth)).rejects.toMatchObject({ statusCode: 409 });
+    });
+    it('does not expand forward auction behavior and enforces the backend note limit', async () => {
+      prisma.order.findUnique.mockResolvedValue(createOrder({ status: 'CONFIRMED' }));
+      await expect(orderService.acknowledge(orderId, vendorAuth)).rejects.toMatchObject({ statusCode: 409 });
+      await expect(
+        orderService.acknowledge(orderId, vendorAuth, { note: 'x'.repeat(501) })
+      ).rejects.toMatchObject({ statusCode: 400 });
+    });
+  });
   beforeEach(() => {
     jest.clearAllMocks();
     prisma.$transaction.mockImplementation(async (operations) => {
@@ -333,52 +422,19 @@ describe('Order service', () => {
     });
   });
 
-  it('cancels a confirmed auction order and releases its reserved availability', async () => {
-    prisma.order.findUnique
-      .mockResolvedValueOnce(
-        createOrder({
-          status: ORDER_STATUSES.CONFIRMED,
-          confirmedAt: new Date('2026-07-01T01:30:00.000Z')
-        })
-      )
-      .mockResolvedValueOnce(
-        createOrder({
-          status: ORDER_STATUSES.CANCELLED,
-          confirmedAt: new Date('2026-07-01T01:30:00.000Z'),
-          cancelledAt: new Date('2026-07-01T02:00:00.000Z')
-        })
+  it.each([buyerAuth, vendorAuth, adminAuth])(
+    'rejects paid cancellation without side effects',
+    async (auth) => {
+      prisma.order.findUnique.mockResolvedValue(createOrder({ status: 'CONFIRMED' }));
+      await expect(orderService.cancel(orderId, auth, { reason: 'Test cancellation' })).rejects.toMatchObject(
+        { statusCode: 409 }
       );
-    prisma.order.updateMany.mockResolvedValue({ count: 1 });
-    prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
-    prisma.notification.create.mockResolvedValue({});
-    prisma.orderTimelineEvent.create.mockResolvedValue({});
-
-    const result = await orderService.cancel(orderId, buyerAuth, {
-      reason: 'Kebutuhan layanan pengiriman dibatalkan.'
-    });
-
-    expect(prisma.order.updateMany).toHaveBeenCalledWith({
-      where: {
-        id: orderId,
-        status: ORDER_STATUSES.CONFIRMED
-      },
-      data: {
-        status: ORDER_STATUSES.CANCELLED,
-        cancelledAt: expect.any(Date)
-      }
-    });
-    expect(prisma.orderTimelineEvent.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        fromStatus: ORDER_STATUSES.CONFIRMED,
-        toStatus: ORDER_STATUSES.CANCELLED,
-        message: expect.stringContaining('setelah konfirmasi')
-      })
-    });
-    expect(result).toMatchObject({
-      status: ORDER_STATUSES.CANCELLED,
-      confirmedAt: new Date('2026-07-01T01:30:00.000Z')
-    });
-  });
+      expect(prisma.order.updateMany).not.toHaveBeenCalled();
+      expect(prisma.assetAvailability.updateMany).not.toHaveBeenCalled();
+      expect(prisma.orderTimelineEvent.create).not.toHaveBeenCalled();
+      expect(prisma.notification.create).not.toHaveBeenCalled();
+    }
+  );
 
   it('requires a cancellation reason for admin actions', async () => {
     prisma.order.findUnique.mockResolvedValue(createOrder());
@@ -432,7 +488,8 @@ describe('Order service', () => {
 
     await expect(orderService.cancel(orderId, buyerAuth)).rejects.toMatchObject({
       statusCode: 409,
-      message: 'Only pending payment or confirmed orders can be cancelled'
+      message:
+        'Hanya pesanan yang belum dibayar dapat dibatalkan. Pesanan berbayar tidak dapat dibatalkan melalui alur ini.'
     });
 
     expect(prisma.assetAvailability.updateMany).not.toHaveBeenCalled();
@@ -453,7 +510,8 @@ describe('Order service', () => {
       })
     ).rejects.toMatchObject({
       statusCode: 409,
-      message: 'Only pending payment or confirmed orders can be cancelled'
+      message:
+        'Hanya pesanan yang belum dibayar dapat dibatalkan. Pesanan berbayar tidak dapat dibatalkan melalui alur ini.'
     });
 
     expect(prisma.order.updateMany).not.toHaveBeenCalled();

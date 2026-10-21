@@ -3,6 +3,45 @@ const { buildOfferSnapshot, resolveOfferSchedule } = require('../reverse-offer')
 const body = { auctionId: '44444444-4444-4444-8444-444444444444', amount: 500 };
 
 describe('Reverse proposal contract', () => {
+  it('rejects expired default dates, not only explicit alternatives', () => {
+    expect(() =>
+      resolveOfferSchedule(
+        {},
+        {
+          auctionType: 'REVERSE',
+          endAt: new Date('2000-01-01'),
+          serviceRequest: { startAt: new Date('2000-01-02'), endAt: new Date('2000-01-03') }
+        }
+      )
+    ).toThrow('future');
+  });
+  it('allows the exact deadline and rejects invalid inherited dates', () => {
+    const startAt = new Date('2099-10-20T02:17:00Z');
+    const endAt = new Date('2099-10-20T10:30:00Z');
+    expect(
+      resolveOfferSchedule({}, { auctionType: 'REVERSE', endAt: startAt, serviceRequest: { startAt, endAt } })
+    ).toEqual({ startAt, endAt });
+    expect(() =>
+      resolveOfferSchedule({}, { auctionType: 'REVERSE', serviceRequest: { startAt: new Date(NaN), endAt } })
+    ).toThrow('after start');
+  });
+  it('freezes option labels with the offer rather than reading later category edits', () => {
+    const options = { values: ['A', 'B'], labels: { A: 'Label saat bid' } };
+    const snapshot = buildOfferSnapshot(
+      { name: 'Resource', attributeValues: [{ categoryAttributeId: 'type', value: 'A' }] },
+      {
+        requestedAttributeValues: [
+          {
+            categoryAttributeId: 'type',
+            value: 'A',
+            categoryAttribute: { options, label: 'Jenis', attributeType: { valueType: 'SINGLE_SELECT' } }
+          }
+        ]
+      }
+    );
+    options.labels.A = 'Label baru';
+    expect(snapshot.attributes[0].options.labels.A).toBe('Label saat bid');
+  });
   it.each([
     { offeredStartAt: '2099-10-20T02:00:00Z' },
     { offeredEndAt: '2099-10-20T10:00:00Z' },

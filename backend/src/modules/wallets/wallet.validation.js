@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { positiveMoneySchema } = require('../../utils/money');
 
 const { WALLET_TRANSACTION_STATUSES, WALLET_TRANSACTION_TYPES } = require('../../constants/wallets');
 
@@ -10,7 +11,7 @@ function normalizeCurrency(value) {
 }
 
 const topUpWalletSchema = z.object({
-  amount: z.coerce.number().positive().max(999999999999.99),
+  amount: positiveMoneySchema,
   currency: z.string().trim().length(3).transform(normalizeCurrency).optional(),
   description: z.string().trim().min(2).max(1000).optional()
 });

@@ -24,6 +24,8 @@ test('wallet visibility follows the real stylesheet on load failure and recovery
     let data: unknown;
     if (path === '/auth/session') {
       data = { user, tokens: { accessToken: 'nonsecret-wallet-fixture', tokenType: 'Bearer' } };
+    } else if (path === '/chat/unread-count') {
+      data = { unread: 0 };
     } else if (path === '/wallet/me') {
       data = wallet;
     } else if (path === '/health') {

@@ -40,6 +40,96 @@ describe('Audit log service', () => {
     jest.clearAllMocks();
   });
 
+  it.each([
+    'mfaCode',
+    'code',
+    'otp',
+    'otpCode',
+    'verificationCode',
+    'recoveryCode',
+    'recoveryCodes',
+    'backupCode',
+    'backupCodes',
+    'totp',
+    'totpCode',
+    'secret',
+    'mfaSecret',
+    'totpSecret',
+    'otpauthUri',
+    'otpauthUrl',
+    'MFA_CODE',
+    'Recovery-Codes',
+    'Authorization',
+    'PASSWORD_HASH',
+    'ACCESS_TOKEN',
+    'refresh_token',
+    'document_number'
+  ])('redacts authentication material under %s without modifying the source', (key) => {
+    const input = { requestBody: { [key]: 'synthetic-sensitive-value', currency: 'IDR' } };
+    expect(auditLogService.sanitizeValue(input)).toEqual({
+      requestBody: { [key]: '[REDACTED]', currency: 'IDR' }
+    });
+    expect(input.requestBody[key]).toBe('synthetic-sensitive-value');
+  });
+
+  it('redacts nested arrays and entire recovery lists while preserving operational metadata', () => {
+    const input = {
+      requestId: 'request-demo',
+      errorCode: 'INVALID_INPUT',
+      recoveryCodesRemaining: 3,
+      entries: [{ code: 'synthetic-otp' }, { recoveryCodes: ['synthetic-backup'] }]
+    };
+    expect(auditLogService.sanitizeValue(input)).toEqual({
+      requestId: 'request-demo',
+      errorCode: 'INVALID_INPUT',
+      recoveryCodesRemaining: 3,
+      entries: [{ code: '[REDACTED]' }, { recoveryCodes: '[REDACTED]' }]
+    });
+    expect(input.entries[0].code).toBe('synthetic-otp');
+  });
+
+  it.each([null, undefined, false, 0, 'public metadata'])('preserves scalar metadata %p', (input) => {
+    expect(auditLogService.sanitizeValue(input)).toBe(input);
+  });
+
+  it('handles prototype-named JSON keys as data without changing the output prototype', () => {
+    const input = JSON.parse('{"__proto__":{"code":"synthetic-otp"},"action":"AUTH_LOGIN"}');
+    const result = auditLogService.sanitizeValue(input);
+    expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+    expect(Object.hasOwn(result, '__proto__')).toBe(true);
+    expect(result.__proto__).toEqual({ code: '[REDACTED]' });
+    expect(result.action).toBe('AUTH_LOGIN');
+  });
+
+  it('redacts old audit records on detail reads without rewriting their stored metadata', async () => {
+    const raw = {
+      ...auditLog,
+      metadata: { requestBody: { mfaCode: 'synthetic-old-otp', code: 'synthetic-old-recovery' } }
+    };
+    prisma.auditLog.findUnique.mockResolvedValue(raw);
+    const result = await auditLogService.getById(raw.id);
+    expect(result.metadata.requestBody).toEqual({ mfaCode: '[REDACTED]', code: '[REDACTED]' });
+    expect(raw.metadata.requestBody.code).toBe('synthetic-old-recovery');
+    expect(prisma.auditLog.create).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('redacts old records on paginated list reads and preserves audit references', async () => {
+    const raw = {
+      ...auditLog,
+      metadata: { recoveryCodes: ['synthetic-old-recovery'], requestId: 'historical-request' }
+    };
+    prisma.$transaction.mockResolvedValue([1, [raw]]);
+    const result = await auditLogService.list({ page: 1, limit: 20 });
+    expect(result.items[0].metadata).toEqual({
+      recoveryCodes: '[REDACTED]',
+      requestId: 'historical-request'
+    });
+    expect(result.items[0].action).toBe(auditLog.action);
+    expect(raw.metadata.recoveryCodes).toEqual(['synthetic-old-recovery']);
+    expect(prisma.auditLog.create).not.toHaveBeenCalled();
+  });
+
   it('creates an audit log with redacted sensitive metadata', async () => {
     prisma.auditLog.create.mockResolvedValue(auditLog);
 

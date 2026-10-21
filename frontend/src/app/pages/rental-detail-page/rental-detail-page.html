@@ -16,19 +16,15 @@
   } @else if (asset(); as listing) {
     <nav class="breadcrumb" aria-label="Breadcrumb">
       <a routerLink="/rentals">Sewa langsung</a>
-      <span>/</span>
+      <svg lucideChevronRight size="14" aria-hidden="true"></svg>
       <a routerLink="/rentals">{{ listing.category?.name || assetTypeLabel(listing.assetType) }}</a>
-      <span>/</span>
+      <svg lucideChevronRight size="14" aria-hidden="true"></svg>
       <strong>{{ listing.name }}</strong>
     </nav>
 
-    <section class="detail-main">
+    <div class="detail-layout">
       <div class="listing-gallery">
-        <div
-          class="listing-visual"
-          [class.has-image]="displayImageUrl()"
-          [attr.data-type]="listing.assetType"
-        >
+        <div class="listing-visual" [class.has-image]="displayImageUrl()">
           @if (displayImageUrl(); as imageUrl) {
             <img
               [src]="imageUrl"
@@ -37,36 +33,18 @@
               (error)="markSelectedImageBroken()"
             />
           } @else {
-            @switch (listing.assetType) {
-              @case ('COURIER_SERVICE') {
-                <svg lucideTruck size="52"></svg>
-              }
-              @case ('WAREHOUSE') {
-                <svg lucideWarehouse size="52"></svg>
-              }
-              @case ('MANPOWER') {
-                <svg lucideUsers size="52"></svg>
-              }
-              @case ('DOCUMENT_HANDLING') {
-                <svg lucideFileText size="52"></svg>
-              }
-              @default {
-                <svg lucideBoxes size="52"></svg>
-              }
-            }
+            <span class="visual-placeholder">
+              <svg lucideImage size="36"></svg>
+              <span>Seller belum menambahkan foto</span>
+            </span>
           }
-
-          <span class="gallery-tag">
-            <span class="gallery-tag-icon"><svg lucideMapPin size="20"></svg></span>
-            {{ listing.category?.name || assetTypeLabel(listing.assetType) }} ·
-            {{ listing.baseLocation }}
-          </span>
 
           @if (galleryMedia().length > 1) {
             <div class="gallery-navigation">
               <button
                 type="button"
                 title="Foto sebelumnya"
+                aria-label="Foto sebelumnya"
                 [disabled]="selectedMediaIndex() === 0"
                 (click)="previousMedia()"
               >
@@ -76,6 +54,7 @@
               <button
                 type="button"
                 title="Foto berikutnya"
+                aria-label="Foto berikutnya"
                 [disabled]="selectedMediaIndex() === galleryMedia().length - 1"
                 (click)="nextMedia()"
               >
@@ -102,7 +81,7 @@
                     (error)="markThumbnailBroken(media)"
                   />
                 } @else {
-                  <svg lucideBoxes size="22"></svg>
+                  <svg lucideImage size="20"></svg>
                 }
               </button>
             }
@@ -110,118 +89,196 @@
         }
       </div>
 
-      <aside class="booking-configurator">
-        <div class="booking-badges">
-          @if (listing.owner?.verificationStatus === 'VERIFIED') {
-            <span class="verified"><i></i>Seller terverifikasi</span>
-          }
-          <span class="response-badge"><i></i>Jadwal diperbarui langsung</span>
-        </div>
-
-        <h1>{{ listing.name }}</h1>
-        <p class="seller-line">
-          {{ listing.owner?.name || 'Seller marketplace' }} · {{ listing.baseLocation }}
-        </p>
+      <aside class="booking-configurator" id="booking-form" aria-label="Pesan listing">
+        <header class="listing-heading">
+          <p class="listing-category">
+            {{ listing.category?.name || assetTypeLabel(listing.assetType) }}
+          </p>
+          <h1>{{ listing.name }}</h1>
+          <p class="location-line">
+            <svg lucideMapPin size="15"></svg>
+            <span>{{ listing.baseLocation }}</span>
+          </p>
+          <app-member-actions
+            [memberId]="listing.ownerId"
+            [listingId]="listing.id"
+            [name]="listing.owner?.name || 'Seller marketplace'"
+            [verified]="listing.owner?.verificationStatus === 'VERIFIED'"
+          />
+        </header>
 
         <div class="price-block">
           <div>
             <span>Tarif mulai</span>
             @if (startingPriceSlot(); as startingSlot) {
               <strong>
-                {{ startingSlot.currency === 'IDR' ? 'Rp' : startingSlot.currency
-                }}{{ startingSlot.priceAmount || 0 | number: '1.0-0' }}
-                <small>/ {{ durationUnitLabel(listing.category?.durationUnit) }}</small>
+                {{ startingSlot.priceAmount || 0 | money: startingSlot.currency }}
+                <small
+                  >per {{ stock() > 1 ? 'unit per ' : ''
+                  }}{{ durationUnitLabel(listing.category?.durationUnit) }}</small
+                >
               </strong>
             } @else {
               <strong>Belum tersedia</strong>
             }
           </div>
-          <span class="slot-count"><i></i>{{ slots().length }} jadwal tersedia</span>
+          <span class="slot-count"
+            >{{ bookableSlots().length }} jadwal tersedia{{
+              stock() > 1 ? ' · ' + stock() + ' unit' : ''
+            }}</span
+          >
         </div>
 
-        <form [formGroup]="form" (ngSubmit)="createBooking()">
+        <form [formGroup]="form" (ngSubmit)="createBooking()" id="booking-form-element">
           <app-availability-calendar
             [slots]="calendarSlots()"
             [startAt]="form.controls.startAt.value"
             [endAt]="form.controls.endAt.value"
             [durationUnit]="listing.category?.durationUnit"
+            [quantity]="stock() > 1 ? quantity() : 1"
             (rangeSelected)="selectCalendarRange($event)"
           />
+          @if (stock() > 1) {
+            <div class="quantity-picker">
+              <label for="booking-quantity">Jumlah unit</label>
+              <div class="quantity-stepper">
+                <button
+                  type="button"
+                  aria-label="Kurangi unit"
+                  [disabled]="quantity() <= 1"
+                  (click)="setQuantity(quantity() - 1)"
+                >
+                  −
+                </button>
+                <input
+                  id="booking-quantity"
+                  type="number"
+                  min="1"
+                  [max]="stock()"
+                  step="1"
+                  inputmode="numeric"
+                  [value]="quantity()"
+                  (change)="setQuantity($any($event.target).value)"
+                />
+                <button
+                  type="button"
+                  aria-label="Tambah unit"
+                  [disabled]="quantity() >= stock()"
+                  (click)="setQuantity(quantity() + 1)"
+                >
+                  +
+                </button>
+              </div>
+              @if (quantityError(); as message) {
+                <small class="field-error" role="alert">{{ message }}</small>
+              } @else if (selectedSlot()) {
+                <small
+                  >{{ freeUnits() }} dari {{ stock() }} unit tersedia sepanjang jadwal yang
+                  dipilih.</small
+                >
+              }
+            </div>
+          }
           @if (selectedSlot()?.operatingHours; as hours) {
             <p class="operating-hours-summary">
-              <strong>Jam operasional</strong>{{ operatingHoursLabel(hours) }}
+              <svg lucideClock size="15"></svg>
+              <span><strong>Jam operasional</strong> {{ operatingHoursLabel(hours) }}</span>
             </p>
           }
-          <div class="booking-range-fields">
-            <app-date-time-field
-              label="Mulai sewa"
-              [minTime]="selectedSlot()?.operatingHours?.opensAt || null"
-              [maxTime]="selectedSlot()?.operatingHours?.closesAt || null"
-              formControlName="startAt"
-              [min]="bookingMin()"
-              [max]="bookingMax()"
-            />
-            <app-date-time-field
-              label="Selesai sewa"
-              [minTime]="selectedSlot()?.operatingHours?.opensAt || null"
-              [maxTime]="selectedSlot()?.operatingHours?.closesAt || null"
-              formControlName="endAt"
-              [min]="bookingMin()"
-              [max]="bookingMax()"
-            />
-          </div>
+          @if (selectedSlot()) {
+            <div class="booking-range-fields">
+              <app-date-time-field
+                label="Mulai sewa"
+                [calendarDate]="true"
+                [allowedTimes]="startTimeOptions()"
+                (dateRequested)="selectDate('start')"
+                [minTime]="selectedSlot()?.operatingHours?.opensAt || null"
+                [maxTime]="selectedSlot()?.operatingHours?.closesAt || null"
+                formControlName="startAt"
+                [min]="bookingMin()"
+                [max]="bookingMax()"
+              />
+              <app-date-time-field
+                label="Selesai sewa"
+                [calendarDate]="true"
+                [allowedTimes]="endTimeOptions()"
+                (dateRequested)="selectDate('end')"
+                [minTime]="selectedSlot()?.operatingHours?.opensAt || null"
+                [maxTime]="selectedSlot()?.operatingHours?.closesAt || null"
+                formControlName="endAt"
+                [min]="bookingMin()"
+                [max]="bookingMax()"
+              />
+            </div>
+          } @else {
+            <div class="booking-unavailable" role="status">
+              <strong>Jadwal belum tersedia</strong>
+              <p>{{ emptyAvailabilityMessage() }}</p>
+              @if (lastPublishedWindow(); as lastWindow) {
+                <small
+                  >Periode terakhir: {{ lastWindow.startAt | date: 'dd MMM y, HH:mm' : '+0700' }} –
+                  {{ lastWindow.endAt | date: 'dd MMM y, HH:mm' : '+0700' }} WIB</small
+                >
+              }
+            </div>
+          }
 
           @if (bookingRangeError()) {
             <small class="field-error">{{ bookingRangeError() }}</small>
           }
 
           @if (bookingEstimate(); as estimate) {
-            <div class="duration-row">
-              <span>Durasi penggunaan</span>
-              <strong>{{ selectedDurationLabel() }}</strong>
-            </div>
-            @if (estimate.durationUnit === 'day') {
-              <p class="booking-note">
-                Tarif harian berlaku per 24 jam. Kelebihan waktu dibulatkan ke hari berikutnya.
-              </p>
-            }
-
             <div class="selected-summary" aria-label="Rincian harga booking">
+              <div>
+                <span>Durasi penggunaan</span>
+                <strong>{{ selectedDurationLabel() }}</strong>
+              </div>
               <div>
                 <span>Tarif sewa</span>
                 <strong>
-                  {{ selectedSlot()?.currency === 'IDR' ? 'Rp' : selectedSlot()?.currency }}
-                  {{ estimate.unitPriceAmount | number: '1.0-0' }} /
+                  {{ estimate.unitPriceAmount | money: selectedSlot()?.currency }} per
+                  {{ stock() > 1 ? 'unit per' : '' }}
                   {{ durationUnitLabel(estimate.durationUnit) }}
                 </strong>
               </div>
               <div>
                 <span>Durasi tertagih</span>
                 <strong>
-                  {{ estimate.billableUnits }} {{ durationUnitLabel(estimate.durationUnit) }} x
-                  {{ selectedSlot()?.currency }}
-                  {{ estimate.unitPriceAmount | number: '1.0-0' }}
+                  {{ estimate.billableUnits }} {{ durationUnitLabel(estimate.durationUnit) }}
+                </strong>
+              </div>
+              @if (stock() > 1) {
+                <div>
+                  <span>Jumlah unit</span>
+                  <strong>{{ estimate.quantity }} unit</strong>
+                </div>
+              }
+              <div class="order-total">
+                <span>Total estimasi</span>
+                <strong>
+                  {{ estimate.totalPriceAmount | money: selectedSlot()?.currency }}
                 </strong>
               </div>
             </div>
-
-            <div class="order-total">
-              <span>Total estimasi</span>
-              <strong>
-                {{ selectedSlot()?.currency === 'IDR' ? 'Rp' : selectedSlot()?.currency }}
-                {{ estimate.totalPriceAmount | number: '1.0-0' }}
-              </strong>
-            </div>
+            @if (estimate.durationUnit === 'day') {
+              <p class="booking-note">
+                Tarif harian berlaku per 24 jam. Kelebihan waktu dibulatkan ke hari berikutnya.
+              </p>
+            } @else if (estimate.durationUnit === 'hour') {
+              <p class="booking-note">
+                Tarif per jam berlaku per 60 menit. Kelebihan waktu dibulatkan ke jam berikutnya.
+              </p>
+            }
           }
 
           <label class="notes-field" for="booking-notes">
-            <span>Catatan untuk seller</span>
+            <span>Catatan untuk seller <small>(opsional)</small></span>
             <textarea
               id="booking-notes"
               formControlName="notes"
               rows="2"
               maxlength="1000"
-              placeholder="Detail kebutuhan tambahan (opsional)"
+              placeholder="Contoh: butuh proyektor dan akses parkir"
             ></textarea>
           </label>
           @if (form.controls.notes.touched && form.controls.notes.hasError('minlength')) {
@@ -237,8 +294,16 @@
 
           <button
             type="submit"
+            class="submit-button"
             aria-label="Lanjutkan pemesanan"
-            [disabled]="booking() || (!createdRentalId() && (!bookingEstimate() || form.invalid))"
+            [disabled]="
+              booking() ||
+              (!createdRentalId() &&
+                (!bookingEstimate() ||
+                  !bookingTimeAllowed() ||
+                  !!quantityError() ||
+                  form.controls.notes.invalid))
+            "
           >
             <span>{{
               booking()
@@ -254,10 +319,8 @@
           </p>
         </form>
       </aside>
-    </section>
 
-    <section class="detail-lower">
-      <main class="listing-information">
+      <section class="listing-information" aria-label="Informasi listing">
         <nav class="detail-tabs" role="tablist" aria-label="Informasi listing">
           <button
             type="button"
@@ -292,17 +355,6 @@
           >
             Ketentuan
           </button>
-          <button
-            type="button"
-            role="tab"
-            id="listing-tab-reviews"
-            aria-controls="listing-panel-reviews"
-            [attr.aria-selected]="activeInformationTab() === 'reviews'"
-            [class.active]="activeInformationTab() === 'reviews'"
-            (click)="selectInformationTab('reviews')"
-          >
-            Ulasan
-          </button>
         </nav>
 
         @switch (activeInformationTab()) {
@@ -314,8 +366,9 @@
               aria-labelledby="listing-tab-summary"
             >
               <h2>Ringkasan layanan</h2>
-              <h3>{{ listing.name }} siap digunakan sesuai jadwal pilihan</h3>
-              <p>{{ listing.description || 'Detail layanan belum ditambahkan oleh seller.' }}</p>
+              <p class="description">
+                {{ listing.description || 'Seller belum menambahkan deskripsi layanan.' }}
+              </p>
 
               <dl class="summary-facts">
                 <div>
@@ -345,37 +398,37 @@
               aria-labelledby="listing-tab-specification"
             >
               <h2>Spesifikasi layanan</h2>
-              <h3>Detail teknis dan cakupan layanan</h3>
+              <p class="description">Detail teknis dan cakupan layanan</p>
 
               @if (listing.attributeValues?.length) {
-                <div class="spec-grid">
+                <dl class="spec-grid">
                   @for (attribute of listing.attributeValues; track attribute.id) {
                     <div class="spec-row">
-                      <span>
+                      <dt>
                         {{ attributeLabel(attribute) }}
                         @if (attribute.categoryAttribute?.isActive === false) {
                           <small class="historical-attribute-badge">Historis</small>
                         }
-                      </span>
-                      <strong>{{ attributeValue(attribute) }}</strong>
+                      </dt>
+                      <dd>{{ attributeValue(attribute) }}</dd>
                     </div>
                   }
-                </div>
+                </dl>
               } @else {
-                <div class="spec-grid">
+                <dl class="spec-grid">
                   @if (listing.capacityValue) {
                     <div class="spec-row">
-                      <span>Kapasitas</span>
-                      <strong>
+                      <dt>Kapasitas</dt>
+                      <dd>
                         {{ listing.capacityValue | number: '1.0-2' }} {{ listing.capacityUnit }}
-                      </strong>
+                      </dd>
                     </div>
                   }
                   <div class="spec-row">
-                    <span>Area layanan</span>
-                    <strong>{{ listing.serviceArea || listing.baseLocation }}</strong>
+                    <dt>Area layanan</dt>
+                    <dd>{{ listing.serviceArea || listing.baseLocation }}</dd>
                   </div>
-                </div>
+                </dl>
               }
             </section>
           }
@@ -394,7 +447,7 @@
                     <li>{{ term }}</li>
                   }
                 </ul>
-                <p class="terms-section-label">Ketentuan platform</p>
+                <h3 class="terms-section-label">Ketentuan platform</h3>
               } @else {
                 <h3>Hal yang perlu diketahui sebelum melanjutkan</h3>
               }
@@ -408,40 +461,20 @@
               </ul>
             </section>
           }
-          @case ('reviews') {
-            <section
-              class="information-panel"
-              id="listing-panel-reviews"
-              role="tabpanel"
-              aria-labelledby="listing-tab-reviews"
-            >
-              <h2>Ulasan layanan</h2>
-              <div class="reviews-empty">
-                <strong>Belum ada ulasan</strong>
-                <p>Belum ada buyer yang memberikan penilaian untuk layanan ini.</p>
-              </div>
-            </section>
-          }
         }
-      </main>
+      </section>
 
-      <aside class="availability-panel">
-        <h2 class="visually-hidden">Jadwal tersedia</h2>
+      <section class="availability-panel" aria-labelledby="availability-heading">
         <header>
-          <span class="availability-icon"><svg lucideCalendarDays size="28"></svg></span>
-          <div>
-            <p>Ketersediaan</p>
-            <h3>Periode yang tersedia</h3>
-          </div>
+          <h2 id="availability-heading">Jadwal tersedia</h2>
+          @if (bookableSlots().length > 0) {
+            <span>{{ bookableSlots().length }} periode</span>
+          }
         </header>
 
-        @if (slots().length > 0) {
-          <div class="availability-month">
-            <strong>{{ slots()[0].startAt | date: 'MMMM y' }}</strong>
-            <span>{{ slots().length }} slot tersedia</span>
-          </div>
+        @if (bookableSlots().length > 0) {
           <div class="slot-list">
-            @for (slot of slots(); track slot.id) {
+            @for (slot of bookableSlots(); track slot.id) {
               <label class="slot-option" [class.selected]="selectedSlotId() === slot.id">
                 <input
                   type="radio"
@@ -450,37 +483,70 @@
                   [checked]="selectedSlotId() === slot.id"
                   (change)="selectSlot(slot.id)"
                 />
-                <span>
-                  {{ slot.startAt | date: 'dd MMM y, HH.mm' }} -
-                  {{ slot.endAt | date: 'dd MMM y, HH.mm' }}
+                <span class="slot-copy">
+                  <strong>
+                    {{ slot.startAt | date: 'dd MMM y, HH.mm' }} –
+                    {{ slot.endAt | date: 'dd MMM y, HH.mm' }}
+                  </strong>
                   <small
-                    >{{ slot.currency === 'IDR' ? 'Rp' : slot.currency }}
-                    {{ slot.priceAmount || 0 | number: '1.0-0' }} /
+                    >{{ slot.priceAmount || 0 | money: slot.currency }} per
                     {{ durationUnitLabel(listing.category?.durationUnit) }}</small
                   >
                   @if (slot.operatingHours; as hours) {
                     <small>{{ operatingHoursLabel(hours) }}</small>
                   }
                 </span>
-                <strong>{{ selectedSlotId() === slot.id ? 'Dipilih' : 'Tersedia' }}</strong>
+                <span class="slot-state">{{
+                  selectedSlotId() === slot.id ? 'Dipilih' : 'Tersedia'
+                }}</span>
               </label>
             }
           </div>
-          <div class="availability-notice">
-            <i></i>
-            Sistem memeriksa benturan jadwal sebelum pesanan dibuat.
-          </div>
         } @else {
           <div class="no-slots">
-            <svg lucideCalendarDays size="24"></svg>
+            <svg lucideCalendarDays size="22"></svg>
             <div>
               <strong>Belum ada jadwal tersedia</strong>
-              <span>Seller belum membuka jadwal baru untuk listing ini.</span>
+              <span>{{ emptyAvailabilityMessage() }}</span>
             </div>
           </div>
         }
-      </aside>
-    </section>
+      </section>
+    </div>
+
+    <div class="mobile-booking-bar">
+      @if (bookingEstimate(); as estimate) {
+        <div class="bar-copy">
+          <small>Total estimasi</small>
+          <strong>
+            {{ estimate.totalPriceAmount | money: selectedSlot()?.currency }}
+          </strong>
+        </div>
+        <button
+          type="submit"
+          form="booking-form-element"
+          [disabled]="
+            booking() ||
+            (!createdRentalId() && (!bookingTimeAllowed() || form.controls.notes.invalid))
+          "
+        >
+          {{ createdRentalId() ? 'Lanjutkan ke checkout' : 'Tinjau pesanan' }}
+        </button>
+      } @else {
+        <div class="bar-copy">
+          <small>Tarif mulai</small>
+          @if (startingPriceSlot(); as startingSlot) {
+            <strong>
+              {{ startingSlot.priceAmount || 0 | money: startingSlot.currency }}
+              <span>per {{ durationUnitLabel(listing.category?.durationUnit) }}</span>
+            </strong>
+          } @else {
+            <strong>Belum tersedia</strong>
+          }
+        </div>
+        <button type="button" (click)="scrollToBooking()">Pilih jadwal</button>
+      }
+    </div>
   } @else {
     <section class="not-found">
       <h1>Listing tidak ditemukan</h1>

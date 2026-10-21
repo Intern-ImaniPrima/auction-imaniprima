@@ -1,4 +1,5 @@
 import { Injectable, effect, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Observable, catchError, finalize, map, of, shareReplay, tap } from 'rxjs';
 
 import { ApiClientService } from './api-client.service';
@@ -56,6 +57,7 @@ export class SessionService {
   private restoration$: Observable<boolean> | null = null;
   readonly user = signal<User>(GUEST_USER);
   readonly mode = signal<SessionMode>('guest');
+  readonly restorationIssue = signal<{ message: string; retryAt: number } | null>(null);
 
   constructor() {
     this.clearApiSessionStorage();
@@ -83,16 +85,41 @@ export class SessionService {
 
   ensureRestored(): Observable<boolean> {
     if (this.restored || this.isActiveSession()) return of(true);
+    if ((this.restorationIssue()?.retryAt || 0) > Date.now()) return of(false);
     if (!this.restoration$) {
       this.restoration$ = this.api.resumeSession().pipe(
         tap((data) => this.setApiSession(data, false)),
         map(() => true),
-        catchError(() => {
-          this.setGuestSession();
-          return of(true);
+        catchError((error: unknown) => {
+          if (this.isActiveSession()) return of(true);
+          if (error instanceof HttpErrorResponse && [401, 403, 409].includes(error.status)) {
+            if (error.status !== 409) this.setGuestSession();
+            this.restorationIssue.set(null);
+            return of(true);
+          }
+          const seconds =
+            error instanceof HttpErrorResponse && error.status === 429
+              ? Math.max(
+                  1,
+                  Number(error.error?.retryAfterSeconds || error.headers.get('Retry-After')) || 60,
+                )
+              : 5;
+          const retryAt = Date.now() + seconds * 1000;
+          const time = new Date(retryAt).toLocaleTimeString('id-ID', {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          this.restorationIssue.set({
+            retryAt,
+            message:
+              error instanceof HttpErrorResponse && error.status === 429
+                ? `Pemulihan sesi dibatasi sementara. Coba lagi setelah pukul ${time}.`
+                : 'Sesi belum dapat dipulihkan karena koneksi atau layanan terganggu. Tunggu beberapa saat lalu coba lagi.',
+          });
+          return of(false);
         }),
-        tap(() => {
-          this.restored = true;
+        tap((completed) => {
+          this.restored = completed;
         }),
         finalize(() => {
           this.restoration$ = null;
@@ -184,6 +211,7 @@ export class SessionService {
   }
 
   private setApiSession(data: AuthData, announce = true): void {
+    this.restorationIssue.set(null);
     this.restored = true;
     this.api.setAccessToken(data.tokens.accessToken);
     localStorage.setItem(SESSION_MODE_KEY, 'api');

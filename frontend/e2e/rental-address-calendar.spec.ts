@@ -53,6 +53,7 @@ async function fixtures(page: Page, role: 'BUYER' | 'VENDOR', listing = asset, o
     let data: unknown;
     if (path === '/auth/session')
       data = { user, tokens: { accessToken: 'nonsecret-ux-fixture', tokenType: 'Bearer' } };
+    else if (path === '/chat/unread-count') data = { unread: 0 };
     else if (path === '/users/me') data = user;
     else if (path === '/health') data = { status: 'ok' };
     else if (path === '/wallet/me')
@@ -223,8 +224,8 @@ test('buyer selects a subrange through the availability calendar', async ({ page
   await expect(calendar).toBeVisible();
   await calendar.getByRole('button', { name: /11 .*2099, tersedia/ }).click();
   await calendar.getByRole('button', { name: /12 .*2099, tersedia/ }).click();
-  await expect(page.getByLabel('Mulai sewa', { exact: true })).toHaveValue('2099-08-11');
-  await expect(page.getByLabel('Selesai sewa', { exact: true })).toHaveValue('2099-08-12');
+  await expect(page.getByLabel('Mulai sewa', { exact: true })).toHaveValue('11/08/2099');
+  await expect(page.getByLabel('Selesai sewa', { exact: true })).toHaveValue('12/08/2099');
   await page.getByLabel('Jam Mulai sewa', { exact: true }).selectOption('10');
   await page.getByLabel('Menit Mulai sewa', { exact: true }).selectOption('17');
   await expect(page.getByLabel('Menit Mulai sewa', { exact: true })).toHaveValue('17');
@@ -237,6 +238,61 @@ test('buyer selects a subrange through the availability calendar', async ({ page
   await page.screenshot({ path: info.outputPath('buyer-calendar-viewport.png') });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test('buyer cannot bypass unavailable dates through the lower date controls', async ({
+  page,
+}, info) => {
+  await fixtures(page, 'BUYER');
+  await page.goto('/rentals/' + asset.id);
+  const lower = page.getByLabel('Mulai sewa', { exact: true });
+  await expect(lower).toHaveAttribute('readonly', '');
+  await expect(page.locator('.booking-range-fields input[type="date"]')).toHaveCount(0);
+  await lower.click();
+  const calendar = page.getByRole('region', { name: 'Kalender ketersediaan' });
+  await expect(calendar.getByRole('button', { name: 'Mulai sewa', exact: true })).toBeFocused();
+  const blocked = calendar.locator('button[data-date="2099-08-15"]');
+  await expect(blocked).toBeDisabled();
+  const before = await lower.inputValue();
+  await blocked.evaluate((button: HTMLButtonElement) => button.click());
+  await expect(lower).toHaveValue(before);
+  await page.locator('.booking-range-fields').scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: info.outputPath('one-calendar-date-controls.png'),
+    fullPage: true,
+  });
+});
+
+test('buyer sees an expired period explanation and cannot submit a booking', async ({
+  page,
+}, info) => {
+  await fixtures(page, 'BUYER', asset, [
+    { ...slots[0], startAt: '2020-10-19T03:10:00Z', endAt: '2020-10-19T03:15:00Z' },
+  ]);
+  await page.goto('/rentals/' + asset.id);
+  await expect(page.locator('.booking-unavailable')).toContainText('telah berakhir');
+  await expect(page.locator('.booking-range-fields')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Lanjutkan pemesanan' })).toBeDisabled();
+  await page.screenshot({ path: info.outputPath('expired-period-explained.png'), fullPage: true });
+});
+
+test('buyer can select a five-minute window but not hours or minutes outside it', async ({
+  page,
+}, info) => {
+  await fixtures(page, 'BUYER', asset, [
+    { ...slots[0], startAt: '2099-08-10T02:10:00Z', endAt: '2099-08-10T02:15:00Z' },
+  ]);
+  await page.goto('/rentals/' + asset.id);
+  await expect(page.locator('.booking-unavailable')).toHaveCount(0);
+  const hours = page.getByLabel('Jam Mulai sewa', { exact: true });
+  const minutes = page.getByLabel('Menit Mulai sewa', { exact: true });
+  await expect(hours.locator('option[value="10"]')).toHaveJSProperty('disabled', true);
+  await expect(minutes.locator('option[value="09"]')).toHaveJSProperty('disabled', true);
+  await expect(minutes.locator('option[value="15"]')).toHaveJSProperty('disabled', true);
+  await minutes.selectOption('12');
+  await expect(page.getByRole('button', { name: 'Lanjutkan pemesanan' })).toBeEnabled();
+  await page.locator('.booking-range-fields').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('five-minute-availability.png'), fullPage: true });
 });
 
 test('buyer distinguishes booked days and is limited to seller operating hours', async ({
@@ -343,7 +399,7 @@ test('transaction receipt uses the current brand and remains printable', async (
     await page
       .locator('.receipt-header')
       .evaluate((element) => getComputedStyle(element).backgroundColor),
-  ).toBe('rgb(48, 94, 99)');
+  ).toBe('rgba(0, 0, 0, 0)');
   await page.screenshot({ path: info.outputPath('receipt-current-brand.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.emulateMedia({ media: 'print' });

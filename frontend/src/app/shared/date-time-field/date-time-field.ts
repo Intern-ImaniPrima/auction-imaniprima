@@ -1,4 +1,13 @@
-import { Component, forwardRef, Input, OnChanges, signal } from '@angular/core';
+import {
+  Component,
+  EventEmitter,
+  forwardRef,
+  Input,
+  OnChanges,
+  Output,
+  signal,
+} from '@angular/core';
+import { LucideCalendarDays } from '@lucide/angular';
 import {
   AbstractControl,
   ControlValueAccessor,
@@ -7,9 +16,11 @@ import {
   ValidationErrors,
   Validator,
 } from '@angular/forms';
+import { parseWibDateTime } from '../../core/wib-date-time';
 
 @Component({
   selector: 'app-date-time-field',
+  imports: [LucideCalendarDays],
   providers: [
     { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => DateTimeField), multi: true },
     { provide: NG_VALIDATORS, useExisting: forwardRef(() => DateTimeField), multi: true },
@@ -17,18 +28,31 @@ import {
   template: `
     <fieldset [disabled]="disabled()">
       <legend>{{ label }}</legend>
-      <div class="fields">
+      <div class="fields" [class.calendar-date]="calendarDate">
         <label class="date">
           <span>Tanggal</span>
           <input
-            type="date"
+            [type]="calendarDate ? 'text' : 'date'"
+            [readOnly]="calendarDate"
             [attr.aria-label]="label"
-            [value]="date()"
+            [value]="calendarDate ? formattedDate() : date()"
             [min]="min?.slice(0, 10) || ''"
             [max]="max?.slice(0, 10) || ''"
             (input)="setPart('date', $any($event.target).value)"
             (blur)="touch()"
+            (click)="requestDate()"
+            (keydown.enter)="calendarDate && requestDate(); calendarDate && $event.preventDefault()"
           />
+          @if (calendarDate) {
+            <button
+              type="button"
+              [attr.aria-label]="'Pilih tanggal ' + label"
+              (click)="requestDate()"
+              title="Pilih tanggal"
+            >
+              <svg lucideCalendarDays size="16"></svg>
+            </button>
+          }
         </label>
         <label>
           <span>Jam</span>
@@ -80,6 +104,9 @@ export class DateTimeField implements ControlValueAccessor, Validator, OnChanges
   @Input() max: string | null = null;
   @Input() minTime: string | null = null;
   @Input() maxTime: string | null = null;
+  @Input() calendarDate = false;
+  @Input() allowedTimes: readonly string[] | null = null;
+  @Output() readonly dateRequested = new EventEmitter<void>();
   readonly date = signal('');
   readonly hour = signal('09');
   readonly minute = signal('00');
@@ -115,7 +142,13 @@ export class DateTimeField implements ControlValueAccessor, Validator, OnChanges
 
   setPart(part: 'date' | 'hour' | 'minute', value: string): void {
     if (this.disabled()) return;
+    if (part === 'date' && this.calendarDate) return;
+    if (part === 'hour' && !this.hourAllowed(value)) return;
+    if (part === 'minute' && !this.timeAllowed(this.hour() + ':' + value)) return;
     this[part].set(value);
+    if (part === 'hour' && !this.timeAllowed(value + ':' + this.minute())) {
+      this.minute.set(this.minutes.find((minute) => this.timeAllowed(value + ':' + minute))!);
+    }
     this.change(this.date() ? `${this.date()}T${this.hour()}:${this.minute()}` : '');
     this.touch();
   }
@@ -123,13 +156,13 @@ export class DateTimeField implements ControlValueAccessor, Validator, OnChanges
   validate(control: AbstractControl): ValidationErrors | null {
     const value = control.value as string;
     if (!value) return null;
-    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) || !Number.isFinite(Date.parse(value))) {
+    if (!Number.isFinite(parseWibDateTime(value).getTime())) {
       return { dateTime: true };
     }
     if (
       (this.min && value < this.min) ||
       (this.max && value > this.max) ||
-      !this.timeAllowed(value.slice(11, 16))
+      !this.timeAllowed(value.slice(11, 16), value.slice(0, 10))
     ) {
       return { dateTimeRange: true };
     }
@@ -137,13 +170,24 @@ export class DateTimeField implements ControlValueAccessor, Validator, OnChanges
   }
 
   hourAllowed(hour: string): boolean {
+    return this.minutes.some((minute) => this.timeAllowed(hour + ':' + minute));
+  }
+
+  timeAllowed(time: string, date = this.date()): boolean {
     return (
-      (!this.minTime || hour >= this.minTime.slice(0, 2)) &&
-      (!this.maxTime || hour <= this.maxTime.slice(0, 2))
+      (!this.allowedTimes || this.allowedTimes.includes(time)) &&
+      (!this.minTime || time >= this.minTime) &&
+      (!this.maxTime || time <= this.maxTime) &&
+      (!date || !this.min || date + 'T' + time >= this.min) &&
+      (!date || !this.max || date + 'T' + time <= this.max)
     );
   }
 
-  timeAllowed(time: string): boolean {
-    return (!this.minTime || time >= this.minTime) && (!this.maxTime || time <= this.maxTime);
+  requestDate(): void {
+    if (this.calendarDate && !this.disabled()) this.dateRequested.emit();
+  }
+
+  formattedDate(): string {
+    return this.date() ? this.date().split('-').reverse().join('/') : 'Pilih tanggal';
   }
 }

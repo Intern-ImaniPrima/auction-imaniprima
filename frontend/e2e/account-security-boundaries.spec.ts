@@ -24,6 +24,7 @@ async function accountFixture(
     let data: unknown;
     if (path === '/auth/session')
       data = { user, tokens: { accessToken: 'nonsecret-account-fixture', tokenType: 'Bearer' } };
+    else if (path === '/chat/unread-count') data = { unread: 0 };
     else if (path === '/health') data = { status: 'ok' };
     else if (path === '/wallet/me')
       data = { id: 'fixture-wallet', userId: user.id, balance: 100000, currency: 'IDR' };

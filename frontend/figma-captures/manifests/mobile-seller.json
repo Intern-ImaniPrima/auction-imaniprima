@@ -1,0 +1,134 @@
+[
+  {
+    "id": "17-seller-dashboard",
+    "label": "Seller - Dashboard",
+    "role": "seller",
+    "route": "/dashboard",
+    "sourceUrl": "http://localhost:4300/dashboard",
+    "viewport": "mobile",
+    "image": "mobile/17-seller-dashboard.png",
+    "width": 390,
+    "height": 1756
+  },
+  {
+    "id": "18-seller-listings",
+    "label": "Seller - Listings and Schedules",
+    "role": "seller",
+    "route": "/assets",
+    "sourceUrl": "http://localhost:4300/assets",
+    "viewport": "mobile",
+    "image": "mobile/18-seller-listings.png",
+    "width": 390,
+    "height": 1521
+  },
+  {
+    "id": "19-seller-create-listing-dialog",
+    "label": "Seller - Create Listing Dialog",
+    "role": "seller",
+    "route": "/assets",
+    "sourceUrl": "http://localhost:4300/assets",
+    "viewport": "mobile",
+    "image": "mobile/19-seller-create-listing-dialog.png",
+    "width": 390,
+    "height": 1521
+  },
+  {
+    "id": "20-seller-listing-detail",
+    "label": "Seller - Listing Detail",
+    "role": "seller",
+    "route": "/assets/20000000-0000-4000-8000-000000000001",
+    "sourceUrl": "http://localhost:4300/assets/20000000-0000-4000-8000-000000000001",
+    "viewport": "mobile",
+    "image": "mobile/20-seller-listing-detail.png",
+    "width": 390,
+    "height": 2301
+  },
+  {
+    "id": "21-seller-request-market",
+    "label": "Seller - Buyer Requests",
+    "role": "seller",
+    "route": "/seller/requests",
+    "sourceUrl": "http://localhost:4300/seller/requests",
+    "viewport": "mobile",
+    "image": "mobile/21-seller-request-market.png",
+    "width": 390,
+    "height": 2379
+  },
+  {
+    "id": "22-seller-auction-list",
+    "label": "Seller - Auction List",
+    "role": "seller",
+    "route": "/auctions",
+    "sourceUrl": "http://localhost:4300/auctions",
+    "viewport": "mobile",
+    "image": "mobile/22-seller-auction-list.png",
+    "width": 390,
+    "height": 3284
+  },
+  {
+    "id": "23-seller-auction-room",
+    "label": "Seller - Auction Room",
+    "role": "seller",
+    "route": "/auctions/50000000-0000-4000-8000-000000000002",
+    "sourceUrl": "http://localhost:4300/auctions/50000000-0000-4000-8000-000000000002",
+    "viewport": "mobile",
+    "image": "mobile/23-seller-auction-room.png",
+    "width": 390,
+    "height": 3185
+  },
+  {
+    "id": "24-seller-orders",
+    "label": "Seller - Incoming Orders",
+    "role": "seller",
+    "route": "/orders",
+    "sourceUrl": "http://localhost:4300/orders",
+    "viewport": "mobile",
+    "image": "mobile/24-seller-orders.png",
+    "width": 390,
+    "height": 1849
+  },
+  {
+    "id": "25-seller-rental-order",
+    "label": "Seller - Rental Order Detail",
+    "role": "seller",
+    "route": "/orders/rentals/70000000-0000-4000-8000-000000000002",
+    "sourceUrl": "http://localhost:4300/orders/rentals/70000000-0000-4000-8000-000000000002",
+    "viewport": "mobile",
+    "image": "mobile/25-seller-rental-order.png",
+    "width": 390,
+    "height": 3017
+  },
+  {
+    "id": "26-seller-auction-order",
+    "label": "Seller - Auction Order Detail",
+    "role": "seller",
+    "route": "/orders/70000000-0000-4000-8000-000000000001",
+    "sourceUrl": "http://localhost:4300/orders/70000000-0000-4000-8000-000000000001",
+    "viewport": "mobile",
+    "image": "mobile/26-seller-auction-order.png",
+    "width": 390,
+    "height": 2949
+  },
+  {
+    "id": "27-seller-verification",
+    "label": "Seller - Business Verification",
+    "role": "seller",
+    "route": "/verifications",
+    "sourceUrl": "http://localhost:4300/verifications",
+    "viewport": "mobile",
+    "image": "mobile/27-seller-verification.png",
+    "width": 390,
+    "height": 1256
+  },
+  {
+    "id": "28-seller-notifications",
+    "label": "Seller - Notifications",
+    "role": "seller",
+    "route": "/notifications",
+    "sourceUrl": "http://localhost:4300/notifications",
+    "viewport": "mobile",
+    "image": "mobile/28-seller-notifications.png",
+    "width": 390,
+    "height": 1155
+  }
+]

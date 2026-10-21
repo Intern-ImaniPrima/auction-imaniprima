@@ -1,0 +1,24 @@
+[
+  {
+    "id": "01-authentication-login",
+    "label": "Authentication - Login",
+    "role": "guest",
+    "route": "/auth",
+    "sourceUrl": "http://localhost:4300/auth",
+    "viewport": "desktop",
+    "image": "desktop/01-authentication-login.png",
+    "width": 1440,
+    "height": 1024
+  },
+  {
+    "id": "02-authentication-forgot-password",
+    "label": "Authentication - Forgot Password",
+    "role": "guest",
+    "route": "/auth/forgot-password",
+    "sourceUrl": "http://localhost:4300/auth/forgot-password",
+    "viewport": "desktop",
+    "image": "desktop/02-authentication-forgot-password.png",
+    "width": 1440,
+    "height": 1024
+  }
+]

@@ -1,4 +1,10 @@
 const prisma = require('../../config/prisma');
+const { quantityOf, assertRequestedQuantity } = require('../../utils/rental-quantity');
+const { assertRequestCategory } = require('../service-requests/service-request-category.service');
+const {
+  assertBookingActors,
+  assertListingCommitment
+} = require('../marketplace-config/booking-eligibility.service');
 const env = require('../../config/env');
 const { ASSET_STATUSES, AVAILABILITY_STATUSES } = require('../../constants/assets');
 const {
@@ -19,6 +25,7 @@ const HttpError = require('../../utils/http-error');
 const { withAuctionLock } = require('../../utils/transaction-lock');
 const { assertCanManageAsset, isAdmin } = require('../assets/asset.service');
 const { reserveReverseOfferRange } = require('../availabilities/availability-reservation.service');
+const { offerPeriods, normalizePeriods } = require('../../utils/quantity-periods');
 const {
   assertBuyerEligible,
   assertBuyerRole,
@@ -112,6 +119,7 @@ function buildOrderData(
     unitPriceAmount: winningBid.amount,
     durationUnit: DURATION_UNITS.AUCTION,
     billableUnits: 1,
+    quantity: quantityOf(winningBid.quantity),
     amount: winningBid.amount,
     currency: winningBid.currency,
     paymentExpiresAt
@@ -817,6 +825,7 @@ async function publish(id, auth, user) {
         throw new HttpError(409, 'Service request must be open before publishing a reverse auction');
       }
 
+      await assertRequestCategory(tx, existingAuction.serviceRequest.categoryId);
       const reservedServiceRequest = await tx.serviceRequest.updateMany({
         where: {
           id: existingAuction.serviceRequestId,
@@ -1102,9 +1111,8 @@ async function close(id, auth) {
 }
 
 async function selectWinner(id, auth, bidId) {
-  const now = new Date();
-
   const auction = await withAuctionLock(prisma, id, async (tx) => {
+    const now = new Date();
     const existingAuction = await tx.auction.findUnique({
       where: {
         id
@@ -1129,6 +1137,12 @@ async function selectWinner(id, auth, bidId) {
     if (![AUCTION_STATUSES.SCHEDULED, AUCTION_STATUSES.OPEN].includes(existingAuction.status)) {
       throw new HttpError(409, 'Auction winner cannot be selected from its current status');
     }
+    if (existingAuction.serviceRequest?.fulfillmentMode === 'MULTI_SELLER') {
+      throw new HttpError(
+        409,
+        'Kebutuhan beberapa Seller memerlukan konfirmasi alokasi bersama, bukan pemilihan satu pemenang.'
+      );
+    }
 
     const winningBid = await tx.bid.findUnique({
       where: {
@@ -1146,9 +1160,27 @@ async function selectWinner(id, auth, bidId) {
     if (winningBid.status !== BID_STATUSES.ACTIVE) {
       throw new HttpError(409, 'Only an active bid can be selected as winner');
     }
+    if (winningBid.priceBasis === 'PER_UNIT') {
+      throw new HttpError(
+        409,
+        'Penawaran per unit harus diproses melalui alokasi bersama agar jumlah dan total pembayaran benar.'
+      );
+    }
 
-    let availabilityId = null;
-    let selectedAvailability = null;
+    await assertRequestCategory(tx, existingAuction.serviceRequest?.categoryId, 409);
+    if (!winningBid.assetId) {
+      throw new HttpError(
+        409,
+        'Penawaran ini belum memiliki aset. Minta Seller mengirim penawaran baru dengan aset atau listing yang dipilih.'
+      );
+    }
+    await assertBookingActors(
+      tx,
+      existingAuction.creatorId,
+      winningBid.bidderId,
+      winningBid.amount,
+      winningBid.currency
+    );
 
     if ((winningBid.offeredStartAt || existingAuction.serviceRequest.startAt) <= now) {
       throw new HttpError(
@@ -1157,26 +1189,46 @@ async function selectWinner(id, auth, bidId) {
       );
     }
 
-    if (winningBid.assetId) {
-      if (
-        !winningBid.asset ||
-        winningBid.asset.ownerId !== winningBid.bidderId ||
-        winningBid.asset.status !== ASSET_STATUSES.ACTIVE ||
-        (existingAuction.serviceRequest.categoryId &&
-          winningBid.asset.categoryId !== existingAuction.serviceRequest.categoryId)
-      ) {
-        throw new HttpError(409, 'Listing penawaran tidak lagi aktif atau kategorinya telah berubah.');
-      }
-      selectedAvailability = await reserveReverseOfferRange(
-        tx,
-        winningBid.asset,
-        winningBid.offeredStartAt || existingAuction.serviceRequest.startAt,
-        winningBid.offeredEndAt || existingAuction.serviceRequest.endAt,
-        winningBid.currency
-      );
-
-      availabilityId = selectedAvailability.id;
+    await assertListingCommitment(tx, winningBid.assetId, true);
+    if (
+      !winningBid.asset ||
+      winningBid.asset.ownerId !== winningBid.bidderId ||
+      ![ASSET_STATUSES.ACTIVE, ASSET_STATUSES.INVENTORY].includes(winningBid.asset.status) ||
+      winningBid.asset.categoryId !== existingAuction.serviceRequest.categoryId
+    ) {
+      throw new HttpError(409, 'Listing penawaran tidak lagi aktif atau kategorinya telah berubah.');
     }
+    assertRequestedQuantity(existingAuction.serviceRequest, winningBid.quantity);
+    const quantityPeriods = offerPeriods(
+      existingAuction.serviceRequest,
+      {
+        startAt: winningBid.offeredStartAt || existingAuction.serviceRequest.startAt,
+        endAt: winningBid.offeredEndAt || existingAuction.serviceRequest.endAt
+      },
+      winningBid.quantity
+    );
+    const frozenPeriods = normalizePeriods(
+      winningBid.quantityPeriods,
+      winningBid.offeredStartAt || existingAuction.serviceRequest.startAt,
+      winningBid.offeredEndAt || existingAuction.serviceRequest.endAt,
+      winningBid.quantity
+    );
+    if (JSON.stringify(quantityPeriods) !== JSON.stringify(frozenPeriods)) {
+      throw new HttpError(
+        409,
+        'Rincian jumlah penawaran tidak lagi sesuai kebutuhan. Minta Seller mengirim penawaran baru.'
+      );
+    }
+    const selectedAvailability = await reserveReverseOfferRange(
+      tx,
+      winningBid.asset,
+      winningBid.offeredStartAt || existingAuction.serviceRequest.startAt,
+      winningBid.offeredEndAt || existingAuction.serviceRequest.endAt,
+      winningBid.currency,
+      winningBid.quantity,
+      quantityPeriods
+    );
+    const availabilityId = selectedAvailability.id;
 
     const closedAuction = await tx.auction.updateMany({
       where: {
@@ -1237,7 +1289,16 @@ async function selectWinner(id, auth, bidId) {
       existingAuction,
       winningBid,
       availabilityId,
-      createAuctionOrderPaymentDeadline(now)
+      new Date(
+        Math.min(
+          +createAuctionOrderPaymentDeadline(now),
+          +(
+            selectedAvailability.occupiedStartAt ||
+            winningBid.offeredStartAt ||
+            existingAuction.serviceRequest.startAt
+          )
+        )
+      )
     );
 
     const createdOrder = await tx.order.create({

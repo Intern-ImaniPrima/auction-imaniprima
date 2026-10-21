@@ -1,4 +1,5 @@
 import { expect, test, WebSocketRoute } from '@playwright/test';
+import { logoutFromWorkspace } from './helpers/session-actions';
 import type { Notification, RoleName, User } from '../src/app/core/models';
 
 // API and WebSocket fixtures exercise the real client without database writes or real credentials.
@@ -10,6 +11,8 @@ for (const role of ['BUYER', 'VENDOR', 'ADMIN'] satisfies RoleName[]) {
     let closed = 0;
     let handshake = false;
     let socket: WebSocketRoute | undefined;
+    let inbox: Notification[] = [];
+    let unread = 3;
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const user: User = {
@@ -33,8 +36,14 @@ for (const role of ['BUYER', 'VENDOR', 'ADMIN'] satisfies RoleName[]) {
       } else if (path === '/auth/logout') {
         authenticated = false;
         data = { revoked: true };
+      } else if (path === '/chat/unread-count') {
+        data = { unread: 0 };
       } else if (path === '/notifications/me') {
-        data = { items: [], meta: { page: 1, limit: 50, total: 3, totalPages: 1 } };
+        data = {
+          items: inbox,
+          counts: { all: 4, unread, read: 4 - unread },
+          meta: { page: 1, limit: 50, total: unread, totalPages: 1 },
+        };
       } else if (path === '/wallet/me') {
         data = { id: 'fixture-wallet', userId: user.id, balance: 100000, currency: 'IDR' };
       } else if (path === '/health' || path === '/users/me') {
@@ -88,9 +97,13 @@ for (const role of ['BUYER', 'VENDOR', 'ADMIN'] satisfies RoleName[]) {
       createdAt: new Date().toISOString(),
       readAt: null,
     };
+    inbox = [notification];
+    unread = 4;
     socket!.send(`42${JSON.stringify(['notifications:new', notification])}`);
     await expect(page.getByText(notification.title, { exact: true })).toBeVisible();
     await expect(badge).toHaveText('4');
+    inbox = [{ ...notification, readAt: new Date().toISOString() }];
+    unread = 3;
     socket!.send(
       `42${JSON.stringify([
         'notifications:read',
@@ -98,6 +111,7 @@ for (const role of ['BUYER', 'VENDOR', 'ADMIN'] satisfies RoleName[]) {
       ])}`,
     );
     await expect(badge).toHaveText('3');
+    unread = 0;
     socket!.send(
       `42${JSON.stringify([
         'notifications:read-all',
@@ -108,7 +122,7 @@ for (const role of ['BUYER', 'VENDOR', 'ADMIN'] satisfies RoleName[]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    await page.getByRole('button', { name: 'Keluar', exact: true }).click();
+    await logoutFromWorkspace(page);
     await expect(page).toHaveURL(/\/auth$/);
     await expect.poll(() => closed).toBe(1);
     await expect(page.locator('#login-email')).toBeVisible();

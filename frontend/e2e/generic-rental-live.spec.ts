@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { APIResponse, expect, Response as BrowserResponse, test } from '@playwright/test';
+import { fillDateTime } from './helpers/date-time';
 import type {
   Asset,
   AuthData,
@@ -214,8 +215,8 @@ for (const vertical of verticals) {
     for (const label of Object.keys(vertical.attributes))
       await expect(page.getByRole('tabpanel').getByText(label, { exact: true })).toBeVisible();
     await page.locator(`input[type="radio"][value="${slot.id}"]`).check();
-    await page.getByLabel('Mulai sewa').fill(localDateTime(start));
-    await page.getByLabel('Selesai sewa').fill(localDateTime(end));
+    await fillDateTime(page.locator('main'), 'Mulai sewa', localDateTime(start));
+    await fillDateTime(page.locator('main'), 'Selesai sewa', localDateTime(end));
     const bookingResponse = page.waitForResponse(
       (response) => response.url() === `${API}/rentals` && response.request().method() === 'POST',
     );

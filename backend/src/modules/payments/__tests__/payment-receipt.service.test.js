@@ -40,6 +40,46 @@ function createTarget() {
 }
 
 describe('Payment receipt service', () => {
+  it.each([
+    [PAYMENT_TARGET_TYPES.AUCTION_ORDER, 'FIXED_OFFER', 'auction', 1, 800000, 800000],
+    [PAYMENT_TARGET_TYPES.RENTAL_ORDER, 'DURATION_RATE', 'hour', 3, 800000, 2400000]
+  ])(
+    'freezes the accepted pricing basis for %s without inferring a new charge',
+    (targetType, basis, durationUnit, billableUnits, unitPriceAmount, amount) => {
+      const target = createTarget();
+      target.targetType = targetType;
+      Object.assign(target.entity, {
+        bookingStartAt: new Date('2026-10-20T02:00:00Z'),
+        bookingEndAt: new Date('2026-10-20T05:00:00Z'),
+        unitPriceAmount,
+        durationUnit,
+        billableUnits
+      });
+      const result = createPaymentReceipt({
+        paymentId,
+        target,
+        buyer: {},
+        seller: {},
+        simulationMode: PAYMENT_SIMULATION_MODES.WALLET,
+        amount,
+        currency: 'IDR',
+        paidAt
+      });
+      expect(result.receiptSnapshot.transaction.pricing).toEqual({
+        basis,
+        totalAmount: amount,
+        bookingStartAt: '2026-10-20T02:00:00.000Z',
+        bookingEndAt: '2026-10-20T05:00:00.000Z',
+        unitPriceAmount,
+        durationUnit,
+        billableUnits,
+        quantity: 1
+      });
+      target.entity.unitPriceAmount = 1;
+      expect(result.receiptSnapshot.payment.amount).toBe(amount);
+      expect(result.receiptSnapshot.transaction.pricing.unitPriceAmount).toBe(unitPriceAmount);
+    }
+  );
   it('builds a stable human-readable receipt number', () => {
     expect(buildReceiptNumber(paymentId, paidAt)).toBe('SIM-20260729-555555555555');
   });

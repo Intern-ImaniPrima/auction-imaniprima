@@ -1,14 +1,18 @@
 const prisma = require('../../config/prisma');
-const { ASSET_STATUSES, AVAILABILITY_STATUSES } = require('../../constants/assets');
+const { AVAILABILITY_STATUSES } = require('../../constants/assets');
 const { assetInclude, serializeAsset } = require('../assets/asset.serializer');
 const { buildAttributeFilterConditions } = require('../assets/asset.service');
 const { serializeAvailability } = require('../availabilities/availability.serializer');
+const configService = require('../marketplace-config/marketplace-config.service');
+const { publicListingWhere } = require('../marketplace-config/booking-eligibility.service');
+const { inventoryCalendars } = require('../availabilities/inventory-capacity');
+const { matchingInventory } = require('./rental-discovery.service');
 
 function buildSlotWhere(query) {
   const now = new Date();
   const earliestStartAt = query.startFrom && query.startFrom > now ? query.startFrom : now;
   const priceAmount = {
-    not: null
+    gt: 0
   };
 
   if (query.minPrice !== undefined) priceAmount.gte = query.minPrice;
@@ -27,13 +31,20 @@ function buildSlotWhere(query) {
     if (query.startTo < earliestStartAt) where.id = { in: [] };
   }
 
+  if (query.bookingStartAt && query.bookingEndAt) {
+    where.startAt = { lte: query.bookingStartAt };
+    where.endAt = { gte: query.bookingEndAt };
+    if (query.startFrom && query.bookingEndAt <= query.startFrom) where.id = { in: [] };
+    if (query.startTo && query.bookingStartAt > query.startTo) where.id = { in: [] };
+  }
+
   return where;
 }
 
 async function buildAssetWhere(auth, query) {
   const attributeFilterConditions = await buildAttributeFilterConditions(query);
   const where = {
-    status: ASSET_STATUSES.ACTIVE,
+    ...publicListingWhere(await configService.ensureConfig()),
     ownerId: {
       not: auth.userId
     }
@@ -74,11 +85,18 @@ function categoryCounts(groups) {
   );
 }
 
-async function list(auth, query) {
+async function listWithClient(client, auth, query) {
   const page = query.page || 1;
   const limit = query.limit || 6;
   const slotWhere = buildSlotWhere(query);
   const assetWhere = await buildAssetWhere(auth, query);
+  if (query.bookingStartAt && query.bookingEndAt) {
+    const discoveryWhere = { ...assetWhere };
+    delete discoveryWhere.categoryId;
+    const matching = await matchingInventory(client, discoveryWhere, slotWhere, query);
+    assetWhere.id = { in: matching.assetIds };
+    slotWhere.id = { in: matching.slotIds };
+  }
   const eligibleAssetWhere = {
     ...assetWhere,
     availabilities: {
@@ -89,11 +107,14 @@ async function list(auth, query) {
     ...slotWhere,
     asset: assetWhere
   };
+  // Category navigation retains alternatives while results use the selected category.
+  const categoryFacetWhere = { ...eligibleAssetWhere };
+  delete categoryFacetWhere.categoryId;
 
   const [total, groupedSlots, availableSlotCount, verifiedListingCount, locations, categories] =
     await Promise.all([
-      prisma.asset.count({ where: eligibleAssetWhere }),
-      prisma.assetAvailability.groupBy({
+      client.asset.count({ where: eligibleAssetWhere }),
+      client.assetAvailability.groupBy({
         by: ['assetId'],
         where: availabilityWhere,
         _min: {
@@ -104,22 +125,20 @@ async function list(auth, query) {
         skip: (page - 1) * limit,
         take: limit
       }),
-      prisma.assetAvailability.count({ where: availabilityWhere }),
-      prisma.asset.count({
+      client.assetAvailability.count({ where: availabilityWhere }),
+      client.asset.count({
         where: {
           ...eligibleAssetWhere,
-          owner: {
-            verificationStatus: 'VERIFIED'
-          }
+          owner: { is: { status: 'ACTIVE', verificationStatus: 'VERIFIED' } }
         }
       }),
-      prisma.asset.groupBy({
+      client.asset.groupBy({
         by: ['baseLocation'],
         where: eligibleAssetWhere
       }),
-      prisma.asset.groupBy({
+      client.asset.groupBy({
         by: ['categoryId'],
-        where: eligibleAssetWhere,
+        where: categoryFacetWhere,
         _count: {
           _all: true
         }
@@ -128,8 +147,9 @@ async function list(auth, query) {
 
   const assetIds = groupedSlots.map((group) => group.assetId);
   const assets = assetIds.length
-    ? await prisma.asset.findMany({
+    ? await client.asset.findMany({
         where: {
+          ...assetWhere,
           id: {
             in: assetIds
           }
@@ -145,7 +165,8 @@ async function list(auth, query) {
         }
       })
     : [];
-  const assetsById = new Map(assets.map((asset) => [asset.id, asset]));
+  const enriched = await inventoryCalendars(client, assets);
+  const assetsById = new Map(enriched.map((asset) => [asset.id, asset]));
 
   return {
     items: assetIds.flatMap((assetId) => {
@@ -172,6 +193,16 @@ async function list(auth, query) {
       categoryCounts: categoryCounts(categories)
     }
   };
+}
+
+async function list(auth, query) {
+  if (query.bookingStartAt && query.bookingEndAt) {
+    return prisma.$transaction((tx) => listWithClient(tx, auth, query), {
+      isolationLevel: 'RepeatableRead',
+      timeout: 15000
+    });
+  }
+  return listWithClient(prisma, auth, query);
 }
 
 module.exports = {

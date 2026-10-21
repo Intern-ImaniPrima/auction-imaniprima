@@ -65,31 +65,29 @@
       </div>
     </header>
 
-    <section class="status-band" [attr.data-status]="listing.status">
-      <span class="status-icon">
-        @if (listing.status === 'ACTIVE') {
-          <svg lucideShieldCheck size="21"></svg>
-        } @else {
+    @if (listing.status === 'REJECTED' || listing.status === 'PENDING_APPROVAL') {
+      <section class="status-band" [attr.data-status]="listing.status">
+        <span class="status-icon">
           <svg lucideFileText size="21"></svg>
-        }
-      </span>
-      <div>
-        <strong>{{ statusLabel(listing.status) }}</strong>
-        <p>{{ statusDescription(listing.status) }}</p>
-      </div>
-      @if (listing.status === 'REJECTED' && listing.reviewNote) {
-        <div class="revision-guidance">
-          <span>Catatan dari Admin</span>
-          <blockquote>{{ listing.reviewNote }}</blockquote>
-          @if (canEditListing()) {
-            <button type="button" (click)="startRevision()">
-              <svg lucidePencilLine size="16"></svg>
-              Perbaiki informasi
-            </button>
-          }
+        </span>
+        <div>
+          <strong>{{ statusLabel(listing.status) }}</strong>
+          <p>{{ statusDescription(listing.status) }}</p>
         </div>
-      }
-    </section>
+        @if (listing.status === 'REJECTED' && listing.reviewNote) {
+          <div class="revision-guidance">
+            <span>Catatan dari Admin</span>
+            <blockquote>{{ listing.reviewNote }}</blockquote>
+            @if (canEditListing()) {
+              <button type="button" (click)="startRevision()">
+                <svg lucidePencilLine size="16"></svg>
+                Perbaiki informasi
+              </button>
+            }
+          </div>
+        }
+      </section>
+    }
 
     @if (showSetupGuide()) {
       <section class="setup-guide" aria-labelledby="setup-title">
@@ -217,13 +215,11 @@
           <section class="media-manager" tabindex="-1" aria-label="Galeri foto layanan">
             <header class="section-heading">
               <div>
-                <p>Galeri layanan</p>
                 <h2>Foto layanan</h2>
+                <p class="section-note">
+                  {{ media().length }} dari 8 foto · foto pertama menjadi sampul
+                </p>
               </div>
-              <span>{{ media().length }}/8 unggahan</span>
-            </header>
-
-            <div class="media-toolbar">
               <input
                 #listingImageInput
                 type="file"
@@ -234,14 +230,22 @@
               <button
                 type="button"
                 class="secondary-button"
-                [disabled]="!canEditListing() || media().length >= 8 || action() === 'UPLOAD_MEDIA'"
+                [disabled]="
+                  !canEditListing() ||
+                  listing.status === 'INVENTORY' ||
+                  media().length >= 8 ||
+                  action() === 'UPLOAD_MEDIA'
+                "
                 (click)="listingImageInput.click()"
               >
                 <svg lucideImagePlus size="17"></svg>
                 {{ action() === 'UPLOAD_MEDIA' ? 'Mengunggah...' : 'Tambah foto' }}
               </button>
-            </div>
+            </header>
 
+            @if (listing.status === 'INVENTORY') {
+              <p>Foto katalog belum tersedia untuk aset internal.</p>
+            }
             @if (mediaError()) {
               <div class="media-feedback" role="alert">
                 <svg lucideTriangleAlert size="18"></svg>
@@ -334,7 +338,8 @@
               } @empty {
                 <div class="media-empty">
                   <svg lucideImagePlus size="25"></svg>
-                  <span>Belum ada foto unggahan</span>
+                  <strong>Belum ada foto</strong>
+                  <span>Unggah JPG, PNG, atau WebP. Buyer melihat foto sampul di katalog.</span>
                 </div>
               }
             </div>
@@ -344,7 +349,6 @@
             <form class="listing-editor" [formGroup]="listingForm" (ngSubmit)="saveListing()">
               <header class="section-heading">
                 <div>
-                  <p>Penyuntingan listing</p>
                   <h2>Perbarui informasi layanan</h2>
                 </div>
                 <span>Perubahan dapat memerlukan peninjauan ulang.</span>
@@ -417,10 +421,29 @@
                 ) {
                   <p role="alert">Lengkapi wilayah dan alamat jalan.</p>
                 }
-                <div class="form-grid">
+                <div class="form-grid two">
                   <label class="field-control">
                     <span>Area layanan</span>
                     <input type="text" formControlName="serviceArea" />
+                  </label>
+                  <label class="field-control">
+                    <span>Jumlah unit</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="10000"
+                      step="1"
+                      inputmode="numeric"
+                      formControlName="totalQuantity"
+                    />
+                    @if (listingForm.controls.totalQuantity.invalid) {
+                      <small>Isi bilangan bulat 1 sampai 10.000.</small>
+                    } @else {
+                      <small
+                        >Unit setara (spesifikasi, lokasi, tarif, dan jam sama). Stok tidak dapat
+                        dikurangi di bawah unit yang sudah dipesan.</small
+                      >
+                    }
                   </label>
                 </div>
               </section>
@@ -467,7 +490,9 @@
                             >
                               <option value="">Pilih nilai</option>
                               @for (option of attributeOptions(attribute); track option) {
-                                <option [value]="option">{{ option }}</option>
+                                <option [value]="option">
+                                  {{ attributeOptionLabel(option, attribute.options) }}
+                                </option>
                               }
                             </select>
                           } @else if (attribute.attributeType?.valueType === 'NUMBER') {
@@ -527,7 +552,6 @@
             <section class="information-section">
               <header class="section-heading">
                 <div>
-                  <p>Informasi utama</p>
                   <h2>Tentang layanan</h2>
                 </div>
               </header>
@@ -544,14 +568,22 @@
                   <dd>{{ listing.baseLocation }}</dd>
                 </div>
                 <div>
+                  <dt>Jumlah unit</dt>
+                  <dd>{{ listing.totalQuantity ?? 1 }} unit</dd>
+                </div>
+                <div>
                   <dt>Area layanan</dt>
-                  <dd>{{ listing.serviceArea || '-' }}</dd>
+                  @if (listing.serviceArea) {
+                    <dd>{{ listing.serviceArea }}</dd>
+                  } @else {
+                    <dd class="empty-value">Belum diisi</dd>
+                  }
                 </div>
               </dl>
 
               @if (listing.terms?.length) {
                 <div class="listing-terms">
-                  <strong>Ketentuan layanan</strong>
+                  <h3>Ketentuan layanan</h3>
                   <ul>
                     @for (term of listing.terms || []; track term) {
                       <li>{{ term }}</li>
@@ -564,7 +596,6 @@
             <section class="information-section specifications">
               <header class="section-heading">
                 <div>
-                  <p>Konfigurasi kategori</p>
                   <h2>Spesifikasi layanan</h2>
                 </div>
                 <span>{{ listing.attributeValues?.length || 0 }} atribut terisi</span>
@@ -596,14 +627,14 @@
         <aside class="listing-sidebar">
           <section class="readiness-panel" tabindex="-1" aria-label="Periksa kesiapan listing">
             <header>
-              <div>
-                <p>Kelengkapan listing</p>
-                <strong>{{ readinessCount() }}/{{ readiness().length }}</strong>
-              </div>
-              <span>{{
+              <h2>Kelengkapan listing</h2>
+              <span [class.ready]="readinessCount() === readiness().length">{{
                 readinessCount() === readiness().length ? 'Siap' : 'Perlu dilengkapi'
               }}</span>
             </header>
+            <p class="readiness-count">
+              {{ readinessCount() }} dari {{ readiness().length }} syarat terpenuhi
+            </p>
             <div class="progress-track">
               <span
                 [style.width.%]="
@@ -626,8 +657,12 @@
             @if (showSetupGuide() && !setupSubmitted()) {
               <div class="setup-review-action">
                 <p>
-                  Periksa data yang tersimpan. Checklist ini membantu persiapan; keputusan publikasi
-                  mengikuti aturan marketplace.
+                  @if (setupStep() < 3) {
+                    Lengkapi foto dan jadwal dulu, lalu periksa ulang data di halaman ini.
+                  } @else {
+                    Periksa data yang tersimpan. Keputusan publikasi tetap mengikuti aturan
+                    marketplace.
+                  }
                 </p>
                 <button
                   type="button"
@@ -637,14 +672,16 @@
                 >
                   Perbaiki informasi
                 </button>
-                <button
-                  type="button"
-                  class="primary-button"
-                  [disabled]="setupStep() !== 3 || action() !== null || editingListing()"
-                  (click)="confirmSetupReview()"
-                >
-                  {{ setupReviewed() ? 'Pemeriksaan selesai' : 'Saya sudah memeriksa listing' }}
-                </button>
+                @if (setupStep() >= 3) {
+                  <button
+                    type="button"
+                    class="primary-button"
+                    [disabled]="setupStep() !== 3 || action() !== null || editingListing()"
+                    (click)="confirmSetupReview()"
+                  >
+                    {{ setupReviewed() ? 'Pemeriksaan selesai' : 'Saya sudah memeriksa listing' }}
+                  </button>
+                }
                 @if (setupStep() === 4) {
                   <button
                     type="button"
@@ -660,9 +697,8 @@
           </section>
 
           <section class="lifecycle-panel">
-            <p>Status publikasi</p>
-            <h2>{{ statusLabel(listing.status) }}</h2>
-            <span>{{ statusDescription(listing.status) }}</span>
+            <h2>Publikasi</h2>
+            <p class="lifecycle-description">{{ statusDescription(listing.status) }}</p>
 
             <div class="lifecycle-actions">
               @if (canSubmitListing()) {
@@ -802,8 +838,9 @@
                       [title]="availabilityStatusLabel(slot.status)"
                       (click)="openEditSchedule(slot)"
                     >
-                      <span>{{ slot.startAt | date: 'HH:mm' }}</span>
-                      {{ availabilityStatusLabel(slot.status) }}
+                      <span>{{ slotTimeOnDay(slot, day) }}</span>
+                      {{ availabilityStatusLabel(slot.status)
+                      }}{{ (slot.quantity ?? 1) > 1 ? ' ' + slot.quantity + ' unit' : '' }}
                     </button>
                   }
                   @if (daySlots.length > 3) {
@@ -818,7 +855,6 @@
         <section class="agenda-section">
           <header class="section-heading">
             <div>
-              <p>Agenda mendatang</p>
               <h2>Jadwal dan harga</h2>
             </div>
             <span>{{ upcomingAvailabilities().length }} jadwal ditampilkan</span>
@@ -849,10 +885,11 @@
                     </div>
                   </div>
                   <span class="slot-status" [attr.data-status]="slot.status">
-                    {{ availabilityStatusLabel(slot.status) }}
+                    {{ availabilityStatusLabel(slot.status)
+                    }}{{ (slot.quantity ?? 1) > 1 ? ' · ' + slot.quantity + ' unit' : '' }}
                   </span>
                   <strong class="agenda-price">
-                    {{ slot.currency }} {{ slot.priceAmount || 0 | number: '1.0-0' }} /
+                    {{ slot.priceAmount || 0 | money: slot.currency }} /
                     {{ pricingUnitLabel() }}
                   </strong>
                   <p>{{ slot.notes || '-' }}</p>
@@ -1075,7 +1112,7 @@
                 [min]="editingAvailabilityId() ? null : minimumScheduleStart()"
               />
               @if (scheduleFormSubmitted() && scheduleForm.controls.startAt.invalid) {
-                <small>Masukkan waktu mulai.</small>
+                <small>Masukkan tanggal dan waktu mulai yang valid, setelah waktu saat ini.</small>
               }
             </div>
             <div
@@ -1158,11 +1195,10 @@
                   <span>Tarif sewa</span>
                   <strong>
                     {{
-                      scheduleForm.controls.currency.value.toUpperCase() === 'IDR'
-                        ? 'Rp'
-                        : scheduleForm.controls.currency.value.toUpperCase()
+                      plan.unitPriceAmount || 0
+                        | money: scheduleForm.controls.currency.value.toUpperCase()
                     }}
-                    {{ plan.unitPriceAmount || 0 | number: '1.0-0' }} / {{ pricingUnitLabel() }}
+                    / {{ pricingUnitLabel() }}
                   </strong>
                 </div>
               } @else {

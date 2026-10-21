@@ -109,15 +109,16 @@ describe('evaluateSellerAssetMatch', () => {
     expect(result.issues.join(' ')).toContain('Kapasitas harian');
   });
 
-  it('uses the technical request type when an older request has no category', () => {
+  it('matches no listing when an older request has no category', () => {
     const result = evaluateSellerAssetMatch(
       asset({ categoryId: null }),
       request({ categoryId: null }),
       [availability()],
     );
 
-    expect(result.categoryMatches).toBe(true);
-    expect(result.eligible).toBe(true);
+    expect(result.categoryMatches).toBe(false);
+    expect(result.eligible).toBe(false);
+    expect(result.issues).toContain('Kebutuhan buyer belum memiliki kategori.');
   });
 
   it('does not treat category mismatch or an unapproved listing as eligible', () => {
@@ -127,5 +128,23 @@ describe('evaluateSellerAssetMatch', () => {
     expect(
       evaluateSellerAssetMatch(asset({ status: 'PENDING_APPROVAL' }), request(), []).eligible,
     ).toBe(false);
+  });
+  it('rejects a listing whose unit stock is below the requested minimum', () => {
+    const short = evaluateSellerAssetMatch(
+      asset({ totalQuantity: 5 }),
+      request({ quantity: 6 }),
+      [],
+    );
+    expect(short.quantityMatches).toBe(false);
+    expect(short.eligible).toBe(false);
+    expect(short.issues).toContain('Stok listing 5 unit, buyer membutuhkan minimal 6 unit.');
+
+    const enough = evaluateSellerAssetMatch(
+      asset({ totalQuantity: 7 }),
+      request({ quantity: 6, maxQuantity: 7 }),
+      [],
+    );
+    expect(enough.quantityMatches).toBe(true);
+    expect(enough.eligible).toBe(true);
   });
 });

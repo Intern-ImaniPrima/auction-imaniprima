@@ -19,8 +19,16 @@ const userRoutes = require('../modules/users/user.routes');
 const verificationRoutes = require('../modules/verifications/verification.routes');
 const walletRoutes = require('../modules/wallets/wallet.routes');
 const { API_PREFIX } = require('./route-mounts.constants');
+const memberRoutes = require('../modules/members/member.routes');
+const chatRoutes = require('../modules/chat/chat.routes');
+const inventoryPoolRoutes = require('../modules/inventory-pools/inventory-pool.routes');
+const inventoryMaintenanceRoutes = require('../modules/inventory-maintenance/inventory-maintenance.routes');
 
 const routeMounts = Object.freeze([
+  { basePath: '/inventory-pools', router: inventoryPoolRoutes },
+  { basePath: '/assets/:id/maintenance', router: inventoryMaintenanceRoutes },
+  { basePath: '/members', router: memberRoutes },
+  { basePath: '/chat', router: chatRoutes },
   { basePath: '/admin/dashboard', router: adminDashboardRoutes },
   { basePath: '/audit-logs', router: auditLogRoutes },
   { basePath: '/auth', router: authRoutes },

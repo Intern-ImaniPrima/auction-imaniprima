@@ -66,6 +66,10 @@ export class OperationsApiService {
     return this.api.get<Order>(`/orders/${id}`);
   }
 
+  acknowledgeOrder(id: string, note = ''): Observable<Order> {
+    return this.api.patch<Order>(`/orders/${id}/acknowledge`, { note });
+  }
+
   cancelOrder(id: string, reason?: string): Observable<Order> {
     return reason
       ? this.api.patch<Order>(`/orders/${id}/cancel`, { reason })

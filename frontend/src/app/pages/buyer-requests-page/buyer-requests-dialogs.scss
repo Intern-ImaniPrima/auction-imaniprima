@@ -1,0 +1,310 @@
+// Auction setup and winner confirmation dialogs.
+
+.buyer-dialog-backdrop {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 28px;
+  background: rgba(48, 94, 99, 0.94);
+}
+
+.form-dialog,
+.winner-dialog {
+  width: min(100%, 680px);
+  min-width: 0;
+  display: grid;
+  gap: 18px;
+  max-height: calc(100vh - 56px);
+  overflow: auto;
+  padding: 28px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+}
+
+.winner-dialog {
+  width: min(100%, 620px);
+}
+
+.form-dialog > header,
+.winner-dialog > header {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.form-dialog > header span,
+.winner-dialog > header > span {
+  color: var(--color-brand-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.form-dialog > header h2 {
+  margin: 3px 0 0;
+  font-size: var(--text-xl);
+  line-height: 30px;
+}
+
+.form-dialog > header button,
+.winner-dialog > header button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-page);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.dialog-context {
+  display: grid;
+  gap: 4px;
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  background: var(--color-page);
+}
+
+.dialog-context strong {
+  color: var(--color-text);
+  font-size: var(--text-xs);
+}
+
+.dialog-context span {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+
+.form-dialog form {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.form-dialog footer {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.winner-dialog-intro h2,
+.winner-dialog-intro p {
+  margin: 0;
+}
+
+.winner-dialog-intro h2 {
+  color: var(--color-text);
+  font-size: var(--text-xl);
+  line-height: 30px;
+}
+
+.winner-dialog-intro p {
+  margin-top: 6px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: 18px;
+}
+
+.winner-bid-summary {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-page);
+}
+
+.winner-bid-summary > strong {
+  color: var(--color-text);
+  font-size: var(--text-md);
+  line-height: 20px;
+}
+
+.winner-bid-summary > span {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+
+.winner-bid-summary > small {
+  color: var(--color-success-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.winner-bid-summary hr {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.winner-bid-summary dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.winner-bid-summary dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.winner-bid-summary dt,
+.winner-bid-summary dd {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.winner-bid-summary dt {
+  color: var(--color-text-secondary);
+}
+
+.winner-bid-summary dd {
+  color: var(--color-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.winner-bid-summary dl > div:last-child dd {
+  color: var(--color-success-text);
+}
+
+.winner-dialog footer {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 760px) {
+  .buyer-dialog-backdrop {
+    align-items: start;
+    padding: 16px;
+  }
+
+  .form-dialog,
+  .winner-dialog {
+    max-height: none;
+    padding: 20px;
+  }
+
+  .form-dialog form,
+  .form-dialog footer,
+  .winner-dialog footer {
+    grid-template-columns: 1fr;
+  }
+}
+
+.form-dialog.auction-dialog {
+  width: min(100%, 600px);
+  max-height: calc(100dvh - 40px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+.form-dialog.auction-dialog > header {
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.form-dialog.auction-dialog > header h2 {
+  margin: 0;
+}
+
+.form-dialog.auction-dialog form {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+.auction-dialog .dialog-body {
+  min-height: 0;
+  display: grid;
+  gap: var(--space-4);
+  overflow-y: auto;
+  padding: var(--space-5) var(--space-6);
+}
+
+.auction-dialog .dialog-context {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}
+
+.auction-dialog .dialog-context strong {
+  font-size: var(--text-md);
+}
+
+.auction-dialog .dialog-context span {
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+.auction-period {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.auction-period legend {
+  padding: 0 var(--space-1);
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.auction-period small {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.form-dialog.auction-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--color-border);
+}
+
+.auction-dialog .dialog-cancel,
+.auction-dialog .dialog-submit {
+  min-width: 120px;
+}
+
+@media (max-width: 760px) {
+  .form-dialog.auction-dialog {
+    max-height: calc(100dvh - 32px);
+  }
+
+  .auction-dialog .dialog-body,
+  .form-dialog.auction-dialog > header,
+  .form-dialog.auction-dialog footer {
+    padding-inline: var(--space-4);
+  }
+
+  .form-dialog.auction-dialog footer > * {
+    flex: 1;
+  }
+}

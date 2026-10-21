@@ -89,6 +89,27 @@ describe('Notification service', () => {
     expect(result.items).toHaveLength(1);
   });
 
+  it('returns global counters separately from a filtered page with stable tie ordering', async () => {
+    prisma.notification.count
+      .mockReset()
+      .mockResolvedValueOnce(11)
+      .mockResolvedValueOnce(61)
+      .mockResolvedValueOnce(11);
+    prisma.notification.findMany.mockResolvedValue([createNotification()]);
+    const result = await notificationService.listMine(auth, { page: 2, limit: 5, read: 'UNREAD' });
+    expect(result.counts).toEqual({ all: 61, unread: 11, read: 50 });
+    expect(result.meta).toEqual({ page: 2, limit: 5, total: 11, totalPages: 3 });
+    expect(prisma.notification.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId, readAt: null },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: 5,
+        take: 5
+      })
+    );
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Array), { isolationLevel: 'RepeatableRead' });
+  });
+
   it('lists all notifications for admin operations', async () => {
     prisma.notification.count.mockResolvedValue(1);
     prisma.notification.findMany.mockResolvedValue([

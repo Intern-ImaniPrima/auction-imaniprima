@@ -11,9 +11,9 @@ fieldset {
 legend {
   padding: 0;
   margin-bottom: 10px;
-  color: #283f47;
-  font-size: 14px;
-  font-weight: 600;
+  color: var(--color-brand-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
 }
 .fields {
   display: grid;
@@ -22,13 +22,37 @@ legend {
   align-items: end;
 }
 label {
+  position: relative;
   display: grid;
   gap: 6px;
   min-width: 0;
 }
+.calendar-date .date input {
+  padding-right: 30px;
+  cursor: pointer;
+  font-size: var(--text-md);
+}
+.date button {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  height: 44px;
+  width: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-brand-text);
+  cursor: pointer;
+}
+.date button:focus-visible {
+  outline: 2px solid var(--color-success-text);
+  outline-offset: -2px;
+}
 label span {
-  color: #61777e;
-  font-size: 12px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
 }
 input,
 select {
@@ -37,27 +61,23 @@ select {
   min-width: 0;
   height: 48px;
   padding: 0 8px;
-  border: 1px solid #c8d6db;
-  border-radius: 6px;
-  background: #fff;
-  color: #172f37;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
   font: inherit;
-  font-size: 16px;
+  font-size: var(--text-base);
 }
 input:focus-visible,
 select:focus-visible {
-  outline: 2px solid #178373;
+  outline: 2px solid var(--color-success-text);
   outline-offset: 2px;
 }
 .separator {
   align-self: end;
   line-height: 48px;
   text-align: center;
-  color: #61777e;
-}
-:host.ng-invalid.ng-touched input,
-:host.ng-invalid.ng-touched select {
-  border-color: #b42318;
+  color: var(--color-text-secondary);
 }
 fieldset:disabled {
   opacity: 0.6;
@@ -70,6 +90,6 @@ fieldset:disabled {
   input,
   select {
     padding: 0 4px;
-    font-size: 14px;
+    font-size: var(--text-md);
   }
 }

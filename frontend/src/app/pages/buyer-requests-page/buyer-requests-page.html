@@ -32,12 +32,10 @@
   } @else if (listMode()) {
     <header class="requirements-heading">
       <div>
-        <p class="eyebrow">LELANG BALIK / KEBUTUHAN SAYA</p>
         <h1>Kebutuhan saya</h1>
         <p>Pantau draft, penawaran seller, dan pesanan dari satu tempat.</p>
       </div>
       <div class="heading-action">
-        <span>Butuh layanan baru?</span>
         <button type="button" class="primary-action" (click)="openRequestForm()">
           <svg lucidePlus size="18"></svg>
           <span class="create-label">Buat kebutuhan baru</span>
@@ -81,7 +79,6 @@
           Seller dipilih <span>{{ summary().selected }}</span>
         </button>
       </div>
-      <span class="last-updated"><svg lucideClock3 size="16"></svg>Diperbarui saat ini</span>
     </nav>
 
     <div class="requirements-toolbar">
@@ -169,7 +166,6 @@
               <span>{{ summary().drafts }} draft perlu dilanjutkan</span>
             }
           </div>
-          <small>Menampilkan kebutuhan sesuai filter</small>
         </header>
 
         <div class="request-list">
@@ -205,7 +201,7 @@
     <article class="request-create">
       <header class="creation-heading">
         <div>
-          <p>LANGKAH {{ createStep() }} DARI 3</p>
+          <p>Langkah {{ createStep() }} dari 3</p>
           <h1>Buat kebutuhan layanan</h1>
           <span>
             @switch (createStep()) {
@@ -261,7 +257,7 @@
 
                 @if (selectedCategory(); as category) {
                   <div class="dynamic-attributes full">
-                    @for (attribute of activeCategoryAttributes(category); track attribute.id) {
+                    @for (attribute of requestInputAttributes(category); track attribute.id) {
                       <div
                         class="form-field"
                         [class.wide]="attribute.attributeType?.valueType === 'JSON'"
@@ -305,7 +301,9 @@
                             >
                               <option value="">Pilih nilai</option>
                               @for (option of attributeOptions(attribute); track option) {
-                                <option [value]="option">{{ option }}</option>
+                                <option [value]="option">
+                                  {{ attributeOptionLabel(option, attribute.options) }}
+                                </option>
                               }
                             </select>
                           }
@@ -334,6 +332,46 @@
                     }
                   </div>
                 }
+
+                <fieldset class="quantity-fields full">
+                  <legend>Jumlah unit</legend>
+                  <div class="form-field">
+                    <label for="request-quantity">Dibutuhkan <span>*</span></label>
+                    <input
+                      id="request-quantity"
+                      type="number"
+                      min="1"
+                      max="10000"
+                      step="1"
+                      inputmode="numeric"
+                      formControlName="quantity"
+                    />
+                  </div>
+                  <div class="form-field">
+                    <label for="request-max-quantity">Maksimum (opsional)</label>
+                    <input
+                      id="request-max-quantity"
+                      type="number"
+                      min="1"
+                      max="10000"
+                      step="1"
+                      inputmode="numeric"
+                      placeholder="Sama dengan dibutuhkan"
+                      formControlName="maxQuantity"
+                    />
+                  </div>
+                  @if (requestFormSubmitted() && !quantityRangeValid()) {
+                    <small class="field-error"
+                      >Isi bilangan bulat 1 sampai 10.000; maksimum tidak boleh kurang dari jumlah
+                      dibutuhkan.</small
+                    >
+                  } @else {
+                    <small class="field-hint"
+                      >Seller harus menyediakan minimal jumlah ini dari satu listing. Isi maksimum
+                      bila Anda menerima jumlah lebih banyak, misalnya 6 sampai 7 lapangan.</small
+                    >
+                  }
+                </fieldset>
 
                 <div class="form-field full">
                   <label for="request-title">Judul kebutuhan <span>*</span></label>
@@ -365,15 +403,18 @@
                   <h3>Lokasi pelaksanaan</h3>
                   <app-address-picker (changed)="setAddress($event)" />
                 </div>
-                <label class="form-field full">
-                  <span
-                    ><input
-                      type="checkbox"
-                      [checked]="hasDestination()"
-                      (change)="toggleDestination($event)"
-                    />
-                    Layanan memerlukan lokasi tujuan berbeda</span
-                  >
+                <label class="check-row full">
+                  <input
+                    type="checkbox"
+                    [checked]="hasDestination()"
+                    (change)="toggleDestination($event)"
+                  />
+                  <span>
+                    <strong>Layanan memerlukan lokasi tujuan berbeda</strong>
+                    <small
+                      >Centang bila hasil layanan dikirim atau dipindahkan ke tempat lain.</small
+                    >
+                  </span>
                 </label>
                 @if (hasDestination()) {
                   <div class="form-field">
@@ -395,43 +436,50 @@
 
               <div class="editor-fields schedule-fields">
                 <div class="form-field">
-                  <app-date-time-field label="Mulai layanan" formControlName="startAt" />
+                  <app-date-time-field
+                    label="Mulai layanan"
+                    formControlName="startAt"
+                    [min]="futureServiceMin()"
+                  />
+                  @if (requestFormSubmitted() && requestForm.controls.startAt.invalid) {
+                    <small class="field-error"
+                      >Pilih tanggal dan waktu layanan di masa mendatang (WIB).</small
+                    >
+                  }
                 </div>
                 <div class="form-field">
                   <app-date-time-field
                     label="Selesai layanan"
                     formControlName="endAt"
-                    [min]="requestForm.controls.startAt.value || null"
+                    [min]="shiftWibMinute(requestForm.controls.startAt.value) || null"
                   />
+                  @if (requestFormSubmitted() && requestForm.controls.endAt.invalid) {
+                    <small class="field-error"
+                      >Waktu selesai harus setelah waktu mulai (WIB).</small
+                    >
+                  }
                 </div>
                 <div class="form-field budget-field">
                   <label for="request-budget">Anggaran maksimum <span>*</span></label>
                   <div class="money-field">
-                    <span>{{ requestForm.controls.currency.value }}</span>
-                    <input id="request-budget" type="number" min="1" formControlName="maxBudget" />
+                    <span>Rp</span>
+                    <input
+                      id="request-budget"
+                      appMoneyInput
+                      placeholder="Contoh: 5.000.000"
+                      formControlName="maxBudget"
+                    />
                   </div>
                   @if (requestFormSubmitted() && requestForm.controls.maxBudget.invalid) {
                     <small class="field-error">Anggaran harus lebih besar dari nol.</small>
+                  } @else {
+                    <small class="field-hint"
+                      >Total untuk seluruh jadwal layanan, dalam rupiah.</small
+                    >
                   }
-                </div>
-                <div class="form-field currency-field">
-                  <label for="request-currency">Mata uang <span>*</span></label>
-                  <select id="request-currency" formControlName="currency">
-                    <option value="IDR">IDR - Rupiah</option>
-                  </select>
                 </div>
               </div>
 
-              <div class="creation-notice success">
-                <span></span>
-                <div>
-                  <strong>Jadwal akan diperiksa sebelum draft disimpan</strong>
-                  <p>
-                    Periode layanan harus berada di masa mendatang dan waktu selesai harus setelah
-                    waktu mulai.
-                  </p>
-                </div>
-              </div>
               <div class="creation-notice warning">
                 <span></span>
                 <div>
@@ -449,16 +497,24 @@
 
               <div class="draft-review">
                 <section>
-                  <small>KATEGORI DAN KEBUTUHAN</small>
+                  <small>Kategori dan kebutuhan</small>
                   <h3>{{ requestForm.controls.title.value || 'Judul belum diisi' }}</h3>
                   <p>
                     {{ requestForm.controls.description.value || 'Ruang lingkup belum diisi.' }}
                   </p>
-                  <b>{{ selectedCategory()?.name || 'Kategori belum dipilih' }}</b>
+                  <b
+                    >{{ selectedCategory()?.name || 'Kategori belum dipilih' }} ·
+                    {{
+                      quantityRangeLabel(
+                        requestForm.controls.quantity.value,
+                        requestForm.controls.maxQuantity.value
+                      )
+                    }}</b
+                  >
                 </section>
                 <section class="review-grid">
                   <div>
-                    <small>LOKASI LAYANAN</small
+                    <small>Lokasi layanan</small
                     ><strong>{{ requestForm.controls.originLocation.value || 'Fleksibel' }}</strong
                     ><span>{{
                       requestForm.controls.destinationLocation.value ||
@@ -466,26 +522,32 @@
                     }}</span>
                   </div>
                   <div>
-                    <small>JADWAL LAYANAN</small
+                    <small>Jadwal layanan</small
                     ><strong>{{
-                      requestForm.controls.startAt.value | date: 'dd MMM yyyy, HH.mm'
+                      parseWibDateTime(requestForm.controls.startAt.value)
+                        | date: 'dd MMM yyyy, HH.mm' : '+0700'
                     }}</strong
                     ><span
                       >sampai
-                      {{ requestForm.controls.endAt.value | date: 'dd MMM yyyy, HH.mm' }}</span
+                      {{
+                        parseWibDateTime(requestForm.controls.endAt.value)
+                          | date: 'dd MMM yyyy, HH.mm' : '+0700'
+                      }}
+                      WIB</span
                     >
                   </div>
                   <div>
-                    <small>ANGGARAN MAKSIMUM</small
-                    ><strong
-                      >{{ requestForm.controls.currency.value }}
-                      {{ requestForm.controls.maxBudget.value | number: '1.0-0' }}</strong
+                    <small>Anggaran maksimum</small
+                    ><strong>{{
+                      requestForm.controls.maxBudget.value
+                        | money: requestForm.controls.currency.value
+                    }}</strong
                     ><span>Menjadi harga awal lelang balik</span>
                   </div>
                 </section>
                 @if (draftAttributeSummary().length) {
                   <section class="review-specifications">
-                    <small>SPESIFIKASI KATEGORI</small>
+                    <small>Spesifikasi kategori</small>
                     <dl>
                       @for (attribute of draftAttributeSummary(); track attribute.label) {
                         <div>
@@ -500,37 +562,77 @@
             }
           </section>
 
-          <aside class="creation-guidance">
-            <small>Ringkasan draft</small>
-            @switch (createStep()) {
-              @case (1) {
-                <h2>Kebutuhan yang jelas mendapat bid lebih relevan</h2>
-                <ul>
-                  <li>Pilih kategori paling spesifik.</li>
-                  <li>Jelaskan hasil layanan, bukan hanya nama barang.</li>
-                  <li>Cantumkan kondisi, kapasitas, dan kebutuhan tambahan.</li>
-                  <li>Draft belum terlihat oleh seller sebelum Anda membukanya.</li>
-                </ul>
+          <aside class="creation-guidance" aria-labelledby="draft-summary-title">
+            <h2 id="draft-summary-title">Ringkasan draft</h2>
+            <dl class="draft-summary">
+              <div [class.missing]="!selectedCategory()">
+                <dt>Kategori</dt>
+                <dd>{{ selectedCategory()?.name || 'Belum dipilih' }}</dd>
+              </div>
+              <div [class.missing]="!requestForm.controls.title.value.trim()">
+                <dt>Judul</dt>
+                <dd>{{ requestForm.controls.title.value.trim() || 'Belum diisi' }}</dd>
+              </div>
+              <div>
+                <dt>Jumlah unit</dt>
+                <dd>
+                  {{
+                    quantityRangeLabel(
+                      requestForm.controls.quantity.value,
+                      requestForm.controls.maxQuantity.value
+                    )
+                  }}
+                </dd>
+              </div>
+              <div [class.missing]="!requestForm.controls.originLocation.value">
+                <dt>Lokasi</dt>
+                <dd>{{ requestForm.controls.originLocation.value || 'Belum dipilih' }}</dd>
+              </div>
+              <div>
+                <dt>Jadwal layanan</dt>
+                <dd>
+                  {{
+                    isoFromWib(requestForm.controls.startAt.value)
+                      | bookingRange: isoFromWib(requestForm.controls.endAt.value)
+                  }}
+                </dd>
+              </div>
+              <div [class.missing]="!requestForm.controls.maxBudget.value">
+                <dt>Anggaran maksimum</dt>
+                <dd>
+                  @if (requestForm.controls.maxBudget.value) {
+                    {{ requestForm.controls.maxBudget.value | money: 'IDR' }}
+                  } @else {
+                    Belum diisi
+                  }
+                </dd>
+              </div>
+            </dl>
+            <div class="guidance-tips">
+              @switch (createStep()) {
+                @case (1) {
+                  <h3>Agar penawaran relevan</h3>
+                  <ul>
+                    <li>Pilih kategori paling spesifik.</li>
+                    <li>Jelaskan hasil yang dibutuhkan, kondisi, dan kapasitas.</li>
+                  </ul>
+                }
+                @case (2) {
+                  <h3>Tentang anggaran</h3>
+                  <ul>
+                    <li>Anggaran menjadi harga awal lelang balik.</li>
+                    <li>Penawaran seller tidak boleh melebihi anggaran.</li>
+                  </ul>
+                }
+                @default {
+                  <h3>Setelah disimpan</h3>
+                  <ul>
+                    <li>Draft belum terlihat oleh seller.</li>
+                    <li>Buka kebutuhan, lalu atur periode lelang balik.</li>
+                  </ul>
+                }
               }
-              @case (2) {
-                <h2>Jadwal realistis membantu seller menyiapkan penawaran</h2>
-                <ul>
-                  <li>Pastikan waktu layanan sudah disepakati internal.</li>
-                  <li>Anggaran maksimum menjadi harga awal lelang balik.</li>
-                  <li>Seller menurunkan harga sesuai langkah minimum.</li>
-                  <li>Pembayaran menggunakan wallet.</li>
-                </ul>
-              }
-              @default {
-                <h2>Draft siap disimpan</h2>
-                <div class="review-readiness">
-                  <span><svg lucideCheck size="16"></svg>Kategori dan ruang lingkup</span>
-                  <span><svg lucideCheck size="16"></svg>Jadwal layanan</span>
-                  <span><svg lucideCheck size="16"></svg>Anggaran maksimum</span>
-                </div>
-                <p>Setelah tersimpan, buka kebutuhan agar dapat dilihat seller.</p>
-              }
-            }
+            </div>
           </aside>
         </div>
 
@@ -580,45 +682,19 @@
       </div>
     } @else if (selectedRequest(); as request) {
       <article class="request-detail">
-        <ol class="workflow" aria-label="Tahap lelang balik">
-          <li
-            [class.complete]="workflowStage(request, selectedAuction()) > 1"
-            [class.active]="workflowStage(request, selectedAuction()) === 1"
-          >
-            <span>1</span><strong>Draft kebutuhan</strong>
-          </li>
-          <li
-            [class.complete]="workflowStage(request, selectedAuction()) > 2"
-            [class.active]="workflowStage(request, selectedAuction()) === 2"
-          >
-            <span>2</span><strong>Buka ke seller</strong>
-          </li>
-          <li
-            [class.complete]="workflowStage(request, selectedAuction()) > 3"
-            [class.active]="workflowStage(request, selectedAuction()) === 3"
-          >
-            <span>3</span
-            ><strong>{{ selectedWinningBid() ? 'Pilih bid' : 'Bandingkan bid' }}</strong>
-          </li>
-          <li [class.active]="workflowStage(request, selectedAuction()) === 4">
-            <span>4</span><strong>Pesanan</strong>
-          </li>
-        </ol>
-
         <header class="detail-heading">
           <div>
             <p>
-              {{ request.category?.name || request.requestType }} ·
+              {{ request.category?.name || 'Tanpa kategori' }} ·
               {{ requestStatusLabel(request.status) }}
             </p>
             <h1>{{ request.title }}</h1>
-            <span>{{ request.description || 'Tidak ada catatan tambahan.' }}</span>
           </div>
           @if (request.status === 'DRAFT') {
             <button
               type="button"
               class="primary-action"
-              [disabled]="action() === 'OPEN_REQUEST:' + request.id"
+              [disabled]="action() === 'OPEN_REQUEST:' + request.id || scheduleStarted(request)"
               (click)="openRequest(request)"
             >
               Buka kebutuhan <svg lucideArrowRight size="16"></svg>
@@ -641,26 +717,114 @@
           }
         </header>
 
+        @if (request.status === 'CANCELLED') {
+          <div class="closed-notice" role="status">
+            <svg lucideCircleX size="18"></svg>
+            <div>
+              <strong>Kebutuhan ini dibatalkan</strong>
+              <span>Tidak ada pemenang dan seller tidak dapat mengirim penawaran lagi.</span>
+            </div>
+          </div>
+        } @else {
+          <ol class="workflow" aria-label="Tahap lelang balik">
+            <li
+              [class.complete]="workflowStage(request, selectedAuction()) > 1"
+              [class.active]="workflowStage(request, selectedAuction()) === 1"
+            >
+              <span>
+                @if (workflowStage(request, selectedAuction()) > 1) {
+                  <svg lucideCheck size="15"></svg>
+                } @else {
+                  1
+                }
+              </span>
+              <div>
+                <strong>Draft kebutuhan</strong>
+                <small>Spesifikasi dan jadwal</small>
+              </div>
+            </li>
+            <li
+              [class.complete]="workflowStage(request, selectedAuction()) > 2"
+              [class.active]="workflowStage(request, selectedAuction()) === 2"
+            >
+              <span>
+                @if (workflowStage(request, selectedAuction()) > 2) {
+                  <svg lucideCheck size="15"></svg>
+                } @else {
+                  2
+                }
+              </span>
+              <div>
+                <strong>Buka ke seller</strong>
+                <small>Lelang balik diterbitkan</small>
+              </div>
+            </li>
+            <li
+              [class.complete]="workflowStage(request, selectedAuction()) > 3"
+              [class.active]="workflowStage(request, selectedAuction()) === 3"
+            >
+              <span>
+                @if (workflowStage(request, selectedAuction()) > 3) {
+                  <svg lucideCheck size="15"></svg>
+                } @else {
+                  3
+                }
+              </span>
+              <div>
+                <strong>{{ selectedWinningBid() ? 'Seller dipilih' : 'Bandingkan bid' }}</strong>
+                <small>Anda memilih seller</small>
+              </div>
+            </li>
+            <li
+              [class.complete]="
+                request.status === 'CLOSED' &&
+                selectedAuction()?.order?.status !== 'PENDING_PAYMENT'
+              "
+              [class.active]="workflowStage(request, selectedAuction()) === 4"
+            >
+              <span>
+                @if (
+                  request.status === 'CLOSED' &&
+                  selectedAuction()?.order?.status !== 'PENDING_PAYMENT'
+                ) {
+                  <svg lucideCheck size="15"></svg>
+                } @else {
+                  4
+                }
+              </span>
+              <div>
+                <strong>Pesanan</strong>
+                <small>Pembayaran wallet</small>
+              </div>
+            </li>
+          </ol>
+        }
+
         <section class="commercial-summary auction-commercials" aria-label="Ringkasan kebutuhan">
           <div>
-            <span>ANGGARAN MAKSIMUM</span
-            ><strong>{{ request.currency }} {{ request.maxBudget || 0 | number: '1.0-0' }}</strong>
+            <span>Anggaran maksimum</span
+            ><strong>{{ request.maxBudget || 0 | money: request.currency }}</strong>
           </div>
           <div>
-            <span>JADWAL LAYANAN</span><strong>{{ request.startAt | date: 'dd MMM yyyy' }}</strong
-            ><small
-              >{{ request.startAt | date: 'HH.mm' }}–{{ request.endAt | date: 'HH.mm' }} WIB</small
-            >
+            <span>Jadwal layanan</span>
+            <strong>{{ request.startAt | bookingRange: request.endAt }}</strong>
+            <small>{{ quantityRangeLabel(request.quantity, request.maxQuantity) }}</small>
           </div>
           <div>
-            <span>PENAWARAN DITERIMA</span><strong>{{ selectedBids().length }}</strong
+            <span>Penawaran diterima</span><strong>{{ selectedBids().length }}</strong
             ><small>
               @if (selectedWinningBid()) {
                 1 seller terpilih
               } @else if (selectedBids().length) {
                 {{ activeSelectedBids().length }} masih aktif
               } @else {
-                {{ request.status === 'DRAFT' ? 'Belum dibuka ke seller' : 'Menunggu penawaran' }}
+                {{
+                  request.status === 'DRAFT'
+                    ? 'Belum dibuka ke seller'
+                    : request.status === 'CANCELLED'
+                      ? 'Kebutuhan dibatalkan'
+                      : 'Menunggu penawaran'
+                }}
               }
             </small>
           </div>
@@ -673,14 +837,14 @@
               <p>Periksa spesifikasi dan catatan kebutuhan buyer.</p>
             </header>
             <div class="scope-section">
-              <small>LOKASI LAYANAN</small>
+              <small>Lokasi layanan</small>
               <strong>{{ request.originLocation || 'Tidak ditentukan' }}</strong>
               <span>{{
                 request.destinationLocation || 'Layanan dilaksanakan di lokasi yang sama.'
               }}</span>
             </div>
             <div class="scope-section">
-              <small>SPESIFIKASI KATEGORI</small>
+              <small>Spesifikasi kategori</small>
               @if (request.requestedAttributeValues?.length) {
                 <dl class="specification-list">
                   @for (attribute of request.requestedAttributeValues; track attribute.id) {
@@ -700,14 +864,19 @@
               }
             </div>
             <div class="scope-section">
-              <small>CATATAN BUYER</small>
+              <small>Catatan buyer</small>
               <span>{{ request.description || 'Tidak ada catatan tambahan.' }}</span>
             </div>
           </section>
 
           <aside class="auction-state-panel">
-            @if (!selectedAuction()) {
-              <p class="panel-kicker">STATUS LELANG</p>
+            @if (!selectedAuction() && request.status === 'CANCELLED') {
+              <h2>Kebutuhan dibatalkan</h2>
+              <p>Buat kebutuhan baru jika layanan ini masih diperlukan.</p>
+              <button type="button" class="panel-action" (click)="openRequestForm()">
+                Buat kebutuhan baru
+              </button>
+            } @else if (!selectedAuction()) {
               <h2>
                 {{
                   request.status === 'DRAFT'
@@ -722,12 +891,20 @@
                     : 'Atur periode penawaran yang selesai sebelum layanan dimulai.'
                 }}
               </p>
-              <div class="readiness-list">
-                <span><svg lucideCheck size="15"></svg>Kategori dan atribut lengkap</span>
-                <span><svg lucideCheck size="15"></svg>Jadwal layanan masih valid</span>
-                <span><svg lucideCheck size="15"></svg>Anggaran maksimum telah diisi</span>
-              </div>
-              <div class="visibility-notice" [class.open]="request.status === 'OPEN'">
+              @if (request.status === 'DRAFT' && scheduleStarted(request)) {
+                <div class="schedule-warning" role="status">
+                  <strong>Jadwal layanan sudah lewat</strong>
+                  <span
+                    >Draft ini tidak dapat dibuka ke seller. Batalkan, lalu buat kebutuhan baru
+                    dengan jadwal yang akan datang.</span
+                  >
+                </div>
+              }
+              <div
+                class="visibility-notice"
+                [class.open]="request.status === 'OPEN'"
+                [hidden]="request.status === 'DRAFT' && scheduleStarted(request)"
+              >
                 <strong>{{
                   request.status === 'OPEN'
                     ? 'Kebutuhan sudah terlihat oleh seller'
@@ -743,6 +920,15 @@
                 <button type="button" class="panel-action" (click)="openAuctionForm()">
                   Atur lelang balik
                 </button>
+              } @else if (request.status === 'DRAFT' && !scheduleStarted(request)) {
+                <button
+                  type="button"
+                  class="panel-action"
+                  [disabled]="action() === 'OPEN_REQUEST:' + request.id"
+                  (click)="openRequest(request)"
+                >
+                  Buka kebutuhan ke seller
+                </button>
               }
             } @else if (selectedAuction(); as auction) {
               @if (auction.order; as order) {
@@ -757,23 +943,27 @@
                   <strong>{{ selectedWinningBid()?.bidder?.name || 'Seller terpilih' }}</strong>
                   <span>{{ selectedWinningBid()?.asset?.name || 'Listing layanan terpilih' }}</span>
                   @if (selectedWinningBid()?.bidder?.verificationStatus === 'VERIFIED') {
-                    <small>SELLER TERVERIFIKASI</small>
+                    <small>Seller terverifikasi</small>
                   }
                 </div>
                 <div class="created-order-card">
-                  <span>Pesanan {{ order.id.slice(0, 8).toUpperCase() }}</span>
-                  <strong>{{ order.currency }} {{ order.amount | number: '1.0-0' }}</strong>
-                  <small>MENUNGGU PEMBAYARAN</small>
+                  <span
+                    >Pesanan
+                    <span class="ref-code">{{ order.id.slice(0, 8).toUpperCase() }}</span></span
+                  >
+                  <strong>{{ order.amount | money: order.currency }}</strong>
+                  <small>{{ orderStatusLabel(order.status) }}</small>
                 </div>
-                <div class="payment-pending">
-                  <strong>Saldo wallet belum dipotong</strong
-                  ><span>Buka pesanan untuk melanjutkan pembayaran menggunakan wallet.</span>
-                </div>
+                @if (order.status === 'PENDING_PAYMENT') {
+                  <div class="payment-pending">
+                    <strong>Saldo wallet belum dipotong</strong
+                    ><span>Buka pesanan untuk melanjutkan pembayaran menggunakan wallet.</span>
+                  </div>
+                }
                 <a class="panel-brand-action" [routerLink]="['/orders', order.id]"
                   >Buka pesanan <svg lucideArrowRight size="16"></svg
                 ></a>
               } @else if (selectedBids().length === 0) {
-                <p class="panel-kicker">LELANG BALIK</p>
                 <h2>
                   {{
                     auction.status === 'DRAFT'
@@ -793,13 +983,10 @@
                 }}</span>
                 <div class="auction-window">
                   <strong
-                    >{{ auction.startAt | date: 'dd MMM, HH.mm' }} →
-                    {{ auction.endAt | date: 'dd MMM, HH.mm' }}</strong
+                    >{{ auction.startAt | date: 'dd MMM, HH.mm' : '+0700' }} →
+                    {{ auction.endAt | date: 'dd MMM, HH.mm' : '+0700' }} WIB</strong
                   >
-                  <span
-                    >Harga awal {{ auction.currency }}
-                    {{ auction.startingPrice | number: '1.0-0' }}</span
-                  >
+                  <span>Harga awal {{ auction.startingPrice | money: auction.currency }}</span>
                   <span>Pemenang dipilih oleh Anda</span>
                 </div>
                 <div class="bid-empty">
@@ -819,18 +1006,16 @@
                   <div class="realtime-notice">Bid baru diperbarui secara realtime.</div>
                 }
               } @else {
-                <p class="panel-kicker">PERBANDINGAN BID</p>
                 <h2>Pilih penawaran terbaik</h2>
                 <p>Harga terendah diurutkan lebih dahulu. Periksa listing dan catatan seller.</p>
                 @if (bestSelectedBid(); as bestBid) {
                   <div class="best-offer-summary">
                     <strong
                       >{{ activeSelectedBids().length }} penawaran aktif · terbaik
-                      {{ bestBid.currency }} {{ bestBid.amount | number: '1.0-0' }}</strong
+                      {{ bestBid.amount | money: bestBid.currency }}</strong
                     ><span>
                       @if (savingsFromBudget(bestBid, request); as difference) {
-                        Hemat {{ bestBid.currency }} {{ difference | number: '1.0-0' }} dari
-                        anggaran maksimum.
+                        Hemat {{ difference | money: bestBid.currency }} dari anggaran maksimum.
                       }
                     </span>
                   </div>
@@ -853,12 +1038,21 @@
                         }}</small>
                       </div>
                       <div class="bid-commercial">
-                        <strong>{{ bid.currency }} {{ bid.amount | number: '1.0-0' }}</strong>
+                        <strong>{{ bid.amount | money: bid.currency }}</strong>
+                        <small
+                          >Total {{ bid.quantity ?? 1 }} unit ·
+                          {{
+                            serviceDurationLabel(
+                              bid.offeredStartAt || request.startAt,
+                              bid.offeredEndAt || request.endAt
+                            )
+                          }}</small
+                        >
                         @if (savingsFromBudget(bid, request); as difference) {
                           <span [class.over-budget]="difference < 0"
-                            >{{ difference >= 0 ? 'Hemat' : 'Lebih' }} {{ bid.currency }}
+                            >{{ difference >= 0 ? 'Hemat' : 'Lebih' }}
                             {{
-                              (difference < 0 ? -difference : difference) | number: '1.0-0'
+                              (difference < 0 ? -difference : difference) | money: bid.currency
                             }}</span
                           >
                         }
@@ -960,51 +1154,74 @@
       (click)="$event.stopPropagation()"
     >
       <header>
-        <div>
-          <span>PERIODE PENAWARAN</span>
-          <h2 id="auction-dialog-title">Atur lelang balik</h2>
-        </div>
+        <h2 id="auction-dialog-title">Atur lelang balik</h2>
         <button type="button" title="Tutup" (click)="closeAuctionForm()">
           <svg lucideX size="19"></svg>
         </button>
       </header>
-      <div class="dialog-context">
-        <strong>{{ request.title }}</strong
-        ><span
-          >Layanan mulai {{ request.startAt | date: 'dd MMM yyyy, HH.mm' }} · Anggaran
-          {{ request.currency }} {{ request.maxBudget || 0 | number: '1.0-0' }}</span
-        >
-      </div>
       <form [formGroup]="auctionForm" (ngSubmit)="createAuction()">
-        <div class="form-field full">
-          <label for="auction-title">Judul lelang <span>*</span></label
-          ><input id="auction-title" type="text" formControlName="title" />
-        </div>
-        <div class="form-field full">
-          <label for="auction-description">Catatan untuk seller</label
-          ><textarea id="auction-description" rows="3" formControlName="description"></textarea>
-        </div>
-        <div class="form-field">
-          <app-date-time-field label="Mulai menerima penawaran" formControlName="startAt" />
-        </div>
-        <div class="form-field">
-          <app-date-time-field
-            label="Tutup penawaran"
-            formControlName="endAt"
-            [min]="auctionForm.controls.startAt.value || null"
-          />
-        </div>
-        <div class="form-field">
-          <label for="auction-price">Batas anggaran <span>*</span></label>
-          <div class="money-field">
-            <span>{{ auctionForm.controls.currency.value }}</span
-            ><input id="auction-price" type="number" min="1" formControlName="startingPrice" />
+        <div class="dialog-body">
+          <div class="dialog-context">
+            <strong>{{ request.title }}</strong>
+            <span
+              >Layanan {{ request.startAt | bookingRange: request.endAt }} · Anggaran
+              {{ request.maxBudget || 0 | money: request.currency }}</span
+            >
+          </div>
+          @if (
+            auctionFormSubmitted() &&
+            (auctionForm.controls.startAt.invalid || auctionForm.controls.endAt.invalid)
+          ) {
+            <p class="feedback error" role="alert">
+              Periksa periode penawaran: waktu tutup harus setelah waktu buka dan paling lambat saat
+              layanan dimulai.
+            </p>
+          }
+          @if (error()) {
+            <p class="feedback error" role="alert">{{ error() }}</p>
+          }
+          <div class="form-field">
+            <label for="auction-title">Judul lelang <span>*</span></label
+            ><input id="auction-title" type="text" formControlName="title" />
+          </div>
+          <div class="form-field">
+            <label for="auction-description">Catatan untuk seller</label
+            ><textarea id="auction-description" rows="3" formControlName="description"></textarea>
+          </div>
+          <fieldset class="auction-period">
+            <legend>Periode penawaran</legend>
+            <app-date-time-field
+              label="Mulai menerima penawaran"
+              formControlName="startAt"
+              [max]="shiftWibMinute(wibDateTime(request.startAt), -1)"
+            />
+            <app-date-time-field
+              label="Tutup penawaran"
+              formControlName="endAt"
+              [min]="shiftWibMinute(auctionForm.controls.startAt.value) || null"
+              [max]="wibDateTime(request.startAt)"
+            />
+            <small
+              >Semua waktu dalam WIB. Penawaran ditutup paling lambat saat layanan dimulai.</small
+            >
+          </fieldset>
+          <div class="form-field">
+            <label for="auction-price">Harga awal lelang <span>*</span></label>
+            <div class="money-field">
+              <span>Rp</span
+              ><input id="auction-price" appMoneyInput formControlName="startingPrice" />
+            </div>
+            @if (auctionFormSubmitted() && auctionForm.controls.startingPrice.invalid) {
+              <small class="field-error">Harga awal harus lebih besar dari nol.</small>
+            } @else {
+              <small class="field-hint"
+                >Diisi dari anggaran maksimum kebutuhan. Penawaran seller tidak boleh melebihi nilai
+                ini.</small
+              >
+            }
           </div>
         </div>
-        <div class="dialog-rule full">
-          <span></span>Penawaran harus ditutup sebelum jadwal layanan dimulai.
-        </div>
-        <footer class="full">
+        <footer>
           <button type="button" class="dialog-cancel" (click)="closeAuctionForm()">Batal</button
           ><button type="submit" class="dialog-submit" [disabled]="action() === 'CREATE_AUCTION'">
             {{ action() === 'CREATE_AUCTION' ? 'Menyimpan...' : 'Simpan lelang' }}
@@ -1025,7 +1242,7 @@
       (click)="$event.stopPropagation()"
     >
       <header>
-        <span>KONFIRMASI PEMENANG</span
+        <span>Konfirmasi pemenang</span
         ><button type="button" title="Tutup" (click)="cancelWinnerSelection()">
           <svg lucideX size="19"></svg>
         </button>
@@ -1038,13 +1255,29 @@
         <strong>{{ bid.bidder?.name || 'Seller marketplace' }}</strong>
         <span>{{ bid.asset?.name || 'Listing layanan' }}</span>
         @if (bid.bidder?.verificationStatus === 'VERIFIED') {
-          <small>SELLER TERVERIFIKASI</small>
+          <small>Seller terverifikasi</small>
         }
         <hr />
         <dl>
           <div>
-            <dt>Nilai pesanan</dt>
-            <dd>{{ bid.currency }} {{ bid.amount | number: '1.0-0' }}</dd>
+            <dt>Total penawaran untuk seluruh jadwal</dt>
+            <dd>{{ bid.amount | money: bid.currency }}</dd>
+          </div>
+          <div>
+            <dt>Jumlah unit</dt>
+            <dd>{{ bid.quantity ?? 1 }} unit</dd>
+          </div>
+          <div>
+            <dt>Durasi layanan</dt>
+            <dd>
+              {{
+                serviceDurationLabel(
+                  bid.offeredStartAt || selectedRequest()?.startAt,
+                  bid.offeredEndAt || selectedRequest()?.endAt
+                )
+              }}
+              · 1 paket penawaran
+            </dd>
           </div>
           <div>
             <dt>Jadwal penawaran</dt>
@@ -1064,7 +1297,7 @@
             @if (savingsFromBudget(bid, request); as difference) {
               <div>
                 <dt>Hemat dari anggaran</dt>
-                <dd>{{ bid.currency }} {{ difference | number: '1.0-0' }}</dd>
+                <dd>{{ difference | money: bid.currency }}</dd>
               </div>
             }
           }

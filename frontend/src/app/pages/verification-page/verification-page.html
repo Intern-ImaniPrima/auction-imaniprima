@@ -1,10 +1,6 @@
 <div class="verification-page">
   <header class="verification-header">
     <div>
-      <p class="eyebrow">
-        <svg lucideShieldCheck size="16"></svg>
-        Keamanan akun
-      </p>
       <h1>Verifikasi {{ verificationKind() }}</h1>
       <p>{{ accountTypeLabel() }} · {{ session.user().email }}</p>
     </div>
@@ -53,7 +49,6 @@
         <h2>{{ statusLabel() }}</h2>
         <p>{{ statusDescription() }}</p>
       </div>
-      <span class="status-badge">{{ statusLabel() }}</span>
     </div>
 
     <ol class="verification-progress" aria-label="Tahapan verifikasi">
@@ -198,7 +193,6 @@
         </form>
 
         <aside class="document-checklist">
-          <p class="section-kicker">Pemeriksaan dokumen</p>
           <h3>Pastikan data terbaca jelas</h3>
           <ul>
             <li><svg lucideCheck size="16"></svg><span>Nama dan nomor sesuai data akun</span></li>
@@ -215,18 +209,8 @@
     <section class="state-message pending">
       <span><svg lucideClock3 size="25"></svg></span>
       <div>
-        <p class="section-kicker">Pengajuan terkirim</p>
         <h2>Dokumen sedang diperiksa</h2>
         <p>Keputusan dan catatan reviewer akan muncul pada riwayat verifikasi.</p>
-      </div>
-    </section>
-  } @else {
-    <section class="state-message verified">
-      <span><svg lucideCheckCircle2 size="25"></svg></span>
-      <div>
-        <p class="section-kicker">Verifikasi selesai</p>
-        <h2>{{ accountTypeLabel() }} telah terverifikasi</h2>
-        <p>Status ini digunakan pada listing, penawaran, dan transaksi marketplace.</p>
       </div>
     </section>
   }
@@ -234,7 +218,6 @@
   <section class="history-section">
     <div class="section-heading">
       <div>
-        <p class="section-kicker">Riwayat</p>
         <h2>Pengajuan verifikasi</h2>
       </div>
       <span class="history-count">

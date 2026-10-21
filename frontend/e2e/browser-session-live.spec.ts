@@ -1,4 +1,5 @@
 import { expect, test, Response } from '@playwright/test';
+import { expectSessionActions, logoutFromWorkspace } from './helpers/session-actions';
 
 // Auth response bodies contain access credentials; do not retain automated traces.
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
@@ -34,13 +35,13 @@ test('HttpOnly sessions survive reload, rotate safely and logout across tabs', a
   ).toEqual([null, null]);
   await page.reload();
   await expect(page).toHaveURL(/\/rentals$/);
-  await expect(page.getByRole('button', { name: 'Keluar', exact: true })).toBeVisible();
+  await expectSessionActions(page);
   expect((await context.cookies()).find((item) => item.name === cookie.name)!.value).toBe(
     cookie.value,
   );
   const sibling = await context.newPage();
   await sibling.goto('/rentals');
-  await expect(sibling.getByRole('button', { name: 'Keluar', exact: true })).toBeVisible();
+  await expectSessionActions(sibling);
   const recoveries: string[] = [];
   const trackRecovery = (response: Response) => {
     if (/\/auth\/(refresh|session)$/.test(response.url()) && response.status() === 200)
@@ -62,10 +63,10 @@ test('HttpOnly sessions survive reload, rotate safely and logout across tabs', a
   // Either tab may recover first; the other restores from the already rotated shared cookie.
   await expect.poll(() => recoveries.length).toBeGreaterThan(0);
   await expect(page.getByRole('heading', { name: 'Pesanan saya', exact: true })).toBeVisible();
-  await expect(sibling.getByRole('button', { name: 'Keluar', exact: true })).toBeVisible();
+  await expectSessionActions(sibling);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('cookie-session-orders.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Keluar', exact: true }).click();
+  await logoutFromWorkspace(page);
   await expect(page).toHaveURL(/\/auth$/);
   await expect(sibling).toHaveURL(/\/auth$/);
   expect((await context.cookies()).some((item) => item.name === cookie.name)).toBe(false);
@@ -105,7 +106,7 @@ test('Seller and Admin retain their own mobile workspace after reload', async ({
       path: info.outputPath(`cookie-session-${account.role.toLowerCase()}.png`),
       fullPage: true,
     });
-    await page.getByRole('button', { name: 'Keluar', exact: true }).click();
+    await logoutFromWorkspace(page);
     await expect(page).toHaveURL(/\/auth$/);
   }
 });

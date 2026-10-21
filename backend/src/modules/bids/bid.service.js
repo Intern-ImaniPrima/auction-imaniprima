@@ -15,6 +15,11 @@ const notificationService = require('../notifications/notification.service');
 const { bidAuctionInclude, bidInclude, serializeBid } = require('./bid.serializer');
 const { buildOfferSnapshot, resolveOfferSchedule } = require('./reverse-offer');
 const { assertOperatingRange } = require('../availabilities/operating-hours');
+const { assertRequestCategory } = require('../service-requests/service-request-category.service');
+const { quantityOf } = require('../../utils/rental-quantity');
+const { assertInventoryCapacity } = require('../availabilities/inventory-capacity');
+const { hasBuffer } = require('../availabilities/booking-buffer');
+const { resolveBidQuote, resolveReverseQuantity, MULTI, PER_UNIT } = require('./reverse-quote');
 
 const MIN_PRICE_INCREMENT = 0.01;
 
@@ -131,18 +136,41 @@ function assertAssetMatchesServiceRequest(asset, serviceRequest) {
   }
 }
 
-async function assertNoScheduleConflict(asset, schedule, client) {
+async function assertNoScheduleConflict(asset, schedule, client, quantity = 1, quantityPeriods = null) {
   if (!schedule) return;
-  const conflict = await client.assetAvailability.findFirst({
-    where: {
-      assetId: asset.id,
-      status: { in: [AVAILABILITY_STATUSES.RESERVED, AVAILABILITY_STATUSES.BLOCKED] },
-      startAt: { lt: schedule.endAt },
-      endAt: { gt: schedule.startAt }
-    }
-  });
-  if (conflict)
-    throw new HttpError(409, 'Jadwal penawaran bertabrakan dengan pesanan atau waktu yang diblokir.');
+  if (quantityOf(asset.totalQuantity) > 1 || asset.inventoryPoolId || hasBuffer(asset) || quantityPeriods) {
+    await assertInventoryCapacity(client, asset, schedule.startAt, schedule.endAt, quantity, quantityPeriods);
+  } else {
+    if (quantity !== 1) throw new HttpError(409, 'Jumlah unit melebihi stok listing.');
+    const maintenance = await client.inventoryMaintenance.findFirst({
+      where: {
+        assetId: asset.id,
+        status: 'ACTIVE',
+        startAt: { lt: schedule.endAt },
+        endAt: { gt: schedule.startAt }
+      }
+    });
+    if (maintenance) throw new HttpError(409, 'Jadwal penawaran bertabrakan dengan maintenance.');
+    const conflict = await client.assetAvailability.findFirst({
+      where: {
+        assetId: asset.id,
+        OR: [
+          {
+            status: AVAILABILITY_STATUSES.RESERVED,
+            occupiedStartAt: { lt: schedule.endAt },
+            occupiedEndAt: { gt: schedule.startAt }
+          },
+          {
+            status: AVAILABILITY_STATUSES.BLOCKED,
+            startAt: { lt: schedule.endAt },
+            endAt: { gt: schedule.startAt }
+          }
+        ]
+      }
+    });
+    if (conflict)
+      throw new HttpError(409, 'Jadwal penawaran bertabrakan dengan pesanan atau waktu yang diblokir.');
+  }
   const calendar = await client.assetAvailability.findMany({
     where: {
       assetId: asset.id,
@@ -164,11 +192,7 @@ async function getBidAssetForReverseAuction(auth, payload, auction, client = pri
   }
 
   if (!payload.assetId) {
-    if (auction.serviceRequest?.categoryId) {
-      throw new HttpError(400, 'assetId is required for categorized reverse auction bids');
-    }
-
-    return null;
+    throw new HttpError(400, 'Pilih aset atau listing yang akan ditawarkan sebelum mengirim penawaran.');
   }
 
   const asset = await client.asset.findUnique({
@@ -196,8 +220,8 @@ async function getBidAssetForReverseAuction(auth, payload, auction, client = pri
     throw new HttpError(403, 'Bid asset must belong to the bidding vendor');
   }
 
-  if (asset.status !== ASSET_STATUSES.ACTIVE) {
-    throw new HttpError(409, 'Bid asset must be active');
+  if (![ASSET_STATUSES.ACTIVE, ASSET_STATUSES.INVENTORY].includes(asset.status)) {
+    throw new HttpError(409, 'Bid asset must be active or internal inventory');
   }
 
   assertAssetMatchesServiceRequest(asset, auction.serviceRequest);
@@ -255,23 +279,66 @@ async function create(auth, user, payload) {
       throw new HttpError(409, 'Auction creator cannot bid on their own auction');
     }
 
+    if (auction.auctionType === AUCTION_TYPES.REVERSE) {
+      await assertRequestCategory(tx, auction.serviceRequest?.categoryId, 409);
+    }
     const bidAsset = await getBidAssetForReverseAuction(auth, payload, auction, tx);
     const schedule = resolveOfferSchedule(payload, auction);
-    if (bidAsset) await assertNoScheduleConflict(bidAsset, schedule, tx);
-    const offerSnapshot = buildOfferSnapshot(bidAsset, auction.serviceRequest);
+    const { quantity, quantityPeriods } =
+      auction.auctionType === AUCTION_TYPES.REVERSE
+        ? resolveReverseQuantity(payload, auction, schedule)
+        : { quantity: quantityOf(payload.quantity), quantityPeriods: null };
+    if (
+      auction.auctionType !== AUCTION_TYPES.REVERSE &&
+      (quantity !== 1 || payload.quantityPeriods !== undefined)
+    ) {
+      throw new HttpError(400, 'Jumlah unit hanya didukung untuk sewa langsung dan lelang balik.');
+    }
+    const quote = resolveBidQuote(payload, auction, quantity);
+    if (bidAsset) await assertNoScheduleConflict(bidAsset, schedule, tx, quantity, quantityPeriods);
+    const offerSnapshot = buildOfferSnapshot(bidAsset, auction.serviceRequest, quantity);
     const bestBid = await getBestActiveBid(auction, tx);
-    assertBidAmount(payload, auction, bestBid);
+    assertBidAmount(
+      { amount: quote.priceBasis === PER_UNIT ? quote.unitOfferAmount : quote.amount },
+      auction,
+      bestBid
+    );
 
     const createdBid = await tx.bid.create({
       data: {
         auctionId: auction.id,
         bidderId: auth.userId,
         assetId: bidAsset?.id || null,
-        amount: payload.amount,
+        amount: quote.amount,
+        ...(auction.serviceRequest?.fulfillmentMode === MULTI
+          ? {
+              priceBasis: quote.priceBasis,
+              ...(quote.unitOfferAmount != null ? { unitOfferAmount: quote.unitOfferAmount } : {})
+            }
+          : {}),
+        quantity,
+        ...(quantityPeriods ? { quantityPeriods } : {}),
         currency,
         notes: payload.notes || null,
         ...(schedule ? { offeredStartAt: schedule.startAt, offeredEndAt: schedule.endAt } : {}),
-        ...(offerSnapshot ? { offerSnapshot } : {})
+        ...(offerSnapshot
+          ? {
+              offerSnapshot: {
+                ...offerSnapshot,
+                ...(auction.serviceRequest?.fulfillmentMode === MULTI
+                  ? {
+                      fulfillmentMode: MULTI,
+                      priceBasis: quote.priceBasis,
+                      unitOfferAmount: quote.unitOfferAmount ?? null,
+                      offeredTotalAmount: quote.amount
+                    }
+                  : {}),
+                ...(quantityPeriods
+                  ? { quantityPeriods, requestedQuantityPeriods: auction.serviceRequest.quantityPeriods }
+                  : {})
+              }
+            }
+          : {})
       },
       include: bidInclude
     });
@@ -510,6 +577,7 @@ async function withdraw(id, auth) {
 }
 
 module.exports = {
+  assertNoScheduleConflict,
   create,
   getById,
   list,

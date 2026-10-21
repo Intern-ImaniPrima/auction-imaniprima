@@ -30,8 +30,8 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
   await loginAsSeller(page);
 
   await expect(page.getByRole('heading', { name: 'Listing & jadwal' })).toBeVisible();
-  await expect(page.locator('.listing-brief')).toContainText('listing sedang dikelola');
-  await expect(page.locator('.listing-brief')).toContainText('Slot siap dipesan');
+  await expect(page.locator('.listing-summary')).toContainText('tayang');
+  await expect(page.locator('.listing-summary')).toContainText('periode bisa dipesan');
   await expect(page.getByText('Secure Document Courier Fleet')).toBeVisible();
   await expect(page.getByText('Warehouse Transit & Cross-Dock Service')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Jelajahi Sewa' })).toHaveCount(0);

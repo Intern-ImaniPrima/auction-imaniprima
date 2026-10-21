@@ -1,4 +1,5 @@
 jest.mock('../../../config/prisma', () => ({
+  inventoryMaintenance: { findFirst: jest.fn().mockResolvedValue(null) },
   $queryRaw: jest.fn(),
   $transaction: jest.fn(),
   auction: {
@@ -106,6 +107,13 @@ function createReverseAuction(overrides = {}) {
     serviceRequestId,
     title: 'Reverse Auction for Document Pickup',
     auctionType: AUCTION_TYPES.REVERSE,
+    serviceRequest: {
+      id: serviceRequestId,
+      categoryId,
+      startAt: new Date(Date.now() + 2 * 3600000),
+      endAt: new Date(Date.now() + 3 * 3600000),
+      requestedAttributeValues: []
+    },
     startingPrice: 500000,
     bidStepAmount: 10000,
     ...overrides
@@ -138,8 +146,8 @@ function createCategorizedReverseAuction(overrides = {}) {
     serviceRequest: {
       id: serviceRequestId,
       categoryId,
-      startAt: openStartAt(),
-      endAt: openEndAt(),
+      startAt: new Date(Date.now() + 2 * 3600000),
+      endAt: new Date(Date.now() + 3 * 3600000),
       requestedAttributeValues: [
         createRequestedAttributeValue(),
         createRequestedAttributeValue({
@@ -243,7 +251,8 @@ describe('Bid service', () => {
     prisma.assetAvailability.findMany.mockResolvedValue([]);
     prisma.bid.findFirst.mockResolvedValue(null);
     prisma.bid.create.mockResolvedValue(createBid());
-    prisma.$queryRaw.mockResolvedValue([]);
+    prisma.$queryRaw.mockResolvedValue([{ id: categoryId, status: 'ACTIVE' }]);
+    prisma.asset.findUnique.mockResolvedValue(createAsset());
   });
 
   it('creates a forward bid from a buyer when amount reaches starting price', async () => {
@@ -394,6 +403,7 @@ describe('Bid service', () => {
       }),
       {
         auctionId,
+        assetId,
         amount: 480000,
         currency: 'IDR'
       }
@@ -482,13 +492,14 @@ describe('Bid service', () => {
     expect(prisma.assetAvailability.findFirst).toHaveBeenCalledWith({
       where: {
         assetId,
-        status: { in: ['RESERVED', 'BLOCKED'] },
-        startAt: {
-          lt: expect.any(Date)
-        },
-        endAt: {
-          gt: expect.any(Date)
-        }
+        OR: [
+          {
+            status: 'RESERVED',
+            occupiedStartAt: { lt: expect.any(Date) },
+            occupiedEndAt: { gt: expect.any(Date) }
+          },
+          { status: 'BLOCKED', startAt: { lt: expect.any(Date) }, endAt: { gt: expect.any(Date) } }
+        ]
       }
     });
     expect(prisma.bid.create).toHaveBeenCalledWith(
@@ -523,7 +534,7 @@ describe('Bid service', () => {
       )
     ).rejects.toMatchObject({
       statusCode: 400,
-      message: 'assetId is required for categorized reverse auction bids'
+      message: 'Pilih aset atau listing yang akan ditawarkan sebelum mengirim penawaran.'
     });
 
     expect(prisma.bid.create).not.toHaveBeenCalled();
@@ -731,6 +742,7 @@ describe('Bid service', () => {
       }),
       {
         auctionId,
+        assetId,
         amount: 480000,
         currency: 'IDR'
       }
@@ -757,6 +769,7 @@ describe('Bid service', () => {
         }),
         {
           auctionId,
+          assetId,
           amount: 500001,
           currency: 'IDR'
         }
@@ -766,7 +779,7 @@ describe('Bid service', () => {
       message: 'Harga penawaran tidak boleh melebihi anggaran IDR 500000.00.'
     });
 
-    expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(3);
     expect(prisma.auction.findUnique).toHaveBeenCalledTimes(2);
     expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
       prisma.bid.findFirst.mock.invocationCallOrder[0]

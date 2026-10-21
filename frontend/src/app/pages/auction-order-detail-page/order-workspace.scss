@@ -1,0 +1,302 @@
+:host .order-page {
+  .readiness-receipt {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    align-self: center;
+    color: var(--color-success-text);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    text-decoration: none;
+  }
+  .seller-readiness > span {
+    background: transparent;
+  }
+  .seller-status > p:first-of-type,
+  .seller-status > p:last-child {
+    color: var(--color-text-secondary);
+  }
+  .admin-receipt-action {
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-surface);
+    color: var(--color-success-text);
+  }
+  .admin-receipt-action:hover {
+    background: var(--color-brand-soft);
+    color: var(--color-success-text);
+    border-color: var(--color-success-text);
+  }
+  width: min(100%, 1200px);
+  margin-inline: auto;
+  color: var(--color-text);
+
+  .order-header {
+    padding-block: 20px;
+    gap: 16px;
+  }
+  .order-header h1 {
+    font-size: var(--text-3xl);
+    line-height: 1.3;
+  }
+  .order-header p {
+    font-size: var(--text-md);
+    overflow-wrap: anywhere;
+  }
+  .order-layout {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 24px;
+    align-items: start;
+  }
+  .order-content {
+    min-width: 0;
+    gap: 24px;
+  }
+  .order-summary,
+  .timeline-section {
+    padding: 24px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+  }
+  .section-heading h2 {
+    font-size: var(--text-lg);
+    line-height: 1.4;
+  }
+  .detail-list > div {
+    grid-template-columns: minmax(120px, 0.4fr) minmax(0, 0.6fr);
+    padding-block: 15px;
+    gap: 20px;
+  }
+  .detail-list dt {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+  .detail-list dd {
+    color: var(--color-text);
+    font-size: var(--text-md);
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .price-basis {
+    display: block;
+    margin-top: 6px;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+    line-height: 1.6;
+    font-weight: var(--weight-medium);
+  }
+  .payment-panel {
+    padding: 24px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: none;
+  }
+  .payment-panel h2,
+  .seller-status h2 {
+    font-size: var(--text-lg);
+    line-height: 1.45;
+    color: var(--color-text);
+  }
+  .payment-panel p,
+  .seller-status p {
+    color: var(--color-text-secondary);
+    line-height: 1.65;
+    font-size: var(--text-sm);
+  }
+  .seller-status {
+    padding: 0;
+    background: transparent;
+    color: var(--color-text);
+  }
+  .seller-status > span {
+    background: var(--color-success-soft);
+    color: var(--color-success-text);
+  }
+  .wallet-balance,
+  .seller-readiness {
+    background: var(--color-surface-muted);
+    border: 1px solid var(--color-border);
+    padding: 16px;
+    color: var(--color-text);
+  }
+  .wallet-balance strong {
+    color: var(--color-text);
+    font-size: var(--text-xl);
+  }
+  .wallet-balance span,
+  .seller-readiness small {
+    color: var(--color-text-secondary);
+  }
+  .seller-readiness strong,
+  .payment-complete strong {
+    color: var(--color-brand-text);
+  }
+  .readiness-form {
+    padding-bottom: 20px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .readiness-form textarea {
+    box-sizing: border-box;
+    width: 100%;
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+  .readiness-status,
+  .confirmation-banner {
+    padding: 18px 20px;
+    gap: 14px;
+    background: var(--color-brand-soft);
+    border: 1px solid var(--color-border-strong);
+  }
+  .readiness-status p,
+  .confirmation-banner p {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+  .readiness-status strong,
+  .confirmation-banner strong {
+    font-size: var(--text-md);
+    color: var(--color-brand-text);
+  }
+  .timeline-section {
+    margin-top: 0;
+  }
+  .timeline-list p {
+    font-size: var(--text-md);
+    color: var(--color-text-secondary);
+    line-height: 1.65;
+  }
+  .timeline-list small {
+    color: var(--color-text-secondary);
+  }
+  .order-flow {
+    gap: 12px;
+    padding: 20px 0;
+  }
+  .order-flow strong {
+    font-size: var(--text-xs);
+  }
+  .order-flow small {
+    font-size: var(--text-xs);
+  }
+  button:disabled {
+    opacity: 1;
+    background: var(--color-brand-soft);
+    border-color: var(--color-border);
+    color: var(--color-text-secondary);
+    cursor: not-allowed;
+  }
+  .completion-window-note {
+    background: var(--color-surface-muted);
+    color: var(--color-text-secondary);
+    padding: 12px;
+  }
+  .completion-window-note strong {
+    color: var(--color-brand-text);
+  }
+}
+
+// Match the shared seller theme's contextual specificity for this workspace.
+:host-context(.seller-shell) .order-page.seller-view {
+  .payment-panel {
+    background: var(--color-surface);
+    color: var(--color-text);
+    border: 1px solid var(--color-border-strong);
+    padding: 24px;
+  }
+  .order-summary {
+    background: var(--color-surface);
+    padding: 24px;
+    border: 1px solid var(--color-border);
+  }
+  .admin-complete.full:disabled,
+  .pay-button:disabled {
+    background: var(--color-brand-soft);
+    border-color: var(--color-border);
+    color: var(--color-text-secondary);
+    cursor: not-allowed;
+  }
+  .seller-status h2 {
+    color: var(--color-text);
+    font-size: var(--text-lg);
+  }
+  .seller-status > p:first-of-type,
+  .seller-status > p:last-child {
+    color: var(--color-text-secondary);
+  }
+  .seller-readiness {
+    background: var(--color-surface-muted);
+  }
+  .seller-readiness small {
+    color: var(--color-text-secondary);
+  }
+  .seller-readiness strong {
+    color: var(--color-brand-text);
+  }
+  .admin-receipt-action {
+    background: var(--color-surface);
+    color: var(--color-success-text);
+    border: 1px solid var(--color-border-strong);
+  }
+}
+
+@media (max-width: 980px) {
+  :host .order-page .order-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :host .order-page .payment-panel {
+    position: static;
+  }
+}
+@media (max-width: 600px) {
+  :host .order-page {
+    .order-header h1 {
+      font-size: var(--text-2xl);
+    }
+    .order-summary,
+    .timeline-section,
+    .payment-panel {
+      padding: 18px;
+    }
+    .detail-list > div {
+      grid-template-columns: 1fr;
+      gap: 7px;
+    }
+    .order-flow {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+    .order-flow li {
+      min-width: 0;
+    }
+    .order-flow li::after {
+      display: none;
+    }
+    .order-flow small {
+      font-size: var(--text-xs);
+    }
+    .confirmation-banner {
+      flex-wrap: wrap;
+    }
+    .readiness-status {
+      flex-wrap: wrap;
+    }
+    .readiness-receipt {
+      margin-left: 36px;
+    }
+  }
+}
+
+// Content never sits directly on the page background.
+.order-flow {
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}

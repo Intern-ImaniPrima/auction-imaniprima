@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { nonnegativeMoneySchema } = require('../../utils/money');
 
 const { AVAILABILITY_STATUSES } = require('../../constants/assets');
 const { operatingHoursSchema } = require('./operating-hours');
@@ -29,7 +30,7 @@ const createAvailabilitySchema = z
     ...availabilityDateFields,
     operatingHours: operatingHoursSchema.nullable().optional(),
     status: z.enum([AVAILABILITY_STATUSES.AVAILABLE, AVAILABILITY_STATUSES.BLOCKED]).optional(),
-    priceAmount: z.coerce.number().nonnegative().max(999999999999.99).optional(),
+    priceAmount: nonnegativeMoneySchema.optional(),
     currency: z.string().trim().length(3).transform(normalizeCurrency).optional(),
     notes: z.string().trim().min(2).max(1000).optional()
   })
@@ -41,7 +42,7 @@ const updateAvailabilitySchema = z
     operatingHours: operatingHoursSchema.nullable().optional(),
     endAt: z.coerce.date().optional(),
     status: z.enum(availabilityStatusValues).optional(),
-    priceAmount: z.coerce.number().nonnegative().max(999999999999.99).optional(),
+    priceAmount: nonnegativeMoneySchema.optional(),
     currency: z.string().trim().length(3).transform(normalizeCurrency).optional(),
     notes: z.string().trim().min(2).max(1000).nullable().optional()
   })

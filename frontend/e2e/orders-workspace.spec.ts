@@ -701,6 +701,73 @@ test('buyer can review the frozen specifications of an auction order', async ({
   await capture(page, testInfo.outputPath('buyer-auction-order-snapshot.png'));
 });
 
+test('reverse order connectors never cross labels on desktop or mobile', async ({ page }, info) => {
+  const vendorId = await login(page, 'vendor1@imaniprima.local', /\/assets$/);
+  await mockOrders(page, 'buyer-orders-fixture', vendorId, { confirmedAuction: true });
+  await page.goto(`/orders/${AUCTION_ORDER_ID}`);
+  const flow = page.locator('.order-flow');
+  await expect(flow.locator('li')).toHaveCount(5);
+  for (const width of [1440, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    const geometry = await flow.locator('li').evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const style = getComputedStyle(node, '::after');
+        const label = node.querySelector('div')!.getBoundingClientRect();
+        const marker = node.querySelector('span')!.getBoundingClientRect();
+        return {
+          position: style.position,
+          labelTop: label.top,
+          labelBottom: label.bottom,
+          markerBottom: marker.bottom,
+          connectorHeight: parseFloat(style.height),
+          connectorTop: node.getBoundingClientRect().top + parseFloat(style.top),
+        };
+      }),
+    );
+    for (const step of geometry) {
+      if (width > 680) expect(step.position).toBe('static');
+      else {
+        expect(step.position).toBe('absolute');
+        expect(step.labelTop).toBeGreaterThanOrEqual(step.markerBottom);
+        expect(step.connectorTop + step.connectorHeight).toBeLessThan(step.labelTop);
+      }
+    }
+    await expectNoHorizontalOverflow(page);
+    await flow.screenshot({ path: info.outputPath(`reverse-order-steps-${width}.png`) });
+  }
+});
+
+test('buyer reviews reverse payment before any debit request and can cancel safely', async ({
+  page,
+}, testInfo) => {
+  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/rentals$/);
+  await mockOrders(page, buyerId, 'seller-orders-fixture');
+  let paymentRequests = 0;
+  await page.route('**/api/v1/payments', (route) => {
+    paymentRequests += 1;
+    return route.fulfill({
+      status: 409,
+      json: { success: false, message: 'Pembayaran diblokir fixture UI; tidak ada debit nyata.' },
+    });
+  });
+  await page.goto(`/orders/${AUCTION_ORDER_ID}`);
+  await page.getByRole('button', { name: 'Bayar sekarang', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Konfirmasi pembayaran' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('PT Kurir Prioritas');
+  await expect(dialog).toContainText('420.000');
+  expect(paymentRequests).toBe(0);
+  await expectNoHorizontalOverflow(page);
+  await capture(page, testInfo.outputPath('reverse-payment-review.png'));
+  await dialog.getByRole('button', { name: 'Batal', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(paymentRequests).toBe(0);
+  await page.getByRole('button', { name: 'Bayar sekarang', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Konfirmasi dan bayar', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Pembayaran diblokir fixture UI');
+  expect(paymentRequests).toBe(1);
+});
+
 test('seller can review and complete confirmed reverse-auction fulfillment', async ({
   page,
 }, testInfo) => {

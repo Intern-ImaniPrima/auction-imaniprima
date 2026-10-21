@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { of, throwError, tap } from 'rxjs';
 
 import { Notification, User } from '../../core/models';
 import { NotificationApiService } from '../../core/notification-api.service';
@@ -50,8 +50,15 @@ async function render(
     markRead: jest.fn<NotificationApiService['markRead']>(),
     markAllRead: jest.fn<NotificationApiService['markAllRead']>(),
   };
-  notificationApi.listMyNotifications.mockReturnValue(of(pageResult([RENTAL_NOTIFICATION])));
-  notificationApi.markRead.mockReturnValue(markReadResult);
+  let notifications = [{ ...RENTAL_NOTIFICATION }];
+  notificationApi.listMyNotifications.mockImplementation(() => of(pageResult(notifications)));
+  notificationApi.markRead.mockImplementation(() =>
+    markReadResult.pipe(
+      tap((updated) => {
+        notifications = notifications.map((item) => (item.id === updated.id ? updated : item));
+      }),
+    ),
+  );
 
   const realtime = {
     latestNotification: signal<Notification | null>(null),
@@ -84,6 +91,36 @@ async function render(
 }
 
 describe('NotificationsPage', () => {
+  it('uses global counts and server-side filters and pagination, not only the visible page', async () => {
+    const { fixture, notificationApi } = await render();
+    notificationApi.listMyNotifications.mockReturnValue(
+      of({
+        items: [{ ...RENTAL_NOTIFICATION, readAt: '2026-07-27T08:05:00.000Z' }],
+        counts: { all: 61, unread: 11, read: 50 },
+        meta: { page: 1, limit: 20, total: 61, totalPages: 4 },
+      }),
+    );
+    const component = fixture.componentInstance;
+    component.load();
+    fixture.detectChanges();
+    expect(component.unreadCount()).toBe(11);
+    expect(component.totalCount()).toBe(61);
+    expect(component.readCount()).toBe(50);
+    component.turnPage(2);
+    expect(notificationApi.listMyNotifications).toHaveBeenLastCalledWith({
+      limit: 20,
+      page: 2,
+      read: 'ALL',
+    });
+    component.setFilter('UNREAD');
+    expect(notificationApi.listMyNotifications).toHaveBeenLastCalledWith({
+      limit: 20,
+      page: 1,
+      read: 'UNREAD',
+    });
+    component.turnPage(99);
+    expect(component.page()).toBe(1);
+  });
   afterEach(() => {
     TestBed.resetTestingModule();
   });

@@ -6,7 +6,6 @@
   @if (session.hasRole('VENDOR')) {
     <header class="home-header">
       <div>
-        <p class="eyebrow">Seller workspace</p>
         <h1>Selamat datang, {{ firstName() }}</h1>
         <p>Pantau listing, permintaan buyer, dan pesanan yang perlu ditindaklanjuti.</p>
       </div>
@@ -29,74 +28,20 @@
       </div>
     }
 
-    <section class="seller-day-brief" aria-label="Prioritas kerja seller">
-      <div class="day-priority">
-        <p>Prioritas hari ini</p>
-        <h2>
-          {{
-            sellerMetrics().actionRequired + sellerMetrics().openOpportunities > 0
-              ? sellerMetrics().actionRequired +
-                sellerMetrics().openOpportunities +
-                ' pekerjaan menunggu Anda'
-              : 'Operasional terkendali'
-          }}
-        </h2>
-        <span>Mulai dari transaksi aktif, lalu pilih peluang yang sesuai kapasitas layanan.</span>
-        <a routerLink="/orders">
-          Buka antrean kerja
-          <svg lucideArrowRight size="17"></svg>
-        </a>
-      </div>
-
-      <div class="priority-queue">
-        <a routerLink="/orders">
-          <span><svg lucideClipboardList size="19"></svg></span>
-          <div>
-            <small>Perlu ditindaklanjuti</small>
-            <strong>{{ sellerMetrics().actionRequired }} pesanan perlu tindakan</strong>
-          </div>
-          <svg lucideArrowRight size="17"></svg>
-        </a>
-        <a routerLink="/seller/requests">
-          <span><svg lucideGavel size="19"></svg></span>
-          <div>
-            <small>Peluang tersedia</small>
-            <strong>{{ sellerMetrics().openOpportunities }} permintaan buyer</strong>
-          </div>
-          <svg lucideArrowRight size="17"></svg>
-        </a>
-      </div>
-
-      <div class="supply-health">
-        <p>Kesiapan supply</p>
-        <div>
-          <span
-            ><strong>{{ sellerMetrics().activeAssets }}</strong> listing aktif</span
-          >
-          <span
-            ><strong>{{ sellerMetrics().availableSlots }}</strong> slot terbuka</span
-          >
-        </div>
-        <a routerLink="/assets">Atur listing & jadwal</a>
-      </div>
-    </section>
-
     <div class="home-columns">
       <section class="work-section" aria-labelledby="seller-work-title">
         <header>
           <div>
-            <p>Urutan kerja</p>
             <h2 id="seller-work-title">Selesaikan dari yang paling mendesak</h2>
           </div>
-          <span>Hari ini</span>
         </header>
 
         <div class="work-list">
           <a routerLink="/orders">
             <span class="work-icon orders"><svg lucideClipboardList size="20"></svg></span>
             <div>
-              <strong>Pantau pesanan masuk</strong>
-              <small>Periksa pembayaran dan layanan yang siap dipenuhi.</small>
+              <strong>Pesanan siap diselesaikan</strong>
+              <small>Layanan yang sudah dibayar dan jadwalnya telah lewat.</small>
             </div>
             <span class="work-count">{{ sellerMetrics().actionRequired }}</span>
             <svg lucideArrowRight size="17"></svg>
@@ -104,8 +49,8 @@
           <a routerLink="/seller/requests">
             <span class="work-icon requests"><svg lucideGavel size="20"></svg></span>
             <div>
-              <strong>Tinjau permintaan buyer</strong>
-              <small>Pilih kebutuhan yang sesuai sebelum mengirim penawaran.</small>
+              <strong>Permintaan buyer terbuka</strong>
+              <small>Kebutuhan yang masih menerima penawaran.</small>
             </div>
             <span class="work-count">{{ sellerMetrics().openOpportunities }}</span>
             <svg lucideArrowRight size="17"></svg>
@@ -113,10 +58,10 @@
           <a routerLink="/assets">
             <span class="work-icon schedule"><svg lucideCalendarDays size="20"></svg></span>
             <div>
-              <strong>Jaga ketersediaan jadwal</strong>
-              <small>Pastikan buyer hanya melihat waktu yang benar-benar tersedia.</small>
+              <strong>Jadwal yang bisa dipesan</strong>
+              <small>{{ sellerMetrics().availableSlots }} periode terbuka di listing aktif.</small>
             </div>
-            <span class="work-count">{{ sellerMetrics().availableSlots }}</span>
+            <span class="work-count is-info">Atur</span>
             <svg lucideArrowRight size="17"></svg>
           </a>
         </div>
@@ -125,7 +70,6 @@
       <section class="latest-section" aria-labelledby="seller-listing-title">
         <header>
           <div>
-            <p>Supply</p>
             <h2 id="seller-listing-title">Listing terbaru</h2>
           </div>
           <a routerLink="/assets">Lihat semua <svg lucideArrowRight size="16"></svg></a>
@@ -178,7 +122,6 @@
     <section class="opportunity-section" aria-labelledby="seller-opportunity-title">
       <header>
         <div>
-          <p>Peluang marketplace</p>
           <h2 id="seller-opportunity-title">Permintaan terbaru dari buyer</h2>
         </div>
         <a routerLink="/seller/requests">Jelajahi peluang <svg lucideArrowRight size="16"></svg></a>
@@ -199,13 +142,12 @@
             <div>
               <span>Batas anggaran</span>
               <strong>
-                {{ currencyLabel(auction.currency) }}
-                {{ auction.startingPrice | number: '1.0-0' }}
+                {{ auction.startingPrice | money: auction.currency }}
               </strong>
             </div>
             <div>
               <span>Berakhir</span>
-              <strong>{{ auction.endAt | date: 'dd MMM, HH.mm' }} WIB</strong>
+              <strong>{{ auction.endAt | date: 'dd MMM, HH.mm' : '+0700' }} WIB</strong>
             </div>
             <div class="opportunity-actions">
               <span class="item-status" [attr.data-status]="auction.status">
@@ -225,7 +167,6 @@
   } @else if (session.hasRole('ADMIN')) {
     <header class="home-header">
       <div>
-        <p class="eyebrow">Workspace administrator</p>
         <h1>Ringkasan operasional</h1>
         <p>Mulai dari keputusan yang tertunda, lalu pantau aliran transaksi marketplace.</p>
       </div>
@@ -278,7 +219,6 @@
       <aside class="admin-pulse" aria-label="Kondisi marketplace">
         <header>
           <div>
-            <p>Kondisi marketplace</p>
             <h2>Marketplace dalam pemantauan</h2>
           </div>
           <span><i aria-hidden="true"></i> Aktif</span>
@@ -326,7 +266,6 @@
       <section class="work-section" aria-labelledby="admin-work-title">
         <header>
           <div>
-            <p>Prioritas</p>
             <h2 id="admin-work-title">Yang perlu ditangani</h2>
           </div>
           <span>Berdasarkan antrean</span>
@@ -366,7 +305,6 @@
       <section class="latest-section" aria-labelledby="admin-market-title">
         <header>
           <div>
-            <p>Marketplace</p>
             <h2 id="admin-market-title">Aktivitas lelang</h2>
           </div>
           <a routerLink="/admin">Lihat kontrol <svg lucideArrowRight size="16"></svg></a>
@@ -396,7 +334,6 @@
   } @else {
     <header class="home-header">
       <div>
-        <p class="eyebrow">Marketplace layanan</p>
         <h1>Selamat datang, {{ firstName() }}</h1>
         <p>Temukan layanan siap sewa atau buat kebutuhan untuk menerima penawaran seller.</p>
       </div>
@@ -443,8 +380,7 @@
         <div>
           <dt>Saldo wallet</dt>
           <dd>
-            {{ currencyLabel(buyerMetrics().walletCurrency) }}
-            {{ buyerMetrics().walletBalance | number: '1.0-0' }}
+            {{ buyerMetrics().walletBalance | money: buyerMetrics().walletCurrency }}
           </dd>
         </div>
         <div>
@@ -460,7 +396,6 @@
 
     <section class="buyer-start" aria-labelledby="buyer-start-title">
       <header>
-        <p>Mulai transaksi</p>
         <h2 id="buyer-start-title">Pilih cara mendapatkan layanan</h2>
       </header>
       <div>
@@ -503,7 +438,6 @@
       <section class="buyer-activity" aria-labelledby="buyer-activity-title">
         <header>
           <div>
-            <p>Transaksi Anda</p>
             <h2 id="buyer-activity-title">Pesanan terbaru</h2>
           </div>
           <a routerLink="/orders">Lihat semua <svg lucideArrowRight size="16"></svg></a>
@@ -528,7 +462,7 @@
               </div>
               <div class="buyer-activity-value">
                 <strong>
-                  {{ currencyLabel(activity.currency) }} {{ activity.amount | number: '1.0-0' }}
+                  {{ activity.amount | money: activity.currency }}
                 </strong>
                 <span class="item-status" [attr.data-status]="activity.status">
                   {{ transactionStatusLabel(activity.status) }}
@@ -548,7 +482,6 @@
       <section class="buyer-request-preview" aria-labelledby="buyer-request-preview-title">
         <header>
           <div>
-            <p>Kebutuhan khusus</p>
             <h2 id="buyer-request-preview-title">Permintaan terbaru</h2>
           </div>
           <a routerLink="/buyer/requests">Kelola <svg lucideArrowRight size="16"></svg></a>

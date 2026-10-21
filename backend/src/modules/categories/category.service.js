@@ -4,6 +4,7 @@ const ROLES = require('../../constants/roles');
 const { assertCategoryAttributeConfiguration } = require('../../utils/category-attribute-rules');
 const HttpError = require('../../utils/http-error');
 const auditLogService = require('../audit-logs/audit-log.service');
+const { updateCategoryWithPricingGuard } = require('./pricing-unit-guard.service');
 const {
   categoryAttributeInclude,
   categoryInclude,
@@ -162,13 +163,16 @@ async function update(categoryId, auth, payload) {
     data.slug = existingCategory.slug;
   }
 
-  const category = await prisma.category.update({
-    where: {
-      id: categoryId
-    },
-    data,
-    include: categoryDetailsInclude(auth)
-  });
+  const category =
+    payload.durationUnit !== undefined
+      ? await prisma.$transaction((tx) =>
+          updateCategoryWithPricingGuard(tx, categoryId, data, categoryDetailsInclude(auth))
+        )
+      : await prisma.category.update({
+          where: { id: categoryId },
+          data,
+          include: categoryDetailsInclude(auth)
+        });
 
   await auditLogService.createSafely({
     actorId: auth.userId,

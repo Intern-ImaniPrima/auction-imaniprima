@@ -142,6 +142,29 @@ describe('Service request routes', () => {
     expect(serviceRequestService.create).not.toHaveBeenCalled();
   });
 
+  it('preserves the state-aware category error from the service for OPEN creation', async () => {
+    const HttpError = require('../../../utils/http-error');
+    serviceRequestService.create.mockRejectedValueOnce(
+      new HttpError(400, 'Pilih kategori layanan sebelum membuka atau menerbitkan kebutuhan.')
+    );
+    const response = await request(app).post('/api/v1/service-requests').send({
+      requestType: 'OTHER',
+      title: 'Meeting requirement',
+      startAt: '2099-10-20T02:00:00Z',
+      endAt: '2099-10-20T05:00:00Z',
+      status: 'OPEN'
+    });
+    expect(response.status).toBe(400);
+    expect(JSON.stringify(response.body)).toContain(
+      'Pilih kategori layanan sebelum membuka atau menerbitkan kebutuhan.'
+    );
+    expect(serviceRequestService.create).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ status: 'OPEN' })
+    );
+  });
+
   it('accepts category and requested attribute values when creating service request', async () => {
     serviceRequestService.create.mockResolvedValue(
       createServiceRequest({

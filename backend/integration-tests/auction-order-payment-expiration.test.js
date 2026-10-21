@@ -11,6 +11,7 @@ jest.mock('../src/modules/marketplace-config/marketplace-config.service', () => 
 }));
 
 const prisma = require('../src/config/prisma');
+const { assignFixtureRoles } = require('./support/fixture-roles');
 const { PAYMENT_TARGET_TYPES } = require('../src/constants/payments');
 const ROLES = require('../src/constants/roles');
 const { expirePendingOrders } = require('../src/modules/orders/order-expiration.service');
@@ -244,6 +245,10 @@ describe('PostgreSQL auction-order payment expiration', () => {
         }
       ]
     });
+    await assignFixtureRoles(prisma, [
+      [fixture.buyerId, 'BUYER'],
+      [fixture.sellerId, 'VENDOR']
+    ]);
     await prisma.asset.create({
       data: {
         id: fixture.assetId,

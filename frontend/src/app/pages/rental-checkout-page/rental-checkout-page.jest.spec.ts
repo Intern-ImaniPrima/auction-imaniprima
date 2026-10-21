@@ -134,6 +134,16 @@ async function render(
 }
 
 describe('RentalCheckoutPage', () => {
+  it('keeps cent shortfalls and remaining balance exact without rounding the amount shown', async () => {
+    const { fixture } = await render(
+      [{ ...PENDING_RENTAL, priceAmount: 0.3, unitPriceAmount: 0.1, billableUnits: 3 }],
+      { ...WALLET, balance: 0.1 },
+    );
+    expect(fixture.componentInstance.shortfall()).toBe(0.2);
+    expect(fixture.nativeElement.querySelector('.summary-total').textContent).toContain('Rp0,3');
+    fixture.componentInstance.wallet.set({ ...WALLET, balance: 0.5 });
+    expect(fixture.componentInstance.remainingBalance()).toBe(0.2);
+  });
   afterEach(() => {
     TestBed.resetTestingModule();
   });
@@ -190,9 +200,9 @@ describe('RentalCheckoutPage', () => {
       ?.textContent.replace(/\s+/g, '');
 
     expect(text).toContain('Rincian pembayaran');
-    expect(text).toContain('2 jam x Rp 325,000');
-    expect(totalText).toBe('TotalpembayaranRp650,000');
-    expect(text).toContain('Sisa saldo setelah bayar Rp 350,000');
+    expect(text).toContain('2 jam x Rp325.000');
+    expect(totalText).toBe('TotalpembayaranRp650.000');
+    expect(text).toMatch(/Sisa saldo setelah bayar\s*Rp350\.000/);
     expect(text).toContain('PT Ruang Nusantara');
     expect(text).toContain('Terverifikasi');
   });

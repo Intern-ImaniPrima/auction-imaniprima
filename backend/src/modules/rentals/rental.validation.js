@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { quantitySchema } = require('../../utils/rental-quantity');
 
 const { ASSET_TYPES } = require('../../constants/assets');
 const { RENTAL_ORDER_STATUSES } = require('../../constants/rentals');
@@ -10,6 +11,7 @@ const rentalStatusValues = Object.values(RENTAL_ORDER_STATUSES);
 const createRentalSchema = z
   .object({
     availabilityId: z.string().uuid(),
+    quantity: quantitySchema.optional(),
     startAt: z.coerce.date().optional(),
     endAt: z.coerce.date().optional(),
     notes: z.string().trim().min(2).max(1000).optional()
@@ -74,6 +76,15 @@ const listRentalCatalogQuerySchema = listAssetQuerySchema
   })
   .extend({
     q: z.string().trim().min(1).max(120).optional(),
+    bookingStartAt: z.iso
+      .datetime({ offset: true })
+      .transform((value) => new Date(value))
+      .optional(),
+    bookingEndAt: z.iso
+      .datetime({ offset: true })
+      .transform((value) => new Date(value))
+      .optional(),
+    quantity: z.coerce.number().int().min(1).max(10000).optional(),
     startFrom: z.coerce.date().optional(),
     startTo: z.coerce.date().optional(),
     minPrice: z.coerce.number().nonnegative().max(999999999999.99).optional(),
@@ -81,6 +92,29 @@ const listRentalCatalogQuerySchema = listAssetQuerySchema
     sort: z.enum(['SOONEST', 'PRICE_ASC', 'PRICE_DESC']).default('SOONEST'),
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(24).default(6)
+  })
+  .superRefine((value, context) => {
+    if (
+      Boolean(value.bookingStartAt) !== Boolean(value.bookingEndAt) ||
+      (value.quantity !== undefined && !value.bookingStartAt)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['bookingStartAt'],
+        message: 'Pilih tanggal mulai dan selesai bersama jumlah unit.'
+      });
+    }
+    if (
+      value.bookingStartAt &&
+      value.bookingEndAt &&
+      (value.bookingEndAt <= value.bookingStartAt || value.bookingStartAt <= new Date())
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['bookingEndAt'],
+        message: 'Jadwal harus mendatang dan waktu selesai harus setelah mulai.'
+      });
+    }
   })
   .refine((value) => !value.startFrom || !value.startTo || value.startTo >= value.startFrom, {
     path: ['startTo'],

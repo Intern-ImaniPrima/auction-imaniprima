@@ -7,6 +7,9 @@ const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   deploymentProfile: process.env.DEPLOYMENT_PROFILE || 'public',
   port: Number(process.env.PORT || 3000),
+  bindHost:
+    process.env.BIND_HOST ||
+    ((process.env.NODE_ENV || 'development') === 'development' ? '127.0.0.1' : '0.0.0.0'),
   trustProxyHops: Number(process.env.TRUST_PROXY_HOPS || 0),
   databaseUrl: process.env.DATABASE_URL,
   jwtAccessSecret: process.env.JWT_ACCESS_SECRET,

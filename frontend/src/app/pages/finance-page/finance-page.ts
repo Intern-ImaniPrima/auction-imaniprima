@@ -27,6 +27,7 @@ import {
 } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
+import { MoneyPipe } from '../../shared/money.pipe';
 
 interface PaymentReview {
   targetType: PaymentTargetType;
@@ -51,6 +52,7 @@ interface LoadOptions {
 @Component({
   selector: 'app-finance-page',
   imports: [
+    MoneyPipe,
     DatePipe,
     DecimalPipe,
     ReactiveFormsModule,

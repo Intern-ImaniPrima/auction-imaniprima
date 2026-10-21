@@ -105,7 +105,7 @@ test('the unit gate and CI require policy and strict typecheck before Jest', () 
   assert.equal(pkg.scripts.test, 'npm run test:all');
   assert.equal(
     pkg.scripts['test:unit-policy'],
-    'node --test quality-tests/unit-runner-policy.test.cjs quality-tests/development-proxy.test.cjs',
+    'node --test quality-tests/unit-runner-policy.test.cjs quality-tests/development-proxy.test.cjs quality-tests/monetary-display.test.cjs',
   );
   assert.equal(
     pkg.scripts['test:all'],

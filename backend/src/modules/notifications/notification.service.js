@@ -75,32 +75,37 @@ async function listMine(auth, query) {
   const limit = query.limit || 20;
   const where = buildNotificationFilters(query, auth.userId);
 
-  const [total, notifications] = await prisma.$transaction([
-    prisma.notification.count({
-      where
-    }),
-    prisma.notification.findMany({
-      where,
-      orderBy: {
-        createdAt: 'desc'
-      },
-      skip: (page - 1) * limit,
-      take: limit,
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            verificationStatus: true
+  const allWhere = buildNotificationFilters({ ...query, read: 'ALL' }, auth.userId);
+  const [total, notifications, all, unread] = await prisma.$transaction(
+    [
+      prisma.notification.count({
+        where
+      }),
+      prisma.notification.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              verificationStatus: true
+            }
           }
         }
-      }
-    })
-  ]);
+      }),
+      prisma.notification.count({ where: allWhere }),
+      prisma.notification.count({ where: { ...allWhere, readAt: null } })
+    ],
+    { isolationLevel: 'RepeatableRead' }
+  );
 
   return {
     items: notifications.map(serializeNotification),
+    counts: { all, unread, read: all - unread },
     meta: {
       page,
       limit,

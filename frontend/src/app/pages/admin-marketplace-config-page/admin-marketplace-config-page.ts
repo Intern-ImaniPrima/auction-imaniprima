@@ -39,6 +39,7 @@ import {
 } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
+import { MoneyPipe } from '../../shared/money.pipe';
 
 type WorkspaceSection = 'POLICIES' | 'CATEGORIES' | 'ATTRIBUTE_TYPES';
 type CategoryFilter = 'ALL' | CategoryStatus;
@@ -68,6 +69,8 @@ interface AttributeDraft {
   isFilterable: boolean;
   sortOrder: number;
   optionsText: string;
+  optionLabels: Record<string, string>;
+  addressSource: string;
   minimum: string;
   maximum: string;
 }
@@ -86,6 +89,8 @@ const EMPTY_ATTRIBUTE_DRAFT: AttributeDraft = {
   isFilterable: false,
   sortOrder: 0,
   optionsText: '',
+  optionLabels: {},
+  addressSource: '',
   minimum: '',
   maximum: '',
 };
@@ -120,6 +125,7 @@ const ATTRIBUTE_TYPE_COPY: Readonly<Record<string, { name: string; description: 
 @Component({
   selector: 'app-admin-marketplace-config-page',
   imports: [
+    MoneyPipe,
     LucideAlertTriangle,
     LucideArchive,
     LucideCheck,
@@ -665,6 +671,8 @@ export class AdminMarketplaceConfigPage implements OnInit {
       isFilterable: attribute.isFilterable,
       sortOrder: attribute.sortOrder,
       optionsText: this.attributeOptions(attribute).join(', '),
+      optionLabels: { ...((attribute.options?.['labels'] || {}) as Record<string, string>) },
+      addressSource: String(attribute.options?.['addressSource'] || ''),
       minimum: this.validationNumber(attribute, 'min'),
       maximum: this.validationNumber(attribute, 'max'),
     });
@@ -674,7 +682,7 @@ export class AdminMarketplaceConfigPage implements OnInit {
   }
 
   updateAttributeText(
-    field: 'attributeTypeId' | 'label' | 'optionsText' | 'minimum' | 'maximum',
+    field: 'attributeTypeId' | 'label' | 'optionsText' | 'minimum' | 'maximum' | 'addressSource',
     event: Event,
   ): void {
     const value = (event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement)
@@ -686,6 +694,26 @@ export class AdminMarketplaceConfigPage implements OnInit {
   updateAttributeBoolean(field: 'isRequired' | 'isFilterable', event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
     this.attributeDraft.update((draft) => ({ ...draft, [field]: checked }));
+    this.attributeFormError.set(null);
+  }
+
+  draftOptions(): string[] {
+    return [
+      ...new Set(
+        this.attributeDraft()
+          .optionsText.split(',')
+          .map((value) => value.trim())
+          .filter(Boolean),
+      ),
+    ];
+  }
+
+  updateOptionLabel(value: string, event: Event): void {
+    const label = (event.target as HTMLInputElement).value;
+    this.attributeDraft.update((draft) => ({
+      ...draft,
+      optionLabels: { ...draft.optionLabels, [value]: label },
+    }));
     this.attributeFormError.set(null);
   }
 
@@ -741,11 +769,38 @@ export class AdminMarketplaceConfigPage implements OnInit {
       return;
     }
 
+    const labels = Object.fromEntries(
+      options
+        .filter((value) => draft.optionLabels[value]?.trim())
+        .map((value) => [value, draft.optionLabels[value].trim()]),
+    );
+    const configuredOptions: Record<string, unknown> | null =
+      attributeType.valueType === 'SINGLE_SELECT'
+        ? {
+            ...editingAttribute?.options,
+            values: options,
+            ...(Object.keys(labels).length ? { labels } : {}),
+          }
+        : attributeType.valueType === 'LOCATION' &&
+            (draft.addressSource || editingAttribute?.options)
+          ? {
+              ...editingAttribute?.options,
+              ...(draft.addressSource ? { addressSource: draft.addressSource } : {}),
+            }
+          : null;
+    if (
+      configuredOptions &&
+      attributeType.valueType === 'SINGLE_SELECT' &&
+      !Object.keys(labels).length
+    )
+      delete configuredOptions['labels'];
+    if (configuredOptions && attributeType.valueType === 'LOCATION' && !draft.addressSource)
+      delete configuredOptions['addressSource'];
     const commonPayload: Omit<CategoryAttributeCreatePayload, 'attributeTypeId'> = {
       label,
       isRequired: draft.isRequired,
       isFilterable: draft.isFilterable,
-      options: attributeType.valueType === 'SINGLE_SELECT' ? { values: options } : null,
+      options: configuredOptions,
       validation:
         attributeType.valueType === 'NUMBER'
           ? {

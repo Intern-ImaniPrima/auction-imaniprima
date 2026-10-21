@@ -1,4 +1,6 @@
 const { z } = require('zod');
+const { allocationPreviewSchema } = require('./reverse-allocation');
+const { positiveMoneySchema, nonnegativeMoneySchema } = require('../../utils/money');
 
 const { AUCTION_STATUSES, AUCTION_TYPES } = require('../../constants/auctions');
 
@@ -83,9 +85,9 @@ const createAuctionSchema = z
     auctionType: z.enum(auctionTypeValues),
     startAt: z.coerce.date(),
     endAt: z.coerce.date(),
-    startingPrice: z.coerce.number().positive().max(999999999999.99),
-    reservePrice: z.coerce.number().nonnegative().max(999999999999.99).optional(),
-    bidStepAmount: z.coerce.number().positive().max(999999999999.99).optional(),
+    startingPrice: positiveMoneySchema,
+    reservePrice: nonnegativeMoneySchema.optional(),
+    bidStepAmount: positiveMoneySchema.optional(),
     currency: z.string().trim().length(3).transform(normalizeCurrency).optional()
   })
   .superRefine((value, ctx) => {
@@ -134,9 +136,9 @@ const updateAuctionSchema = z
     description: z.string().trim().min(2).max(1000).nullable().optional(),
     startAt: z.coerce.date().optional(),
     endAt: z.coerce.date().optional(),
-    startingPrice: z.coerce.number().positive().max(999999999999.99).optional(),
-    reservePrice: z.coerce.number().nonnegative().max(999999999999.99).nullable().optional(),
-    bidStepAmount: z.coerce.number().positive().max(999999999999.99).nullable().optional(),
+    startingPrice: positiveMoneySchema.optional(),
+    reservePrice: nonnegativeMoneySchema.nullable().optional(),
+    bidStepAmount: positiveMoneySchema.nullable().optional(),
     currency: z.string().trim().length(3).transform(normalizeCurrency).optional()
   })
   .refine((value) => Object.keys(value).length > 0, {
@@ -174,6 +176,7 @@ const selectAuctionWinnerSchema = z.object({
 });
 
 module.exports = {
+  allocationPreviewSchema,
   auctionIdParamsSchema,
   createAuctionSchema,
   listAuctionQuerySchema,

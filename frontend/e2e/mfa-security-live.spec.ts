@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { test, expect } from '@playwright/test';
+import { logoutFromWorkspace } from './helpers/session-actions';
 const requireBackend = createRequire(resolve(__dirname, '../../backend/package.json'));
 const OTPAuth = requireBackend('otpauth');
 
@@ -73,7 +74,7 @@ test('MFA enrollment, login and recovery work through the real UAT UI', async ({
     ).toBe(false);
     await page.getByRole('button', { name: 'Saya sudah menyimpan kode' }).click();
     await expect(page.locator('.recovery-codes')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Keluar', exact: true }).click();
+    await logoutFromWorkspace(page);
     await expect(page).toHaveURL(/\/auth$/);
     await page.goto('/auth');
     await page.locator('#login-email').fill(email);

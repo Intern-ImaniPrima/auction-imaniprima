@@ -90,10 +90,10 @@ async function assertBuyerEligible(
   return resolvedConfig;
 }
 
-async function assertSellerEligible(user) {
+async function assertSellerEligible(user, marketplaceConfig = null) {
   assertSellerRole(user);
 
-  const config = await marketplaceConfigService.ensureConfig();
+  const config = marketplaceConfig || (await marketplaceConfigService.ensureConfig());
 
   if (config.sellerKybRequired && user.verificationStatus !== USER_VERIFICATION_STATUSES.VERIFIED) {
     throw new HttpError(403, 'Seller account must be verified before managing marketplace supply');

@@ -1,7 +1,6 @@
 <section class="marketplace-config-page" [class.load-failed]="loadFailed()">
   <header class="workspace-header">
     <div>
-      <p class="eyebrow">Administrasi marketplace</p>
       <h1>Konfigurasi marketplace</h1>
       <p>
         Kebijakan transaksi, struktur kategori, dan atribut yang digunakan oleh seluruh vertikal.
@@ -78,66 +77,11 @@
       <section class="policy-workspace" aria-labelledby="policy-heading">
         <div class="section-heading">
           <div>
-            <p class="section-kicker">Aturan global</p>
             <h2 id="policy-heading">Kebijakan transaksi</h2>
           </div>
           <span class="change-state" [class.changed]="configDirty()">
             {{ configDirty() ? 'Ada perubahan' : 'Tersimpan' }}
           </span>
-        </div>
-
-        <div class="policy-profile" aria-label="Profil kebijakan aktif">
-          <div class="policy-profile-main">
-            <span>Profil instalasi</span>
-            <strong>{{
-              draft.marketplaceMode === 'MULTI_SELLER' ? 'Multi seller' : 'Single seller'
-            }}</strong>
-            <small>
-              {{ draft.defaultCurrency || 'IDR' }} |
-              {{ paymentModeLabel(draft.paymentSimulationMode) }}
-            </small>
-          </div>
-
-          <dl>
-            <div>
-              <dt>Listing seller</dt>
-              <dd [attr.data-state]="draft.listingApprovalRequired ? 'ON' : 'OFF'">
-                <i aria-hidden="true"></i>
-                {{ draft.listingApprovalRequired ? 'Review wajib' : 'Otomatis aktif' }}
-              </dd>
-            </div>
-            <div>
-              <dt>Verifikasi seller</dt>
-              <dd [attr.data-state]="draft.sellerKybRequired ? 'ON' : 'OFF'">
-                <i aria-hidden="true"></i>
-                {{ draft.sellerKybRequired ? 'KYB wajib' : 'Opsional' }}
-              </dd>
-            </div>
-            <div>
-              <dt>Verifikasi buyer</dt>
-              <dd
-                [attr.data-state]="
-                  draft.buyerKycRequired || draft.buyerKycThresholdAmount ? 'ON' : 'OFF'
-                "
-              >
-                <i aria-hidden="true"></i>
-                {{
-                  draft.buyerKycRequired
-                    ? 'KYC wajib'
-                    : draft.buyerKycThresholdAmount
-                      ? 'Berdasarkan nominal'
-                      : 'Opsional'
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt>Pembayaran</dt>
-              <dd data-state="ON">
-                <i aria-hidden="true"></i>
-                {{ paymentModeLabel(draft.paymentSimulationMode) }}
-              </dd>
-            </div>
-          </dl>
         </div>
 
         <div class="policy-section">
@@ -265,6 +209,12 @@
                 <small>
                   Jika KYC global tidak wajib, verifikasi tetap diwajibkan mulai nominal ini.
                 </small>
+                @if (draft.buyerKycThresholdAmount) {
+                  <small class="threshold-preview"
+                    >Berlaku untuk transaksi mulai
+                    {{ draft.buyerKycThresholdAmount | money: draft.defaultCurrency }}</small
+                  >
+                }
               </label>
               <div class="money-input">
                 <span>{{ draft.defaultCurrency || 'IDR' }}</span>
@@ -308,7 +258,6 @@
     <section class="category-section" aria-labelledby="category-heading">
       <div class="section-heading">
         <div>
-          <p class="section-kicker">Struktur generik</p>
           <h2 id="category-heading">Kategori & atribut</h2>
         </div>
         <button class="primary-button" type="button" (click)="openCreateCategory()">
@@ -579,7 +528,6 @@
     <section class="type-library" aria-labelledby="type-heading">
       <div class="section-heading">
         <div>
-          <p class="section-kicker">Developer controlled</p>
           <h2 id="type-heading">Pustaka tipe atribut</h2>
         </div>
         <span class="library-count">{{ attributeTypes().length }} tipe aktif</span>
@@ -807,6 +755,31 @@
               (input)="updateAttributeText('optionsText', $event)"
             ></textarea>
             <small>Contoh: STANDARD, SECURE, PRIORITY</small>
+          </label>
+          @for (option of draftOptions(); track option) {
+            <label class="text-field">
+              <span>Label pilihan: {{ option }}</span>
+              <input
+                type="text"
+                maxlength="140"
+                [value]="attributeDraft().optionLabels[option] || ''"
+                (input)="updateOptionLabel(option, $event)"
+              />
+            </label>
+          }
+        }
+
+        @if (selectedAttributeType()?.valueType === 'LOCATION') {
+          <label class="text-field">
+            <span>Sumber nilai lokasi</span>
+            <select
+              [value]="attributeDraft().addressSource"
+              (change)="updateAttributeText('addressSource', $event)"
+            >
+              <option value="">Otomatis untuk satu atribut lokasi</option>
+              <option value="PRIMARY_AREA">Area alamat utama</option>
+              <option value="MANUAL">Lokasi khusus / area layanan</option>
+            </select>
           </label>
         }
 

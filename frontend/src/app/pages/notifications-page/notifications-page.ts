@@ -1,5 +1,16 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subscription } from 'rxjs';
 import { Router } from '@angular/router';
 import {
   LucideArrowRight,
@@ -11,6 +22,8 @@ import {
   LucideRefreshCw,
   LucideShieldCheck,
   LucideWalletCards,
+  LucideChevronLeft,
+  LucideChevronRight,
 } from '@lucide/angular';
 
 import { Notification, NotificationReadFilter } from '../../core/models';
@@ -19,10 +32,12 @@ import { notificationDestination } from '../../core/notification-destination';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
+import { NotificationTextPipe } from '../../shared/notification-text.pipe';
 
 @Component({
   selector: 'app-notifications-page',
   imports: [
+    NotificationTextPipe,
     DatePipe,
     LucideArrowRight,
     LucideBellRing,
@@ -33,6 +48,8 @@ import { WorkspaceStoreService } from '../../core/workspace-store.service';
     LucideRefreshCw,
     LucideShieldCheck,
     LucideWalletCards,
+    LucideChevronLeft,
+    LucideChevronRight,
   ],
   templateUrl: './notifications-page.html',
   styleUrls: ['./notifications-page.scss', './notifications-seller-clean.scss'],
@@ -41,6 +58,8 @@ export class NotificationsPage implements OnInit {
   private readonly notificationApi = inject(NotificationApiService);
   private readonly notificationRealtime = inject(NotificationRealtimeService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+  private request: Subscription | null = null;
   readonly session = inject(SessionService);
   readonly store = inject(WorkspaceStoreService);
 
@@ -51,17 +70,28 @@ export class NotificationsPage implements OnInit {
   readonly actionBusy = signal(false);
   readonly notice = signal<string | null>(null);
   readonly error = signal<string | null>(null);
+  readonly page = signal(1);
+  readonly totalPages = signal(1);
+  readonly filteredTotal = signal(0);
+  readonly counts = signal({ all: 0, unread: 0, read: 0 });
+  readonly totalCount = computed(() =>
+    this.session.mode() === 'demo' ? this.notifications().length : this.counts().all,
+  );
 
   readonly notifications = computed(() =>
     this.session.mode() === 'demo'
       ? this.store.notificationsForUser(this.session.user())
       : this.apiNotifications(),
   );
-  readonly unreadCount = computed(
-    () => this.notifications().filter((notification) => !notification.readAt).length,
+  readonly unreadCount = computed(() =>
+    this.session.mode() === 'demo'
+      ? this.notifications().filter((notification) => !notification.readAt).length
+      : this.counts().unread,
   );
-  readonly readCount = computed(
-    () => this.notifications().filter((notification) => notification.readAt).length,
+  readonly readCount = computed(() =>
+    this.session.mode() === 'demo'
+      ? this.notifications().filter((notification) => notification.readAt).length
+      : this.counts().read,
   );
   readonly filteredNotifications = computed(() => {
     const filter = this.readFilter();
@@ -85,13 +115,7 @@ export class NotificationsPage implements OnInit {
         return;
       }
 
-      this.apiNotifications.update((items) => {
-        if (items.some((item) => item.id === notification.id)) {
-          return items;
-        }
-
-        return [notification, ...items];
-      });
+      untracked(() => this.load(this.page()));
     });
 
     effect(() => {
@@ -101,9 +125,7 @@ export class NotificationsPage implements OnInit {
         return;
       }
 
-      this.apiNotifications.update((items) =>
-        items.map((item) => (item.id === notification.id ? notification : item)),
-      );
+      untracked(() => this.load(this.page()));
     });
 
     effect(() => {
@@ -113,9 +135,7 @@ export class NotificationsPage implements OnInit {
         return;
       }
 
-      this.apiNotifications.update((items) =>
-        items.map((item) => (item.readAt ? item : { ...item, readAt: payload.readAt })),
-      );
+      untracked(() => this.load(this.page()));
     });
   }
 
@@ -123,7 +143,7 @@ export class NotificationsPage implements OnInit {
     this.load();
   }
 
-  load(): void {
+  load(page = 1): void {
     this.notice.set(null);
     this.error.set(null);
     this.loadFailed.set(false);
@@ -133,22 +153,45 @@ export class NotificationsPage implements OnInit {
     }
 
     this.loading.set(true);
-    this.notificationApi.listMyNotifications({ limit: 50 }).subscribe({
-      next: (result) => {
-        this.apiNotifications.set(result.items);
-        this.loadFailed.set(false);
-        this.loading.set(false);
-      },
-      error: () => {
-        this.loadFailed.set(true);
-        this.error.set('Notifikasi tidak dapat dimuat dari API.');
-        this.loading.set(false);
-      },
-    });
+    this.page.set(page);
+    this.request?.unsubscribe();
+    this.request = this.notificationApi
+      .listMyNotifications({ limit: 20, page, read: this.readFilter() })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result) => {
+          if (page > Math.max(1, result.meta.totalPages)) {
+            this.load(Math.max(1, result.meta.totalPages));
+            return;
+          }
+          this.apiNotifications.set(result.items);
+          this.totalPages.set(Math.max(1, result.meta.totalPages));
+          this.filteredTotal.set(result.meta.total);
+          this.counts.set(
+            result.counts || {
+              all: result.meta.total,
+              unread: result.items.filter((item) => !item.readAt).length,
+              read: result.items.filter((item) => item.readAt).length,
+            },
+          );
+          this.loadFailed.set(false);
+          this.loading.set(false);
+        },
+        error: () => {
+          this.loadFailed.set(true);
+          this.error.set('Notifikasi tidak dapat dimuat dari API.');
+          this.loading.set(false);
+        },
+      });
   }
 
   setFilter(filter: NotificationReadFilter): void {
     this.readFilter.set(filter);
+    if (this.session.mode() === 'api') this.load();
+  }
+
+  turnPage(page: number): void {
+    if (!this.loading() && page >= 1 && page <= this.totalPages()) this.load(page);
   }
 
   markRead(notification: Notification): void {
@@ -189,6 +232,7 @@ export class NotificationsPage implements OnInit {
           items.map((item) => (item.id === updatedNotification.id ? updatedNotification : item)),
         );
         this.notificationRealtime.refreshUnreadCount();
+        this.load(this.page());
         this.notice.set('Notifikasi ditandai sudah dibaca.');
         this.actionBusy.set(false);
         onSuccess?.();
@@ -262,6 +306,7 @@ export class NotificationsPage implements OnInit {
       BID_WITHDRAWN: 'Penawaran',
       ORDER_CANCELLED: 'Pesanan',
       ORDER_COMPLETED: 'Pesanan',
+      ORDER_ACKNOWLEDGED: 'Pesanan',
       VERIFICATION_SUBMITTED: 'Verifikasi',
       VERIFICATION_APPROVED: 'Verifikasi',
       VERIFICATION_REJECTED: 'Verifikasi',

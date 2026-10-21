@@ -1,4 +1,9 @@
 const prisma = require('../../config/prisma');
+const { quantityOf, rethrowCapacityError } = require('../../utils/rental-quantity');
+const { assertStockReduction } = require('../availabilities/inventory-capacity');
+const { assertListingCategoryPricing } = require('../categories/pricing-unit-guard.service');
+const { publicListingWhere } = require('../marketplace-config/booking-eligibility.service');
+const configService = require('../marketplace-config/marketplace-config.service');
 const { ASSET_REVIEW_DECISIONS, ASSET_STATUSES } = require('../../constants/assets');
 const { ATTRIBUTE_VALUE_TYPES, CATEGORY_STATUSES } = require('../../constants/marketplace');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
@@ -14,6 +19,7 @@ const { assetInclude, serializeAsset } = require('./asset.serializer');
 const { validateAddress, addressLabel } = require('../regions/region.service');
 
 const SUBMITTABLE_ASSET_STATUSES = new Set([
+  ASSET_STATUSES.INVENTORY,
   ASSET_STATUSES.DRAFT,
   ASSET_STATUSES.REJECTED,
   ASSET_STATUSES.INACTIVE
@@ -33,6 +39,9 @@ function assertCanManageAsset(auth, asset) {
 
 function buildAssetData(payload, currentMetadata = null) {
   const data = {};
+  if (payload.totalQuantity !== undefined) data.totalQuantity = quantityOf(payload.totalQuantity);
+  if (payload.bufferBeforeMinutes !== undefined) data.bufferBeforeMinutes = payload.bufferBeforeMinutes;
+  if (payload.bufferAfterMinutes !== undefined) data.bufferAfterMinutes = payload.bufferAfterMinutes;
 
   if (payload.name !== undefined) data.name = payload.name;
   if (payload.description !== undefined) data.description = payload.description || null;
@@ -440,6 +449,9 @@ async function upsertAttributeValues(client, assetId, attributeValues) {
 
 async function create(auth, user, payload) {
   await assertSellerEligible(user);
+  if (payload.purpose === 'INVENTORY' && !payload.categoryId) {
+    throw new HttpError(400, 'Internal inventory requires an active category');
+  }
   if (payload.address) {
     const address = await validateAddress(payload.address);
     payload = { ...payload, baseLocation: addressLabel(address), metadata: { ...payload.metadata, address } };
@@ -450,6 +462,7 @@ async function create(auth, user, payload) {
     const createdAsset = await tx.asset.create({
       data: {
         ownerId: auth.userId,
+        ...(payload.purpose === 'INVENTORY' ? { status: ASSET_STATUSES.INVENTORY } : {}),
         ...buildAssetData(payload)
       }
     });
@@ -486,7 +499,7 @@ async function list(query, auth) {
       where.status = query.status;
     }
   } else {
-    where.status = ASSET_STATUSES.ACTIVE;
+    Object.assign(where, publicListingWhere(await configService.ensureConfig()));
   }
 
   if (attributeFilterConditions.length > 0) {
@@ -642,31 +655,38 @@ async function update(id, auth, user, payload) {
     });
   }
 
-  const asset = await prisma.$transaction(async (tx) => {
-    const updatedAsset = await tx.asset.update({
-      where: {
-        id
-      },
-      data: updateData
-    });
-
-    if (attributeValueUpdate.categoryChanged) {
-      await tx.listingAttributeValue.deleteMany({
+  const asset = await prisma
+    .$transaction(async (tx) => {
+      if (attributeValueUpdate.categoryChanged)
+        await assertListingCategoryPricing(tx, existingAsset, payload.categoryId);
+      if (payload.totalQuantity !== undefined) {
+        await assertStockReduction(tx, existingAsset, payload.totalQuantity);
+      }
+      const updatedAsset = await tx.asset.update({
         where: {
-          assetId: id
-        }
+          id
+        },
+        data: updateData
       });
-    }
 
-    await upsertAttributeValues(tx, id, attributeValueUpdate.values);
+      if (attributeValueUpdate.categoryChanged) {
+        await tx.listingAttributeValue.deleteMany({
+          where: {
+            assetId: id
+          }
+        });
+      }
 
-    return tx.asset.findUnique({
-      where: {
-        id: updatedAsset.id
-      },
-      include: assetInclude
-    });
-  });
+      await upsertAttributeValues(tx, id, attributeValueUpdate.values);
+
+      return tx.asset.findUnique({
+        where: {
+          id: updatedAsset.id
+        },
+        include: assetInclude
+      });
+    })
+    .catch(rethrowCapacityError);
 
   return serializeAsset(asset);
 }

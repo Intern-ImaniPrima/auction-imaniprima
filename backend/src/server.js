@@ -52,11 +52,12 @@ const stopRentalPaymentExpiryScheduler = startRentalPaymentExpiryScheduler();
 const stopVerificationDocumentCleanupScheduler = startVerificationDocumentCleanupScheduler();
 let shuttingDown = false;
 
-server.listen(env.port, () => {
+server.listen(env.port, env.bindHost, () => {
   const authEmailStatus = authEmailService.getConfigurationStatus();
 
   logger.info('server_started', {
     port: env.port,
+    bindHost: env.bindHost,
     nodeEnv: env.nodeEnv,
     mailProvider: authEmailStatus.provider
   });

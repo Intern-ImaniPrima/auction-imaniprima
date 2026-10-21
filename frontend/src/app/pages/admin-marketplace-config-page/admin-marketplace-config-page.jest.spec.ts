@@ -340,6 +340,67 @@ describe('AdminMarketplaceConfigPage', () => {
     expect(component.notice()).toContain('tanpa menghapus data lama');
   });
 
+  it('edits display labels while preserving option codes and other configuration', () => {
+    const attribute: CategoryAttribute = {
+      ...category().attributes![0],
+      attributeTypeId: selectType.id,
+      attributeType: selectType,
+      options: { values: ['A', 'B'], labels: { A: 'Pilihan lama' }, placeholder: 'Pilih kondisi' },
+    };
+    component.categories.set([category({ attributes: [attribute] })]);
+    marketplaceApi.updateCategoryAttribute.mockReturnValue(of(attribute));
+    component.openEditAttribute(attribute);
+    component.updateOptionLabel('A', { target: { value: 'Pilihan baru' } } as unknown as Event);
+    component.saveAttribute();
+    expect(marketplaceApi.updateCategoryAttribute).toHaveBeenLastCalledWith(
+      'category-1',
+      attribute.id,
+      expect.objectContaining({
+        options: {
+          values: ['A', 'B'],
+          labels: { A: 'Pilihan baru' },
+          placeholder: 'Pilih kondisi',
+        },
+      }),
+    );
+  });
+
+  it('lets Admin bind a location explicitly and restore legacy automatic behavior', () => {
+    const locationType: AttributeType = {
+      ...numberType,
+      id: 'type-location',
+      code: 'LOCATION',
+      valueType: 'LOCATION',
+    };
+    component.attributeTypes.set([locationType]);
+    const attribute: CategoryAttribute = {
+      ...category().attributes![0],
+      attributeTypeId: locationType.id,
+      attributeType: locationType,
+      options: { addressSource: 'MANUAL', placeholder: 'Area' },
+    };
+    component.categories.set([category({ attributes: [attribute] })]);
+    marketplaceApi.updateCategoryAttribute.mockReturnValue(of(attribute));
+    component.openEditAttribute(attribute);
+    component.updateAttributeText('addressSource', {
+      target: { value: 'PRIMARY_AREA' },
+    } as unknown as Event);
+    component.saveAttribute();
+    expect(marketplaceApi.updateCategoryAttribute).toHaveBeenLastCalledWith(
+      'category-1',
+      attribute.id,
+      expect.objectContaining({ options: { addressSource: 'PRIMARY_AREA', placeholder: 'Area' } }),
+    );
+    component.openEditAttribute(attribute);
+    component.updateAttributeText('addressSource', { target: { value: '' } } as unknown as Event);
+    component.saveAttribute();
+    expect(marketplaceApi.updateCategoryAttribute).toHaveBeenLastCalledWith(
+      'category-1',
+      attribute.id,
+      expect.objectContaining({ options: { placeholder: 'Area' } }),
+    );
+  });
+
   it('requires confirmation before archiving a category', () => {
     const archivedCategory = category({ status: 'ARCHIVED' });
     marketplaceApi.archiveCategory.mockReturnValue(of(archivedCategory));

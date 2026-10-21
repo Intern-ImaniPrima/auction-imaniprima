@@ -2,13 +2,13 @@ name: auction_imaniprima_uat
 
 services:
   postgres:
-    image: auction_imaniprima-postgres:16.15-gosu1.19-go1.27.1
+    image: auction_imaniprima-postgres:16.15-gosu1.19-go1.27.2
     build:
       context: ./docker/postgres
     container_name: !reset null
     ports: !override ["127.0.0.1:5435:5432"]
   mailpit:
-    image: axllent/mailpit:v1.31.4@sha256:b68349e3a014b90c5610bfb26b2ae36f3892d7b8cf25ee140c6c71c98d2fcf48
+    image: axllent/mailpit:v1.31.6@sha256:23fe39e81bde596a918000b3135c0f85dc8bb4c9ea6be274b051143f3e300387
     container_name: !reset null
     ports: !override ["127.0.0.1:8125:8025"]
   minio:

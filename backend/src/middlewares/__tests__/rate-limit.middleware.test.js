@@ -26,10 +26,29 @@ describe('Rate limit middleware', () => {
     expect(limitedResponse.body).toEqual({
       success: false,
       message: 'Test rate limit reached',
+      retryAfterSeconds: expect.any(Number),
       requestId: limitedResponse.headers['x-request-id']
     });
     expect(limitedResponse.headers['retry-after']).toBeDefined();
     expect(limitedResponse.headers.ratelimit).toBeDefined();
+  });
+  it('uses a separate bounded budget for session recovery without bypassing login limits', async () => {
+    let limiters;
+    jest.isolateModules(() => {
+      const env = require('../../config/env');
+      env.authRateLimitMax = 1;
+      env.mutationRateLimitMax = 2;
+      limiters = require('../rate-limit.middleware');
+    });
+    const app = express();
+    app.use('/auth', limiters.authRateLimiter, limiters.sessionRateLimiter);
+    app.post('/auth/:action', (req, res) => res.status(204).end());
+    await request(app).post('/auth/login').expect(204);
+    await request(app).post('/auth/session').expect(204);
+    await request(app).post('/auth/refresh').expect(204);
+    await request(app).post('/auth/session').expect(429);
+    await request(app).post('/auth/login').expect(429);
+    await request(app).post('/auth/register').expect(429);
   });
   it('counts PUT mutations while allowing read requests', async () => {
     let limiter;

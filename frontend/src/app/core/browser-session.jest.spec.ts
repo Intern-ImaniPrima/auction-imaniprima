@@ -106,6 +106,40 @@ describe('Browser session memory and cookie transport', () => {
     expect(await firstValueFrom(session.ensureRestored())).toBe(true);
     http.expectNone(url('/auth/session'));
   });
+  it('does not overwrite a newer active session when an older restoration is rejected late', async () => {
+    const result = firstValueFrom(session.ensureRestored());
+    const request = await pending('/auth/session');
+    session.useDemo('BUYER');
+    request.flush({}, { status: 401, statusText: 'Unauthorized' });
+    expect(await result).toBe(true);
+    expect(session.mode()).toBe('demo');
+    expect(session.user().id).toBe('demo-buyer');
+    expect(session.restorationIssue()).toBeNull();
+  });
+  it('retains a retryable restoration state for 429 without marking credentials expired', async () => {
+    const result = firstValueFrom(session.ensureRestored());
+    (await pending('/auth/session')).flush(
+      { retryAfterSeconds: 60 },
+      { status: 429, statusText: 'Too Many Requests' },
+    );
+    expect(await result).toBe(false);
+    expect(session.restorationIssue()?.message).toContain('dibatasi sementara');
+    expect(api.authExpired()).toBe(false);
+    expect(await firstValueFrom(session.ensureRestored())).toBe(false);
+    http.expectNone(url('/auth/session'));
+  });
+
+  it('allows recovery after a transient outage instead of permanently caching a guest decision', async () => {
+    const result = firstValueFrom(session.ensureRestored());
+    (await pending('/auth/session')).flush({}, { status: 503, statusText: 'Unavailable' });
+    expect(await result).toBe(false);
+    session.restorationIssue.update((issue) => (issue ? { ...issue, retryAt: 0 } : null));
+    const retry = firstValueFrom(session.ensureRestored());
+    (await pending('/auth/session')).flush(response(auth));
+    expect(await retry).toBe(true);
+    expect(session.restorationIssue()).toBeNull();
+    expect(session.user().id).toBe(auth.user.id);
+  });
   it('rotates once for concurrent protected requests and retries with the new access token', async () => {
     await login();
     const first = firstValueFrom(api.get('/protected/one'));

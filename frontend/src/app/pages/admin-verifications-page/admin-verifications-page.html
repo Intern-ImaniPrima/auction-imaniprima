@@ -5,7 +5,6 @@
 >
   <header class="workspace-header">
     <div>
-      <p class="eyebrow">Administrasi / Verifikasi akun</p>
       <h1>Review verifikasi</h1>
       <p>Periksa identitas buyer dan legalitas seller sebelum mengaktifkan status terverifikasi.</p>
     </div>
@@ -35,37 +34,6 @@
       </button>
     </section>
   }
-
-  <section class="review-brief" aria-label="Ringkasan verifikasi">
-    <div class="brief-focus">
-      <span class="brief-icon"><svg lucideShieldCheck size="22"></svg></span>
-      <div>
-        <span class="brief-label">Prioritas verifikasi</span>
-        <div class="brief-headline">
-          <strong>{{ counts().PENDING }}</strong>
-          <h2>pengajuan menunggu keputusan</h2>
-        </div>
-        <p>Pastikan identitas, status akun, dan dokumen pendukung konsisten sebelum disetujui.</p>
-      </div>
-    </div>
-    <dl class="brief-stats">
-      <div>
-        <dt>Disetujui</dt>
-        <dd>{{ counts().APPROVED }}</dd>
-        <small>akun telah terverifikasi</small>
-      </div>
-      <div>
-        <dt>Ditolak</dt>
-        <dd>{{ counts().REJECTED }}</dd>
-        <small>memerlukan pengajuan ulang</small>
-      </div>
-      <div>
-        <dt>Seluruh pengajuan</dt>
-        <dd>{{ counts().ALL }}</dd>
-        <small>tercatat dalam riwayat</small>
-      </div>
-    </dl>
-  </section>
 
   <section class="workspace-tools" aria-label="Pencarian dan filter verifikasi">
     <label class="search-field">
@@ -222,7 +190,6 @@
         <section class="review-checklist" aria-label="Checklist verifikasi akun">
           <header>
             <div>
-              <span>Checklist verifikasi</span>
               <h3>Empat titik kontrol sebelum akun diverifikasi</h3>
             </div>
             <strong>{{ verificationReadyCount(request) }}/4 siap</strong>

@@ -5,6 +5,7 @@ import { Subject } from 'rxjs';
 import type { io, Socket } from 'socket.io-client';
 import { environment } from '../../environments/environment';
 import { ApiClientService } from './api-client.service';
+import { ChatApiService } from './chat-api.service';
 import { Notification, PageResult, User } from './models';
 import { NotificationApiService } from './notification-api.service';
 import {
@@ -72,6 +73,7 @@ describe('NotificationRealtimeService lazy connection lifecycle', () => {
   let counts: Subject<PageResult<Notification>>[];
   let loader: jest.Mock;
   let list: jest.Mock;
+  let chatCounts: Subject<{ unread: number }>[];
 
   beforeEach(() => {
     mode = signal<SessionMode>('guest');
@@ -84,6 +86,7 @@ describe('NotificationRealtimeService lazy connection lifecycle', () => {
       .mockReturnValue(socket as unknown as Socket);
     loads = [];
     counts = [];
+    chatCounts = [];
     loader = jest
       .fn()
       .mockName('loader')
@@ -105,6 +108,16 @@ describe('NotificationRealtimeService lazy connection lifecycle', () => {
         { provide: SessionService, useValue: { mode, user: actor } },
         { provide: ApiClientService, useValue: { getAccessToken: token } },
         { provide: NotificationApiService, useValue: { listMyNotifications: list } },
+        {
+          provide: ChatApiService,
+          useValue: {
+            unreadCount: () => {
+              const count = new Subject<{ unread: number }>();
+              chatCounts.push(count);
+              return count.asObservable();
+            },
+          },
+        },
         { provide: NOTIFICATION_SOCKET_LOADER, useValue: loader },
       ],
     });
@@ -145,6 +158,30 @@ describe('NotificationRealtimeService lazy connection lifecycle', () => {
     service.refreshUnreadCount();
     expect(loader).not.toHaveBeenCalled();
     expect(list).not.toHaveBeenCalled();
+    expect(chatCounts).toHaveLength(0);
+  });
+
+  it('ignores an unread chat response from a previous account', () => {
+    activate();
+    const previous = chatCounts[0];
+    activate('buyer-two', 'fixture-two');
+    previous.next({ unread: 99 });
+    expect(service.unreadChatCount()).toBe(0);
+    chatCounts.at(-1)!.next({ unread: 2 });
+    expect(service.unreadChatCount()).toBe(2);
+    mode.set('guest');
+    token.set(null);
+    TestBed.tick();
+    expect(service.unreadChatCount()).toBe(0);
+  });
+
+  it('refreshes chat counts after realtime invalidation without exposing text in the event', async () => {
+    activate();
+    await loaded();
+    socket.emit('chat:changed', { conversationId: 'room' });
+    chatCounts.at(-1)!.next({ unread: 3 });
+    expect(service.unreadChatCount()).toBe(3);
+    expect(service.chatChange()?.conversationId).toBe('room');
   });
 
   it('does not load realtime for an API session without an access token', () => {

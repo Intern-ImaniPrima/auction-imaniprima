@@ -168,6 +168,8 @@ function createCategory(overrides = {}) {
 describe('Service request service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.$queryRaw.mockResolvedValue([{ id: categoryId, status: 'ACTIVE' }]);
+    prisma.category.findUnique.mockResolvedValue(createCategory({ attributes: [] }));
     marketplaceConfigService.ensureConfig.mockResolvedValue({
       buyerKycRequired: false,
       buyerKycThresholdAmount: null,
@@ -245,6 +247,9 @@ describe('Service request service', () => {
   });
 
   it('creates an open service request when requested', async () => {
+    prisma.serviceRequest.findUnique.mockResolvedValue(
+      createServiceRequest({ categoryId, status: SERVICE_REQUEST_STATUSES.OPEN })
+    );
     prisma.serviceRequest.create.mockResolvedValue(
       createServiceRequest({
         status: SERVICE_REQUEST_STATUSES.OPEN,
@@ -253,6 +258,7 @@ describe('Service request service', () => {
     );
 
     const result = await serviceRequestService.create(buyerAuth, createUser(), {
+      categoryId,
       requestType: ASSET_TYPES.COURIER_SERVICE,
       title: 'Secure document delivery request',
       startAt: new Date('2030-07-02T01:00:00.000Z'),
@@ -663,12 +669,14 @@ describe('Service request service', () => {
   });
 
   it('opens draft service request', async () => {
-    prisma.serviceRequest.findUnique.mockResolvedValueOnce(createServiceRequest()).mockResolvedValueOnce(
-      createServiceRequest({
-        status: SERVICE_REQUEST_STATUSES.OPEN,
-        openedAt: new Date('2026-07-01T01:00:00.000Z')
-      })
-    );
+    prisma.serviceRequest.findUnique
+      .mockResolvedValueOnce(createServiceRequest({ categoryId }))
+      .mockResolvedValueOnce(
+        createServiceRequest({
+          status: SERVICE_REQUEST_STATUSES.OPEN,
+          openedAt: new Date('2026-07-01T01:00:00.000Z')
+        })
+      );
     prisma.serviceRequest.updateMany.mockResolvedValue({ count: 1 });
 
     const result = await serviceRequestService.open(serviceRequestId, buyerAuth, createUser());
@@ -855,7 +863,7 @@ describe('Service request service', () => {
   });
 
   it('rejects opening when the draft changes after it is read', async () => {
-    prisma.serviceRequest.findUnique.mockResolvedValue(createServiceRequest());
+    prisma.serviceRequest.findUnique.mockResolvedValue(createServiceRequest({ categoryId }));
     prisma.serviceRequest.updateMany.mockResolvedValue({ count: 0 });
 
     await expect(serviceRequestService.open(serviceRequestId, buyerAuth, createUser())).rejects.toMatchObject(

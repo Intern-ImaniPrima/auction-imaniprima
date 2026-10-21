@@ -2,60 +2,42 @@
   min-height: 40px;
   display: flex;
   align-items: center;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 0 12px;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
 }
 
 .alert.ok {
-  background: #dcfce7;
-  color: #166534;
-  border: 1px solid #bbf7d0;
+  background: var(--color-success-soft);
+  color: var(--color-success-text);
+  border: 1px solid var(--color-success-border);
 }
 
 .alert.stop {
-  background: #fee2e2;
-  color: #991b1b;
-  border: 1px solid #fecaca;
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
+  border: 1px solid var(--color-danger-border);
 }
 
 .field-hint {
   margin: 0;
-  color: #667085;
-  font-size: 14px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
   line-height: 1.4;
-}
-
-.lifecycle {
-  display: grid;
-  gap: 10px;
-}
-
-.lifecycle div {
-  min-height: 44px;
-  display: grid;
-  grid-template-columns: 110px 1fr;
-  align-items: center;
-  gap: 10px;
-  border-bottom: 1px solid #edf0f4;
-}
-
-.lifecycle div:last-child {
-  border-bottom: 0;
 }
 
 .data-table.compact {
   min-width: 560px;
 }
 .auction-detail-link {
-  color: #182230;
-  font-weight: 800;
+  color: var(--color-text);
+  font-weight: var(--weight-bold);
   text-decoration: none;
 }
 
 .auction-detail-link:hover {
-  color: #0f766e;
+  color: var(--color-success-text);
   text-decoration: underline;
 }
 

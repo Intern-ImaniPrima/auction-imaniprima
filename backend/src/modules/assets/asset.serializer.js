@@ -1,4 +1,5 @@
 const { toPublicUploadPath } = require('../../utils/file-storage');
+const { serializeBuffer } = require('../availabilities/booking-buffer');
 
 function decimalToNumber(value) {
   if (value === null || value === undefined) {
@@ -122,6 +123,9 @@ function serializeAsset(asset) {
     serviceArea: asset.serviceArea,
     capacityValue: decimalToNumber(asset.capacityValue),
     capacityUnit: asset.capacityUnit,
+    totalQuantity: asset.totalQuantity ?? 1,
+    sharedInventory: Boolean(asset.inventoryPoolId),
+    ...serializeBuffer(asset),
     metadata: asset.metadata || null,
     terms,
     submittedAt: asset.submittedAt,

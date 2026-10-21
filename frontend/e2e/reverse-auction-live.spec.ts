@@ -101,6 +101,7 @@ async function capture(page: Page, info: TestInfo, name: string): Promise<void> 
   );
   expect(overflow).toBeLessThanOrEqual(1);
   await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true });
+  await page.screenshot({ path: info.outputPath(`${name}-viewport.png`), fullPage: false });
 }
 
 async function prepareCompatibleListing(
@@ -258,8 +259,17 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
     .fill(
       'Distribusi dokumen perusahaan dengan pelacakan dan jadwal layanan yang telah ditentukan.',
     );
-  await editor.getByLabel('Lokasi awal').fill('Jakarta Selatan');
-  await editor.getByLabel('Lokasi tujuan').fill('Jakarta Pusat');
+  await editor.getByRole('button', { name: 'Provinsi', exact: true }).click();
+  const addressDialog = page.locator('dialog[open]');
+  await addressDialog.getByRole('button', { name: 'DKI Jakarta', exact: true }).click();
+  await addressDialog
+    .getByRole('button', { name: 'Kota Administrasi Jakarta Pusat', exact: true })
+    .click();
+  await addressDialog.getByRole('button', { name: 'Gambir', exact: true }).click();
+  await addressDialog.getByRole('button', { name: 'Gambir', exact: true }).click();
+  await editor.getByLabel('Alamat lengkap').fill('Jalan Medan Merdeka 12, titik layanan UAT');
+  await editor.getByRole('checkbox', { name: 'Layanan memerlukan lokasi tujuan berbeda' }).check();
+  await editor.getByLabel('Lokasi tujuan', { exact: true }).fill('Jakarta Pusat');
   await page.getByRole('button', { name: 'Lanjut ke jadwal' }).click();
   await fillDateTime(editor, 'Mulai layanan', localDateTime(serviceStart));
   await fillDateTime(editor, 'Selesai layanan', localDateTime(serviceEnd));
@@ -314,7 +324,7 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
   await navigateViaUi(page, `/buyer/requests/${serviceRequest.id}`);
   await expect(page.getByRole('heading', { name: 'Pilih penawaran terbaik' })).toBeVisible();
   const winningOffer = page.locator('article.bid-row').filter({ hasText: 'Vendor Demo 2' });
-  await expect(winningOffer.getByText('IDR 450.000')).toBeVisible();
+  await expect(winningOffer.getByText('Rp450.000')).toBeVisible();
   await capture(page, testInfo, 'reverse-bid-comparison');
 
   await winningOffer.getByRole('button', { name: 'Pilih seller' }).click();
@@ -340,6 +350,10 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
     (candidate) => candidate.url() === `${API}/payments` && candidate.request().method() === 'POST',
   );
   await page.getByRole('button', { name: 'Bayar sekarang' }).click();
+  const paymentReview = page.getByRole('dialog', { name: 'Konfirmasi pembayaran' });
+  await expect(paymentReview).toBeVisible();
+  await expect(paymentReview).toContainText('450.000');
+  await paymentReview.getByRole('button', { name: 'Konfirmasi dan bayar', exact: true }).click();
   const paymentHttpResponse = await paymentResponse;
   const payment = await data<Payment>(paymentHttpResponse);
   expect(paymentHttpResponse.request().headers()['idempotency-key']).toBeTruthy();
@@ -348,6 +362,33 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
   await expect(page.getByRole('heading', { name: 'Pesanan sudah dikonfirmasi' })).toBeVisible();
   await expect(page.getByText('Pembayaran tercatat dan pesanan aktif')).toBeVisible();
   await capture(page, testInfo, 'reverse-order-confirmed');
+
+  await loginViaUi(page, 'vendor2');
+  if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto(`/orders/${orderId}`);
+  await page.getByLabel('Catatan kesiapan').fill('Armada dan petugas siap sesuai penawaran.');
+  await capture(page, testInfo, 'reverse-seller-readiness-form');
+  const readinessResponse = page.waitForResponse(
+    (candidate) =>
+      candidate.url() === `${API}/orders/${orderId}/acknowledge` &&
+      candidate.request().method() === 'PATCH',
+  );
+  await page.getByRole('button', { name: 'Konfirmasi kesiapan', exact: true }).click();
+  const acknowledged = await data<Order>(await readinessResponse);
+  expect(acknowledged.status).toBe('CONFIRMED');
+  expect(acknowledged.sellerAcknowledgedAt).toBeTruthy();
+  expect(acknowledged.amount).toBe(450000);
+  await expect(page.getByLabel('Catatan kesiapan')).toHaveCount(0);
+  await capture(page, testInfo, 'reverse-seller-ready');
+  buyerHeaders = authHeaders(await loginViaUi(page, 'buyer1'));
+  await page.goto(`/orders/${orderId}`);
+  await expect(page.locator('.readiness-status')).toContainText(
+    'Armada dan petugas siap sesuai penawaran.',
+  );
+  await expect(page.getByRole('button', { name: 'Konfirmasi kesiapan', exact: true })).toHaveCount(
+    0,
+  );
+  await capture(page, testInfo, 'reverse-buyer-sees-readiness');
 
   const reservedSlotQuery = new URLSearchParams({
     limit: '100',
@@ -401,6 +442,10 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
   expect(savedOrder.vendorId).toBe(vendor2Session.user.id);
   expect(savedOrder.assetId).toBe(VENDOR_2_ASSET_ID);
   expect(savedOrder.amount).toBe(450000);
+  expect(savedOrder.sellerAcknowledgedAt).toBe(acknowledged.sellerAcknowledgedAt);
+  expect(
+    timeline.filter((event) => event.metadata?.['reason'] === 'SELLER_ACKNOWLEDGED'),
+  ).toHaveLength(1);
   expect(walletAfter.balance).toBe(walletBefore.balance - 450000);
   expect(receipt.payment.id).toBe(payment.id);
   expect(receipt.payment.status).toBe('SUCCEEDED');

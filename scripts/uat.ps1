@@ -73,8 +73,40 @@ try {
       & (Join-Path $PSScriptRoot 'compose-smoke.ps1') -BaseUrl 'http://127.0.0.1:4402'
       Push-Location (Join-Path $projectRoot 'frontend')
       try {
-        & npx playwright test --config=playwright.uat.config.ts
-        if ($LASTEXITCODE -ne 0) { throw 'E2E UAT gagal. Periksa frontend/test-results/uat.' }
+        $listingText = & npx playwright test --config=playwright.uat.config.ts --list --reporter=json
+        if ($LASTEXITCODE -ne 0) { throw 'Daftar skenario UAT tidak dapat dimuat.' }
+        $listing = ($listingText -join "`n") | ConvertFrom-Json
+        $runRoot = Join-Path (Get-Location) ('test-results/uat-batch-' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
+        New-Item -ItemType Directory -Path $runRoot -Force | Out-Null
+        $batches = @()
+        $previousJsonOutput = $env:PLAYWRIGHT_JSON_OUTPUT_NAME
+        try {
+          foreach ($project in $listing.config.projects) {
+            foreach ($spec in $project.testMatch) {
+              if ($project.name -notmatch '^[a-z0-9-]+$' -or $spec -notmatch '^[a-z0-9-]+\.spec\.ts$') {
+                throw 'Nama project/skenario UAT tidak valid.'
+              }
+              # Reset only the dedicated UAT process between independent suites. Keep all rate limits enabled.
+              Push-Location $projectRoot
+              try {
+                Invoke-UatCompose -CommandArgs @('restart', 'backend')
+                & (Join-Path $PSScriptRoot 'compose-smoke.ps1') -BaseUrl 'http://127.0.0.1:4402'
+              } finally { Pop-Location }
+              $output = Join-Path $runRoot ($project.name + '/' + $spec.Replace('.spec.ts', ''))
+              $env:PLAYWRIGHT_JSON_OUTPUT_NAME = $output + '.json'
+              & npx playwright test $spec --config=playwright.uat.config.ts "--project=$($project.name)" --output $output --reporter=list,json
+              $passed = $LASTEXITCODE -eq 0
+              $batches += [PSCustomObject]@{ project = $project.name; spec = $spec; passed = $passed; report = $env:PLAYWRIGHT_JSON_OUTPUT_NAME }
+            }
+          }
+        } finally {
+          $env:PLAYWRIGHT_JSON_OUTPUT_NAME = $previousJsonOutput
+          $batches | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $runRoot 'summary.json') -Encoding UTF8
+          Write-Output "UAT_BATCH_REPORT=$runRoot"
+        }
+        if (@($batches | Where-Object { -not $_.passed }).Count -gt 0 -or $batches.Count -eq 0) {
+          throw 'E2E UAT gagal. Periksa summary.json pada folder laporan batch.'
+        }
       } finally { Pop-Location }
     }
     'Status' { Invoke-UatCompose -CommandArgs @('ps', '-a') }

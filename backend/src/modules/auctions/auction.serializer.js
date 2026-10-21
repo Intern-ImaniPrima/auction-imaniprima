@@ -21,6 +21,7 @@ function serializeAssetSummary(asset) {
     id: asset.id,
     ownerId: asset.ownerId,
     name: asset.name,
+    totalQuantity: asset.totalQuantity ?? 1,
     assetType: asset.assetType,
     status: asset.status,
     baseLocation: asset.baseLocation,
@@ -77,6 +78,7 @@ function serializeOrderSummary(order) {
     buyerId: order.buyerId,
     vendorId: order.vendorId,
     amount: decimalToNumber(order.amount),
+    quantity: order.quantity ?? 1,
     currency: order.currency,
     status: order.status,
     createdAt: order.createdAt

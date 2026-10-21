@@ -45,9 +45,34 @@ function assertSingleSelectOptions(options) {
   if (new Set(normalizedValues).size !== normalizedValues.length) {
     throw new HttpError(400, 'Single-select options must be unique');
   }
+
+  if (options.labels !== undefined) {
+    const labels = options.labels;
+    if (!labels || typeof labels !== 'object' || Array.isArray(labels)) {
+      throw new HttpError(400, 'Option labels must be an object');
+    }
+    for (const [value, label] of Object.entries(labels)) {
+      if (!values.includes(value) || typeof label !== 'string' || !label.trim() || label.length > 140) {
+        throw new HttpError(
+          400,
+          'Option labels must reference configured values and contain 1 to 140 characters'
+        );
+      }
+    }
+  }
 }
 
 function assertCategoryAttributeConfiguration(attributeType, options, validation) {
+  if (
+    options?.addressSource !== undefined &&
+    (attributeType.valueType !== ATTRIBUTE_VALUE_TYPES.LOCATION ||
+      !['PRIMARY_AREA', 'MANUAL'].includes(options.addressSource))
+  ) {
+    throw new HttpError(400, 'Address source must be PRIMARY_AREA or MANUAL on a location attribute');
+  }
+  if (options?.labels !== undefined && attributeType.valueType !== ATTRIBUTE_VALUE_TYPES.SINGLE_SELECT) {
+    throw new HttpError(400, 'Option labels apply only to single-select attributes');
+  }
   if (attributeType.valueType === ATTRIBUTE_VALUE_TYPES.NUMBER) {
     numericConstraints(validation);
   }

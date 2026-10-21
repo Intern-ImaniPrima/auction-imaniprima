@@ -6,6 +6,7 @@ const { validateBody, validateParams, validateQuery } = require('../../middlewar
 const auctionController = require('./auction.controller');
 const {
   auctionIdParamsSchema,
+  allocationPreviewSchema,
   createAuctionSchema,
   listAuctionQuerySchema,
   listSellerOpportunityQuerySchema,
@@ -40,6 +41,13 @@ router.patch(
 );
 router.patch('/:id/publish', validateParams(auctionIdParamsSchema), auctionController.publish);
 router.patch('/:id/cancel', validateParams(auctionIdParamsSchema), auctionController.cancel);
+router.post(
+  '/:id/allocation-preview',
+  authorizeRoles(ROLES.BUYER),
+  validateParams(auctionIdParamsSchema),
+  validateBody(allocationPreviewSchema),
+  auctionController.previewAllocation
+);
 router.patch(
   '/:id/select-winner',
   authorizeRoles(ROLES.BUYER, ROLES.ADMIN),

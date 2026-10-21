@@ -1,4 +1,5 @@
 jest.mock('../../../config/prisma', () => ({
+  $queryRaw: jest.fn(),
   $transaction: jest.fn(),
   order: {
     findUnique: jest.fn(),
@@ -23,6 +24,7 @@ jest.mock('../../../config/prisma', () => ({
     updateMany: jest.fn()
   },
   user: {
+    findMany: jest.fn(),
     findUnique: jest.fn()
   },
   wallet: {
@@ -119,6 +121,9 @@ function createSellerDatabaseRecord(overrides = {}) {
     id: sellerId,
     name: 'Seller User',
     email: 'seller@example.com',
+    status: 'ACTIVE',
+    verificationStatus: 'VERIFIED',
+    roles: [{ role: { name: ROLES.VENDOR } }],
     ...overrides
   };
 }
@@ -237,6 +242,8 @@ function createPayment(overrides = {}) {
 describe('Payment service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.$queryRaw.mockResolvedValue([]);
+    prisma.user.findMany.mockResolvedValue([createBuyerDatabaseRecord(), createSellerDatabaseRecord()]);
     marketplaceConfigService.ensureConfig.mockResolvedValue({
       buyerKycRequired: false,
       buyerKycThresholdAmount: null,

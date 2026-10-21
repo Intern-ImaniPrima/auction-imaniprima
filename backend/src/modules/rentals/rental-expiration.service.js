@@ -1,6 +1,6 @@
 const env = require('../../config/env');
 const prisma = require('../../config/prisma');
-const { AVAILABILITY_STATUSES } = require('../../constants/assets');
+const { releaseAvailability } = require('../availabilities/availability-release.service');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const { ORDER_TIMELINE_EVENT_TYPES } = require('../../constants/order-timeline');
 const { PAYMENT_TARGET_TYPES } = require('../../constants/payments');
@@ -53,15 +53,7 @@ async function expireRental(rental, now) {
       return false;
     }
 
-    const availabilityRelease = await tx.assetAvailability.updateMany({
-      where: {
-        id: rental.availabilityId,
-        status: AVAILABILITY_STATUSES.RESERVED
-      },
-      data: {
-        status: AVAILABILITY_STATUSES.AVAILABLE
-      }
-    });
+    const availabilityRelease = await releaseAvailability(tx, rental.availabilityId);
 
     await orderTimelineService.recordStatusChanged(tx, {
       targetType: PAYMENT_TARGET_TYPES.RENTAL_ORDER,

@@ -24,7 +24,6 @@
   } @else if (rental(); as currentRental) {
     <header class="order-header">
       <div>
-        <p class="eyebrow">Pesanan sewa</p>
         <h1>
           {{
             isAdmin()
@@ -159,12 +158,13 @@
         @if (currentRental.status === 'PENDING_PAYMENT') {
           @if (currentRental.paymentExpiresAt) {
             <span>Bayar sebelum</span>
-            <strong>{{ currentRental.paymentExpiresAt | date: 'dd MMM y, HH.mm' }} WIB</strong>
+            <strong
+              >{{ currentRental.paymentExpiresAt | date: 'dd MMM y, HH.mm' : '+0700' }} WIB</strong
+            >
           } @else {
             <span>Total pembayaran</span>
             <strong>
-              {{ currentRental.currency === 'IDR' ? 'Rp' : currentRental.currency }}
-              {{ currentRental.priceAmount | number: '1.0-0' }}
+              {{ currentRental.priceAmount | money: currentRental.currency }}
             </strong>
           }
         } @else if (currentRental.status === 'COMPLETED') {
@@ -172,7 +172,7 @@
           <strong>
             {{
               currentRental.completedAt || currentRental.updatedAt || currentRental.createdAt
-                | date: 'dd MMM y, HH.mm'
+                | date: 'dd MMM y, HH.mm' : '+0700'
             }}
             WIB
           </strong>
@@ -181,7 +181,7 @@
           <strong>
             {{
               currentRental.cancelledAt || currentRental.updatedAt || currentRental.createdAt
-                | date: 'dd MMM y, HH.mm'
+                | date: 'dd MMM y, HH.mm' : '+0700'
             }}
             WIB
           </strong>
@@ -191,12 +191,12 @@
             @if (currentRental.bookingStartAt || currentRental.availability?.startAt) {
               {{
                 currentRental.bookingStartAt || currentRental.availability?.startAt
-                  | date: 'dd MMM y, HH.mm'
+                  | date: 'dd MMM y, HH.mm' : '+0700'
               }}
               -
               {{
                 currentRental.bookingEndAt || currentRental.availability?.endAt
-                  | date: 'dd MMM y, HH.mm'
+                  | date: 'dd MMM y, HH.mm' : '+0700'
               }}
               WIB
             } @else {
@@ -256,12 +256,12 @@
                 @if (currentRental.bookingStartAt || currentRental.availability?.startAt) {
                   {{
                     currentRental.bookingStartAt || currentRental.availability?.startAt
-                      | date: 'dd MMM y, HH.mm'
+                      | date: 'dd MMM y, HH.mm' : '+0700'
                   }}
                   -
                   {{
                     currentRental.bookingEndAt || currentRental.availability?.endAt
-                      | date: 'dd MMM y, HH.mm'
+                      | date: 'dd MMM y, HH.mm' : '+0700'
                   }}
                   WIB
                 } @else {
@@ -271,13 +271,22 @@
             </div>
             <div>
               <dt>Lokasi</dt>
-              <dd>{{ currentRental.asset?.baseLocation || 'Belum dicantumkan' }}</dd>
+              <dd>
+                {{
+                  transactionAddress(
+                    currentRental.specificationSnapshot?.listing?.metadata ||
+                      currentRental.asset?.metadata,
+                    currentRental.specificationSnapshot?.listing?.baseLocation ||
+                      currentRental.asset?.baseLocation ||
+                      ''
+                  )
+                }}
+              </dd>
             </div>
             <div>
               <dt>Nilai transaksi</dt>
               <dd class="order-amount">
-                {{ currentRental.currency === 'IDR' ? 'Rp' : currentRental.currency }}
-                {{ currentRental.priceAmount | number: '1.0-0' }}
+                {{ currentRental.priceAmount | money: currentRental.currency }}
               </dd>
             </div>
             @if (
@@ -288,10 +297,10 @@
               <div>
                 <dt>Perhitungan harga</dt>
                 <dd>
-                  {{ currentRental.billableUnits }}
+                  {{ (currentRental.quantity ?? 1) > 1 ? currentRental.quantity + ' unit x ' : ''
+                  }}{{ currentRental.billableUnits }}
                   {{ durationUnitLabel(currentRental.durationUnit) }} x
-                  {{ currentRental.currency === 'IDR' ? 'Rp' : currentRental.currency }}
-                  {{ currentRental.unitPriceAmount | number: '1.0-0' }}
+                  {{ currentRental.unitPriceAmount | money: currentRental.currency }}
                 </dd>
               </div>
             }
@@ -319,7 +328,6 @@
           <div class="section-heading">
             <span><svg lucideClock3 size="19"></svg></span>
             <div>
-              <p>Status transaksi</p>
               <h2>Riwayat pesanan</h2>
             </div>
           </div>
@@ -329,12 +337,12 @@
               <li [class.latest]="first" [class.last]="last">
                 <span class="timeline-dot"></span>
                 <div>
-                  <strong>{{ event.title }}</strong>
+                  <strong>{{ event.title | notificationText }}</strong>
                   @if (event.message) {
-                    <p>{{ event.message }}</p>
+                    <p>{{ event.message | notificationText }}</p>
                   }
                   <small>
-                    {{ event.occurredAt | date: 'dd MMM y, HH.mm' }} WIB
+                    {{ event.occurredAt | date: 'dd MMM y, HH.mm' : '+0700' }} WIB
                     @if (event.actor?.name) {
                       oleh {{ event.actor?.name }}
                     }
@@ -365,7 +373,6 @@
           </div>
 
           @if (isAdmin()) {
-            <p class="panel-eyebrow">Pengawasan admin</p>
             @if (currentRental.status === 'PENDING_PAYMENT') {
               <h2>Menunggu pembayaran buyer</h2>
               <p>Admin dapat membatalkan transaksi bila pesanan tidak dapat dilanjutkan.</p>
@@ -383,7 +390,6 @@
               <p>Jadwal sudah dilepas dan tidak ada tindakan lanjutan.</p>
             }
           } @else if (isSeller()) {
-            <p class="panel-eyebrow">Tindakan seller</p>
             @if (currentRental.status === 'PENDING_PAYMENT') {
               <h2>Menunggu pembayaran buyer</h2>
               <p>Jadwal baru siap dipenuhi setelah pembayaran berhasil.</p>
@@ -413,7 +419,6 @@
               <p>Pesanan ini tidak perlu dipenuhi.</p>
             }
           } @else {
-            <p class="panel-eyebrow">Status buyer</p>
             @if (currentRental.status === 'PENDING_PAYMENT') {
               <h2>Selesaikan pembayaran</h2>
               <p>Booking belum aktif sebelum pembayaran wallet dikonfirmasi.</p>
@@ -446,7 +451,12 @@
           @if (currentRental.sellerAcknowledgedAt) {
             <div class="readiness-confirmed" role="status">
               <strong><svg lucideBadgeCheck size="18"></svg>Kesiapan dikonfirmasi</strong>
-              <small>{{ currentRental.sellerAcknowledgedAt | date: 'dd MMM y, HH.mm' }} WIB</small>
+              <small
+                >{{
+                  currentRental.sellerAcknowledgedAt | date: 'dd MMM y, HH.mm' : '+0700'
+                }}
+                WIB</small
+              >
               @if (currentRental.sellerAcknowledgementNote) {
                 <p>{{ currentRental.sellerAcknowledgementNote }}</p>
               }
@@ -481,12 +491,12 @@
                 @if (currentRental.bookingStartAt || currentRental.availability?.startAt) {
                   {{
                     currentRental.bookingStartAt || currentRental.availability?.startAt
-                      | date: 'dd MMM y, HH.mm'
+                      | date: 'dd MMM y, HH.mm' : '+0700'
                   }}
                   -
                   {{
                     currentRental.bookingEndAt || currentRental.availability?.endAt
-                      | date: 'dd MMM y, HH.mm'
+                      | date: 'dd MMM y, HH.mm' : '+0700'
                   }}
                   WIB
                 } @else {
@@ -507,18 +517,15 @@
               <div>
                 <dt>{{ isBuyer() ? 'Seller' : 'Buyer' }}</dt>
                 <dd>
-                  {{
-                    isBuyer()
-                      ? currentRental.vendor?.name || currentRental.vendorId
-                      : currentRental.buyer?.name || currentRental.buyerId
-                  }}
-                  @if (
-                    (isBuyer()
-                      ? currentRental.vendor?.verificationStatus
-                      : currentRental.buyer?.verificationStatus) === 'VERIFIED'
-                  ) {
-                    <span class="inline-verification">Terverifikasi</span>
-                  }
+                  <app-member-actions
+                    [memberId]="isBuyer() ? currentRental.vendorId : currentRental.buyerId"
+                    [name]="isBuyer() ? currentRental.vendor?.name : currentRental.buyer?.name"
+                    [verified]="
+                      (isBuyer()
+                        ? currentRental.vendor?.verificationStatus
+                        : currentRental.buyer?.verificationStatus) === 'VERIFIED'
+                    "
+                  />
                 </dd>
               </div>
             }
@@ -582,7 +589,7 @@
                 <span>
                   Dapat diselesaikan setelah
                   <strong>
-                    {{ completionReadiness().allowedAt | date: 'dd MMM y, HH.mm' }} WIB
+                    {{ completionReadiness().allowedAt | date: 'dd MMM y, HH.mm' : '+0700' }} WIB
                   </strong>
                 </span>
               </div>
@@ -604,7 +611,7 @@
         <section class="help-panel">
           <h2>{{ isAdmin() ? 'Referensi operasional' : 'Perlu bantuan?' }}</h2>
           <p>
-            Nomor pesanan <strong>#{{ shortReference(currentRental.id) }}</strong>
+            Nomor pesanan <strong class="ref-code">#{{ shortReference(currentRental.id) }}</strong>
             {{
               isAdmin()
                 ? 'dapat digunakan untuk penelusuran audit dan koordinasi transaksi.'

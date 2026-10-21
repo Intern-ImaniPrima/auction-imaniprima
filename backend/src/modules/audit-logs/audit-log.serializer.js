@@ -1,3 +1,5 @@
+const { sanitizeValue } = require('./audit-log-redaction');
+
 function serializeActor(actor) {
   if (!actor) {
     return null;
@@ -22,7 +24,7 @@ function serializeAuditLog(auditLog) {
     statusCode: auditLog.statusCode,
     ipAddress: auditLog.ipAddress,
     userAgent: auditLog.userAgent,
-    metadata: auditLog.metadata,
+    metadata: sanitizeValue(auditLog.metadata),
     createdAt: auditLog.createdAt,
     actor: serializeActor(auditLog.actor)
   };

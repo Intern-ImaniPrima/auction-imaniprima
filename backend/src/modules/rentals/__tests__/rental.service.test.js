@@ -1,4 +1,17 @@
+// Coalescing is covered by availability-release and real PostgreSQL regression tests.
+jest.mock('../../availabilities/availability-release.service', () => ({
+  releaseAvailability: jest.fn((tx, id) =>
+    tx.assetAvailability.updateMany({
+      where: { id, status: 'RESERVED' },
+      data: { status: 'AVAILABLE' }
+    })
+  )
+}));
+
 jest.mock('../../../config/prisma', () => ({
+  inventoryMaintenance: { findMany: jest.fn().mockResolvedValue([]) },
+  $queryRaw: jest.fn(),
+  user: { findMany: jest.fn() },
   $transaction: jest.fn(),
   assetAvailability: {
     count: jest.fn(),
@@ -167,6 +180,12 @@ function createTimelineEvent(overrides = {}) {
 describe('Rental service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.rentalOrder.findUnique.mockReset();
+    prisma.$queryRaw.mockResolvedValue([createAsset()]);
+    prisma.user.findMany.mockResolvedValue([
+      { ...createUser(), status: 'ACTIVE', roles: [{ role: { name: ROLES.BUYER } }] },
+      { ...createUser({ id: vendorId }), status: 'ACTIVE', roles: [{ role: { name: ROLES.VENDOR } }] }
+    ]);
     marketplaceConfigService.ensureConfig.mockResolvedValue({
       buyerKycRequired: false,
       buyerKycThresholdAmount: null,
@@ -372,6 +391,14 @@ describe('Rental service', () => {
   });
 
   it('rejects an unverified buyer when rental price reaches the KYC threshold', async () => {
+    prisma.user.findMany.mockResolvedValue([
+      {
+        ...createUser({ verificationStatus: 'UNVERIFIED' }),
+        status: 'ACTIVE',
+        roles: [{ role: { name: ROLES.BUYER } }]
+      },
+      { ...createUser({ id: vendorId }), status: 'ACTIVE', roles: [{ role: { name: ROLES.VENDOR } }] }
+    ]);
     marketplaceConfigService.ensureConfig.mockResolvedValue({
       buyerKycRequired: false,
       buyerKycThresholdAmount: 100000,
@@ -693,52 +720,19 @@ describe('Rental service', () => {
     });
   });
 
-  it('cancels a confirmed rental, preserves its confirmation history, and releases availability', async () => {
-    prisma.rentalOrder.findUnique
-      .mockResolvedValueOnce(
-        createRental({
-          status: RENTAL_ORDER_STATUSES.CONFIRMED,
-          confirmedAt: new Date('2026-07-01T00:30:00.000Z')
-        })
-      )
-      .mockResolvedValueOnce(
-        createRental({
-          status: RENTAL_ORDER_STATUSES.CANCELLED,
-          confirmedAt: new Date('2026-07-01T00:30:00.000Z'),
-          cancelledAt: new Date('2026-07-01T01:00:00.000Z')
-        })
-      );
-    prisma.rentalOrder.updateMany.mockResolvedValue({ count: 1 });
-    prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
-    prisma.notification.create.mockResolvedValue({});
-    prisma.orderTimelineEvent.create.mockResolvedValue({});
-
-    const result = await rentalService.cancel(rentalId, buyerAuth, {
-      reason: 'Rencana penggunaan ruangan dibatalkan.'
-    });
-
-    expect(prisma.rentalOrder.updateMany).toHaveBeenCalledWith({
-      where: {
-        id: rentalId,
-        status: RENTAL_ORDER_STATUSES.CONFIRMED
-      },
-      data: {
-        status: RENTAL_ORDER_STATUSES.CANCELLED,
-        cancelledAt: expect.any(Date)
-      }
-    });
-    expect(prisma.orderTimelineEvent.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        fromStatus: RENTAL_ORDER_STATUSES.CONFIRMED,
-        toStatus: RENTAL_ORDER_STATUSES.CANCELLED,
-        message: expect.stringContaining('setelah konfirmasi')
-      })
-    });
-    expect(result).toMatchObject({
-      status: RENTAL_ORDER_STATUSES.CANCELLED,
-      confirmedAt: new Date('2026-07-01T00:30:00.000Z')
-    });
-  });
+  it.each([buyerAuth, vendorAuth, adminAuth])(
+    'rejects paid cancellation without side effects',
+    async (auth) => {
+      prisma.rentalOrder.findUnique.mockResolvedValue(createRental({ status: 'CONFIRMED' }));
+      await expect(
+        rentalService.cancel(rentalId, auth, { reason: 'Test cancellation' })
+      ).rejects.toMatchObject({ statusCode: 409 });
+      expect(prisma.rentalOrder.updateMany).not.toHaveBeenCalled();
+      expect(prisma.assetAvailability.updateMany).not.toHaveBeenCalled();
+      expect(prisma.orderTimelineEvent.create).not.toHaveBeenCalled();
+      expect(prisma.notification.create).not.toHaveBeenCalled();
+    }
+  );
 
   it('requires a cancellation reason for admin rental actions', async () => {
     prisma.rentalOrder.findUnique.mockResolvedValue(createRental());
@@ -792,7 +786,8 @@ describe('Rental service', () => {
 
     await expect(rentalService.cancel(rentalId, buyerAuth)).rejects.toMatchObject({
       statusCode: 409,
-      message: 'Only pending payment or confirmed rentals can be cancelled'
+      message:
+        'Hanya pesanan yang belum dibayar dapat dibatalkan. Pesanan berbayar tidak dapat dibatalkan melalui alur ini.'
     });
 
     expect(prisma.assetAvailability.updateMany).not.toHaveBeenCalled();

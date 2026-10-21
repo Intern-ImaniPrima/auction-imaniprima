@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import {
   LucideCalendarClock,
   LucideClipboardList,
@@ -8,11 +8,20 @@ import {
 } from '@lucide/angular';
 
 import { OrderSpecificationSnapshot } from '../../core/models';
+import { attributeOptionLabel } from '../../core/category-attributes';
+import { transactionAddress } from '../../core/region-address';
+import { rentalDurationUnitLabel } from '../../core/rental-booking';
+import { serviceDurationLabel } from '../../core/service-pricing';
+import { BookingRangePipe } from '../booking-range.pipe';
+
+import { MoneyPipe } from '../money.pipe';
 
 @Component({
   selector: 'app-order-specification-snapshot',
   imports: [
+    MoneyPipe,
     DatePipe,
+    BookingRangePipe,
     DecimalPipe,
     LucideCalendarClock,
     LucideClipboardList,
@@ -23,9 +32,40 @@ import { OrderSpecificationSnapshot } from '../../core/models';
   styleUrl: './order-specification-snapshot.scss',
 })
 export class OrderSpecificationSnapshotPanel {
+  readonly transactionAddress = transactionAddress;
+  readonly durationUnitLabel = rentalDurationUnitLabel;
   readonly snapshot = input<OrderSpecificationSnapshot | null | undefined>(null);
+  readonly fixedOffer = input(false);
+  readonly embedded = input(false);
+  // Receipts show the agreed total once at document level, so they hide the schedule price here.
+  readonly showPrice = input(true);
+  readonly unmatchedRequestAttributes = computed(() => {
+    const current = this.snapshot();
+    const offeredIds = new Set(
+      current?.offer?.attributes.map((item) => item.categoryAttributeId) || [],
+    );
+    return (
+      current?.request?.attributes.filter((item) => !offeredIds.has(item.categoryAttributeId)) || []
+    );
+  });
+  readonly additionalListingAttributes = computed(() => {
+    const current = this.snapshot();
+    const offered = new Map(
+      current?.offer?.attributes.map((item) => [item.categoryAttributeId, item.offered]) || [],
+    );
+    return (
+      current?.listing?.attributes.filter(
+        (item) =>
+          !offered.has(item.categoryAttributeId) ||
+          JSON.stringify(item.value) !== JSON.stringify(offered.get(item.categoryAttributeId)),
+      ) || []
+    );
+  });
+  readonly contractAmount = input<number | null>(null);
+  readonly contractCurrency = input('IDR');
+  readonly serviceDurationLabel = serviceDurationLabel;
 
-  formatValue(value: unknown): string {
+  formatValue(value: unknown, options?: unknown): string {
     if (value === null || value === undefined || value === '') {
       return 'Tidak dicantumkan';
     }
@@ -48,7 +88,7 @@ export class OrderSpecificationSnapshotPanel {
         .join(', ');
     }
 
-    return String(value).replaceAll('_', ' ');
+    return attributeOptionLabel(String(value), options);
   }
 
   private humanizeKey(key: string): string {

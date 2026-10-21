@@ -10,29 +10,28 @@
   height: 58px;
   display: grid;
   place-items: center;
-  border-radius: 8px;
-  background: #fef2f2;
-  color: #991b1b;
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
 }
 
 .access-context {
-  border-left: 4px solid #17685d;
   padding: 14px 16px;
-  background: #eef6f3;
+  background: var(--color-surface-muted);
 }
 
 .access-context p {
   margin: 0;
-  color: #344054;
-  font-size: 15px;
+  color: var(--color-text);
+  font-size: var(--text-md);
   line-height: 1.55;
 }
 
 .access-context span {
   display: block;
   margin-top: 7px;
-  color: #697586;
-  font-size: 13px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
 }
 
 .button-row a,

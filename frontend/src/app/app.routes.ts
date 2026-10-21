@@ -1,8 +1,31 @@
 import { Routes } from '@angular/router';
 
-import { activeSessionGuard, guestOnlyGuard, roleGuard } from './core/role.guard';
+import {
+  activeSessionGuard,
+  auctionIndexGuard,
+  guestOnlyGuard,
+  roleGuard,
+} from './core/role.guard';
 
 export const routes: Routes = [
+  {
+    path: 'members/:id',
+    canActivate: [activeSessionGuard],
+    loadComponent: () =>
+      import('./pages/member-profile-page/member-profile-page').then((m) => m.MemberProfilePage),
+  },
+  {
+    path: 'chat/:id',
+    canActivate: [roleGuard],
+    data: { roles: ['BUYER', 'VENDOR'] },
+    loadComponent: () => import('./pages/chat-page/chat-page').then((m) => m.ChatPage),
+  },
+  {
+    path: 'chat',
+    canActivate: [roleGuard],
+    data: { roles: ['BUYER', 'VENDOR'] },
+    loadComponent: () => import('./pages/chat-page/chat-page').then((m) => m.ChatPage),
+  },
   {
     path: 'account/security',
     canActivate: [activeSessionGuard],
@@ -121,7 +144,7 @@ export const routes: Routes = [
   },
   {
     path: 'auctions',
-    canActivate: [roleGuard],
+    canActivate: [roleGuard, auctionIndexGuard],
     data: { roles: ['BUYER', 'VENDOR'] },
     loadComponent: () => import('./pages/auctions-page/auctions-page').then((m) => m.AuctionsPage),
   },

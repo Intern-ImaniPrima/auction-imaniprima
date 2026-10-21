@@ -44,6 +44,53 @@
       </span>
     </header>
 
+    @if (!isAdmin()) {
+      <app-member-actions
+        [memberId]="isBuyer() ? currentOrder.vendorId : currentOrder.buyerId"
+        [name]="isBuyer() ? currentOrder.vendor?.name : currentOrder.buyer?.name"
+        [verified]="
+          (isBuyer()
+            ? currentOrder.vendor?.verificationStatus
+            : currentOrder.buyer?.verificationStatus) === 'VERIFIED'
+        "
+      />
+    }
+    @if (currentOrder.orderType === 'REVERSE_AUCTION' && isPaid()) {
+      <section class="readiness-status" role="status">
+        <svg lucideShieldCheck size="22"></svg>
+        <div>
+          <strong>{{
+            currentOrder.sellerAcknowledgedAt
+              ? 'Seller telah mengonfirmasi kesiapan'
+              : currentOrder.status === 'COMPLETED'
+                ? 'Konfirmasi kesiapan tidak tercatat'
+                : 'Menunggu konfirmasi kesiapan Seller'
+          }}</strong>
+          <p>
+            {{
+              currentOrder.status === 'COMPLETED'
+                ? 'Pembayaran lunas dan pesanan selesai.'
+                : 'Pembayaran tercatat dan pesanan aktif.'
+            }}
+          </p>
+          @if (currentOrder.sellerAcknowledgedAt) {
+            <p>{{ currentOrder.sellerAcknowledgedAt | date: 'dd MMM y, HH:mm' : '+0700' }} WIB</p>
+            @if (currentOrder.sellerAcknowledgementNote) {
+              <p>{{ currentOrder.sellerAcknowledgementNote }}</p>
+            }
+          } @else if (currentOrder.status === 'CONFIRMED') {
+            <p>
+              Pembayaran sudah diterima. Seller terpilih perlu mengonfirmasi kesiapan layanan sesuai
+              penawaran.
+            </p>
+          }
+        </div>
+        <a class="readiness-receipt" [routerLink]="['/orders', currentOrder.id, 'receipt']"
+          ><svg lucideReceiptText size="17"></svg>Lihat bukti transaksi</a
+        >
+      </section>
+    }
+
     <ol class="order-flow" aria-label="Tahapan pesanan lelang">
       <li
         [class.complete]="stepState('REQUEST') === 'complete'"
@@ -114,7 +161,7 @@
         <div>
           <strong>{{ currentOrder.status === 'COMPLETED' ? 'Selesai' : 'Pemenuhan' }}</strong>
           <small>
-            {{ currentOrder.status === 'COMPLETED' ? 'Pesanan ditutup' : 'Layanan berjalan' }}
+            {{ currentOrder.status === 'COMPLETED' ? 'Pesanan ditutup' : 'Sesuai jadwal layanan' }}
           </small>
         </div>
       </li>
@@ -139,12 +186,18 @@
           <svg lucideArrowRight size="16"></svg>
         </a>
       </section>
-    } @else if (isPaid()) {
+    } @else if (isPaid() && currentOrder.orderType !== 'REVERSE_AUCTION') {
       <section class="confirmation-banner">
         <span><svg lucideCheckCircle2 size="25"></svg></span>
         <div>
           <strong>Pembayaran tercatat dan pesanan aktif</strong>
-          <p>Seller dapat memulai pemenuhan layanan sesuai jadwal yang disepakati.</p>
+          <p>
+            {{
+              currentOrder.sellerAcknowledgedAt
+                ? 'Kesiapan Seller tercatat. Layanan dipenuhi sesuai jadwal yang disepakati.'
+                : 'Seller terpilih perlu mengonfirmasi kesiapan layanan.'
+            }}
+          </p>
         </div>
         <a [routerLink]="['/orders', currentOrder.id, 'receipt']">
           Lihat bukti transaksi
@@ -208,17 +261,21 @@
               <div>
                 <dt><svg lucideCalendarClock size="16"></svg>Jadwal layanan</dt>
                 <dd>
-                  {{ startAt | date: 'dd MMM y, HH:mm' }}
-                  @if (fulfillmentEndAt(); as endAt) {
-                    - {{ endAt | date: 'dd MMM y, HH:mm' }} WIB
-                  }
+                  {{ startAt | bookingRange: fulfillmentEndAt() }}
+                  <span class="price-basis"
+                    >{{ serviceDurationLabel(startAt, fulfillmentEndAt()) }} layanan</span
+                  >
                 </dd>
               </div>
             }
             <div>
-              <dt><svg lucideCreditCard size="16"></svg>Penawaran pemenang</dt>
+              <dt><svg lucideCreditCard size="16"></svg>Total penawaran pemenang</dt>
               <dd class="winning-amount">
-                {{ currentOrder.currency }} {{ currentOrder.amount | number: '1.0-0' }}
+                {{ currentOrder.amount | money: currentOrder.currency }}
+                <span class="price-basis"
+                  >1 paket untuk {{ currentOrder.quantity ?? 1 }} unit dan seluruh jadwal, bukan
+                  tarif per unit, per jam, atau per hari</span
+                >
               </dd>
             </div>
             @if (currentOrder.notes) {
@@ -234,7 +291,12 @@
           </dl>
         </section>
 
-        <app-order-specification-snapshot [snapshot]="currentOrder.specificationSnapshot" />
+        <app-order-specification-snapshot
+          [snapshot]="currentOrder.specificationSnapshot"
+          [fixedOffer]="true"
+          [contractAmount]="currentOrder.amount"
+          [contractCurrency]="currentOrder.currency"
+        />
 
         <app-fulfillment-evidence-panel
           targetType="AUCTION_ORDER"
@@ -249,7 +311,6 @@
           <div class="section-heading">
             <span><svg lucideClock3 size="18"></svg></span>
             <div>
-              <p>Status pemenuhan</p>
               <h2>Riwayat pesanan</h2>
             </div>
           </div>
@@ -260,12 +321,12 @@
                 <li [class.last]="last">
                   <span class="timeline-dot"></span>
                   <div>
-                    <strong>{{ event.title }}</strong>
+                    <strong>{{ event.title | notificationText }}</strong>
                     @if (event.message) {
-                      <p>{{ event.message }}</p>
+                      <p>{{ event.message | notificationText }}</p>
                     }
                     <small>
-                      {{ event.occurredAt | date: 'dd MMM y, HH:mm' }} WIB
+                      {{ event.occurredAt | date: 'dd MMM y, HH:mm' : '+0700' }} WIB
                       @if (event.actor?.name) {
                         oleh {{ event.actor?.name }}
                       }
@@ -280,7 +341,7 @@
               <div>
                 <strong>Pesanan dibuat</strong>
                 <p>Seller pemenang telah dipilih dari lelang.</p>
-                <small>{{ currentOrder.createdAt | date: 'dd MMM y, HH:mm' }} WIB</small>
+                <small>{{ currentOrder.createdAt | date: 'dd MMM y, HH:mm' : '+0700' }} WIB</small>
               </div>
             </div>
           }
@@ -339,37 +400,45 @@
             </button>
           }
         } @else if (isBuyer()) {
-          <div class="section-heading compact">
-            <span><svg lucideWalletCards size="18"></svg></span>
-            <div>
-              <p>Pembayaran</p>
-              <h2>Wallet</h2>
+          @if (!isPaid()) {
+            <div class="section-heading compact">
+              <span><svg lucideWalletCards size="18"></svg></span>
+              <div>
+                <p>Pembayaran</p>
+                <h2>Wallet</h2>
+              </div>
             </div>
-          </div>
 
-          <div class="wallet-balance">
-            <span>Saldo tersedia</span>
-            <strong>
-              {{ wallet()?.currency || currentOrder.currency }}
-              {{ wallet()?.balance || 0 | number: '1.0-0' }}
-            </strong>
-          </div>
+            <div class="wallet-balance">
+              <span>Saldo tersedia</span>
+              <strong>
+                {{ wallet()?.currency || currentOrder.currency }}
+                {{ wallet()?.balance || 0 | number: '1.0-2' }}
+              </strong>
+            </div>
+          }
 
           @if (currentOrder.status === 'PENDING_PAYMENT') {
             @if (shortfall() > 0) {
               <div class="shortfall-row">
                 <span>Saldo kurang</span>
-                <strong>{{ currentOrder.currency }} {{ shortfall() | number: '1.0-0' }}</strong>
+                <strong>{{ shortfall() | money: currentOrder.currency }}</strong>
               </div>
 
               <form class="top-up-form" [formGroup]="topUpForm" (ngSubmit)="topUp()">
                 <label for="auction-top-up">Jumlah top-up</label>
                 <div class="amount-input">
                   <span>Rp</span>
-                  <input id="auction-top-up" type="number" min="1" formControlName="amount" />
+                  <input
+                    id="auction-top-up"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    formControlName="amount"
+                  />
                 </div>
                 <button type="button" class="suggestion" (click)="useSuggestedTopUp()">
-                  Isi kekurangan: Rp {{ suggestedTopUp() | number: '1.0-0' }}
+                  Isi kekurangan: {{ suggestedTopUp() | money }}
                 </button>
                 <button
                   type="submit"
@@ -392,7 +461,12 @@
                 <svg lucideClock3 size="16"></svg>
                 <span>
                   Batas pembayaran
-                  <strong>{{ currentOrder.paymentExpiresAt | date: 'dd MMM y, HH:mm' }} WIB</strong>
+                  <strong
+                    >{{
+                      currentOrder.paymentExpiresAt | date: 'dd MMM y, HH:mm' : '+0700'
+                    }}
+                    WIB</strong
+                  >
                 </span>
               </div>
             }
@@ -400,29 +474,65 @@
             <div class="payment-total">
               <span>Total pembayaran</span>
               <strong>
-                {{ currentOrder.currency }} {{ currentOrder.amount | number: '1.0-0' }}
+                {{ currentOrder.amount | money: currentOrder.currency }}
               </strong>
             </div>
 
             <button
               type="button"
               class="pay-button"
-              [disabled]="shortfall() > 0 || action() !== null"
-              (click)="pay()"
+              [disabled]="shortfall() > 0 || action() !== null || paymentExpired()"
+              (click)="paymentReviewOpen.set(true)"
             >
               <svg lucideCreditCard size="18"></svg>
               {{ action() === 'PAY' ? 'Memproses pembayaran...' : 'Bayar sekarang' }}
             </button>
+            @if (paymentExpired()) {
+              <p role="alert">
+                Batas pembayaran telah lewat. Pembayaran tidak dapat dilanjutkan; status pesanan
+                akan diperbarui oleh sistem.
+              </p>
+            }
           } @else if (isPaid()) {
             <div class="payment-complete">
               <svg lucideCheckCircle2 size="25"></svg>
               <strong>Pembayaran selesai</strong>
               <span>Pesanan telah dikonfirmasi.</span>
+              <strong>{{ currentOrder.amount | money: currentOrder.currency }}</strong>
+              <span
+                >Total untuk
+                {{ serviceDurationLabel(fulfillmentStartAt(), fulfillmentEndAt()) }} layanan</span
+              >
             </div>
           } @else {
             <div class="payment-unavailable">Pembayaran tidak tersedia untuk pesanan ini.</div>
           }
         } @else if (isSeller()) {
+          @if (
+            currentOrder.orderType === 'REVERSE_AUCTION' &&
+            currentOrder.status === 'CONFIRMED' &&
+            !currentOrder.sellerAcknowledgedAt
+          ) {
+            <div class="readiness-form">
+              <label for="reverse-readiness-note">Catatan kesiapan <small>Opsional</small></label>
+              <textarea
+                id="reverse-readiness-note"
+                rows="3"
+                maxlength="500"
+                [(ngModel)]="acknowledgementNote"
+                placeholder="Kesiapan layanan dan koordinasi pelaksanaan."
+              ></textarea>
+              <button
+                type="button"
+                class="pay-button"
+                [disabled]="acknowledgementBusy() || orderActionBusy() !== null"
+                (click)="acknowledgeReadiness()"
+              >
+                <svg lucideShieldCheck size="18"></svg
+                >{{ acknowledgementBusy() ? 'Menyimpan...' : 'Konfirmasi kesiapan' }}
+              </button>
+            </div>
+          }
           <div class="seller-status">
             <span><svg lucideUserRound size="22"></svg></span>
             <p>Tindakan seller</p>
@@ -461,7 +571,7 @@
                   <small>Jadwal layanan</small>
                   <strong>
                     @if (fulfillmentStartAt(); as startAt) {
-                      {{ startAt | date: 'dd MMM y, HH:mm' }} WIB
+                      {{ startAt | bookingRange: fulfillmentEndAt() }}
                     } @else {
                       Mengikuti kesepakatan
                     }
@@ -501,7 +611,7 @@
                 <span>
                   Dapat diselesaikan setelah
                   <strong>
-                    {{ completionReadiness().allowedAt | date: 'dd MMM y, HH:mm' }} WIB
+                    {{ completionReadiness().allowedAt | date: 'dd MMM y, HH:mm' : '+0700' }} WIB
                   </strong>
                 </span>
               </div>
@@ -522,6 +632,28 @@
     </section>
   }
 </div>
+
+@if (paymentReviewOpen() && order(); as currentOrder) {
+  <app-payment-review-dialog
+    [fixedOffer]="true"
+    [subject]="currentOrder.serviceRequest?.title || currentOrder.auction?.title || currentOrder.id"
+    [seller]="currentOrder.vendor?.name || 'Seller terpilih'"
+    [startAt]="fulfillmentStartAt()"
+    [endAt]="fulfillmentEndAt()"
+    [amount]="currentOrder.amount"
+    [quantity]="currentOrder.quantity ?? 1"
+    [currency]="currentOrder.currency"
+    [busy]="action() === 'PAY'"
+    [blocked]="paymentExpired()"
+    [error]="
+      paymentExpired()
+        ? 'Batas pembayaran telah lewat. Tutup konfirmasi untuk melihat status pesanan.'
+        : error()
+    "
+    (confirmed)="pay()"
+    (dismissed)="paymentReviewOpen.set(false)"
+  />
+}
 
 @if (orderConfirmation(); as pendingAction) {
   <app-admin-order-action-dialog

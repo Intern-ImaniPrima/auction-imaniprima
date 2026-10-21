@@ -2,36 +2,7 @@ const prisma = require('../../config/prisma');
 const HttpError = require('../../utils/http-error');
 const logger = require('../../utils/logger');
 const { auditLogInclude, serializeAuditLog } = require('./audit-log.serializer');
-
-const SENSITIVE_KEYS = new Set([
-  'accessToken',
-  'authorization',
-  'documentNumber',
-  'password',
-  'passwordHash',
-  'refreshToken',
-  'token'
-]);
-
-function sanitizeValue(value) {
-  if (Array.isArray(value)) {
-    return value.map(sanitizeValue);
-  }
-
-  if (!value || typeof value !== 'object') {
-    return value;
-  }
-
-  return Object.entries(value).reduce((result, [key, entryValue]) => {
-    if (SENSITIVE_KEYS.has(key)) {
-      result[key] = '[REDACTED]';
-      return result;
-    }
-
-    result[key] = sanitizeValue(entryValue);
-    return result;
-  }, {});
-}
+const { sanitizeValue } = require('./audit-log-redaction');
 
 function buildFilters(query) {
   const where = {};

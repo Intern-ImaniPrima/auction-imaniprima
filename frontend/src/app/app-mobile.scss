@@ -30,7 +30,7 @@
     align-items: center;
     gap: 12px;
     min-width: 0;
-    color: #fff;
+    color: var(--color-text-inverse);
     text-decoration: none;
   }
   .mobile-workspace-brand img {
@@ -41,7 +41,7 @@
   .mobile-workspace-brand span {
     border-left: 1px solid rgb(255 255 255 / 30%);
     padding-left: 12px;
-    font-size: 11px;
+    font-size: var(--text-xs);
   }
   .notification-button,
   .icon-button {
@@ -49,7 +49,7 @@
     height: 44px;
     border: 0;
     background: transparent;
-    color: #fff;
+    color: var(--color-text-inverse);
   }
   .notification-button {
     text-decoration: none;
@@ -79,13 +79,18 @@
   .marketplace-actions {
     gap: 4px;
   }
+  .marketplace-actions .marketplace-security,
+  .marketplace-actions .marketplace-logout,
+  .topbar-actions .logout {
+    display: none;
+  }
   .marketplace-icon-button {
     background: transparent;
   }
   .marketplace-avatar {
     width: 36px;
     height: 36px;
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .wallet-summary {
     display: none;
@@ -95,7 +100,7 @@
     padding: 8px 16px;
     flex-direction: row;
     align-items: center;
-    font-size: 11px;
+    font-size: var(--text-xs);
   }
   .backend-context:not(.offline) {
     display: none;

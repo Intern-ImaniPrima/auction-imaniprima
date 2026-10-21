@@ -1,6 +1,6 @@
 const env = require('../../config/env');
 const prisma = require('../../config/prisma');
-const { AVAILABILITY_STATUSES } = require('../../constants/assets');
+const { releaseAvailability } = require('../availabilities/availability-release.service');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const { ORDER_TIMELINE_EVENT_TYPES } = require('../../constants/order-timeline');
 const { ORDER_STATUSES } = require('../../constants/orders');
@@ -56,15 +56,7 @@ async function expireOrder(order, now) {
     let availabilityReleased = false;
 
     if (order.availabilityId) {
-      const release = await tx.assetAvailability.updateMany({
-        where: {
-          id: order.availabilityId,
-          status: AVAILABILITY_STATUSES.RESERVED
-        },
-        data: {
-          status: AVAILABILITY_STATUSES.AVAILABLE
-        }
-      });
+      const release = await releaseAvailability(tx, order.availabilityId);
       availabilityReleased = release.count === 1;
     }
 

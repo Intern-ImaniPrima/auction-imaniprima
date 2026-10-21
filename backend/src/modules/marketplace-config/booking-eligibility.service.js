@@ -1,0 +1,56 @@
+const { Prisma } = require('@prisma/client');
+const HttpError = require('../../utils/http-error');
+const configService = require('./marketplace-config.service');
+const { assertBuyerEligible, assertSellerEligible } = require('./marketplace-policy.service');
+
+function publicListingWhere(config) {
+  return {
+    status: 'ACTIVE',
+    category: { is: { status: 'ACTIVE' } },
+    owner: {
+      is: {
+        status: 'ACTIVE',
+        ...(config.sellerKybRequired ? { verificationStatus: 'VERIFIED' } : {})
+      }
+    }
+  };
+}
+
+async function assertListingCommitment(tx, assetId, allowInventory = false) {
+  const [asset] = await tx.$queryRaw`
+    SELECT "id", "owner_id" AS "ownerId", "category_id" AS "categoryId", "status"
+    FROM "assets" WHERE "id" = CAST(${assetId} AS uuid) FOR UPDATE
+  `;
+  if (!asset || !(allowInventory ? ['ACTIVE', 'INVENTORY'] : ['ACTIVE']).includes(asset.status))
+    throw new HttpError(409, 'Listing tidak lagi tersedia untuk pemesanan baru.');
+  if (asset.categoryId) {
+    const [category] = await tx.$queryRaw`
+      SELECT "id", "status" FROM "categories"
+      WHERE "id" = CAST(${asset.categoryId} AS uuid) FOR SHARE
+    `;
+    if (!category || category.status !== 'ACTIVE')
+      throw new HttpError(409, 'Kategori listing tidak lagi aktif untuk pemesanan baru.');
+  }
+  return asset;
+}
+
+async function assertBookingActors(tx, buyerId, sellerId, amount, currency, config = null) {
+  const ids = [...new Set([buyerId, sellerId])].sort();
+  await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" IN (${Prisma.join(ids.map((id) => Prisma.sql`CAST(${id} AS uuid)`))}) ORDER BY "id" FOR SHARE`;
+  const users = await tx.user.findMany({
+    where: { id: { in: ids } },
+    include: { roles: { include: { role: true } } }
+  });
+  const asActor = (id) => {
+    const user = users.find((item) => item.id === id);
+    if (!user || user.status !== 'ACTIVE')
+      throw new HttpError(409, 'Akun pihak transaksi tidak lagi aktif. Muat ulang sebelum melanjutkan.');
+    return { ...user, roles: user.roles.map((entry) => entry.role.name) };
+  };
+  const resolved = config || (await configService.ensureConfig(tx));
+  await assertBuyerEligible(asActor(buyerId), amount, currency, resolved);
+  await assertSellerEligible(asActor(sellerId), resolved);
+  return resolved;
+}
+
+module.exports = { assertBookingActors, assertListingCommitment, publicListingWhere };

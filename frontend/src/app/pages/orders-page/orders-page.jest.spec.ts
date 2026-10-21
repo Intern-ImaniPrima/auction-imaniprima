@@ -277,7 +277,9 @@ describe('OrdersPage', () => {
       inProgress: 2,
       completed: 0,
     });
-    expect(element.querySelector('.orders-overview')?.textContent).toContain('2 pesanan tercatat');
+    // Counts live in the status tabs; no separate summary band repeats them.
+    expect(element.querySelector('.orders-overview')).toBeNull();
+    expect(element.querySelector('.status-tabs')?.textContent).toContain('2');
     expect(component.itemImageUrl(rentalItem)).toBe('https://example.test/meeting-room.jpg');
     expect(component.receiptRoute(rentalItem)).toEqual([
       '/orders/rentals',
@@ -326,7 +328,6 @@ describe('OrdersPage', () => {
     expect(fixture.nativeElement.textContent).toContain('Pesanan masuk');
     expect(fixture.nativeElement.textContent).not.toContain('Tandai selesai');
     expect(fixture.nativeElement.textContent).toContain('Konfirmasi kesiapan');
-    expect(fixture.nativeElement.textContent).toContain('Buyer membayar');
     expect(component.sellerFulfillmentPosition(item)).toBe(2);
     expect(component.sellerDetailActionLabel(item)).toBe('Konfirmasi kesiapan');
     expect(component.detailRoute(item)).toEqual(['/orders/rentals', RENTAL_ORDER.id]);

@@ -48,11 +48,6 @@ const auction: Auction = {
     ],
   },
 };
-const pageResult = <T>(items: T[]) => ({
-  items,
-  meta: { page: 1, limit: 100, total: items.length, totalPages: 1 },
-});
-
 async function render() {
   const api = {
     getAuction: jest.fn<MarketApiService['getAuction']>().mockReturnValue(of(auction)),
@@ -61,10 +56,10 @@ async function render() {
     selectAuctionWinner: jest.fn<MarketApiService['selectAuctionWinner']>(),
   };
   const sellerApi = {
-    listMyListings: jest
-      .fn<SellerApiService['listMyListings']>()
-      .mockReturnValue(of(pageResult([listing]))),
-    listAvailableSlots: jest.fn<SellerApiService['listAvailableSlots']>().mockReturnValue(of([])),
+    listBidResources: jest
+      .fn<SellerApiService['listBidResources']>()
+      .mockReturnValue(of([listing])),
+    listCalendarSlots: jest.fn<SellerApiService['listCalendarSlots']>().mockReturnValue(of([])),
   };
   await TestBed.configureTestingModule({
     imports: [AuctionDetailPage],
@@ -165,7 +160,7 @@ describe('Reverse auction proposal UI', () => {
 
   it('shows a failed calendar request as a load error, not a claim of no availability', async () => {
     const { component, sellerApi } = await render();
-    sellerApi.listAvailableSlots.mockReturnValue(throwError(() => new Error('Network')));
+    sellerApi.listCalendarSlots.mockReturnValue(throwError(() => new Error('Network')));
     component.load();
     expect(component.loadFailed()).toBe(true);
   });

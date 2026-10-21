@@ -1,0 +1,334 @@
+<div class="chat-page" [class.has-conversation]="conversation() || loading()">
+  <header class="page-heading">
+    <h1>Chat</h1>
+    @if (unread()) {
+      <span>{{ unread() }} pesan belum dibaca</span>
+    }
+  </header>
+  @if (error()) {
+    <div class="chat-error" role="alert">
+      {{ error() }} <button (click)="loadList(); loadMessages()">Coba lagi</button>
+    </div>
+  }
+  <div class="chat-workspace">
+    <aside class="inbox" aria-label="Percakapan">
+      <form class="search" (submit)="search($event)">
+        <svg lucideSearch size="18" aria-hidden="true"></svg>
+        <input
+          type="search"
+          aria-label="Cari percakapan"
+          placeholder="Cari nama"
+          maxlength="120"
+          [value]="query()"
+          (input)="setQuery($event)"
+        />
+      </form>
+      <div class="inbox-filter" role="group" aria-label="Filter percakapan">
+        <button
+          type="button"
+          [class.active]="inboxFilter() === 'ALL'"
+          [attr.aria-pressed]="inboxFilter() === 'ALL'"
+          (click)="inboxFilter.set('ALL')"
+        >
+          Semua
+        </button>
+        <button
+          type="button"
+          [class.active]="inboxFilter() === 'UNREAD'"
+          [attr.aria-pressed]="inboxFilter() === 'UNREAD'"
+          (click)="inboxFilter.set('UNREAD')"
+        >
+          Belum dibaca
+          @if (unread()) {
+            <span>{{ unread() }}</span>
+          }
+        </button>
+      </div>
+      <div class="conversation-list">
+        @for (item of visibleConversations(); track item.id) {
+          <a
+            class="conversation"
+            [class.active]="conversation()?.id === item.id"
+            [class.unread]="item.unread > 0"
+            [routerLink]="['/chat', item.id]"
+          >
+            <span class="avatar" [attr.data-role]="item.member.role">{{
+              initials(item.member.name)
+            }}</span>
+            <div class="conversation-copy">
+              <div class="conversation-name">
+                <strong>{{ item.member.name }}</strong>
+                @if (item.member.verified) {
+                  <svg lucideBadgeCheck size="14" aria-label="Terverifikasi"></svg>
+                }
+                <small class="role">{{ item.member.role === 'VENDOR' ? 'Seller' : 'Buyer' }}</small>
+              </div>
+              <p>
+                @if (isMine(item.lastMessage)) {
+                  @if (item.lastMessage?.readAt) {
+                    <svg lucideCheckCheck size="14" class="tick read" aria-label="Dibaca"></svg>
+                  } @else {
+                    <svg lucideCheck size="14" class="tick" aria-label="Terkirim"></svg>
+                  }
+                  <span class="you">Anda:</span>
+                }
+                @if (item.lastMessage?.listingName) {
+                  <span class="listing-hint">[{{ item.lastMessage?.listingName }}]</span>
+                }
+                {{ item.lastMessage?.body || 'Percakapan baru' }}
+              </p>
+            </div>
+            <div class="conversation-meta">
+              @if (item.lastMessage) {
+                <time [attr.datetime]="item.lastMessageAt">{{ listTime(item.lastMessageAt) }}</time>
+              }
+              @if (item.unread) {
+                <span class="unread-badge">{{ item.unread > 99 ? '99+' : item.unread }}</span>
+              }
+            </div>
+          </a>
+        } @empty {
+          <div class="empty-inbox">
+            <svg lucideMessageCircle size="30"></svg>
+            <p>
+              {{ inboxFilter() === 'UNREAD' ? 'Semua pesan sudah dibaca' : 'Belum ada percakapan' }}
+            </p>
+            @if (inboxFilter() === 'ALL' && !query()) {
+              <small
+                >Mulai chat dari halaman listing atau profil
+                {{ session.hasRole('VENDOR') ? 'buyer' : 'seller' }}.</small
+              >
+            }
+          </div>
+        }
+      </div>
+      @if (listPages() > 1) {
+        <nav class="pagination" aria-label="Halaman chat">
+          <button
+            aria-label="Sebelumnya"
+            (click)="page(listPage() - 1)"
+            [disabled]="listPage() <= 1"
+          >
+            <svg lucideArrowLeft size="16"></svg></button
+          ><span>{{ listPage() }} / {{ listPages() }}</span
+          ><button
+            aria-label="Selanjutnya"
+            (click)="page(listPage() + 1)"
+            [disabled]="listPage() >= listPages()"
+          >
+            <svg lucideChevronRight size="16"></svg>
+          </button>
+        </nav>
+      }
+    </aside>
+    <section class="thread" aria-label="Pesan">
+      @if (conversation(); as conversation) {
+        <header class="thread-heading">
+          <a routerLink="/chat" class="back" aria-label="Kembali ke daftar chat"
+            ><svg lucideArrowLeft size="20"></svg></a
+          ><span class="avatar" [attr.data-role]="conversation.member.role">{{
+            initials(conversation.member.name)
+          }}</span
+          ><a class="peer" [routerLink]="['/members', conversation.member.id]"
+            ><strong
+              >{{ conversation.member.name }}
+              @if (conversation.member.verified) {
+                <svg lucideBadgeCheck size="15" aria-label="Terverifikasi"></svg>
+              }</strong
+            ><small
+              >{{ conversation.member.role === 'VENDOR' ? 'Seller' : 'Buyer' }} · Bergabung
+              {{ conversation.member.joinedAt | date: 'MMM yyyy' : '+0700' }} · Lihat profil</small
+            ></a
+          ><button
+            type="button"
+            class="block"
+            [disabled]="blockBusy()"
+            (click)="toggleBlock()"
+            [title]="conversation.blockedByMe ? 'Buka blokir' : 'Blokir percakapan'"
+            [attr.aria-label]="conversation.blockedByMe ? 'Buka blokir' : 'Blokir percakapan'"
+          >
+            <svg lucideShieldBan size="18"></svg>
+            <span>{{ conversation.blockedByMe ? 'Buka blokir' : 'Blokir' }}</span>
+          </button>
+        </header>
+        <div
+          class="message-feed"
+          #feed
+          tabindex="0"
+          aria-label="Riwayat pesan"
+          (scroll)="feedScrolled()"
+        >
+          @if (nextBefore()) {
+            <button class="older" (click)="older()" [disabled]="olderLoading()">
+              {{ olderLoading() ? 'Memuat...' : 'Muat pesan sebelumnya' }}
+            </button>
+          }
+          @for (item of timeline(); track item.key) {
+            @switch (item.kind) {
+              @case ('date') {
+                <div class="day-divider" role="separator">
+                  <span>{{ item.label }}</span>
+                </div>
+              }
+              @case ('unread') {
+                <div class="unread-divider" role="separator"><span>Pesan belum dibaca</span></div>
+              }
+              @default {
+                @if (item.kind === 'message') {
+                  <div
+                    class="message-row"
+                    [class.mine]="item.mine"
+                    [class.group-start]="item.groupStart"
+                    [class.group-end]="item.groupEnd"
+                  >
+                    <article class="bubble">
+                      @if (item.message.listingId; as listingId) {
+                        <a class="listing-card" [routerLink]="listingLink(listingId)">
+                          @if (listings()[listingId]?.image; as image) {
+                            <img [src]="image" alt="" (load)="keepLatestInView()" />
+                          } @else {
+                            <span class="listing-thumb"
+                              ><svg lucideImageOff size="18" aria-hidden="true"></svg
+                            ></span>
+                          }
+                          <span class="listing-copy">
+                            <small>Menanyakan listing</small>
+                            <strong>{{
+                              listings()[listingId]?.name || item.message.listingName
+                            }}</strong>
+                            @if (listings()[listingId]?.price; as price) {
+                              <b
+                                >{{ price | money: listings()[listingId]?.currency }} /
+                                {{ listings()[listingId]?.unit }}</b
+                              >
+                            }
+                          </span>
+                          <svg lucideChevronRight size="16" aria-hidden="true"></svg>
+                        </a>
+                      }
+                      <p>{{ item.message.body }}</p>
+                      <span class="message-meta">
+                        <time [attr.datetime]="item.message.createdAt">{{
+                          messageTime(item.message.createdAt)
+                        }}</time>
+                        @if (item.mine) {
+                          @if (item.message.readAt) {
+                            <svg
+                              lucideCheckCheck
+                              size="15"
+                              class="tick read"
+                              aria-label="Dibaca"
+                            ></svg>
+                          } @else {
+                            <svg lucideCheck size="15" class="tick" aria-label="Terkirim"></svg>
+                          }
+                        }
+                      </span>
+                    </article>
+                  </div>
+                }
+              }
+            }
+          } @empty {
+            <div class="empty-thread">
+              <span class="avatar large" [attr.data-role]="conversation.member.role">{{
+                initials(conversation.member.name)
+              }}</span>
+              <h2>Mulai chat dengan {{ conversation.member.name }}</h2>
+              <p>Pilih pesan cepat di bawah atau tulis pertanyaan Anda.</p>
+            </div>
+          }
+        </div>
+        @if (newBelow()) {
+          <button type="button" class="new-below" (click)="jumpToLatest()">
+            Pesan baru <svg lucideArrowDown size="16"></svg>
+          </button>
+        }
+        @if (conversation.blocked || !conversation.available) {
+          <p class="unavailable" role="status">
+            {{
+              conversation.blocked
+                ? 'Percakapan diblokir.'
+                : 'Akun tidak tersedia untuk menerima pesan.'
+            }}
+          </p>
+        } @else {
+          <form class="composer" (submit)="send($event)">
+            @if (listingId(); as pendingId) {
+              <div class="pending-context">
+                @if (listings()[pendingId]?.image; as image) {
+                  <img [src]="image" alt="" />
+                } @else {
+                  <span class="listing-thumb"
+                    ><svg lucideImageOff size="16" aria-hidden="true"></svg
+                  ></span>
+                }
+                <span class="listing-copy">
+                  <small>Pesan berikutnya akan menyertakan listing</small>
+                  <strong>{{ listings()[pendingId]?.name || 'Listing yang ditanyakan' }}</strong>
+                  @if (listings()[pendingId]?.price; as price) {
+                    <b
+                      >{{ price | money: listings()[pendingId]?.currency }} /
+                      {{ listings()[pendingId]?.unit }}</b
+                    >
+                  }
+                </span>
+                <button
+                  type="button"
+                  aria-label="Lepas listing"
+                  title="Lepas listing"
+                  (click)="listingId.set(null)"
+                >
+                  <svg lucideX size="16"></svg>
+                </button>
+              </div>
+            }
+            <div class="quick-replies" role="group" aria-label="Pesan cepat">
+              @for (reply of quickReplies(); track reply) {
+                <button type="button" (click)="useQuickReply(reply)">{{ reply }}</button>
+              }
+            </div>
+            <div class="compose-row">
+              <textarea
+                #composerInput
+                aria-label="Tulis pesan"
+                rows="1"
+                placeholder="Tulis pesan..."
+                maxlength="2000"
+                [value]="draft()"
+                (input)="setDraft($event)"
+                (keydown)="composerKey($event)"
+                [disabled]="sending()"
+              ></textarea
+              ><button
+                class="send"
+                [disabled]="sending() || !draft().trim()"
+                aria-label="Kirim pesan"
+                title="Kirim pesan"
+              >
+                <svg lucideSend size="19"></svg>
+              </button>
+            </div>
+            <small class="compose-hint">
+              Enter untuk kirim, Shift+Enter untuk baris baru
+              @if (draft().length > 1800) {
+                · {{ draft().length }} / 2000
+              }
+            </small>
+          </form>
+        }
+      } @else {
+        <div class="empty-thread" role="status">
+          <svg lucideMessageCircle size="44"></svg>
+          <h2>{{ loading() ? 'Memuat percakapan...' : 'Pilih percakapan' }}</h2>
+          @if (!loading()) {
+            <p>
+              Tanyakan jadwal, jumlah unit, atau detail layanan langsung ke
+              {{ session.hasRole('VENDOR') ? 'buyer' : 'seller' }}.
+            </p>
+          }
+        </div>
+      }
+    </section>
+  </div>
+</div>

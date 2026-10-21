@@ -1,4 +1,7 @@
 const { z } = require('zod');
+const { positiveMoneySchema } = require('../../utils/money');
+const { quantitySchema } = require('../../utils/rental-quantity');
+const { quantityPeriodsSchema } = require('../../utils/quantity-periods');
 
 const { BID_STATUSES } = require('../../constants/bids');
 
@@ -12,13 +15,32 @@ const createBidSchema = z
   .object({
     auctionId: z.string().uuid(),
     assetId: z.string().uuid().optional(),
-    amount: z.coerce.number().positive().max(999999999999.99),
+    amount: positiveMoneySchema.optional(),
+    priceBasis: z.enum(['FIXED_PACKAGE', 'PER_UNIT']).optional(),
+    unitOfferAmount: z.union([z.number(), z.string()]).pipe(positiveMoneySchema).optional(),
+    quantityPeriods: quantityPeriodsSchema.optional(),
+    quantity: quantitySchema.optional(),
     currency: z.string().trim().length(3).transform(normalizeCurrency).optional(),
     notes: z.string().trim().max(1000).optional(),
     offeredStartAt: z.coerce.date().optional(),
     offeredEndAt: z.coerce.date().optional()
   })
   .superRefine((value, ctx) => {
+    if ((value.priceBasis ?? 'FIXED_PACKAGE') === 'PER_UNIT') {
+      if (value.unitOfferAmount === undefined || value.amount !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['unitOfferAmount'],
+          message: 'Isi harga satu unit untuk seluruh jadwal, tanpa amount.'
+        });
+      }
+    } else if (value.amount === undefined || value.unitOfferAmount !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['amount'],
+        message: 'Isi total paket pada amount, tanpa unitOfferAmount.'
+      });
+    }
     if (Boolean(value.offeredStartAt) !== Boolean(value.offeredEndAt)) {
       ctx.addIssue({ code: 'custom', path: ['offeredEndAt'], message: 'Provide both proposed dates' });
     } else if (value.offeredStartAt && value.offeredEndAt <= value.offeredStartAt) {

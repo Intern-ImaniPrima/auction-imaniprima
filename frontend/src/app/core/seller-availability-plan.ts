@@ -1,5 +1,7 @@
 import type { Availability, RentalDurationUnit } from './models';
 import { normalizeRentalDurationUnit } from './rental-booking';
+import { parseWibDateTime } from './wib-date-time';
+import { moneyMinorUnits } from './money';
 
 export type SellerAvailabilityDraftStatus = 'AVAILABLE' | 'BLOCKED';
 export type SellerAvailabilityPlanError =
@@ -37,7 +39,10 @@ export interface SellerAvailabilityPlanInput {
 const OVERLAPPING_STATUSES = new Set<Availability['status']>(['AVAILABLE', 'RESERVED', 'BLOCKED']);
 
 function parseDate(value: string | Date): Date | null {
-  const date = value instanceof Date ? new Date(value) : new Date(value);
+  const date =
+    typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)
+      ? parseWibDateTime(value)
+      : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
@@ -69,6 +74,11 @@ export function planSellerAvailability(
     input.existingAvailabilities?.find(
       (availability) =>
         availability.id !== input.editingAvailabilityId &&
+        !(
+          input.status === 'BLOCKED' &&
+          !input.editingAvailabilityId &&
+          availability.status === 'AVAILABLE'
+        ) &&
         OVERLAPPING_STATUSES.has(availability.status) &&
         startAt.getTime() < new Date(availability.endAt).getTime() &&
         endAt.getTime() > new Date(availability.startAt).getTime(),
@@ -83,7 +93,11 @@ export function planSellerAvailability(
       return { plan, error: 'UNSUPPORTED_DURATION_UNIT', conflictingAvailability: null };
     }
 
-    if (unitPriceAmount === null || unitPriceAmount <= 0) {
+    if (
+      unitPriceAmount === null ||
+      unitPriceAmount <= 0 ||
+      moneyMinorUnits(unitPriceAmount) === null
+    ) {
       return { plan, error: 'INVALID_PRICE', conflictingAvailability: null };
     }
   }

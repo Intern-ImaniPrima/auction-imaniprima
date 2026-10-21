@@ -1,4 +1,5 @@
 jest.mock('../../../config/prisma', () => ({
+  user: { findMany: jest.fn() },
   $queryRaw: jest.fn(),
   $transaction: jest.fn(),
   assetAvailability: {
@@ -125,7 +126,7 @@ function createServiceRequest(overrides = {}) {
   return {
     id: serviceRequestId,
     buyerId,
-    categoryId: null,
+    categoryId,
     requestType: 'COURIER_SERVICE',
     title: 'Daily Document Pickup Request',
     description: 'Need recurring secure document pickup',
@@ -248,6 +249,20 @@ function createBid(overrides = {}) {
 describe('Auction service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.user.findMany.mockResolvedValue([
+      {
+        id: buyerId,
+        status: 'ACTIVE',
+        verificationStatus: 'VERIFIED',
+        roles: [{ role: { name: ROLES.BUYER } }]
+      },
+      {
+        id: creatorId,
+        status: 'ACTIVE',
+        verificationStatus: 'VERIFIED',
+        roles: [{ role: { name: ROLES.VENDOR } }]
+      }
+    ]);
     marketplaceConfigService.ensureConfig.mockResolvedValue({
       sellerKybRequired: true,
       buyerKycRequired: false,
@@ -260,7 +275,7 @@ describe('Auction service', () => {
     prisma.bid.findFirst.mockResolvedValue(null);
     prisma.order.create.mockResolvedValue({ id: orderId });
     prisma.$queryRaw.mockResolvedValue([
-      { id: assetId, ownerId: creatorId, categoryId: null, status: ASSET_STATUSES.ACTIVE }
+      { id: assetId, ownerId: creatorId, categoryId, status: ASSET_STATUSES.ACTIVE }
     ]);
   });
 
@@ -1126,7 +1141,7 @@ describe('Auction service', () => {
     const winningBid = createBid({
       bidderId: creatorId,
       assetId,
-      asset: createAsset(),
+      asset: createAsset({ categoryId }),
       amount: 430000,
       currency: 'IDR'
     });
@@ -1259,12 +1274,21 @@ describe('Auction service', () => {
     });
     const winningBid = createBid({
       bidderId: creatorId,
-      assetId: null,
+      assetId,
+      asset: createAsset({ categoryId }),
       amount: 430000
     });
 
     prisma.auction.findUnique.mockResolvedValue(openAuction);
     prisma.bid.findUnique.mockResolvedValue(winningBid);
+    prisma.assetAvailability.findFirst.mockResolvedValue(
+      createAvailability({
+        startAt: new Date('2030-07-02T23:00:00.000Z'),
+        endAt: new Date('2030-07-03T07:00:00.000Z')
+      })
+    );
+    prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
+    prisma.assetAvailability.create.mockResolvedValue({});
     prisma.auction.updateMany.mockResolvedValue({ count: 1 });
     prisma.serviceRequest.updateMany.mockResolvedValue({ count: 0 });
 

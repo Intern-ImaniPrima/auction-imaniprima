@@ -1,8 +1,9 @@
 const { EventEmitter } = require('events');
 
 jest.mock('../../modules/audit-logs/audit-log.service', () => ({
+  ...jest.requireActual('../../modules/audit-logs/audit-log.service'),
   createSafely: jest.fn(),
-  sanitizeValue: jest.fn((value) => value)
+  sanitizeValue: jest.fn(jest.requireActual('../../modules/audit-logs/audit-log.service').sanitizeValue)
 }));
 
 const auditLogService = require('../../modules/audit-logs/audit-log.service');
@@ -50,6 +51,55 @@ describe('Audit middleware', () => {
     else process.env.AUDIT_LOG_IN_TESTS_ENABLED = originalTestAudit;
   });
 
+  it.each([
+    [
+      '/api/v1/auth/login',
+      { email: 'qa@example.test', password: 'synthetic-password', mfaCode: 'synthetic-otp' }
+    ],
+    ['/api/v1/auth/mfa/confirm', { code: 'synthetic-otp' }],
+    ['/api/v1/auth/mfa/disable', { password: 'synthetic-password', code: 'synthetic-backup-code' }],
+    ['/api/v1/auth/mfa/recovery-codes', { password: 'synthetic-password', code: 'synthetic-otp' }],
+    ['/api/v1/auth/email-verification/confirm', { token: 'synthetic-email-token' }],
+    ['/api/v1/auth/password/reset', { token: 'synthetic-reset-token', password: 'synthetic-password' }]
+  ])('does not copy authentication material into audit metadata for %s', (url, payload) => {
+    const req = createRequest();
+    req.originalUrl = url;
+    req.body = payload;
+    const res = createResponse();
+    auditMiddleware(req, res, jest.fn());
+    res.json({
+      data: { id: '22222222-2222-4222-8222-222222222222' },
+      message: 'Authentication action completed'
+    });
+    res.emit('finish');
+    const entry = auditLogService.createSafely.mock.calls[0][0];
+    expect(JSON.stringify(entry)).not.toContain('synthetic-');
+    expect(entry.metadata.requestBody).toEqual(
+      Object.fromEntries(
+        Object.keys(payload).map((key) => [key, key === 'email' ? payload.email : '[REDACTED]'])
+      )
+    );
+    expect(req.body).toEqual(payload);
+    expect(entry.entityType).toBe('AUTH');
+    expect(entry.statusCode).toBe(201);
+  });
+
+  it('does not add setup secrets or recovery response data to general audit metadata', () => {
+    const req = createRequest();
+    req.originalUrl = '/api/v1/auth/mfa/setup';
+    req.body = { password: 'synthetic-password' };
+    const res = createResponse();
+    auditMiddleware(req, res, jest.fn());
+    res.json({
+      message: 'Authenticator setup started',
+      data: { secret: 'synthetic-secret', otpauthUri: 'synthetic-uri', recoveryCodes: ['synthetic-backup'] }
+    });
+    res.emit('finish');
+    const entry = auditLogService.createSafely.mock.calls[0][0];
+    expect(JSON.stringify(entry)).not.toContain('synthetic-');
+    expect(entry.metadata.requestBody).toEqual({ password: '[REDACTED]' });
+  });
+
   it('keeps audit writes disabled in tests unless explicitly enabled', () => {
     process.env.NODE_ENV = 'test';
     const res = createResponse();
@@ -57,6 +107,20 @@ describe('Audit middleware', () => {
     res.json({ data: { id: '22222222-2222-4222-8222-222222222222' } });
     res.emit('finish');
     expect(auditLogService.createSafely).not.toHaveBeenCalled();
+  });
+
+  it('logs chat actions without copying private message text into general audit metadata', () => {
+    const req = createRequest();
+    req.originalUrl = '/api/v1/chat/22222222-2222-4222-8222-222222222222/messages';
+    req.body = { clientMessageId: '33333333-3333-4333-8333-333333333333', body: 'Private conversation text' };
+    const res = createResponse();
+    auditMiddleware(req, res, jest.fn());
+    res.json({ data: { id: '44444444-4444-4444-8444-444444444444' } });
+    res.emit('finish');
+    const entry = auditLogService.createSafely.mock.calls[0][0];
+    expect(entry.entityType).toBe('CHAT');
+    expect(JSON.stringify(entry)).not.toContain('Private conversation text');
+    expect(entry.metadata.requestBody.clientMessageId).toBe(req.body.clientMessageId);
   });
 
   it('records real listing submission audits when integration tests opt in', () => {

@@ -1,4 +1,5 @@
 const { randomUUID } = require('node:crypto');
+const { Prisma } = require('@prisma/client');
 
 const prisma = require('../../config/prisma');
 const { IDEMPOTENCY_OPERATIONS } = require('../../constants/idempotency');
@@ -12,6 +13,7 @@ const {
 const { RENTAL_ORDER_STATUSES } = require('../../constants/rentals');
 const { WALLET_TRANSACTION_STATUSES, WALLET_TRANSACTION_TYPES } = require('../../constants/wallets');
 const HttpError = require('../../utils/http-error');
+const { assertBookingActors } = require('../marketplace-config/booking-eligibility.service');
 const { isAdmin } = require('../assets/asset.service');
 const auditLogService = require('../audit-logs/audit-log.service');
 const { serializeUser, userWithRolesInclude } = require('../auth/auth.serializer');
@@ -72,6 +74,12 @@ function assertTargetCanBePaid(target, now = new Date()) {
 
   if (target.paymentExpiresAt && target.paymentExpiresAt <= now) {
     throw new HttpError(409, 'Payment deadline has expired');
+  }
+  if (target.entity.bookingStartAt && target.entity.bookingStartAt <= now) {
+    throw new HttpError(
+      409,
+      'Waktu layanan sudah dimulai. Pembayaran pesanan ini tidak lagi dapat diproses.'
+    );
   }
 }
 
@@ -269,6 +277,7 @@ async function performWalletPayment(tx, auth, user, payload) {
   assertTargetBelongsToPayer(auth, target);
   assertTargetCanBePaid(target);
   await assertBuyerEligible(user, target.amount, target.currency, config);
+  await assertBookingActors(tx, target.buyerId, target.vendorId, target.amount, target.currency, config);
 
   const wallet = await getWalletForPayment(auth, target.currency, tx);
   const amount = toNumber(target.amount);
@@ -301,7 +310,7 @@ async function performWalletPayment(tx, auth, user, payload) {
   }
 
   const balanceAfter = toNumber(updatedWallet.balance);
-  const balanceBefore = balanceAfter + amount;
+  const balanceBefore = Number(new Prisma.Decimal(updatedWallet.balance).add(target.amount));
   const now = new Date();
   const paymentId = randomUUID();
   const receiptBuyer = await getTargetBuyerSummary(target, tx);
@@ -445,6 +454,7 @@ async function performMarkAsPaid(tx, auth, payload) {
 
   const buyer = await getTargetBuyer(target, tx);
   await assertBuyerEligible(buyer, target.amount, target.currency, config);
+  await assertBookingActors(tx, target.buyerId, target.vendorId, target.amount, target.currency, config);
 
   const amount = toNumber(target.amount);
   const now = new Date();

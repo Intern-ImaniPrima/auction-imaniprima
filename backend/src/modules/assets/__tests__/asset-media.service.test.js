@@ -108,6 +108,13 @@ function createAsset(overrides = {}) {
 }
 
 describe('Asset media service', () => {
+  it('does not place internal inventory photos on the public listing media endpoint', async () => {
+    prisma.asset.findUnique.mockResolvedValue(createAsset({ status: 'INVENTORY' }));
+    await expect(assetMediaService.upload(assetId, auth, user, upload)).rejects.toMatchObject({
+      statusCode: 409
+    });
+    expect(fileStorage.saveListingImage).not.toHaveBeenCalled();
+  });
   beforeEach(() => {
     jest.clearAllMocks();
     prisma.$transaction.mockImplementation((operation) => operation(prisma));

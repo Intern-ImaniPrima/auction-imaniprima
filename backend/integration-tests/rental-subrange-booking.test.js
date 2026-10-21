@@ -11,6 +11,7 @@ jest.mock('../src/modules/marketplace-config/marketplace-config.service', () => 
 }));
 
 const prisma = require('../src/config/prisma');
+const { assignFixtureRoles } = require('./support/fixture-roles');
 const ROLES = require('../src/constants/roles');
 const rentalService = require('../src/modules/rentals/rental.service');
 const rentalCatalog = require('../src/modules/rentals/rental-catalog.service');
@@ -126,6 +127,10 @@ describe('PostgreSQL rental subrange booking', () => {
         }))
       ]
     });
+    await assignFixtureRoles(prisma, [
+      ...fixture.buyerIds.map((id) => [id, 'BUYER']),
+      [fixture.sellerId, 'VENDOR']
+    ]);
     await prisma.category.create({
       data: {
         id: fixture.categoryId,
@@ -165,7 +170,7 @@ describe('PostgreSQL rental subrange booking', () => {
     await prisma.$disconnect();
   });
 
-  it('splits the source window, snapshots pricing, and releases only the booked segment', async () => {
+  it('splits supply, freezes booked dates, and restores identical free fragments on cancellation', async () => {
     const bookingStartAt = new Date(sourceStartAt.getTime() + 2.5 * 60 * 60 * 1000);
     const bookingEndAt = new Date(sourceStartAt.getTime() + 4 * 60 * 60 * 1000);
 
@@ -247,8 +252,8 @@ describe('PostgreSQL rental subrange booking', () => {
       })
     ).toMatchObject({
       status: 'AVAILABLE',
-      startAt: bookingStartAt,
-      endAt: bookingEndAt
+      startAt: sourceStartAt,
+      endAt: sourceEndAt
     });
   });
 
@@ -273,7 +278,7 @@ describe('PostgreSQL rental subrange booking', () => {
     expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
     expect(results.find((result) => result.status === 'rejected').reason).toMatchObject({
       statusCode: 409,
-      message: 'Availability is no longer available'
+      message: 'Availability must be available before rental'
     });
     expect(
       await prisma.rentalOrder.count({

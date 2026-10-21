@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { expectSessionActions, logoutFromWorkspace } from './helpers/session-actions';
 
 const PASSWORD = 'ImaniPrima@2026';
 
@@ -46,8 +47,8 @@ test('Buyer receives only Buyer navigation, account access, and a complete logou
   await expect(navigation.locator('a[href="/orders"]')).toHaveCount(1);
   await expect(navigation.locator('a[href="/finance"]')).toHaveCount(1);
   await expect(page.locator('.sidebar')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Status akun Buyer' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Keluar' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Profil akun Buyer' })).toBeVisible();
+  await expectSessionActions(page);
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('buyer-role-navigation.png') });
 
@@ -59,7 +60,7 @@ test('Buyer receives only Buyer navigation, account access, and a complete logou
     '/rentals',
   );
 
-  await page.getByRole('button', { name: 'Keluar' }).click();
+  await logoutFromWorkspace(page);
   await expectSessionCleared(page);
 });
 
@@ -76,7 +77,7 @@ test('Seller receives only Seller navigation and cannot enter Buyer or Admin wor
   await expect(navigation.locator('a[href="/rentals"]')).toHaveCount(0);
   await expect(navigation.locator('a[href="/admin"]')).toHaveCount(0);
   await expect(page.locator('.seller-shell')).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'Keluar' })).toBeVisible();
+  await expectSessionActions(page);
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('seller-role-navigation.png') });
 
@@ -87,7 +88,7 @@ test('Seller receives only Seller navigation and cannot enter Buyer or Admin wor
     '/dashboard',
   );
 
-  await page.getByRole('button', { name: 'Keluar' }).click();
+  await logoutFromWorkspace(page);
   await expectSessionCleared(page);
 });
 
@@ -105,7 +106,7 @@ test('Administrator receives only Administration navigation and can end the sess
   await expect(navigation.locator('a[href="/rentals"]')).toHaveCount(0);
   await expect(navigation.locator('a[href="/assets"]')).toHaveCount(0);
   await expect(page.locator('.seller-shell')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Keluar' })).toBeVisible();
+  await expectSessionActions(page);
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('admin-role-navigation.png') });
 
@@ -116,6 +117,6 @@ test('Administrator receives only Administration navigation and can end the sess
     '/admin',
   );
 
-  await page.getByRole('button', { name: 'Keluar' }).click();
+  await logoutFromWorkspace(page);
   await expectSessionCleared(page);
 });

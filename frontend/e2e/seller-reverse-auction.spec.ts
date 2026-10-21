@@ -270,7 +270,7 @@ test('seller can browse a matched request and prepare a reverse-auction bid', as
     page.getByRole('heading', { name: 'Pengiriman dokumen kontrak regional', exact: true }),
   ).toBeVisible();
   await expect(page.getByText('1 listing dalam kategori ini')).toBeVisible();
-  await expect(page.getByText('Bid aktif IDR 430.000')).toBeVisible();
+  await expect(page.getByText('Bid aktif Rp430.000')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-request-list.png'));
 
@@ -310,7 +310,7 @@ test('seller can browse a matched request and prepare a reverse-auction bid', as
   await page.getByRole('link', { name: 'Kembali ke peluang' }).click();
 
   await page.getByRole('tab', { name: /Penawaran saya/ }).click();
-  await expect(page.getByText('IDR 430.000')).toBeVisible();
+  await expect(page.getByText('Rp430.000')).toBeVisible();
   await expect(page.getByText('Aktif', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Tarik', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Tarik', exact: true }).click();

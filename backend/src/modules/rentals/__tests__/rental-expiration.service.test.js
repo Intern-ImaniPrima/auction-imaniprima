@@ -1,3 +1,13 @@
+// Coalescing is covered by availability-release and real PostgreSQL regression tests.
+jest.mock('../../availabilities/availability-release.service', () => ({
+  releaseAvailability: jest.fn((tx, id) =>
+    tx.assetAvailability.updateMany({
+      where: { id, status: 'RESERVED' },
+      data: { status: 'AVAILABLE' }
+    })
+  )
+}));
+
 jest.mock('../../../config/prisma', () => ({
   $transaction: jest.fn(),
   assetAvailability: {

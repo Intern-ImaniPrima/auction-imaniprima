@@ -463,7 +463,7 @@ test('seeded buyer sees the real reverse-auction opportunity from PostgreSQL', a
     .locator('app-buyer-request-card')
     .filter({ hasText: 'Pickup Dokumen Harian - Reverse Auction' });
   await expect(seededRequest).toBeVisible();
-  await expect(seededRequest.getByText('IDR 430.000')).toBeVisible();
+  await expect(seededRequest.getByText('Rp430.000')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('buyer-request-list.png'));
 
@@ -475,7 +475,7 @@ test('seeded buyer sees the real reverse-auction opportunity from PostgreSQL', a
   ).toBeVisible();
   const seededBid = page.locator('article.bid-row').filter({ hasText: 'Vendor Demo 2' });
   await expect(seededBid).toBeVisible();
-  await expect(seededBid.getByText('IDR 430.000')).toBeVisible();
+  await expect(seededBid.getByText('Rp430.000')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Kembali ke kebutuhan saya' })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('buyer-seeded-detail.png'));
@@ -492,7 +492,7 @@ test('buyer selects a reverse-auction winner and completes simulated payment', a
   const requestCard = page
     .locator('app-buyer-request-card')
     .filter({ hasText: 'Distribusi dokumen kontrak regional' });
-  await expect(requestCard.getByText('IDR 420.000')).toBeVisible();
+  await expect(requestCard.getByText('Rp420.000')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('buyer-request-list.png'));
 
@@ -513,8 +513,8 @@ test('buyer selects a reverse-auction winner and completes simulated payment', a
   await expect(historicalSpecification.getByText('MANUAL', { exact: true })).toBeVisible();
 
   const bestOffer = page.locator('article.bid-row').filter({ hasText: 'PT Kurir Prioritas' });
-  await expect(bestOffer.getByText('IDR 420.000')).toBeVisible();
-  await expect(bestOffer.getByText('Hemat IDR 80.000')).toBeVisible();
+  await expect(bestOffer.getByText('Rp420.000')).toBeVisible();
+  await expect(bestOffer.getByText('Hemat Rp80.000')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Pilih penawaran terbaik' })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('buyer-bid-comparison.png'));
@@ -529,7 +529,7 @@ test('buyer selects a reverse-auction winner and completes simulated payment', a
   const winnerPanel = page
     .getByRole('complementary')
     .filter({ hasText: 'Seller berhasil dipilih' });
-  await expect(winnerPanel.getByText('IDR 420.000')).toBeVisible();
+  await expect(winnerPanel.getByText('Rp420.000')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('buyer-winner-selected.png'));
 
@@ -538,13 +538,16 @@ test('buyer selects a reverse-auction winner and completes simulated payment', a
   await expect(page.getByRole('heading', { name: 'Selesaikan pembayaran pesanan' })).toBeVisible();
   await expect(page.getByText('PT Kurir Prioritas', { exact: true })).toBeVisible();
   await expect(page.getByText('Saldo kurang')).toBeVisible();
-  await expect(page.getByText('IDR 120.000')).toBeVisible();
+  await expect(page.getByText('Rp120.000')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('buyer-auction-checkout.png'));
 
   await page.getByRole('button', { name: 'Top up saldo' }).click();
   await expect(page.getByText('Saldo mencukupi')).toBeVisible();
   await page.getByRole('button', { name: 'Bayar sekarang' }).click();
+  const paymentReview = page.getByRole('dialog', { name: 'Konfirmasi pembayaran' });
+  await expect(paymentReview).toBeVisible();
+  await paymentReview.getByRole('button', { name: 'Konfirmasi dan bayar', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Pesanan sudah dikonfirmasi' })).toBeVisible();
   await expect(page.getByText('Pembayaran tercatat dan pesanan aktif')).toBeVisible();
@@ -590,7 +593,7 @@ test('buyer can prepare a category-driven request and a new auction period', asy
   await page.getByRole('button', { name: 'Review draft' }).click();
   await expect(page.getByRole('heading', { name: 'Review kebutuhan' })).toBeVisible();
   await expect(page.getByText('Distribusi arsip cabang baru')).toBeVisible();
-  await expect(page.getByText('IDR 750.000')).toBeVisible();
+  await expect(page.getByText('Rp750.000')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('buyer-request-review.png'));
   await page.getByRole('link', { name: 'Kembali ke Lelang Balik' }).click();

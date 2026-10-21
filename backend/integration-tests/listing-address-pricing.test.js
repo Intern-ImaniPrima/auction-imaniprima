@@ -3,6 +3,7 @@ jest.mock('../src/modules/marketplace-config/marketplace-config.service', () => 
   ensureConfig: jest.fn().mockResolvedValue({ sellerKybRequired: true, defaultCurrency: 'IDR' })
 }));
 const prisma = require('../src/config/prisma');
+const { assertFixtureDatabase } = require('./support/fixture-roles');
 const assets = require('../src/modules/assets/asset.service');
 const availability = require('../src/modules/availabilities/availability.service');
 const userId = randomUUID();
@@ -11,9 +12,7 @@ const user = { id: userId, roles: ['VENDOR'], verificationStatus: 'VERIFIED' };
 
 describe('Listing structured address and base rate persistence', () => {
   beforeAll(async () => {
-    const database = new URL(process.env.DATABASE_URL).pathname;
-    if (database !== '/auction_imaniprima_integration')
-      throw new Error('Dedicated integration database required');
+    assertFixtureDatabase();
     await prisma.user.create({
       data: {
         id: userId,
@@ -39,12 +38,10 @@ describe('Listing structured address and base rate persistence', () => {
       'districts/31.71': [{ code: '31.71.01', name: 'Gambir' }],
       'villages/31.71.01': [{ code: '31.71.01.1001', name: 'Gambir' }]
     };
-    jest
-      .spyOn(global, 'fetch')
-      .mockImplementation(async (url) => ({
-        ok: true,
-        json: async () => ({ data: values[url.replace('https://wilayah.id/api/', '').replace('.json', '')] })
-      }));
+    jest.spyOn(global, 'fetch').mockImplementation(async (url) => ({
+      ok: true,
+      json: async () => ({ data: values[url.replace('https://wilayah.id/api/', '').replace('.json', '')] })
+    }));
     const address = {
       provinceCode: '31',
       regencyCode: '31.71',
