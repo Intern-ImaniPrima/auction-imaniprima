@@ -52,6 +52,12 @@ WHERE n.nspname='public'
 AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e') \gexec
 
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, auction_uat_runtime;
+-- Invoker-rights validation helpers are called by CHECK constraints and inventory triggers.
+SELECT format('GRANT EXECUTE ON FUNCTION %s TO auction_uat_runtime', to_regprocedure(signature))
+FROM (VALUES ('tracking_demo_route_valid(jsonb)'), ('valid_quantity_periods(jsonb,timestamp,timestamp,integer)'),
+  ('rental_period_runs(jsonb,timestamp,timestamp,integer,integer,integer)'),
+  ('rental_inventory_members(uuid)'), ('rental_inventory_peak(uuid,timestamp,timestamp)')) AS helpers(signature)
+WHERE to_regprocedure(signature) IS NOT NULL \gexec
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO auction_uat_runtime;
 SELECT 'REVOKE ALL ON public._prisma_migrations FROM auction_uat_runtime'
 WHERE to_regclass('public._prisma_migrations') IS NOT NULL \gexec

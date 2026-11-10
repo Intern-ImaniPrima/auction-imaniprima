@@ -1,0 +1,176 @@
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:?Set a reviewed PostgreSQL image}
+    environment:
+      POSTGRES_USER: marketplace_admin
+      POSTGRES_DB: marketplace
+      POSTGRES_PASSWORD_FILE: /run/secrets/database_admin_password
+    secrets: [database_admin_password]
+    volumes: [database:/var/lib/postgresql/data]
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, pg_isready, -U, marketplace_admin, -d, marketplace]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  access: &access
+    image: ${POSTGRES_IMAGE:?Set a reviewed PostgreSQL image}
+    entrypoint: [/bin/sh, /setup/access.sh]
+    secrets: [database_admin_password, database_runtime_password, database_migration_password]
+    volumes: [./deploy/access.sh:/setup/access.sh:ro, ./deploy/access.sql:/setup/access.sql:ro]
+    depends_on:
+      postgres: { condition: service_healthy }
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: "no"
+
+  migrate:
+    image: ${MIGRATE_IMAGE:?Set the versioned migration image}
+    command: [node, scripts/start-deployment.js, migrate]
+    environment:
+      DEPLOYMENT_SECRETS_FILE: /run/secrets/migration_env
+    secrets: [migration_env]
+    depends_on:
+      access: { condition: service_completed_successfully }
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: "no"
+
+  grants:
+    <<: *access
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  bootstrap:
+    image: ${BACKEND_IMAGE:?Set the versioned backend image}
+    command: [node, scripts/bootstrap-marketplace.js, --apply, --database-name, marketplace]
+    environment:
+      NODE_ENV: production
+      DEPLOYMENT_SECRETS_FILE: /run/secrets/backend_env
+    secrets: [backend_env]
+    depends_on:
+      grants: { condition: service_completed_successfully }
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: "no"
+
+  antivirus:
+    image: ${ANTIVIRUS_IMAGE:?Set a reviewed antivirus image}
+    entrypoint: [/bin/sh, /setup/antivirus-start.sh]
+    environment:
+      CLAMD_CONF_StreamMaxLength: 10M
+      CLAMD_CONF_MaxFileSize: 10M
+      CLAMD_CONF_MaxScanSize: 50M
+      CLAMD_CONF_MaxThreads: "2"
+      CLAMD_CONF_MaxQueue: "8"
+      CLAMD_CONF_AlertExceedsMax: "yes"
+      CLAMD_CONF_AlertEncrypted: "yes"
+      CLAMD_CONF_EnableShutdownCommand: "no"
+      CLAMD_CONF_FailIfCvdOlderThan: "7"
+    volumes: [signatures:/var/lib/clamav, ./deploy/antivirus-start.sh:/setup/antivirus-start.sh:ro]
+    networks: [scanning]
+    mem_limit: 3g
+    cpus: 1
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, clamdcheck.sh]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+
+  backend:
+    image: ${BACKEND_IMAGE:?Set the versioned backend image}
+    command: [node, scripts/start-deployment.js, server]
+    environment:
+      NODE_ENV: production
+      DEPLOYMENT_PROFILE: ${DEPLOYMENT_PROFILE:-public}
+      DEPLOYMENT_SECRETS_FILE: /run/secrets/backend_env
+      BIND_HOST: 0.0.0.0
+      PORT: "3000"
+      TRUST_PROXY_HOPS: "1"
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:?Set the exact frontend origin}
+      CORS_ALLOWED_ORIGINS: ${FRONTEND_BASE_URL:?Set the exact frontend origin}
+      AUTH_DELIVERY_PREVIEW_ENABLED: "false"
+      RATE_LIMIT_ENABLED: "true"
+      PASSWORD_BREACH_PROVIDER: ${PASSWORD_BREACH_PROVIDER:-hibp}
+      MFA_ADMIN_REQUIRED: ${MFA_ADMIN_REQUIRED:-true}
+      MAIL_PROVIDER: smtp
+      SMTP_HOST: ${SMTP_HOST:?Set the SMTP hostname}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-true}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:?Set the sender address}
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-s3}
+      UPLOAD_ROOT: /app/uploads
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
+      UPLOAD_SCAN_PROVIDER: clamav
+      UPLOAD_SCAN_HOST: antivirus
+    secrets: [backend_env]
+    volumes: [uploads:/app/uploads]
+    networks: [default, scanning]
+    depends_on:
+      bootstrap: { condition: service_completed_successfully }
+      antivirus: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/v1/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  frontend:
+    image: ${FRONTEND_IMAGE:?Set the versioned frontend image}
+    environment:
+      STORAGE_PUBLIC_ORIGIN: ${STORAGE_PUBLIC_ORIGIN:-}
+      # Set https ONLY behind a TLS-terminating ingress that cannot be bypassed.
+      UPSTREAM_SCHEME: ${UPSTREAM_SCHEME:-http}
+    ports: ["127.0.0.1:${FRONTEND_PORT:-4416}:80"]
+    depends_on:
+      backend: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/etc/nginx/conf.d, /var/cache/nginx, /var/run]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE, CHOWN, SETUID, SETGID]
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.31.6@sha256:23fe39e81bde596a918000b3135c0f85dc8bb4c9ea6be274b051143f3e300387
+    profiles: [rehearsal]
+    restart: unless-stopped
+    environment:
+      MP_DATABASE: /data/mailpit.db
+    volumes: [mail:/data]
+    security_opt: [no-new-privileges:true]
+
+secrets:
+  database_admin_password: { file: "${DATABASE_ADMIN_PASSWORD_FILE:?Set a private secret file}" }
+  database_runtime_password: { file: "${DATABASE_RUNTIME_PASSWORD_FILE:?Set a private secret file}" }
+  database_migration_password: { file: "${DATABASE_MIGRATION_PASSWORD_FILE:?Set a private secret file}" }
+  backend_env: { file: "${BACKEND_SECRETS_FILE:?Set a private secret file}" }
+  migration_env: { file: "${MIGRATION_SECRETS_FILE:?Set a private secret file}" }
+
+networks:
+  scanning:
+volumes:
+  database:
+  uploads:
+  signatures:
+  mail:
