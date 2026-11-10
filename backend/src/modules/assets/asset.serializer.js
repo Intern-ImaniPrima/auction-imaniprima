@@ -1,5 +1,9 @@
 const { toPublicUploadPath } = require('../../utils/file-storage');
 const { serializeBuffer } = require('../availabilities/booking-buffer');
+const { canViewPrivateData } = require('../../utils/authorization');
+const { serializeMarketplaceContact } = require('../../utils/marketplace-contact');
+const { serializeListingLocation } = require('./listing-location');
+const { trackingMode } = require('../tracking/tracking-policy');
 
 function decimalToNumber(value) {
   if (value === null || value === undefined) {
@@ -28,20 +32,6 @@ function serializeAssetMedia(media) {
   };
 }
 
-function serializeOwner(owner) {
-  if (!owner) {
-    return null;
-  }
-
-  return {
-    id: owner.id,
-    name: owner.name,
-    email: owner.email,
-    verificationStatus: owner.verificationStatus,
-    status: owner.status
-  };
-}
-
 function serializeCategory(category) {
   if (!category) {
     return null;
@@ -53,6 +43,7 @@ function serializeCategory(category) {
     slug: category.slug,
     description: category.description,
     durationUnit: category.durationUnit,
+    trackingEnabled: Boolean(category.trackingEnabled),
     status: category.status
   };
 }
@@ -105,7 +96,8 @@ function serializeListingAttributeValue(attributeValue) {
   };
 }
 
-function serializeAsset(asset) {
+function serializeAsset(asset, auth) {
+  const privateView = canViewPrivateData(auth, asset.ownerId);
   const terms = Array.isArray(asset.metadata?.terms)
     ? asset.metadata.terms.filter((term) => typeof term === 'string')
     : [];
@@ -119,7 +111,10 @@ function serializeAsset(asset) {
     assetType: asset.assetType,
     status: asset.status,
     baseLocation: asset.baseLocation,
+    ...serializeListingLocation(asset, privateView),
+    trackingMode: trackingMode(asset),
     defaultPriceAmount: decimalToNumber(asset.metadata?.rentalPricing?.unitPriceAmount),
+    depositAmount: decimalToNumber(asset.metadata?.rentalPricing?.depositAmount) ?? 0,
     serviceArea: asset.serviceArea,
     capacityValue: decimalToNumber(asset.capacityValue),
     capacityUnit: asset.capacityUnit,
@@ -129,13 +124,13 @@ function serializeAsset(asset) {
     metadata: asset.metadata || null,
     terms,
     submittedAt: asset.submittedAt,
-    reviewerId: asset.reviewerId,
-    reviewedAt: asset.reviewedAt,
-    reviewNote: asset.reviewNote,
+    reviewerId: privateView ? asset.reviewerId : null,
+    reviewedAt: privateView ? asset.reviewedAt : null,
+    reviewNote: privateView ? asset.reviewNote : null,
     createdAt: asset.createdAt,
     updatedAt: asset.updatedAt,
-    owner: serializeOwner(asset.owner),
-    reviewer: serializeOwner(asset.reviewer),
+    owner: serializeMarketplaceContact(asset.owner, auth, { includeStatus: true }),
+    reviewer: privateView ? serializeMarketplaceContact(asset.reviewer, auth, { includeStatus: true }) : null,
     category: serializeCategory(asset.category),
     media: asset.media ? asset.media.map(serializeAssetMedia) : undefined,
     attributeValues: asset.attributeValues

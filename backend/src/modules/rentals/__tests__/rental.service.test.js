@@ -425,6 +425,25 @@ describe('Rental service', () => {
     expect(prisma.rentalOrder.create).not.toHaveBeenCalled();
   });
 
+  it('stops a Buyer who already holds three unpaid bookings', async () => {
+    prisma.assetAvailability.findUnique.mockResolvedValue(createAvailability());
+    prisma.rentalOrder.count.mockResolvedValue(3);
+
+    await expect(
+      rentalService.create(buyerAuth, createUser(), {
+        availabilityId
+      })
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining('3 pesanan yang menunggu pembayaran')
+    });
+    expect(prisma.rentalOrder.create).not.toHaveBeenCalled();
+    const lockedBuyer = prisma.$queryRaw.mock.calls.some(
+      ([sql]) => sql.join('').includes('FROM "users"') && sql.join('').includes('FOR UPDATE')
+    );
+    expect(lockedBuyer).toBe(true);
+  });
+
   it('rejects rental when asset is not active', async () => {
     prisma.assetAvailability.findUnique.mockResolvedValue(
       createAvailability({
@@ -440,7 +459,7 @@ describe('Rental service', () => {
       })
     ).rejects.toMatchObject({
       statusCode: 409,
-      message: 'Asset must be active before rental'
+      message: 'Listing ini sedang tidak menerima pesanan.'
     });
 
     expect(prisma.rentalOrder.create).not.toHaveBeenCalled();
@@ -459,7 +478,7 @@ describe('Rental service', () => {
       })
     ).rejects.toMatchObject({
       statusCode: 409,
-      message: 'Availability must be available before rental'
+      message: 'Jadwal ini baru saja dipesan atau diubah seller. Muat ulang kalender lalu pilih waktu lain.'
     });
 
     expect(prisma.rentalOrder.create).not.toHaveBeenCalled();
@@ -479,7 +498,7 @@ describe('Rental service', () => {
       })
     ).rejects.toMatchObject({
       statusCode: 409,
-      message: 'Availability must start in the future before rental'
+      message: 'Waktu mulai sudah lewat. Pilih waktu mulai yang akan datang.'
     });
 
     expect(prisma.assetAvailability.updateMany).not.toHaveBeenCalled();
@@ -877,12 +896,30 @@ describe('Rental service', () => {
     expect(prisma.notification.create).not.toHaveBeenCalled();
   });
 
-  it('allows admin to complete a rental before the scheduled end time', async () => {
+  it('rejects an admin completion before the rental has started', async () => {
+    prisma.rentalOrder.findUnique.mockResolvedValue(
+      createRental({ status: RENTAL_ORDER_STATUSES.CONFIRMED })
+    );
+
+    await expect(
+      rentalService.complete(rentalId, adminAuth, {
+        completionNote: 'Penyelesaian administratif sebelum jadwal.'
+      })
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Pesanan belum dimulai sehingga belum dapat ditandai selesai.'
+    });
+    expect(prisma.rentalOrder.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('allows admin to complete a started rental before the scheduled end time', async () => {
     const completionNote = 'Penyelesaian administratif telah diverifikasi oleh admin.';
     prisma.rentalOrder.findUnique
       .mockResolvedValueOnce(
         createRental({
-          status: RENTAL_ORDER_STATUSES.CONFIRMED
+          status: RENTAL_ORDER_STATUSES.CONFIRMED,
+          bookingStartAt: new Date(Date.now() - 60 * 60 * 1000),
+          bookingEndAt: new Date(Date.now() + 60 * 60 * 1000)
         })
       )
       .mockResolvedValueOnce(

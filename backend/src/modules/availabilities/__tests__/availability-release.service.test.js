@@ -59,6 +59,48 @@ it('is idempotent if another action already released the window', async () => {
   await expect(releaseAvailability(tx, anchor.id)).resolves.toEqual({ count: 0 });
   expect(tx.assetAvailability.findMany).not.toHaveBeenCalled();
 });
+it('cancels a private-only hold without creating publicly available supply', async () => {
+  tx.assetAvailability.findUnique.mockResolvedValue({ ...anchor, supplySnapshot: [] });
+  tx.assetAvailability.create = jest.fn();
+  await expect(releaseAvailability(tx, anchor.id)).resolves.toEqual({ count: 1 });
+  expect(tx.assetAvailability.updateMany).toHaveBeenCalledWith({
+    where: { id: anchor.id, status: 'RESERVED' },
+    data: { status: 'CANCELLED' }
+  });
+  expect(tx.assetAvailability.create).not.toHaveBeenCalled();
+  expect(tx.assetAvailability.findMany).not.toHaveBeenCalled();
+});
+it('restores only the originally published fragment and does not restore it twice', async () => {
+  const snapshot = [
+    {
+      startAt: anchor.startAt.toISOString(),
+      endAt: '2099-01-01T10:00:00.000Z',
+      priceAmount: '100000',
+      currency: 'IDR',
+      notes: null,
+      operatingHours: null
+    }
+  ];
+  tx.assetAvailability.findUnique.mockResolvedValue({ ...anchor, supplySnapshot: snapshot });
+  tx.assetAvailability.create = jest.fn(async ({ data }) => ({
+    ...data,
+    id: 'restored',
+    updatedAt: anchor.updatedAt
+  }));
+  tx.assetAvailability.findMany.mockResolvedValue([]);
+  await releaseAvailability(tx, anchor.id);
+  expect(tx.assetAvailability.create).toHaveBeenCalledWith({
+    data: expect.objectContaining({
+      startAt: anchor.startAt,
+      endAt: new Date(snapshot[0].endAt),
+      status: 'AVAILABLE',
+      assetId: anchor.assetId
+    })
+  });
+  tx.assetAvailability.updateMany.mockResolvedValue({ count: 0 });
+  await releaseAvailability(tx, anchor.id);
+  expect(tx.assetAvailability.create).toHaveBeenCalledTimes(1);
+});
 it('does not merge supply with a live historical order', async () => {
   tx.assetAvailability.findMany.mockResolvedValue([left, right]);
   await releaseAvailability(tx, anchor.id);

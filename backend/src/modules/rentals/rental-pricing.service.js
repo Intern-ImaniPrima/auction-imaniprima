@@ -26,7 +26,7 @@ function resolveBookingRange(availability, payload) {
   }
 
   if (bookingStartAt < availability.startAt || bookingEndAt > availability.endAt) {
-    throw new HttpError(409, 'Requested schedule is no longer covered by this availability');
+    throw new HttpError(409, 'Waktu yang dipilih berada di luar jadwal tersedia seller.');
   }
 
   return {

@@ -37,12 +37,16 @@ const createCategorySchema = z.object({
     .transform(normalizeSlug)
     .optional(),
   description: z.string().trim().min(2).max(1000).nullable().optional(),
-  durationUnit: z.enum(BILLABLE_DURATION_UNITS).default('day')
+  durationUnit: z.enum(BILLABLE_DURATION_UNITS).default('day'),
+  trackingEnabled: z.boolean().optional()
 });
 
+// Zod 4 keeps a field's default through .partial(), so the unit is redeclared without one: an
+// update that leaves out durationUnit must not turn an hourly category into a daily one.
 const updateCategorySchema = createCategorySchema
   .partial()
   .extend({
+    durationUnit: z.enum(BILLABLE_DURATION_UNITS).optional(),
     status: z.enum(categoryStatusValues).optional()
   })
   .refine((value) => Object.keys(value).length > 0, {

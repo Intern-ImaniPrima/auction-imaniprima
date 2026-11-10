@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { readinessTrackingFields } = require('../tracking/tracking.validation');
 const { quantitySchema } = require('../../utils/rental-quantity');
 
 const { ASSET_TYPES } = require('../../constants/assets');
@@ -89,6 +90,12 @@ const listRentalCatalogQuerySchema = listAssetQuerySchema
     startTo: z.coerce.date().optional(),
     minPrice: z.coerce.number().nonnegative().max(999999999999.99).optional(),
     maxPrice: z.coerce.number().nonnegative().max(999999999999.99).optional(),
+    // Comma-separated province codes of the listing address, e.g. "64,61".
+    provinceCodes: z
+      .string()
+      .regex(/^\d{2}(,\d{2}){0,37}$/, 'Kode provinsi tidak valid.')
+      .transform((value) => [...new Set(value.split(','))])
+      .optional(),
     sort: z.enum(['SOONEST', 'PRICE_ASC', 'PRICE_DESC']).default('SOONEST'),
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(24).default(6)
@@ -145,12 +152,40 @@ const completeRentalSchema = z.object({
 
 const acknowledgeRentalSchema = z
   .object({
+    ...readinessTrackingFields,
     note: z.string().trim().max(500).optional()
   })
   .strict();
 
+const rentalChangeParamsSchema = z.object({
+  id: z.string().uuid(),
+  requestId: z.string().uuid()
+});
+
+const proposeRentalChangeSchema = z
+  .object({
+    startAt: z.coerce.date(),
+    endAt: z.coerce.date(),
+    note: z.string().trim().max(500).optional()
+  })
+  .strict()
+  .refine((value) => value.endAt > value.startAt, {
+    path: ['endAt'],
+    message: 'endAt must be after startAt'
+  });
+
+const answerRentalChangeSchema = z
+  .object({
+    note: z.string().trim().max(500).optional()
+  })
+  .strict()
+  .default({});
+
 module.exports = {
   acknowledgeRentalSchema,
+  answerRentalChangeSchema,
+  proposeRentalChangeSchema,
+  rentalChangeParamsSchema,
   adminListRentalQuerySchema,
   cancelRentalSchema,
   completeRentalSchema,

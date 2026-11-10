@@ -213,7 +213,7 @@ describe('PostgreSQL partial quotes and read-only buyer allocation preview', () 
     const result = await preview(selections);
     expect(result).toMatchObject({
       previewOnly: true,
-      canConfirm: false,
+      canConfirm: true,
       totalAmount: 5500000,
       complete: true,
       withinBudget: true,
@@ -512,7 +512,7 @@ describe('PostgreSQL partial quotes and read-only buyer allocation preview', () 
     expect(result.status).toBe(200);
     expect(result.body.data).toMatchObject({
       previewOnly: true,
-      canConfirm: false,
+      canConfirm: true,
       complete: true,
       totalAmount: 5500000
     });

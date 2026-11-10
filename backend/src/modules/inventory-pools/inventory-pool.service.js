@@ -93,6 +93,28 @@ async function create(auth, input) {
     return rethrow(error);
   }
 }
+// Tracking markers stand for physical units, so the shared stock can never hold fewer units than
+// the active markers of all its listings. Callers hold the member listing locks and then the pool
+// lock, the order tracking.create uses, so a new marker cannot slip in between count and change.
+async function assertMarkersFit(tx, poolId, totalQuantity, joiningAssetId = null) {
+  const markers = await tx.trackingUnit.count({
+    where: {
+      retiredAt: null,
+      asset: {
+        is: joiningAssetId
+          ? { OR: [{ inventoryPoolId: poolId }, { id: joiningAssetId }] }
+          : { inventoryPoolId: poolId }
+      }
+    }
+  });
+  if (markers > totalQuantity) {
+    throw new HttpError(
+      409,
+      `Sumber stok tidak dapat di bawah ${markers} unit pelacakan aktif. Pensiunkan unit pelacakan lebih dulu.`
+    );
+  }
+}
+
 async function link(id, auth, assetId) {
   try {
     return await prisma.$transaction(async (tx) => {
@@ -112,6 +134,7 @@ async function link(id, auth, assetId) {
       if (asset.totalQuantity !== pool.totalQuantity)
         throw new HttpError(409, 'Jumlah stok listing harus sama dengan sumber stok bersama.');
       if (asset.status === 'ARCHIVED') throw new HttpError(409, 'Listing arsip tidak dapat dihubungkan.');
+      await assertMarkersFit(tx, id, pool.totalQuantity, assetId);
       await tx.asset.update({ where: { id: assetId }, data: { inventoryPoolId: id } });
       await audit.create(
         {
@@ -141,6 +164,7 @@ async function update(id, auth, input) {
       await tx.$queryRaw`SELECT id FROM inventory_pools WHERE id = CAST(${id} AS uuid) FOR UPDATE NOWAIT`;
       await tx.$queryRaw`SELECT id FROM assets WHERE inventory_pool_id = CAST(${id} AS uuid) ORDER BY id FOR UPDATE NOWAIT`;
       await getById(id, auth, tx);
+      if (parsed.data.totalQuantity !== undefined) await assertMarkersFit(tx, id, parsed.data.totalQuantity);
       const pool = await tx.inventoryPool.update({ where: { id }, data: parsed.data, include });
       await audit.create(
         {

@@ -1,6 +1,6 @@
 const prisma = require('../../config/prisma');
 const { CATEGORY_STATUSES } = require('../../constants/marketplace');
-const ROLES = require('../../constants/roles');
+const { isAdmin } = require('../../utils/authorization');
 const { assertCategoryAttributeConfiguration } = require('../../utils/category-attribute-rules');
 const HttpError = require('../../utils/http-error');
 const auditLogService = require('../audit-logs/audit-log.service');
@@ -11,10 +11,6 @@ const {
   serializeCategory,
   serializeCategoryAttribute
 } = require('./category.serializer');
-
-function isAdmin(auth) {
-  return auth.roles.includes(ROLES.ADMIN);
-}
 
 function categoryDetailsInclude(auth) {
   const admin = isAdmin(auth);
@@ -69,6 +65,7 @@ function buildCategoryData(payload) {
   if (payload.slug !== undefined) data.slug = payload.slug;
   if (payload.description !== undefined) data.description = payload.description || null;
   if (payload.durationUnit !== undefined) data.durationUnit = payload.durationUnit;
+  if (payload.trackingEnabled !== undefined) data.trackingEnabled = payload.trackingEnabled;
   if (payload.status !== undefined) data.status = payload.status;
 
   return data;

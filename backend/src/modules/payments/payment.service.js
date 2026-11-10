@@ -14,7 +14,7 @@ const { RENTAL_ORDER_STATUSES } = require('../../constants/rentals');
 const { WALLET_TRANSACTION_STATUSES, WALLET_TRANSACTION_TYPES } = require('../../constants/wallets');
 const HttpError = require('../../utils/http-error');
 const { assertBookingActors } = require('../marketplace-config/booking-eligibility.service');
-const { isAdmin } = require('../assets/asset.service');
+const { isAdmin } = require('../../utils/authorization');
 const auditLogService = require('../audit-logs/audit-log.service');
 const { serializeUser, userWithRolesInclude } = require('../auth/auth.serializer');
 const idempotencyService = require('../idempotency/idempotency.service');
@@ -24,6 +24,7 @@ const notificationService = require('../notifications/notification.service');
 const orderTimelineService = require('../order-timeline/order-timeline.service');
 const { createPaymentReceipt } = require('./payment-receipt.service');
 const { paymentInclude, serializePayment } = require('./payment.serializer');
+const { ORDER_GROUP_REFERENCE, lockOrderGroup } = require('../order-groups/order-group-lifecycle');
 
 function toNumber(value) {
   return Number(value);
@@ -83,6 +84,15 @@ function assertTargetCanBePaid(target, now = new Date()) {
   }
 }
 
+function assertNotGroupedOrder(target) {
+  if (target.entity?.orderGroupId) {
+    throw new HttpError(
+      409,
+      'Pesanan ini bagian dari alokasi beberapa Seller. Bayar seluruh kelompok sekaligus dari halaman alokasi.'
+    );
+  }
+}
+
 function assertPaymentSimulationMode(config, requiredMode) {
   if (config.paymentSimulationMode === requiredMode) {
     return;
@@ -116,7 +126,10 @@ async function getAuctionOrderTarget(targetId, client = prisma) {
     rentalOrderId: null,
     buyerId: order.buyerId,
     vendorId: order.vendorId,
-    amount: order.amount,
+    // The simulated deposit is charged together with the agreed price.
+    amount: new Prisma.Decimal(order.amount).add(order.depositAmount ?? 0),
+    rentAmount: order.amount,
+    depositAmount: order.depositAmount ?? 0,
     currency: order.currency,
     status: order.status,
     pendingStatus: ORDER_STATUSES.PENDING_PAYMENT,
@@ -147,7 +160,10 @@ async function getRentalOrderTarget(targetId, client = prisma) {
     rentalOrderId: rentalOrder.id,
     buyerId: rentalOrder.buyerId,
     vendorId: rentalOrder.vendorId,
-    amount: rentalOrder.priceAmount,
+    // Rent plus the simulated deposit, which comes back in full on completion.
+    amount: new Prisma.Decimal(rentalOrder.priceAmount).add(rentalOrder.depositAmount ?? 0),
+    rentAmount: rentalOrder.priceAmount,
+    depositAmount: rentalOrder.depositAmount ?? 0,
     currency: rentalOrder.currency,
     status: rentalOrder.status,
     pendingStatus: RENTAL_ORDER_STATUSES.PENDING_PAYMENT,
@@ -275,6 +291,7 @@ async function performWalletPayment(tx, auth, user, payload) {
 
   const target = await getPaymentTarget(payload, tx);
   assertTargetBelongsToPayer(auth, target);
+  assertNotGroupedOrder(target);
   assertTargetCanBePaid(target);
   await assertBuyerEligible(user, target.amount, target.currency, config);
   await assertBookingActors(tx, target.buyerId, target.vendorId, target.amount, target.currency, config);
@@ -450,6 +467,7 @@ async function performMarkAsPaid(tx, auth, payload) {
   assertPaymentSimulationMode(config, PAYMENT_SIMULATION_MODES.MARK_AS_PAID);
 
   const target = await getPaymentTarget(payload, tx);
+  assertNotGroupedOrder(target);
   assertTargetCanBePaid(target);
 
   const buyer = await getTargetBuyer(target, tx);
@@ -709,11 +727,179 @@ async function getReceipt(targetType, targetId, auth) {
   return payment.receiptSnapshot;
 }
 
+// One simulated checkout for every Seller in a multi-Seller award. Each Seller's order keeps its own
+// payment and receipt; the Buyer's wallet is debited once for the total. Any refusal (deadline,
+// eligibility, short balance) rolls back the whole group, so no Seller is paid without the others.
+async function settleOrderGroup(tx, auth, groupId, simulationMode, note = null) {
+  const config = await marketplaceConfigService.ensureConfig(tx);
+  assertPaymentSimulationMode(config, simulationMode);
+  const group = await lockOrderGroup(tx, groupId);
+  const wallet = simulationMode === PAYMENT_SIMULATION_MODES.WALLET;
+  if (wallet && group.buyerId !== auth.userId) {
+    throw new HttpError(403, 'Hanya Buyer pemilik alokasi yang dapat membayar kelompok ini.');
+  }
+  const now = new Date();
+  if (group.status !== ORDER_STATUSES.PENDING_PAYMENT) {
+    throw new HttpError(409, 'Kelompok pesanan ini tidak lagi menunggu pembayaran.');
+  }
+  if (group.paymentExpiresAt <= now) throw new HttpError(409, 'Batas waktu pembayaran kelompok sudah lewat.');
+
+  const targets = [];
+  for (const order of group.orders) {
+    const target = await getAuctionOrderTarget(order.id, tx);
+    assertTargetCanBePaid(target, now);
+    targets.push(target);
+  }
+  const total = targets.reduce((sum, target) => sum.add(target.amount), new Prisma.Decimal(0));
+  const rent = targets.reduce((sum, target) => sum.add(target.rentAmount), new Prisma.Decimal(0));
+  if (!targets.length || !rent.eq(group.totalAmount)) {
+    throw new HttpError(409, 'Total kelompok tidak lagi sesuai dengan pesanan Seller. Muat ulang halaman.');
+  }
+
+  const buyer = await getTargetBuyer(targets[0], tx);
+  await assertBuyerEligible(buyer, total, group.currency, config);
+  // KYC follows the total the Buyer commits to, not each Seller's share.
+  for (const target of targets) {
+    await assertBookingActors(tx, target.buyerId, target.vendorId, total, group.currency, config);
+  }
+
+  let updatedWallet = null;
+  if (wallet) {
+    const buyerWallet = await getWalletForPayment(auth, group.currency, tx);
+    const debit = await tx.wallet.updateMany({
+      where: { id: buyerWallet.id, balance: { gte: total } },
+      data: { balance: { decrement: total } }
+    });
+    if (debit.count !== 1) {
+      throw new HttpError(409, 'Saldo wallet tidak cukup untuk membayar seluruh kelompok sekaligus.');
+    }
+    updatedWallet = await tx.wallet.findUnique({ where: { id: buyerWallet.id } });
+  }
+
+  const buyerSummary = await getTargetBuyerSummary(targets[0], tx);
+  const paymentIds = [];
+  for (const target of targets) {
+    const amount = toNumber(target.amount);
+    const paymentId = randomUUID();
+    const seller = await getTargetSeller(target, tx);
+    const receipt = createPaymentReceipt({
+      paymentId,
+      target,
+      buyer: wallet ? buyerSummary : buyer,
+      seller,
+      simulationMode,
+      amount,
+      currency: target.currency,
+      paidAt: now,
+      ...(wallet ? {} : { markedPaidNote: note })
+    });
+    await markTargetConfirmed(tx, target, now);
+    await tx.payment.create({
+      data: {
+        id: paymentId,
+        payerId: target.buyerId,
+        walletId: updatedWallet?.id || null,
+        markedPaidById: wallet ? null : auth.userId,
+        targetType: target.targetType,
+        simulationMode,
+        orderId: target.orderId,
+        rentalOrderId: null,
+        amount,
+        currency: target.currency,
+        status: PAYMENT_STATUSES.SUCCEEDED,
+        paidAt: now,
+        markedPaidNote: wallet ? null : note,
+        receiptNumber: receipt.receiptNumber,
+        receiptSnapshot: receipt.receiptSnapshot
+      }
+    });
+    paymentIds.push(paymentId);
+    await orderTimelineService.recordPaymentSucceeded(tx, {
+      targetType: target.targetType,
+      targetId: target.orderId,
+      actorId: auth.userId,
+      fromStatus: target.pendingStatus,
+      toStatus: target.confirmedStatus,
+      occurredAt: now,
+      title: wallet ? 'Pembayaran kelompok berhasil' : 'Pembayaran kelompok ditandai lunas',
+      message: `Bagian Seller ${target.currency} ${amount} lunas melalui satu pembayaran kelompok.`,
+      metadata: { paymentId, orderGroupId: group.id, simulationMode, amount, currency: target.currency }
+    });
+  }
+
+  const confirmed = await tx.orderGroup.updateMany({
+    where: { id: group.id, status: ORDER_STATUSES.PENDING_PAYMENT },
+    data: { status: ORDER_STATUSES.CONFIRMED, confirmedAt: now }
+  });
+  if (confirmed.count !== 1) throw new HttpError(409, 'Kelompok pesanan ini tidak lagi menunggu pembayaran.');
+
+  if (wallet) {
+    await tx.walletTransaction.create({
+      data: {
+        walletId: updatedWallet.id,
+        userId: auth.userId,
+        paymentId: null,
+        type: WALLET_TRANSACTION_TYPES.PAYMENT,
+        status: WALLET_TRANSACTION_STATUSES.SUCCEEDED,
+        amount: total,
+        currency: group.currency,
+        balanceBefore: new Prisma.Decimal(updatedWallet.balance).add(total),
+        balanceAfter: updatedWallet.balance,
+        description: `Pembayaran simulasi satu kelompok untuk ${targets.length} Seller`,
+        referenceType: ORDER_GROUP_REFERENCE,
+        referenceId: group.id
+      }
+    });
+  }
+
+  const totalAmount = toNumber(total);
+  await notificationService.createManyForUsers(tx, [
+    {
+      userId: group.buyerId,
+      type: NOTIFICATION_TYPES.PAYMENT_SUCCEEDED,
+      title: 'Pembayaran alokasi berhasil',
+      message: `Pembayaran simulasi ${group.currency} ${totalAmount} untuk ${targets.length} Seller berhasil. Semua pesanan dikonfirmasi.`,
+      referenceType: ORDER_GROUP_REFERENCE,
+      referenceId: group.id
+    },
+    ...targets.map((target) => ({
+      userId: target.vendorId,
+      type: NOTIFICATION_TYPES.PAYMENT_SUCCEEDED,
+      title: 'Order sudah dibayar',
+      message: `Buyer menyelesaikan pembayaran simulasi ${target.currency} ${toNumber(target.amount)} untuk bagian Anda.`,
+      referenceType: target.targetType,
+      referenceId: target.orderId
+    }))
+  ]);
+
+  await auditLogService.create(
+    {
+      actorId: auth.userId,
+      actorRole: auth.roles[0],
+      action: wallet ? 'ORDER_GROUP_PAYMENT_SUCCEEDED' : 'ORDER_GROUP_MARKED_AS_PAID',
+      entityType: 'OrderGroup',
+      entityId: group.id,
+      metadata: {
+        simulationMode,
+        walletId: updatedWallet?.id || null,
+        paymentIds,
+        orderIds: targets.map((target) => target.orderId),
+        amount: totalAmount,
+        currency: group.currency,
+        note: wallet ? null : note
+      }
+    },
+    tx
+  );
+  return group.id;
+}
+
 module.exports = {
   create,
   getById,
   getReceipt,
   list,
   listMine,
-  markAsPaid
+  markAsPaid,
+  settleOrderGroup
 };

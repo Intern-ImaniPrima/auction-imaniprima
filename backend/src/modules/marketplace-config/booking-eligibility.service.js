@@ -2,6 +2,7 @@ const { Prisma } = require('@prisma/client');
 const HttpError = require('../../utils/http-error');
 const configService = require('./marketplace-config.service');
 const { assertBuyerEligible, assertSellerEligible } = require('./marketplace-policy.service');
+const { isAdmin } = require('../../utils/authorization');
 
 function publicListingWhere(config) {
   return {
@@ -14,6 +15,11 @@ function publicListingWhere(config) {
       }
     }
   };
+}
+
+function listingReadWhere(auth, config) {
+  if (isAdmin(auth)) return {};
+  return { OR: [{ ownerId: auth.userId }, publicListingWhere(config)] };
 }
 
 async function assertListingCommitment(tx, assetId, allowInventory = false) {
@@ -53,4 +59,4 @@ async function assertBookingActors(tx, buyerId, sellerId, amount, currency, conf
   return resolved;
 }
 
-module.exports = { assertBookingActors, assertListingCommitment, publicListingWhere };
+module.exports = { assertBookingActors, assertListingCommitment, publicListingWhere, listingReadWhere };

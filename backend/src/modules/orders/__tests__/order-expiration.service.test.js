@@ -92,6 +92,7 @@ describe('Auction-order payment expiration service', () => {
         buyerId: true,
         vendorId: true,
         availabilityId: true,
+        orderGroupId: true,
         paymentExpiresAt: true
       }
     });

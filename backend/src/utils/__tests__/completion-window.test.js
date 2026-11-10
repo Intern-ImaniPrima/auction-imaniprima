@@ -37,4 +37,26 @@ describe('Completion window policy', () => {
     expect(normalizeScheduledEnd('invalid')).toBeNull();
     expect(() => assertCompletionWindow({ scheduledEndAt: null, now })).not.toThrow();
   });
+
+  it('lets an admin finish early only after the scheduled start', () => {
+    const now = new Date('2026-07-01T05:00:00.000Z');
+    const scheduledEndAt = new Date('2026-07-02T05:00:00.000Z');
+
+    expect(() =>
+      assertCompletionWindow({
+        allowEarlyCompletion: true,
+        scheduledStartAt: new Date('2026-07-01T06:00:00.000Z'),
+        scheduledEndAt,
+        now
+      })
+    ).toThrow('Pesanan belum dimulai sehingga belum dapat ditandai selesai.');
+    expect(() =>
+      assertCompletionWindow({
+        allowEarlyCompletion: true,
+        scheduledStartAt: new Date('2026-07-01T04:00:00.000Z'),
+        scheduledEndAt,
+        now
+      })
+    ).not.toThrow();
+  });
 });

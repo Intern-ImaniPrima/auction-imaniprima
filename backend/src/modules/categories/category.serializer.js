@@ -32,6 +32,7 @@ function serializeCategory(category) {
     slug: category.slug,
     description: category.description,
     durationUnit: category.durationUnit,
+    trackingEnabled: Boolean(category.trackingEnabled),
     status: category.status,
     createdAt: category.createdAt,
     updatedAt: category.updatedAt,

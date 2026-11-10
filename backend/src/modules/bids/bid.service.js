@@ -5,7 +5,7 @@ const { BID_STATUSES } = require('../../constants/bids');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const HttpError = require('../../utils/http-error');
 const { withAuctionLock } = require('../../utils/transaction-lock');
-const { isAdmin } = require('../assets/asset.service');
+const { isAdmin } = require('../../utils/authorization');
 const {
   assertBuyerEligible,
   assertSellerEligible,
@@ -20,6 +20,7 @@ const { quantityOf } = require('../../utils/rental-quantity');
 const { assertInventoryCapacity } = require('../availabilities/inventory-capacity');
 const { hasBuffer } = require('../availabilities/booking-buffer');
 const { resolveBidQuote, resolveReverseQuantity, MULTI, PER_UNIT } = require('./reverse-quote');
+const { assertTrackingSupply } = require('../tracking/tracking-policy');
 
 const MIN_PRICE_INCREMENT = 0.01;
 
@@ -225,6 +226,7 @@ async function getBidAssetForReverseAuction(auth, payload, auction, client = pri
   }
 
   assertAssetMatchesServiceRequest(asset, auction.serviceRequest);
+  await assertTrackingSupply(client, asset);
 
   return asset;
 }

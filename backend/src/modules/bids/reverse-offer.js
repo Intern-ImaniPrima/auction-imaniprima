@@ -1,4 +1,6 @@
+const { Prisma } = require('@prisma/client');
 const HttpError = require('../../utils/http-error');
+const { trackingMode } = require('../tracking/tracking-policy');
 
 function text(value) {
   return String(value ?? '')
@@ -65,15 +67,24 @@ function resolveOfferSchedule(payload, auction) {
 function buildOfferSnapshot(asset, request, quantity = 1) {
   if (!asset || !request) return null;
   const attributes = compareOfferAttributes(asset, request);
+  const depositPerUnit = Number(asset.metadata?.rentalPricing?.depositAmount ?? 0);
   return {
     version: 1,
     listingName: asset.name,
+    trackingMode: trackingMode(asset),
     baseLocation: asset.baseLocation,
     quantity,
     requestedQuantity: request.quantity ?? 1,
     requestedMaxQuantity: request.maxQuantity ?? request.quantity ?? 1,
+    // The listing deposit is frozen with the offer so the Buyer compares what will be charged.
+    ...(depositPerUnit > 0 ? { depositPerUnit } : {}),
     attributes
   };
 }
 
-module.exports = { buildOfferSnapshot, compareOfferAttributes, resolveOfferSchedule };
+// Deposit for the units actually awarded; offers made before deposits existed carry none.
+function offerDeposit(bid, quantity) {
+  return new Prisma.Decimal(bid.offerSnapshot?.depositPerUnit ?? 0).mul(quantity);
+}
+
+module.exports = { buildOfferSnapshot, compareOfferAttributes, offerDeposit, resolveOfferSchedule };

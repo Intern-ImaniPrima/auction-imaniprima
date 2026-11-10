@@ -15,12 +15,15 @@ const rentalController = require('./rental.controller');
 const {
   acknowledgeRentalSchema,
   adminListRentalQuerySchema,
+  answerRentalChangeSchema,
   cancelRentalSchema,
   completeRentalSchema,
   createRentalSchema,
   listAvailableSlotQuerySchema,
   listRentalCatalogQuerySchema,
   listRentalQuerySchema,
+  proposeRentalChangeSchema,
+  rentalChangeParamsSchema,
   rentalIdParamsSchema
 } = require('./rental.validation');
 
@@ -71,6 +74,28 @@ router.delete(
   validateParams(fulfillmentEvidenceParamsSchema),
   fulfillmentEvidenceController.remove(PAYMENT_TARGET_TYPES.RENTAL_ORDER)
 );
+// Schedule changes on a paid rental need the other party's consent; the service checks who may act.
+router.get('/:id/change-requests', validateParams(rentalIdParamsSchema), rentalController.listChanges);
+router.post(
+  '/:id/change-requests',
+  authorizeRoles(ROLES.BUYER, ROLES.VENDOR),
+  validateParams(rentalIdParamsSchema),
+  validateBody(proposeRentalChangeSchema),
+  rentalController.proposeChange
+);
+for (const [action, handler] of [
+  ['accept', 'acceptChange'],
+  ['reject', 'rejectChange'],
+  ['withdraw', 'withdrawChange']
+]) {
+  router.patch(
+    `/:id/change-requests/:requestId/${action}`,
+    authorizeRoles(ROLES.BUYER, ROLES.VENDOR),
+    validateParams(rentalChangeParamsSchema),
+    validateBody(answerRentalChangeSchema),
+    rentalController[handler]
+  );
+}
 router.get('/:id/timeline', validateParams(rentalIdParamsSchema), rentalController.listTimeline);
 router.get('/:id', validateParams(rentalIdParamsSchema), rentalController.getById);
 router.patch(

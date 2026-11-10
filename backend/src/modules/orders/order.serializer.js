@@ -3,6 +3,8 @@ const {
   timelineInclude
 } = require('../order-timeline/order-timeline.serializer');
 const { serializePeriods } = require('../../utils/quantity-periods');
+const { LOCATION_MODES } = require('../assets/listing-location');
+const { orderTrackingMode } = require('../tracking/tracking-policy');
 const {
   fulfillmentEvidenceInclude,
   serializeFulfillmentEvidence
@@ -74,6 +76,8 @@ function serializeAssetSummary(asset) {
     assetType: asset.assetType,
     status: asset.status,
     baseLocation: asset.baseLocation,
+    locationMode: asset.locationMode || LOCATION_MODES.FIXED,
+    trackingEnabled: asset.locationMode === LOCATION_MODES.MOVING && asset.category?.trackingEnabled === true,
     serviceArea: asset.serviceArea
   };
 }
@@ -116,9 +120,11 @@ function serializeServiceRequestSummary(serviceRequest) {
 
 function serializeOrder(order) {
   return {
+    trackingMode: orderTrackingMode(order),
     id: order.id,
     orderType: order.orderType,
     auctionId: order.auctionId,
+    orderGroupId: order.orderGroupId || null,
     winningBidId: order.winningBidId,
     buyerId: order.buyerId,
     vendorId: order.vendorId,
@@ -132,6 +138,8 @@ function serializeOrder(order) {
     billableUnits: order.billableUnits,
     quantity: order.quantity ?? 1,
     amount: decimalToNumber(order.amount),
+    depositAmount: decimalToNumber(order.depositAmount) ?? 0,
+    depositRefundedAt: order.depositRefundedAt || null,
     currency: order.currency,
     status: order.status,
     notes: order.notes,
@@ -177,7 +185,7 @@ const orderInclude = {
   },
   auction: true,
   winningBid: true,
-  asset: true,
+  asset: { include: { category: { select: { trackingEnabled: true } } } },
   availability: true,
   serviceRequest: true,
   fulfillmentEvidence: fulfillmentEvidenceInclude,

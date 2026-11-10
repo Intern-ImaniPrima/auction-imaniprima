@@ -103,7 +103,7 @@ async function list(auth, query) {
 
   return {
     items: items.map((item) => ({
-      auction: serializeAuction(item.auction),
+      auction: serializeAuction(item.auction, auth),
       eligibleListingCount: item.eligibleListingCount
     })),
     meta: {

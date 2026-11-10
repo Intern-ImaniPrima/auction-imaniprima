@@ -12,6 +12,7 @@ const marketplaceConfigRoutes = require('../modules/marketplace-config/marketpla
 const metaRoutes = require('../modules/meta/meta.routes');
 const notificationRoutes = require('../modules/notifications/notification.routes');
 const orderRoutes = require('../modules/orders/order.routes');
+const orderGroupRoutes = require('../modules/order-groups/order-group.routes');
 const paymentRoutes = require('../modules/payments/payment.routes');
 const rentalRoutes = require('../modules/rentals/rental.routes');
 const serviceRequestRoutes = require('../modules/service-requests/service-request.routes');
@@ -23,8 +24,10 @@ const memberRoutes = require('../modules/members/member.routes');
 const chatRoutes = require('../modules/chat/chat.routes');
 const inventoryPoolRoutes = require('../modules/inventory-pools/inventory-pool.routes');
 const inventoryMaintenanceRoutes = require('../modules/inventory-maintenance/inventory-maintenance.routes');
+const trackingRoutes = require('../modules/tracking/tracking.routes');
 
 const routeMounts = Object.freeze([
+  { basePath: '/tracking', router: trackingRoutes },
   { basePath: '/inventory-pools', router: inventoryPoolRoutes },
   { basePath: '/assets/:id/maintenance', router: inventoryMaintenanceRoutes },
   { basePath: '/members', router: memberRoutes },
@@ -43,6 +46,7 @@ const routeMounts = Object.freeze([
   { basePath: '/meta', router: metaRoutes },
   { basePath: '/notifications', router: notificationRoutes },
   { basePath: '/orders', router: orderRoutes },
+  { basePath: '/order-groups', router: orderGroupRoutes },
   { basePath: '/payments', router: paymentRoutes },
   { basePath: '/rentals', router: rentalRoutes },
   { basePath: '/service-requests', router: serviceRequestRoutes },

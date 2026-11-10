@@ -111,6 +111,6 @@ describe('Rental pricing service', () => {
         startAt: new Date('2029-12-31T23:00:00.000Z'),
         endAt: new Date('2030-01-01T02:00:00.000Z')
       })
-    ).toThrow('Requested schedule is no longer covered by this availability');
+    ).toThrow('Waktu yang dipilih berada di luar jadwal tersedia seller.');
   });
 });

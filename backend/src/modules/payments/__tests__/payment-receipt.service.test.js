@@ -135,4 +135,29 @@ describe('Payment receipt service', () => {
       'Sewa ruang rapat untuk town hall'
     );
   });
+
+  it('lists a rental deposit apart from the rent and states it comes back in full', () => {
+    const target = createTarget();
+    target.targetType = PAYMENT_TARGET_TYPES.RENTAL_ORDER;
+    target.rentAmount = 2400000;
+    target.depositAmount = 500000;
+    const result = createPaymentReceipt({
+      paymentId,
+      target,
+      buyer: {},
+      seller: {},
+      simulationMode: PAYMENT_SIMULATION_MODES.WALLET,
+      amount: 2900000,
+      currency: 'IDR',
+      paidAt
+    });
+
+    expect(result.receiptSnapshot.payment.amount).toBe(2900000);
+    expect(result.receiptSnapshot.transaction.pricing).toMatchObject({
+      totalAmount: 2900000,
+      rentAmount: 2400000,
+      depositAmount: 500000,
+      depositPolicy: 'SIMULATED_RETURNED_IN_FULL_ON_COMPLETION'
+    });
+  });
 });

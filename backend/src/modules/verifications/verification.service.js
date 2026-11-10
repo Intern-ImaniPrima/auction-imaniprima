@@ -10,7 +10,7 @@ const {
   deleteStoredFile,
   saveVerificationDocument
 } = require('../../utils/file-storage');
-const { isAdmin } = require('../assets/asset.service');
+const { isAdmin } = require('../../utils/authorization');
 const notificationService = require('../notifications/notification.service');
 const { serializeVerificationRequest, verificationRequestInclude } = require('./verification.serializer');
 

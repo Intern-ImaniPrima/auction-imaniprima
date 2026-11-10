@@ -734,7 +734,10 @@ describe('PostgreSQL generic unit pools, quotes and reservations', () => {
       availableSlotCount: 2,
       verifiedListingCount: 2,
       locationCount: 1,
-      categoryCounts: { [f.category]: 2, [f.extraCategories[0]]: 1 }
+      categoryCounts: { [f.category]: 2, [f.extraCategories[0]]: 1 },
+      // Fixture listings carry no address, so no province is counted.
+      provinceCounts: {},
+      listingPrices: expect.any(Array)
     });
     expect((await catalog.list(auth(f.buyer), { ...query, quantity: 8 })).meta.total).toBe(0);
     expect((await catalog.list(auth(f.buyer), { ...query, maxPrice: 350000 })).meta.total).toBe(1);

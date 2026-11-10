@@ -1,5 +1,35 @@
 const { successResponse } = require('../../utils/api-response');
 const orderService = require('./order.service');
+const orderChangeService = require('./order-change.service');
+
+async function listChanges(req, res, next) {
+  try {
+    const data = await orderChangeService.list(req.params.id, req.auth);
+    return successResponse(res, { message: 'Order change requests retrieved successfully', data });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function proposeChange(req, res, next) {
+  try {
+    const data = await orderChangeService.propose(req.params.id, req.auth, req.body);
+    return successResponse(res, { statusCode: 201, message: 'Order change proposed successfully', data });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+function answerChange(action) {
+  return async (req, res, next) => {
+    try {
+      const data = await orderChangeService[action](req.params.id, req.params.requestId, req.auth, req.body);
+      return successResponse(res, { message: 'Order change request updated successfully', data });
+    } catch (error) {
+      return next(error);
+    }
+  };
+}
 
 async function list(req, res, next) {
   try {
@@ -102,6 +132,11 @@ async function acknowledge(req, res, next) {
 }
 
 module.exports = {
+  acceptChange: answerChange('accept'),
+  listChanges,
+  proposeChange,
+  rejectChange: answerChange('reject'),
+  withdrawChange: answerChange('withdraw'),
   acknowledge,
   cancel,
   complete,

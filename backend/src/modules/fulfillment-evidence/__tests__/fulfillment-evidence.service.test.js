@@ -29,10 +29,6 @@ jest.mock('../../../utils/file-storage', () => ({
   saveFulfillmentEvidence: jest.fn()
 }));
 
-jest.mock('../../assets/asset.service', () => ({
-  isAdmin: jest.fn((auth) => auth.roles.includes('ADMIN'))
-}));
-
 jest.mock('../../notifications/notification.service', () => ({
   createForUser: jest.fn()
 }));

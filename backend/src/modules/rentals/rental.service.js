@@ -1,4 +1,7 @@
+const { Prisma } = require('@prisma/client');
 const prisma = require('../../config/prisma');
+const { assertTrackingSupply } = require('../tracking/tracking-policy');
+const { assignForReadiness } = require('../tracking/tracking-assignment.service');
 const env = require('../../config/env');
 const { ASSET_STATUSES, AVAILABILITY_STATUSES } = require('../../constants/assets');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
@@ -8,9 +11,10 @@ const { RENTAL_ORDER_STATUSES } = require('../../constants/rentals');
 const ROLES = require('../../constants/roles');
 const { assertCompletionWindow } = require('../../utils/completion-window');
 const HttpError = require('../../utils/http-error');
-const { isAdmin } = require('../assets/asset.service');
+const { isAdmin } = require('../../utils/authorization');
 const { assertBuyerRole } = require('../marketplace-config/marketplace-policy.service');
 const notificationService = require('../notifications/notification.service');
+const { refundDeposit } = require('../payments/deposit-refund.service');
 const {
   buildOrderSpecificationSnapshot,
   specificationListingInclude
@@ -81,23 +85,49 @@ async function getAvailabilityForRental(availabilityId, client = prisma) {
 
 function assertAvailabilityCanBeRented(auth, availability, bookingStartAt, now = new Date()) {
   if (availability.asset.status !== ASSET_STATUSES.ACTIVE) {
-    throw new HttpError(409, 'Asset must be active before rental');
+    throw new HttpError(409, 'Listing ini sedang tidak menerima pesanan.');
   }
 
   if (availability.status !== AVAILABILITY_STATUSES.AVAILABLE) {
-    throw new HttpError(409, 'Availability must be available before rental');
+    throw new HttpError(
+      409,
+      'Jadwal ini baru saja dipesan atau diubah seller. Muat ulang kalender lalu pilih waktu lain.'
+    );
   }
 
   if (!availability.priceAmount) {
-    throw new HttpError(409, 'Availability price is required before rental');
+    throw new HttpError(409, 'Seller belum menetapkan tarif untuk jadwal ini.');
   }
 
   if (bookingStartAt <= now || availability.endAt <= now) {
-    throw new HttpError(409, 'Availability must start in the future before rental');
+    throw new HttpError(409, 'Waktu mulai sudah lewat. Pilih waktu mulai yang akan datang.');
   }
 
   if (availability.asset.ownerId === auth.userId) {
     throw new HttpError(409, 'Buyer cannot rent their own asset');
+  }
+}
+
+// Each unpaid booking holds the unit until its payment deadline, so one Buyer may hold only a
+// few at a time.
+const MAX_UNPAID_RENTALS_PER_BUYER = 3;
+
+async function assertUnpaidRentalLimit(tx, buyerId, now) {
+  // Parallel bookings by one Buyer take turns here, so they cannot all pass the count. Called
+  // after the listing lock, keeping the asset -> user order used by the other booking paths.
+  await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = CAST(${buyerId} AS uuid) FOR UPDATE`;
+  const unpaid = await tx.rentalOrder.count({
+    where: {
+      buyerId,
+      status: RENTAL_ORDER_STATUSES.PENDING_PAYMENT,
+      paymentExpiresAt: { gt: now }
+    }
+  });
+  if (unpaid >= MAX_UNPAID_RENTALS_PER_BUYER) {
+    throw new HttpError(
+      409,
+      `Anda masih punya ${unpaid} pesanan yang menunggu pembayaran. Bayar atau batalkan salah satunya sebelum memesan lagi.`
+    );
   }
 }
 
@@ -108,8 +138,10 @@ async function create(auth, user, payload) {
   const rental = await prisma.$transaction(async (tx) => {
     await assertListingCommitment(tx, initial.assetId);
     const availability = await getAvailabilityForRental(payload.availabilityId, tx);
+    await assertTrackingSupply(tx, availability.asset);
     const now = new Date();
     assertAvailabilityCanBeRented(auth, availability, payload.startAt || availability.startAt, now);
+    await assertUnpaidRentalLimit(tx, auth.userId, now);
     const pricing = calculateRentalPricing(availability, payload);
     await assertBookingActors(
       tx,
@@ -123,7 +155,7 @@ async function create(auth, user, payload) {
       availability,
       pricing.bookingStartAt,
       pricing.bookingEndAt,
-      undefined,
+      'Unit pada jadwal ini sudah dipesan orang lain. Pilih waktu lain.',
       pricing.quantity
     );
     const paymentExpiresAt = new Date(
@@ -147,6 +179,10 @@ async function create(auth, user, payload) {
         billableUnits: pricing.billableUnits,
         quantity: pricing.quantity,
         priceAmount: pricing.totalPriceAmount,
+        // The listing deposit per unit, frozen for this booking like its price.
+        depositAmount: new Prisma.Decimal(availability.asset.metadata?.rentalPricing?.depositAmount ?? 0).mul(
+          pricing.quantity
+        ),
         currency: availability.currency,
         notes: payload.notes || null,
         specificationSnapshot: buildOrderSpecificationSnapshot({
@@ -592,6 +628,7 @@ async function complete(id, auth, input = {}) {
   const completedAt = new Date();
   assertCompletionWindow({
     allowEarlyCompletion: isAdmin(auth),
+    scheduledStartAt: existingRental.bookingStartAt,
     scheduledEndAt: existingRental.bookingEndAt,
     now: completedAt,
     subject: 'Rental order'
@@ -626,6 +663,13 @@ async function complete(id, auth, input = {}) {
       throw new HttpError(409, 'Rental is no longer available');
     }
 
+    const depositNote = await refundDeposit(
+      tx,
+      PAYMENT_TARGET_TYPES.RENTAL_ORDER,
+      completedRental,
+      completedAt
+    );
+
     await orderTimelineService.recordStatusChanged(tx, {
       targetType: PAYMENT_TARGET_TYPES.RENTAL_ORDER,
       targetId: completedRental.id,
@@ -635,10 +679,11 @@ async function complete(id, auth, input = {}) {
       toStatus: RENTAL_ORDER_STATUSES.COMPLETED,
       occurredAt: completedAt,
       title: 'Direct rental selesai',
-      message: completionMessage,
+      message: depositNote ? `${completionMessage} ${depositNote}` : completionMessage,
       metadata: {
         reason: isAdmin(auth) ? 'ADMIN_COMPLETION' : 'SELLER_COMPLETION',
-        completionNote
+        completionNote,
+        ...(depositNote ? { depositRefundedAmount: completedRental.depositAmount.toString() } : {})
       }
     });
 
@@ -647,7 +692,7 @@ async function complete(id, auth, input = {}) {
         userId: completedRental.buyerId,
         type: NOTIFICATION_TYPES.RENTAL_COMPLETED,
         title: 'Direct rental selesai',
-        message: completionMessage,
+        message: depositNote ? `${completionMessage} ${depositNote}` : completionMessage,
         referenceType: 'RENTAL_ORDER',
         referenceId: completedRental.id
       },
@@ -661,7 +706,9 @@ async function complete(id, auth, input = {}) {
       }
     ]);
 
-    return completedRental;
+    return depositNote
+      ? tx.rentalOrder.findUnique({ where: { id }, include: rentalInclude })
+      : completedRental;
   });
 
   return serializeRentalOrder(rental);
@@ -681,6 +728,13 @@ async function acknowledge(id, auth, input = {}) {
     if (existing.status !== RENTAL_ORDER_STATUSES.CONFIRMED) {
       throw new HttpError(409, 'Only paid and confirmed rentals can be acknowledged');
     }
+    await assignForReadiness(
+      tx,
+      auth,
+      { targetType: 'RENTAL_ORDER', targetId: id },
+      input.trackingUnitIds,
+      existing
+    );
     if (existing.sellerAcknowledgedAt) return existing;
 
     const acknowledgedAt = new Date();

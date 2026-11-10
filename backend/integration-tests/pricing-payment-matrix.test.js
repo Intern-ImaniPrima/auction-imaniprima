@@ -1,4 +1,5 @@
 const { randomUUID } = require('node:crypto');
+const request = require('supertest');
 const { assertFixtureDatabase } = require('./support/fixture-roles');
 const cases = require('../../quality-fixtures/rental-pricing-cases.json');
 jest.mock('../src/modules/marketplace-config/marketplace-config.service', () => ({
@@ -6,6 +7,8 @@ jest.mock('../src/modules/marketplace-config/marketplace-config.service', () => 
 }));
 const config = require('../src/modules/marketplace-config/marketplace-config.service');
 const prisma = require('../src/config/prisma');
+const app = require('../src/app');
+const { signAccessToken } = require('../src/modules/auth/token.service');
 const rentals = require('../src/modules/rentals/rental.service');
 const payments = require('../src/modules/payments/payment.service');
 const wallets = require('../src/modules/wallets/wallet.service');
@@ -208,6 +211,35 @@ describe('PostgreSQL monetary lifecycle acceptance matrix', () => {
       'hour'
     );
     expect((await book(f)).priceAmount).toBe(2400000);
+  });
+  it.each([
+    { name: 'Nama kategori diperbarui' },
+    { description: 'Keterangan kategori diperbarui' },
+    { trackingEnabled: true }
+  ])('preserves hourly booking, payment and receipt after category PATCH %j', async (patch) => {
+    const f = await fixture('hour', 100000);
+    await prisma.userMfa.create({ data: { userId: f.admin, enabledAt: new Date() } });
+    const session = await prisma.refreshToken.create({
+      data: {
+        userId: f.admin,
+        tokenHash: randomUUID(),
+        expiresAt: new Date(Date.now() + 86400000),
+        mfaVerifiedAt: new Date()
+      }
+    });
+    const response = await request(app)
+      .patch(`/api/v1/categories/${f.category}`)
+      .set('Authorization', `Bearer ${signAccessToken({ id: f.admin }, session.id)}`)
+      .send(patch)
+      .expect(200);
+    expect(response.body.data.durationUnit).toBe('hour');
+    expect((await prisma.category.findUniqueOrThrow({ where: { id: f.category } })).durationUnit).toBe(
+      'hour'
+    );
+    const order = await book(f);
+    expect(order).toMatchObject({ durationUnit: 'hour', billableUnits: 3, priceAmount: 300000 });
+    const receipt = await assertCharge(f, 'RENTAL_ORDER', order, 300000, 'DURATION_RATE', 3);
+    expect(receipt.transaction.pricing).toMatchObject({ durationUnit: 'hour', unitPriceAmount: 100000 });
   });
   it.each(['SELLER_SUSPENDED', 'BUYER_KYC_CHANGED'])(
     'rejects %s at payment with no debit, ledger or payment',

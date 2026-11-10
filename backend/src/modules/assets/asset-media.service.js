@@ -143,7 +143,7 @@ async function upload(assetId, auth, user, file) {
       });
     });
 
-    return serializeAsset(asset);
+    return serializeAsset(asset, auth);
   } catch (error) {
     await cleanupStoredFiles([storedImage.storageUrl, storedImage.thumbnailStorageUrl], {
       assetId,
@@ -202,7 +202,7 @@ async function remove(assetId, mediaId, auth, user) {
     operation: 'DELETE'
   });
 
-  return serializeAsset(result.asset);
+  return serializeAsset(result.asset, auth);
 }
 
 async function reorder(assetId, mediaIds, auth, user) {
@@ -268,7 +268,7 @@ async function reorder(assetId, mediaIds, auth, user) {
     });
   });
 
-  return serializeAsset(asset);
+  return serializeAsset(asset, auth);
 }
 
 module.exports = {

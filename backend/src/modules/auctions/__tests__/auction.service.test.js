@@ -20,6 +20,7 @@ jest.mock('../../../config/prisma', () => ({
   },
   bid: {
     findFirst: jest.fn(),
+    findMany: jest.fn(),
     findUnique: jest.fn(),
     update: jest.fn(),
     updateMany: jest.fn()
@@ -54,6 +55,7 @@ const { SERVICE_REQUEST_STATUSES } = require('../../../constants/service-request
 const marketplaceConfigService = require('../../marketplace-config/marketplace-config.service');
 const auctionService = require('../auction.service');
 
+const losingSellerId = '99999999-9999-4999-8999-999999999999';
 const creatorId = '11111111-1111-4111-8111-111111111111';
 const buyerId = '22222222-2222-4222-8222-222222222222';
 const adminId = '33333333-3333-4333-8333-333333333333';
@@ -1180,6 +1182,7 @@ describe('Auction service', () => {
     prisma.bid.update.mockReturnValue({ ...winningBid, status: BID_STATUSES.WINNING });
     prisma.order.create.mockReturnValue(createdOrder);
     prisma.notification.create.mockResolvedValue({});
+    prisma.bid.findMany.mockResolvedValue([{ bidderId: losingSellerId }]);
 
     const result = await auctionService.selectWinner(auctionId, buyerAuth, bidId);
 
@@ -1241,7 +1244,20 @@ describe('Auction service', () => {
         closedAt: expect.any(Date)
       }
     });
-    expect(prisma.notification.create).toHaveBeenCalledTimes(2);
+    expect(prisma.notification.create).toHaveBeenCalledTimes(3);
+    expect(prisma.bid.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { auctionId, bidderId: { not: creatorId } }
+      })
+    );
+    expect(prisma.notification.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: losingSellerId,
+        type: 'AUCTION_CLOSED',
+        title: 'Penawaran tidak dipilih',
+        referenceId: auctionId
+      })
+    });
     expect(prisma.notification.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         userId: buyerId,
@@ -1306,9 +1322,11 @@ describe('Auction service', () => {
     prisma.auction.findUnique.mockResolvedValue(
       createReverseAuction({
         status: AUCTION_STATUSES.CLOSED,
-        order: {
-          id: '99999999-9999-4999-8999-999999999999'
-        }
+        orders: [
+          {
+            id: '99999999-9999-4999-8999-999999999999'
+          }
+        ]
       })
     );
 

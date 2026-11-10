@@ -278,7 +278,7 @@ describe('PostgreSQL rental subrange booking', () => {
     expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
     expect(results.find((result) => result.status === 'rejected').reason).toMatchObject({
       statusCode: 409,
-      message: 'Availability must be available before rental'
+      message: 'Jadwal ini baru saja dipesan atau diubah seller. Muat ulang kalender lalu pilih waktu lain.'
     });
     expect(
       await prisma.rentalOrder.count({

@@ -1,5 +1,6 @@
 const { successResponse } = require('../../utils/api-response');
 const rentalCatalogService = require('./rental-catalog.service');
+const rentalChangeService = require('./rental-change.service');
 const rentalService = require('./rental.service');
 
 async function create(req, res, next) {
@@ -129,8 +130,42 @@ async function acknowledge(req, res, next) {
   }
 }
 
+async function listChanges(req, res, next) {
+  try {
+    const data = await rentalChangeService.list(req.params.id, req.auth);
+    return successResponse(res, { message: 'Rental change requests retrieved successfully', data });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function proposeChange(req, res, next) {
+  try {
+    const data = await rentalChangeService.propose(req.params.id, req.auth, req.body);
+    return successResponse(res, { statusCode: 201, message: 'Rental change proposed successfully', data });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+function answerChange(action) {
+  return async (req, res, next) => {
+    try {
+      const data = await rentalChangeService[action](req.params.id, req.params.requestId, req.auth, req.body);
+      return successResponse(res, { message: 'Rental change request updated successfully', data });
+    } catch (error) {
+      return next(error);
+    }
+  };
+}
+
 module.exports = {
   acknowledge,
+  acceptChange: answerChange('accept'),
+  listChanges,
+  proposeChange,
+  rejectChange: answerChange('reject'),
+  withdrawChange: answerChange('withdraw'),
   cancel,
   complete,
   create,

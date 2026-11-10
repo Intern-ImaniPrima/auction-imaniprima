@@ -5,7 +5,8 @@ const { ORDER_STATUSES } = require('../../constants/orders');
 const { RENTAL_ORDER_STATUSES } = require('../../constants/rentals');
 const HttpError = require('../../utils/http-error');
 const { isRetryableTransactionError } = require('../../utils/transaction-lock');
-const { assertCanManageAsset, isAdmin } = require('../assets/asset.service');
+const { assertCanManageAsset } = require('../assets/asset.service');
+const { isAdmin } = require('../../utils/authorization');
 const {
   assertSellerEligible,
   resolveMarketplaceCurrency
@@ -16,6 +17,8 @@ const auditLogService = require('../audit-logs/audit-log.service');
 const { assertCalendarEditable, inventoryCalendar } = require('./inventory-capacity');
 const { rethrowCapacityError } = require('../../utils/rental-quantity');
 const { serializeBuffer } = require('./booking-buffer');
+const configService = require('../marketplace-config/marketplace-config.service');
+const { listingReadWhere } = require('../marketplace-config/booking-eligibility.service');
 
 const NON_OVERLAP_STATUSES = [
   AVAILABILITY_STATUSES.AVAILABLE,
@@ -83,10 +86,11 @@ function rethrowAvailabilityConstraintError(error) {
   return rethrowCapacityError(error);
 }
 
-async function getAssetOrThrow(assetId) {
+async function getAssetOrThrow(assetId, auth) {
   const asset = await prisma.asset.findUnique({
     where: {
-      id: assetId
+      id: assetId,
+      ...(auth ? listingReadWhere(auth, await configService.ensureConfig()) : {})
     }
   });
 
@@ -301,7 +305,7 @@ async function blockRange(asset, auth, payload, currency) {
 }
 
 async function list(assetId, auth, query) {
-  const asset = await getAssetOrThrow(assetId);
+  const asset = await getAssetOrThrow(assetId, auth);
   const canViewPrivate = isAdmin(auth) || asset.ownerId === auth.userId;
 
   if (asset.status !== ASSET_STATUSES.ACTIVE && !canViewPrivate) {

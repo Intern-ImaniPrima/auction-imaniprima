@@ -206,6 +206,14 @@ async function assertStockReduction(tx, asset, totalQuantity) {
   ) {
     throw new HttpError(409, 'Stok tidak dapat dikurangi karena masih terikat reservasi aktif.');
   }
+  // Tracking markers stand for physical units, so there can never be more of them than stock.
+  const markers = await tx.trackingUnit.count({ where: { assetId: asset.id, retiredAt: null } });
+  if (markers > totalQuantity) {
+    throw new HttpError(
+      409,
+      `Stok tidak dapat dikurangi di bawah ${markers} unit pelacakan aktif. Pensiunkan unit pelacakan lebih dulu.`
+    );
+  }
 }
 
 async function assertCalendarEditable(tx, availability) {

@@ -8,6 +8,7 @@ const { PAYMENT_TARGET_TYPES } = require('../../constants/payments');
 const logger = require('../../utils/logger');
 const auditLogService = require('../audit-logs/audit-log.service');
 const notificationService = require('../notifications/notification.service');
+const { cancelOrderGroup } = require('../order-groups/order-group-lifecycle');
 const orderTimelineService = require('../order-timeline/order-timeline.service');
 
 let intervalId = null;
@@ -34,6 +35,12 @@ function assertValidRunOptions(now, batchSize, orderIds) {
 }
 
 async function expireOrder(order, now) {
+  if (order.orderGroupId) {
+    // The whole multi-Seller group shares one deadline and expires together.
+    return prisma.$transaction((tx) =>
+      cancelOrderGroup(tx, order.orderGroupId, { reason: 'PAYMENT_EXPIRED', now })
+    );
+  }
   return prisma.$transaction(async (tx) => {
     const statusUpdate = await tx.order.updateMany({
       where: {
@@ -152,6 +159,7 @@ async function expirePendingOrders({
       buyerId: true,
       vendorId: true,
       availabilityId: true,
+      orderGroupId: true,
       paymentExpiresAt: true
     }
   });

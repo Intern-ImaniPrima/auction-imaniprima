@@ -1,7 +1,7 @@
 const prisma = require('../../config/prisma');
 const { AVAILABILITY_STATUSES } = require('../../constants/assets');
 const { assetInclude, serializeAsset } = require('../assets/asset.serializer');
-const { buildAttributeFilterConditions } = require('../assets/asset.service');
+const { buildAttributeFilterConditions } = require('../assets/listing-attribute-filter.service');
 const { serializeAvailability } = require('../availabilities/availability.serializer');
 const configService = require('../marketplace-config/marketplace-config.service');
 const { publicListingWhere } = require('../marketplace-config/booking-eligibility.service');
@@ -67,6 +67,24 @@ async function buildAssetWhere(auth, query) {
   return where;
 }
 
+// Province of the listing address; the address lives in the listing metadata.
+function withProvinces(where, provinceCodes) {
+  if (!provinceCodes?.length) return where;
+  const provinces = {
+    OR: provinceCodes.map((code) => ({ metadata: { path: ['address', 'provinceCode'], equals: code } }))
+  };
+  return { ...where, AND: [...(where.AND || []), provinces] };
+}
+
+function provinceCounts(rows) {
+  const counts = {};
+  for (const { metadata } of rows || []) {
+    const code = metadata?.address?.provinceCode;
+    if (typeof code === 'string') counts[code] = (counts[code] || 0) + 1;
+  }
+  return counts;
+}
+
 function catalogOrderBy(sort) {
   if (sort === 'PRICE_ASC') {
     return [{ _min: { priceAmount: 'asc' } }, { assetId: 'asc' }];
@@ -89,14 +107,16 @@ async function listWithClient(client, auth, query) {
   const page = query.page || 1;
   const limit = query.limit || 6;
   const slotWhere = buildSlotWhere(query);
-  const assetWhere = await buildAssetWhere(auth, query);
+  // Province choices narrow the results; their own counts keep every province of the other filters.
+  const unplacedWhere = await buildAssetWhere(auth, query);
   if (query.bookingStartAt && query.bookingEndAt) {
-    const discoveryWhere = { ...assetWhere };
+    const discoveryWhere = { ...unplacedWhere };
     delete discoveryWhere.categoryId;
     const matching = await matchingInventory(client, discoveryWhere, slotWhere, query);
-    assetWhere.id = { in: matching.assetIds };
+    unplacedWhere.id = { in: matching.assetIds };
     slotWhere.id = { in: matching.slotIds };
   }
+  const assetWhere = withProvinces(unplacedWhere, query.provinceCodes);
   const eligibleAssetWhere = {
     ...assetWhere,
     availabilities: {
@@ -166,6 +186,17 @@ async function listWithClient(client, auth, query) {
       })
     : [];
   const enriched = await inventoryCalendars(client, assets);
+  const provinceRows = await client.asset.findMany({
+    where: { ...unplacedWhere, availabilities: { some: slotWhere } },
+    select: { metadata: true }
+  });
+  // Cheapest rate of every listing that matches the other filters, for the price histogram; the
+  // price choice itself is left out so the Buyer still sees the whole spread.
+  const priceRows = await client.assetAvailability.groupBy({
+    by: ['assetId'],
+    where: { ...slotWhere, priceAmount: { gt: 0 }, asset: assetWhere },
+    _min: { priceAmount: true }
+  });
   const assetsById = new Map(enriched.map((asset) => [asset.id, asset]));
 
   return {
@@ -190,7 +221,9 @@ async function listWithClient(client, auth, query) {
       availableSlotCount,
       verifiedListingCount,
       locationCount: locations.length,
-      categoryCounts: categoryCounts(categories)
+      categoryCounts: categoryCounts(categories),
+      provinceCounts: provinceCounts(provinceRows),
+      listingPrices: (priceRows || []).map((row) => Number(row._min.priceAmount))
     }
   };
 }

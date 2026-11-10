@@ -1,6 +1,9 @@
 const env = require('../config/env');
 const { errorResponse } = require('../utils/api-response');
 const logger = require('../utils/logger');
+const { isRetryableTransactionError } = require('../utils/transaction-lock');
+
+const CONTENTION_MESSAGE = 'Data sedang diproses permintaan lain. Muat ulang lalu coba kembali.';
 
 function resolveMessage(err, statusCode) {
   if (statusCode === 500) {
@@ -19,8 +22,11 @@ function resolveMessage(err, statusCode) {
 }
 
 function errorMiddleware(err, req, res, _next) {
-  const statusCode = err.statusCode || err.status || 500;
-  const message = resolveMessage(err, statusCode);
+  // A deadlock or lock timeout the service did not translate rolled its transaction back whole:
+  // the request is safe to repeat, so answer 409 instead of a 500.
+  const contention = !err.statusCode && !err.status && isRetryableTransactionError(err);
+  const statusCode = contention ? 409 : err.statusCode || err.status || 500;
+  const message = contention ? CONTENTION_MESSAGE : resolveMessage(err, statusCode);
 
   if (env.nodeEnv !== 'test' && statusCode >= 500) {
     logger.error('http_request_failed', {

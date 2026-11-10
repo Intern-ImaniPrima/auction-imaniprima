@@ -1,5 +1,6 @@
 const { serializePeriods } = require('../../utils/quantity-periods');
 const { serializeFulfillmentMode } = require('../bids/reverse-quote');
+const { serializeMarketplaceContact } = require('../../utils/marketplace-contact');
 
 function decimalToNumber(value) {
   if (value === null || value === undefined) {
@@ -7,19 +8,6 @@ function decimalToNumber(value) {
   }
 
   return Number(value);
-}
-
-function serializeBuyerSummary(buyer) {
-  if (!buyer) {
-    return null;
-  }
-
-  return {
-    id: buyer.id,
-    name: buyer.name,
-    email: buyer.email,
-    verificationStatus: buyer.verificationStatus
-  };
 }
 
 function serializeCategory(category) {
@@ -85,7 +73,7 @@ function serializeJobRequestAttributeValue(attributeValue) {
   };
 }
 
-function serializeServiceRequest(serviceRequest) {
+function serializeServiceRequest(serviceRequest, auth) {
   return {
     id: serviceRequest.id,
     buyerId: serviceRequest.buyerId,
@@ -110,7 +98,7 @@ function serializeServiceRequest(serviceRequest) {
     closedAt: serviceRequest.closedAt,
     createdAt: serviceRequest.createdAt,
     updatedAt: serviceRequest.updatedAt,
-    buyer: serializeBuyerSummary(serviceRequest.buyer),
+    buyer: serializeMarketplaceContact(serviceRequest.buyer, auth),
     category: serializeCategory(serviceRequest.category),
     requestedAttributeValues: serviceRequest.requestedAttributeValues
       ? serviceRequest.requestedAttributeValues.map(serializeJobRequestAttributeValue)

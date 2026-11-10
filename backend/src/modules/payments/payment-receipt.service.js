@@ -92,6 +92,14 @@ function createPaymentReceipt({
           durationUnit: target.entity.durationUnit || null,
           billableUnits: target.entity.billableUnits ?? null,
           quantity: target.entity.quantity ?? 1,
+          // Only an order with a deposit lists it; other receipts keep their original shape.
+          ...(Number(target.depositAmount) > 0
+            ? {
+                rentAmount: Number(target.rentAmount ?? amount),
+                depositAmount: Number(target.depositAmount ?? 0),
+                depositPolicy: 'SIMULATED_RETURNED_IN_FULL_ON_COMPLETION'
+              }
+            : {}),
           ...serializePeriods(target.entity.specificationSnapshot?.availability)
         },
         specificationSnapshot: cloneJson(target.entity.specificationSnapshot)

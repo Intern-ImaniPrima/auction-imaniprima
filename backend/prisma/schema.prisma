@@ -26,6 +26,11 @@ enum UserStatus {
   DELETED
 }
 
+enum ListingLocationMode {
+  FIXED
+  MOVING
+}
+
 enum VerificationDocumentType {
   PERSONAL_ID
   COMPANY_LEGAL_DOCUMENT
@@ -162,6 +167,8 @@ enum IdempotencyOperation {
   WALLET_PAYMENT
   PAYMENT_MARK_AS_PAID
   STORAGE_CLEANUP
+  ORDER_GROUP_PAYMENT
+  ORDER_GROUP_MARK_AS_PAID
 }
 
 enum StorageCleanupNamespace {
@@ -220,6 +227,45 @@ enum NotificationType {
   LISTING_APPROVED
   LISTING_REJECTED
   FULFILLMENT_EVIDENCE_ADDED
+  TRACKING_UNIT_CHANGED
+  RENTAL_CHANGE_PROPOSED
+  RENTAL_CHANGE_ANSWERED
+}
+
+enum RentalChangeStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+// A proposed new schedule for a paid rental; the other party accepts or rejects it, and the
+// original order and receipt stand until it is accepted.
+model RentalChangeRequest {
+  id                  String             @id @default(uuid()) @db.Uuid
+  rentalOrderId       String             @map("rental_order_id") @db.Uuid
+  proposedById        String             @map("proposed_by_id") @db.Uuid
+  respondedById       String?            @map("responded_by_id") @db.Uuid
+  status              RentalChangeStatus @default(PENDING)
+  previousStartAt     DateTime           @map("previous_start_at")
+  previousEndAt       DateTime           @map("previous_end_at")
+  previousPriceAmount Decimal            @map("previous_price_amount") @db.Decimal(14, 2)
+  proposedStartAt     DateTime           @map("proposed_start_at")
+  proposedEndAt       DateTime           @map("proposed_end_at")
+  proposedPriceAmount Decimal            @map("proposed_price_amount") @db.Decimal(14, 2)
+  billableUnits       Int                @map("billable_units")
+  note                String?            @db.VarChar(500)
+  responseNote        String?            @map("response_note") @db.VarChar(500)
+  respondedAt         DateTime?          @map("responded_at")
+  createdAt           DateTime           @default(now()) @map("created_at")
+  updatedAt           DateTime           @updatedAt @map("updated_at")
+
+  rentalOrder RentalOrder @relation(fields: [rentalOrderId], references: [id], onDelete: Restrict)
+  proposedBy  User        @relation("RentalChangeProposer", fields: [proposedById], references: [id], onDelete: Restrict)
+  respondedBy User?       @relation("RentalChangeResponder", fields: [respondedById], references: [id], onDelete: Restrict)
+
+  @@index([rentalOrderId, status])
+  @@map("rental_change_requests")
 }
 
 enum NotificationOutboxStatus {
@@ -268,8 +314,13 @@ model User {
   bids                         Bid[]
   ordersAsBuyer                Order[]                  @relation("OrderBuyer")
   ordersAsVendor               Order[]                  @relation("OrderVendor")
+  orderGroupsAsBuyer           OrderGroup[]             @relation("OrderGroupBuyer")
   paymentsAsPayer              Payment[]                @relation("PaymentPayer")
   paymentsMarkedAsPaid         Payment[]                @relation("PaymentMarkedPaidBy")
+  rentalChangesProposed        RentalChangeRequest[]    @relation("RentalChangeProposer")
+  rentalChangesAnswered        RentalChangeRequest[]    @relation("RentalChangeResponder")
+  orderChangesProposed         OrderChangeRequest[]     @relation("OrderChangeProposer")
+  orderChangesAnswered         OrderChangeRequest[]     @relation("OrderChangeResponder")
   rentalOrdersAsBuyer          RentalOrder[]            @relation("RentalBuyer")
   rentalOrdersAsVendor         RentalOrder[]            @relation("RentalVendor")
   serviceRequests              ServiceRequest[]
@@ -541,6 +592,8 @@ model Category {
   slug         String         @unique @db.VarChar(140)
   description  String?        @db.VarChar(1000)
   durationUnit String         @default("day") @map("duration_unit") @db.VarChar(40)
+  // Admin decides which categories describe movable units that Sellers may track.
+  trackingEnabled Boolean    @default(false) @map("tracking_enabled")
   status       CategoryStatus @default(ACTIVE)
   createdAt    DateTime       @default(now()) @map("created_at")
   updatedAt    DateTime       @updatedAt @map("updated_at")
@@ -599,6 +652,7 @@ model CategoryAttribute {
 }
 
 model Asset {
+  trackingUnits TrackingUnit[]
   id            String      @id @default(uuid()) @db.Uuid
   ownerId       String      @map("owner_id") @db.Uuid
   categoryId    String?     @map("category_id") @db.Uuid
@@ -607,6 +661,9 @@ model Asset {
   assetType     AssetType   @map("asset_type")
   status        AssetStatus @default(DRAFT)
   baseLocation  String      @map("base_location") @db.VarChar(180)
+  locationMode      ListingLocationMode @default(FIXED) @map("location_mode")
+  locationLatitude  Decimal? @map("location_latitude") @db.Decimal(9, 6)
+  locationLongitude Decimal? @map("location_longitude") @db.Decimal(9, 6)
   serviceArea   String?     @map("service_area") @db.VarChar(300)
   capacityValue Decimal?    @map("capacity_value") @db.Decimal(12, 2)
   capacityUnit  String?     @map("capacity_unit") @db.VarChar(30)
@@ -747,6 +804,7 @@ model AssetAvailability {
   quantity    Int                @default(1)
   pooledReservation Boolean      @default(false) @map("pooled_reservation")
   quantityPeriods Json?          @map("quantity_periods")
+  supplySnapshot Json?           @map("supply_snapshot")
   bufferBeforeMinutes Int        @default(0) @map("buffer_before_minutes")
   bufferAfterMinutes Int         @default(0) @map("buffer_after_minutes")
   occupiedStartAt DateTime       @default(dbgenerated()) @map("occupied_start_at")
@@ -768,6 +826,8 @@ model AssetAvailability {
 }
 
 model RentalOrder {
+  trackingAssignments TrackingAssignment[]
+  trackingUnits TrackingUnit[]
   id                    String            @id @default(uuid()) @db.Uuid
   buyerId               String            @map("buyer_id") @db.Uuid
   vendorId              String            @map("vendor_id") @db.Uuid
@@ -780,6 +840,9 @@ model RentalOrder {
   billableUnits         Int               @map("billable_units")
   quantity              Int               @default(1)
   priceAmount           Decimal           @map("price_amount") @db.Decimal(14, 2)
+  // Simulated deposit charged with the rent and returned in full on completion.
+  depositAmount         Decimal           @default(0) @map("deposit_amount") @db.Decimal(14, 2)
+  depositRefundedAt     DateTime?         @map("deposit_refunded_at")
   currency              String            @default("IDR") @db.VarChar(3)
   status                RentalOrderStatus @default(PENDING_PAYMENT)
   notes                 String?           @db.VarChar(1000)
@@ -800,6 +863,7 @@ model RentalOrder {
   payment             Payment?
   timeline            OrderTimelineEvent[]
   fulfillmentEvidence FulfillmentEvidence[]
+  changeRequests      RentalChangeRequest[]
 
   @@index([buyerId])
   @@index([vendorId])
@@ -852,6 +916,7 @@ model ServiceRequest {
   requestedAttributeValues JobRequestAttributeValue[]
   auctions                 Auction[]
   orders                   Order[]
+  orderGroups              OrderGroup[]
 
   @@index([buyerId])
   @@index([categoryId])
@@ -912,7 +977,9 @@ model Auction {
   availability   AssetAvailability? @relation(fields: [availabilityId], references: [id], onDelete: Restrict)
   serviceRequest ServiceRequest?    @relation(fields: [serviceRequestId], references: [id], onDelete: Restrict)
   bids           Bid[]
-  order          Order?
+  // A single-Seller award has one order; a multi-Seller award has one group with an order per Seller.
+  orders         Order[]
+  orderGroup     OrderGroup?
 
   @@index([creatorId])
   @@index([assetId])
@@ -961,9 +1028,13 @@ model Bid {
 }
 
 model Order {
+  trackingAssignments TrackingAssignment[]
+  trackingUnits TrackingUnit[]
   id                    String      @id @default(uuid()) @db.Uuid
   orderType             OrderType   @map("order_type")
-  auctionId             String      @unique @map("auction_id") @db.Uuid
+  auctionId             String      @map("auction_id") @db.Uuid
+  // Set only for a Seller's share of a multi-Seller award; paid, cancelled and expired as one group.
+  orderGroupId          String?     @map("order_group_id") @db.Uuid
   winningBidId          String      @unique @map("winning_bid_id") @db.Uuid
   buyerId               String      @map("buyer_id") @db.Uuid
   vendorId              String      @map("vendor_id") @db.Uuid
@@ -977,6 +1048,9 @@ model Order {
   billableUnits         Int         @map("billable_units")
   quantity              Int         @default(1)
   amount                Decimal     @db.Decimal(14, 2)
+  // Simulated deposit frozen from the Seller's offer; charged with the price, returned on completion.
+  depositAmount         Decimal     @default(0) @map("deposit_amount") @db.Decimal(14, 2)
+  depositRefundedAt     DateTime?   @map("deposit_refunded_at")
   currency              String      @default("IDR") @db.VarChar(3)
   status                OrderStatus @default(PENDING_PAYMENT)
   notes                 String?     @db.VarChar(1000)
@@ -991,6 +1065,7 @@ model Order {
   updatedAt             DateTime    @updatedAt @map("updated_at")
 
   auction             Auction               @relation(fields: [auctionId], references: [id], onDelete: Restrict)
+  orderGroup          OrderGroup?           @relation(fields: [orderGroupId], references: [id], onDelete: Restrict)
   winningBid          Bid                   @relation(fields: [winningBidId], references: [id], onDelete: Restrict)
   buyer               User                  @relation("OrderBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
   vendor              User                  @relation("OrderVendor", fields: [vendorId], references: [id], onDelete: Restrict)
@@ -1000,8 +1075,11 @@ model Order {
   payment             Payment?
   timeline            OrderTimelineEvent[]
   fulfillmentEvidence FulfillmentEvidence[]
+  changeRequests      OrderChangeRequest[]
 
   @@index([orderType])
+  @@index([auctionId])
+  @@index([orderGroupId])
   @@index([buyerId])
   @@index([vendorId])
   @@index([assetId])
@@ -1012,6 +1090,109 @@ model Order {
   @@index([status, paymentExpiresAt])
   @@index([createdAt])
   @@map("orders")
+}
+
+// A proposed new schedule and package price for a paid Reverse order; the other party accepts or
+// rejects it, and the original order and receipt stand until it is accepted.
+model OrderChangeRequest {
+  id              String             @id @default(uuid()) @db.Uuid
+  orderId         String             @map("order_id") @db.Uuid
+  proposedById    String             @map("proposed_by_id") @db.Uuid
+  respondedById   String?            @map("responded_by_id") @db.Uuid
+  status          RentalChangeStatus @default(PENDING)
+  previousStartAt DateTime           @map("previous_start_at")
+  previousEndAt   DateTime           @map("previous_end_at")
+  previousAmount  Decimal            @map("previous_amount") @db.Decimal(14, 2)
+  proposedStartAt DateTime           @map("proposed_start_at")
+  proposedEndAt   DateTime           @map("proposed_end_at")
+  proposedAmount  Decimal            @map("proposed_amount") @db.Decimal(14, 2)
+  note            String?            @db.VarChar(500)
+  responseNote    String?            @map("response_note") @db.VarChar(500)
+  respondedAt     DateTime?          @map("responded_at")
+  createdAt       DateTime           @default(now()) @map("created_at")
+  updatedAt       DateTime           @updatedAt @map("updated_at")
+
+  order       Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  proposedBy  User  @relation("OrderChangeProposer", fields: [proposedById], references: [id], onDelete: Restrict)
+  respondedBy User? @relation("OrderChangeResponder", fields: [respondedById], references: [id], onDelete: Restrict)
+
+  @@index([orderId, status])
+  @@map("order_change_requests")
+}
+
+// One Buyer checkout for every Seller chosen in a multi-Seller allocation. The partial unique index
+// orders_single_award_auction_key keeps one order per auction outside a group.
+model OrderGroup {
+  id               String      @id @default(uuid()) @db.Uuid
+  auctionId        String      @unique @map("auction_id") @db.Uuid
+  serviceRequestId String      @map("service_request_id") @db.Uuid
+  buyerId          String      @map("buyer_id") @db.Uuid
+  status           OrderStatus @default(PENDING_PAYMENT)
+  totalAmount      Decimal     @map("total_amount") @db.Decimal(14, 2)
+  currency         String      @default("IDR") @db.VarChar(3)
+  bookingStartAt   DateTime    @map("booking_start_at")
+  bookingEndAt     DateTime    @map("booking_end_at")
+  paymentExpiresAt DateTime    @map("payment_expires_at")
+  confirmedAt      DateTime?   @map("confirmed_at")
+  cancelledAt      DateTime?   @map("cancelled_at")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+
+  auction        Auction        @relation(fields: [auctionId], references: [id], onDelete: Restrict)
+  serviceRequest ServiceRequest @relation(fields: [serviceRequestId], references: [id], onDelete: Restrict)
+  buyer          User           @relation("OrderGroupBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+  orders         Order[]
+
+  @@index([buyerId])
+  @@index([serviceRequestId])
+  @@index([status, paymentExpiresAt])
+  @@map("order_groups")
+}
+
+model TrackingUnit {
+  assignments      TrackingAssignment[]
+  id               String    @id @default(uuid()) @db.Uuid
+  assetId          String    @map("asset_id") @db.Uuid
+  label            String    @db.VarChar(120)
+  source           String    @default("SIMULATED") @db.VarChar(20)
+  routeCoordinates Json      @map("route_coordinates")
+  durationSeconds  Int       @map("duration_seconds")
+  startedAt        DateTime  @map("started_at")
+  pausedAt         DateTime? @map("paused_at")
+  catalogVisible   Boolean   @default(false) @map("catalog_visible")
+  retiredAt        DateTime? @map("retired_at")
+  orderId          String?   @map("order_id") @db.Uuid
+  rentalOrderId    String?   @map("rental_order_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  asset       Asset        @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  order       Order?       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  rentalOrder RentalOrder? @relation(fields: [rentalOrderId], references: [id], onDelete: Restrict)
+
+  @@index([assetId])
+  @@index([orderId])
+  @@index([rentalOrderId])
+  @@index([catalogVisible, retiredAt])
+  @@map("tracking_units")
+}
+
+model TrackingAssignment {
+  id            String   @id @default(uuid()) @db.Uuid
+  unitId        String   @map("unit_id") @db.Uuid
+  orderId       String?  @map("order_id") @db.Uuid
+  rentalOrderId String?  @map("rental_order_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  unit        TrackingUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  order       Order?       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  rentalOrder RentalOrder? @relation(fields: [rentalOrderId], references: [id], onDelete: Cascade)
+
+  @@unique([unitId, orderId])
+  @@unique([unitId, rentalOrderId])
+  @@index([orderId])
+  @@index([rentalOrderId])
+  @@map("tracking_assignments")
 }
 
 model OrderTimelineEvent {

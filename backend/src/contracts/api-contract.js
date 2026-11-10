@@ -82,6 +82,60 @@ function defineGroup(config, rows) {
 }
 
 const API_ENDPOINTS = Object.freeze([
+  ...defineGroup({ basePath: '/tracking', tag: 'Simulated fleet tracking', phase: PHASES.SUPPORTING }, [
+    ['GET', '/catalog', 'listApproximateTracking', 'Read opt-in approximate simulated positions'],
+    ['GET', '/me', 'listOwnTracking', 'Read owned simulated tracking units and future assignments', SELLER],
+    ['GET', '/admin', 'listAdminTracking', 'Read simulated units as admin', ADMIN],
+    [
+      'GET',
+      '/orders/:targetType/:targetId/assignments',
+      'listOrderAssignedTracking',
+      'Read assigned unit names and history for the assigned Seller without coordinates',
+      { ...SELLER, ...RESOURCE }
+    ],
+    [
+      'GET',
+      '/orders/:targetType/:targetId/units',
+      'listOrderTrackingCandidates',
+      'Read interval-eligible units for the assigned Seller without coordinates',
+      { ...SELLER, ...RESOURCE }
+    ],
+    [
+      'POST',
+      '/units',
+      'createTrackingUnit',
+      'Create an owned simulated tracking unit',
+      { ...SELLER, ...RESOURCE }
+    ],
+    [
+      'PATCH',
+      '/units/:id',
+      'updateTrackingUnit',
+      'Pause motion or control catalog visibility',
+      { ...SELLER, ...RESOURCE }
+    ],
+    [
+      'DELETE',
+      '/units/:id',
+      'retireTrackingUnit',
+      'Retire an unused owned tracking unit',
+      { ...SELLER, ...RESOURCE }
+    ],
+    [
+      'PUT',
+      '/units/:id/assignment',
+      'assignTrackingUnit',
+      'Assign a named unit to a paid matching order',
+      { ...SELLER, ...RESOURCE }
+    ],
+    [
+      'GET',
+      '/orders/:targetType/:targetId',
+      'readOrderTracking',
+      'Read simulated positions within an authorized booking interval',
+      RESOURCE
+    ]
+  ]),
   ...defineGroup(
     {
       basePath: '/inventory-pools',
@@ -294,6 +348,13 @@ const API_ENDPOINTS = Object.freeze([
         }
       ],
       [
+        'POST',
+        '/:id/allocations',
+        'confirmReverseAllocation',
+        'Award a multi-Seller allocation as one group awaiting a single payment',
+        { roles: [ROLES.BUYER], authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }
+      ],
+      [
         'PATCH',
         '/:id/select-winner',
         'selectReverseAuctionWinner',
@@ -448,6 +509,30 @@ const API_ENDPOINTS = Object.freeze([
     ['PATCH', '/read-all', 'markAllNotificationsRead', 'Mark all current account notifications as read'],
     ['PATCH', '/:id/read', 'markNotificationRead', 'Mark a notification as read', RESOURCE]
   ]),
+  ...defineGroup({ basePath: '/order-groups', tag: 'Auction Orders' }, [
+    ['GET', '/:id', 'getOrderGroup', 'Get a multi-Seller order group', BUYER_OR_ADMIN_RESOURCE],
+    [
+      'POST',
+      '/:id/payments',
+      'payOrderGroup',
+      'Pay every order in a multi-Seller group with one simulated wallet debit',
+      { ...BUYER, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY, idempotencyRequired: true }
+    ],
+    [
+      'POST',
+      '/:id/mark-as-paid',
+      'markOrderGroupPaid',
+      'Mark every order in a multi-Seller group as paid',
+      { ...ADMIN, idempotencyRequired: true }
+    ],
+    [
+      'PATCH',
+      '/:id/cancel',
+      'cancelOrderGroup',
+      'Cancel an unpaid multi-Seller group and release every reservation',
+      BUYER_OR_ADMIN_RESOURCE
+    ]
+  ]),
   ...defineGroup({ basePath: '/orders', tag: 'Auction Orders' }, [
     [
       'GET',
@@ -482,6 +567,41 @@ const API_ENDPOINTS = Object.freeze([
       'removeAuctionOrderEvidence',
       'Remove auction order fulfillment evidence before completion',
       { ...SELLER_OR_ADMIN, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }
+    ],
+    [
+      'GET',
+      '/:id/change-requests',
+      'listAuctionOrderChangeRequests',
+      'List schedule change requests for a Reverse order',
+      RESOURCE
+    ],
+    [
+      'POST',
+      '/:id/change-requests',
+      'proposeAuctionOrderChange',
+      'Buyer or seller proposes a new schedule and package price for a paid Reverse order before it starts',
+      { ...BUYER_OR_SELLER, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }
+    ],
+    [
+      'PATCH',
+      '/:id/change-requests/:requestId/accept',
+      'acceptAuctionOrderChange',
+      'The other party accepts; the reservation moves and the price difference is settled atomically',
+      { ...BUYER_OR_SELLER, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }
+    ],
+    [
+      'PATCH',
+      '/:id/change-requests/:requestId/reject',
+      'rejectAuctionOrderChange',
+      'The other party rejects a schedule change; the original order stays',
+      { ...BUYER_OR_SELLER, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }
+    ],
+    [
+      'PATCH',
+      '/:id/change-requests/:requestId/withdraw',
+      'withdrawAuctionOrderChange',
+      'The proposer withdraws a pending schedule change',
+      { ...BUYER_OR_SELLER, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }
     ],
     ['GET', '/:id/timeline', 'listAuctionOrderTimeline', 'List an auction order timeline', RESOURCE],
     ['GET', '/:id', 'getAuctionOrder', 'Get an auction order', RESOURCE],
@@ -564,6 +684,41 @@ const API_ENDPOINTS = Object.freeze([
       'removeRentalEvidence',
       'Remove rental fulfillment evidence before completion',
       { ...SELLER_OR_ADMIN, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }
+    ],
+    [
+      'GET',
+      '/:id/change-requests',
+      'listRentalChangeRequests',
+      'List schedule change requests for a rental booking',
+      RESOURCE
+    ],
+    [
+      'POST',
+      '/:id/change-requests',
+      'proposeRentalChange',
+      'Buyer or seller proposes a new schedule for a paid rental before it starts; the order is unchanged until the other party accepts',
+      { ...BUYER_OR_SELLER, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }
+    ],
+    [
+      'PATCH',
+      '/:id/change-requests/:requestId/accept',
+      'acceptRentalChange',
+      'The other party accepts a schedule change; the reservation moves and the price difference is settled atomically',
+      { ...BUYER_OR_SELLER, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }
+    ],
+    [
+      'PATCH',
+      '/:id/change-requests/:requestId/reject',
+      'rejectRentalChange',
+      'The other party rejects a schedule change; the original order stays',
+      { ...BUYER_OR_SELLER, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }
+    ],
+    [
+      'PATCH',
+      '/:id/change-requests/:requestId/withdraw',
+      'withdrawRentalChange',
+      'The proposer withdraws a pending schedule change',
+      { ...BUYER_OR_SELLER, authorization: AUTHORIZATION.ROLE_AND_RESOURCE_POLICY }
     ],
     ['GET', '/:id/timeline', 'listRentalTimeline', 'List a rental booking timeline', RESOURCE],
     ['GET', '/:id', 'getRentalBooking', 'Get a rental booking', RESOURCE],

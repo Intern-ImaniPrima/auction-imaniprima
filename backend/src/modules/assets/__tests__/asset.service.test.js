@@ -1,4 +1,5 @@
 jest.mock('../../../config/prisma', () => ({
+  $queryRaw: jest.fn(),
   $transaction: jest.fn(),
   asset: {
     count: jest.fn(),
@@ -19,6 +20,12 @@ jest.mock('../../../config/prisma', () => ({
     deleteMany: jest.fn(),
     findMany: jest.fn(),
     upsert: jest.fn()
+  },
+  order: {
+    count: jest.fn()
+  },
+  rentalOrder: {
+    count: jest.fn()
   }
 }));
 
@@ -633,6 +640,7 @@ describe('Asset service', () => {
   it('submits a draft listing for approval when approval is required', async () => {
     prisma.asset.findUnique
       .mockResolvedValueOnce(createAsset({ status: ASSET_STATUSES.DRAFT }))
+      .mockResolvedValueOnce(createAsset({ status: ASSET_STATUSES.DRAFT }))
       .mockResolvedValueOnce(
         createAsset({
           status: ASSET_STATUSES.PENDING_APPROVAL,
@@ -685,6 +693,7 @@ describe('Asset service', () => {
       sellerKybRequired: true
     });
     prisma.asset.findUnique
+      .mockResolvedValueOnce(createAsset({ status: ASSET_STATUSES.DRAFT }))
       .mockResolvedValueOnce(createAsset({ status: ASSET_STATUSES.DRAFT }))
       .mockResolvedValueOnce(createAsset({ status: ASSET_STATUSES.ACTIVE }));
     prisma.asset.updateMany.mockResolvedValue({ count: 1 });
@@ -829,5 +838,23 @@ describe('Asset service', () => {
       }
     });
     expect(result.status).toBe(ASSET_STATUSES.INACTIVE);
+  });
+
+  describe('archive', () => {
+    it('keeps a listing that still has unfinished orders', async () => {
+      prisma.asset.findUnique.mockResolvedValue({ id: assetId, ownerId, status: ASSET_STATUSES.ACTIVE });
+      prisma.rentalOrder.count.mockResolvedValue(1);
+      prisma.order.count.mockResolvedValue(1);
+
+      await expect(assetService.archive(assetId, vendorAuth)).rejects.toMatchObject({
+        statusCode: 409,
+        message: expect.stringContaining('masih punya 2 pesanan yang berjalan')
+      });
+      expect(prisma.asset.update).not.toHaveBeenCalled();
+      expect(prisma.$queryRaw).toHaveBeenCalled();
+      expect(prisma.rentalOrder.count).toHaveBeenCalledWith({
+        where: { assetId, status: { in: ['PENDING_PAYMENT', 'CONFIRMED'] } }
+      });
+    });
   });
 });

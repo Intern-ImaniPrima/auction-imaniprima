@@ -494,7 +494,7 @@ describe('PostgreSQL bid concurrency', () => {
         id: fixture.auctionId
       }
     });
-    const order = await prisma.order.findUnique({
+    const order = await prisma.order.findFirst({
       where: {
         auctionId: fixture.auctionId
       }

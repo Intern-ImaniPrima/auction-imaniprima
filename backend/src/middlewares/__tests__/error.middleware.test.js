@@ -49,4 +49,26 @@ describe('Error middleware', () => {
       requestId: 'request-456'
     });
   });
+
+  it('answers a database deadlock the service did not translate with a retryable 409', () => {
+    const res = createResponse();
+    const deadlock = Object.assign(new Error('Raw query failed. Code: `40P01`. deadlock detected'), {
+      code: 'P2010',
+      meta: { code: '40P01' }
+    });
+
+    errorMiddleware(
+      deadlock,
+      { id: 'request-789', method: 'POST', originalUrl: '/api/v1/rentals' },
+      res,
+      jest.fn()
+    );
+
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json).toHaveBeenCalledWith({
+      success: false,
+      message: 'Data sedang diproses permintaan lain. Muat ulang lalu coba kembali.',
+      requestId: 'request-789'
+    });
+  });
 });

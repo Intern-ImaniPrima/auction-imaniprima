@@ -93,6 +93,8 @@ describe('API contract', () => {
   it('requires idempotency for every protected mutation', () => {
     const requiredEndpoints = [
       'POST /api/v1/admin/dashboard/operations/storage/cleanup',
+      'POST /api/v1/order-groups/:id/mark-as-paid',
+      'POST /api/v1/order-groups/:id/payments',
       'POST /api/v1/payments',
       'POST /api/v1/payments/mark-as-paid',
       'POST /api/v1/wallet/top-ups'

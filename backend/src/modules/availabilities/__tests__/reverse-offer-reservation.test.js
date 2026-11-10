@@ -70,11 +70,19 @@ describe('Reverse bid reservation at award', () => {
         startAt: new Date('2099-10-14T02:00:00Z'),
         endAt: new Date('2099-10-15T05:00:00Z'),
         operatingHours: hours,
+        currency: 'IDR',
         updatedAt: startAt
       }
     ]);
     const result = await reserveReverseOfferRange(tx, asset, startAt, endAt, 'IDR');
     expect(result.operatingHours).toEqual(hours);
+    expect(result.supplySnapshot).toEqual([
+      expect.objectContaining({
+        startAt: startAt.toISOString(),
+        endAt: '2099-10-15T05:00:00.000Z',
+        currency: 'IDR'
+      })
+    ]);
     expect(tx.assetAvailability.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ data: { status: 'CANCELLED' } })
     );

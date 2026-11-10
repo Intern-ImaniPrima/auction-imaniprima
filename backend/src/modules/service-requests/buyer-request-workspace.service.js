@@ -14,8 +14,8 @@ function statusGroupWhere(statusGroup) {
     return {
       auctions: {
         some: {
-          order: {
-            isNot: null
+          orders: {
+            some: {}
           }
         }
       }
@@ -74,8 +74,8 @@ async function list(auth, query) {
         ...ownerWhere,
         auctions: {
           some: {
-            order: {
-              isNot: null
+            orders: {
+              some: {}
             }
           }
         }
@@ -90,7 +90,7 @@ async function list(auth, query) {
   const cancelled = statusCount(groupedStatuses, SERVICE_REQUEST_STATUSES.CANCELLED);
 
   return {
-    items: requests.map(serializeServiceRequest),
+    items: requests.map((request) => serializeServiceRequest(request, auth)),
     meta: {
       page,
       limit,

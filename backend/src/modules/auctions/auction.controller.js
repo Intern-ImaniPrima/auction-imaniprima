@@ -2,12 +2,27 @@ const { successResponse } = require('../../utils/api-response');
 const auctionService = require('./auction.service');
 const sellerOpportunityService = require('./seller-opportunity.service');
 const allocationService = require('./auction-allocation.service');
+const orderGroupService = require('../order-groups/order-group.service');
 
 async function previewAllocation(req, res, next) {
   try {
     const data = await allocationService.preview(req.params.id, req.auth, req.body);
     return successResponse(res, {
       message: 'Pratinjau alokasi berhasil dihitung. Belum ada pesanan atau pembayaran.',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function confirmAllocation(req, res, next) {
+  try {
+    const { orderGroupId } = await allocationService.confirm(req.params.id, req.auth, req.body);
+    const data = await orderGroupService.getById(orderGroupId, req.auth);
+    return successResponse(res, {
+      statusCode: 201,
+      message: 'Alokasi dikonfirmasi. Bayar seluruh kelompok sekaligus sebelum batas waktu.',
       data
     });
   } catch (error) {
@@ -147,6 +162,7 @@ async function selectWinner(req, res, next) {
 }
 
 module.exports = {
+  confirmAllocation,
   previewAllocation,
   cancel,
   close,

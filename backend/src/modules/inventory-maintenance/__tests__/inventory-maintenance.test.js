@@ -96,7 +96,8 @@ describe('partial inventory maintenance contracts and capacity', () => {
       assetAvailability: {
         findMany: jest.fn().mockResolvedValue([{ startAt: at(11), endAt: at(14), quantity: 5 }])
       },
-      inventoryMaintenance: { findMany: jest.fn().mockResolvedValue([reduction]) }
+      inventoryMaintenance: { findMany: jest.fn().mockResolvedValue([reduction]) },
+      trackingUnit: { count: jest.fn().mockResolvedValue(0) }
     };
     await expect(assertStockReduction(client, { id: 'asset' }, 6)).rejects.toMatchObject({ statusCode: 409 });
     await expect(assertStockReduction(client, { id: 'asset' }, 7)).resolves.toBeUndefined();

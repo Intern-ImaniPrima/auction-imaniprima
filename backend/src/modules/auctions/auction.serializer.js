@@ -3,6 +3,8 @@ const {
   serviceRequestInclude
 } = require('../service-requests/service-request.serializer');
 const { specificationListingInclude } = require('../orders/order-specification.service');
+const { canViewPrivateData } = require('../../utils/authorization');
+const { serializeMarketplaceContact } = require('../../utils/marketplace-contact');
 
 function decimalToNumber(value) {
   if (value === null || value === undefined) {
@@ -45,29 +47,8 @@ function serializeAvailabilitySummary(availability) {
   };
 }
 
-function serializeCreatorSummary(creator) {
-  if (!creator) {
-    return null;
-  }
-
-  return {
-    id: creator.id,
-    name: creator.name,
-    email: creator.email,
-    verificationStatus: creator.verificationStatus
-  };
-}
-
-function serializeServiceRequestSummary(serviceRequest) {
-  if (!serviceRequest) {
-    return null;
-  }
-
-  return serializeServiceRequest(serviceRequest);
-}
-
-function serializeOrderSummary(order) {
-  if (!order) {
+function serializeOrderSummary(order, auth) {
+  if (!order || !(canViewPrivateData(auth, order.buyerId) || canViewPrivateData(auth, order.vendorId))) {
     return null;
   }
 
@@ -85,7 +66,40 @@ function serializeOrderSummary(order) {
   };
 }
 
-function serializeAuction(auction) {
+// The order a viewer may open from the auction: the single award, or a Seller's own share of a
+// multi-Seller award. The Buyer of a group opens the group instead.
+function visibleOrder(auction, auth) {
+  const orders = auction.orders || [];
+  const single = orders.find((order) => !order.orderGroupId);
+  if (single) return single;
+  return orders.find((order) => order.vendorId === auth?.userId) || null;
+}
+
+function serializeOrderGroupSummary(group, auth) {
+  if (!group) return null;
+  if (canViewPrivateData(auth, group.buyerId)) {
+    return {
+      id: group.id,
+      status: group.status,
+      totalAmount: decimalToNumber(group.totalAmount),
+      // totalAmount is the rent only (it is checked against the budget); deposits are charged too.
+      depositAmount: (group.orders || []).reduce(
+        (sum, order) => sum + (decimalToNumber(order.depositAmount) || 0),
+        0
+      ),
+      currency: group.currency,
+      paymentExpiresAt: group.paymentExpiresAt,
+      orders: (group.orders || []).map((order) => serializeOrderSummary(order, auth))
+    };
+  }
+  // A chosen Seller learns that the award is shared, never the other Sellers' prices.
+  if ((group.orders || []).some((order) => order.vendorId === auth?.userId)) {
+    return { id: group.id, status: group.status, paymentExpiresAt: group.paymentExpiresAt };
+  }
+  return null;
+}
+
+function serializeAuction(auction, auth) {
   return {
     id: auction.id,
     creatorId: auction.creatorId,
@@ -109,9 +123,13 @@ function serializeAuction(auction) {
     updatedAt: auction.updatedAt,
     asset: serializeAssetSummary(auction.asset),
     availability: serializeAvailabilitySummary(auction.availability),
-    serviceRequest: serializeServiceRequestSummary(auction.serviceRequest),
-    order: serializeOrderSummary(auction.order),
-    creator: serializeCreatorSummary(auction.creator)
+    serviceRequest: auction.serviceRequest ? serializeServiceRequest(auction.serviceRequest, auth) : null,
+    order: serializeOrderSummary(visibleOrder(auction, auth), auth),
+    orderGroup: serializeOrderGroupSummary(
+      auction.orderGroup && { ...auction.orderGroup, orders: auction.orders },
+      auth
+    ),
+    creator: serializeMarketplaceContact(auction.creator, auth)
   };
 }
 
@@ -123,7 +141,8 @@ const auctionInclude = {
   serviceRequest: {
     include: serviceRequestInclude
   },
-  order: true,
+  orders: true,
+  orderGroup: true,
   creator: {
     select: {
       id: true,

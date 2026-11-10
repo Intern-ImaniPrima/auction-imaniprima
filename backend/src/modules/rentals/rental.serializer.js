@@ -5,6 +5,8 @@ const {
 const { serializeAssetMedia } = require('../assets/asset.serializer');
 const { serializeBuffer } = require('../availabilities/booking-buffer');
 const { serializePeriods } = require('../../utils/quantity-periods');
+const { LOCATION_MODES } = require('../assets/listing-location');
+const { orderTrackingMode } = require('../tracking/tracking-policy');
 const {
   fulfillmentEvidenceInclude,
   serializeFulfillmentEvidence
@@ -47,6 +49,8 @@ function serializeAssetSummary(asset) {
     assetType: asset.assetType,
     status: asset.status,
     baseLocation: asset.baseLocation,
+    locationMode: asset.locationMode || LOCATION_MODES.FIXED,
+    trackingEnabled: asset.locationMode === LOCATION_MODES.MOVING && asset.category?.trackingEnabled === true,
     serviceArea: asset.serviceArea,
     capacityValue: decimalToNumber(asset.capacityValue),
     capacityUnit: asset.capacityUnit,
@@ -89,8 +93,10 @@ function serializeAvailabilitySummary(availability) {
 }
 
 function serializeAvailableSlot(availability) {
+  const result = serializeAvailabilitySummary(availability);
+  if (result.asset?.owner) result.asset.owner.email = null;
   return {
-    ...serializeAvailabilitySummary(availability),
+    ...result,
     createdAt: availability.createdAt,
     updatedAt: availability.updatedAt
   };
@@ -98,6 +104,7 @@ function serializeAvailableSlot(availability) {
 
 function serializeRentalOrder(rental) {
   return {
+    trackingMode: orderTrackingMode(rental),
     id: rental.id,
     buyerId: rental.buyerId,
     vendorId: rental.vendorId,
@@ -110,6 +117,8 @@ function serializeRentalOrder(rental) {
     billableUnits: rental.billableUnits,
     quantity: rental.quantity ?? 1,
     priceAmount: decimalToNumber(rental.priceAmount),
+    depositAmount: decimalToNumber(rental.depositAmount) ?? 0,
+    depositRefundedAt: rental.depositRefundedAt ?? null,
     currency: rental.currency,
     status: rental.status,
     notes: rental.notes,

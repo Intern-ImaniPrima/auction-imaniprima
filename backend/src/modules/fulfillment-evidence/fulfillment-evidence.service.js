@@ -12,7 +12,7 @@ const {
 } = require('../../utils/file-storage');
 const HttpError = require('../../utils/http-error');
 const logger = require('../../utils/logger');
-const { isAdmin } = require('../assets/asset.service');
+const { isAdmin } = require('../../utils/authorization');
 const notificationService = require('../notifications/notification.service');
 const orderTimelineService = require('../order-timeline/order-timeline.service');
 const { serializeFulfillmentEvidence } = require('./fulfillment-evidence.serializer');

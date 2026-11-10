@@ -1,5 +1,7 @@
 const { hasBuffer, bufferPolicy } = require('../availabilities/booking-buffer');
 const { serializePeriods } = require('../../utils/quantity-periods');
+const { serializeListingLocation } = require('../assets/listing-location');
+const { trackingMode } = require('../tracking/tracking-policy');
 
 function decimalToNumber(value) {
   if (value === null || value === undefined) {
@@ -88,6 +90,8 @@ function serializeListing(listing) {
     assetType: listing.assetType,
     status: listing.status,
     baseLocation: listing.baseLocation,
+    ...serializeListingLocation(listing, true),
+    trackingMode: trackingMode(listing),
     serviceArea: listing.serviceArea || null,
     capacityValue: decimalToNumber(listing.capacityValue),
     capacityUnit: listing.capacityUnit || null,

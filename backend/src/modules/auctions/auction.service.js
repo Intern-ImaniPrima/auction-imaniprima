@@ -1,4 +1,5 @@
 const prisma = require('../../config/prisma');
+const { assertTrackingSupply } = require('../tracking/tracking-policy');
 const { quantityOf, assertRequestedQuantity } = require('../../utils/rental-quantity');
 const { assertRequestCategory } = require('../service-requests/service-request-category.service');
 const {
@@ -15,7 +16,6 @@ const {
 } = require('../../constants/auctions');
 const { BID_STATUSES } = require('../../constants/bids');
 const { DURATION_UNITS } = require('../../constants/duration-units');
-const { ATTRIBUTE_VALUE_TYPES } = require('../../constants/marketplace');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const { ORDER_STATUSES, ORDER_TYPES } = require('../../constants/orders');
 const { ORDER_TIMELINE_EVENT_TYPES } = require('../../constants/order-timeline');
@@ -23,7 +23,12 @@ const { PAYMENT_TARGET_TYPES } = require('../../constants/payments');
 const { SERVICE_REQUEST_STATUSES } = require('../../constants/service-requests');
 const HttpError = require('../../utils/http-error');
 const { withAuctionLock } = require('../../utils/transaction-lock');
-const { assertCanManageAsset, isAdmin } = require('../assets/asset.service');
+const { assertCanManageAsset } = require('../assets/asset.service');
+const { isAdmin } = require('../../utils/authorization');
+const {
+  buildRequestedAttributeFilterConditions,
+  applyServiceRequestFilters
+} = require('./auction-attribute-filter.service');
 const { reserveReverseOfferRange } = require('../availabilities/availability-reservation.service');
 const { offerPeriods, normalizePeriods } = require('../../utils/quantity-periods');
 const {
@@ -34,6 +39,7 @@ const {
 } = require('../marketplace-config/marketplace-policy.service');
 const notificationService = require('../notifications/notification.service');
 const { buildOrderSpecificationSnapshot } = require('../orders/order-specification.service');
+const { offerDeposit } = require('../bids/reverse-offer');
 const { auctionInclude, serializeAuction } = require('./auction.serializer');
 
 const MINUTE_IN_MS = 60 * 1000;
@@ -121,6 +127,7 @@ function buildOrderData(
     billableUnits: 1,
     quantity: quantityOf(winningBid.quantity),
     amount: winningBid.amount,
+    depositAmount: isForwardAuction ? 0 : offerDeposit(winningBid, quantityOf(winningBid.quantity)),
     currency: winningBid.currency,
     paymentExpiresAt
   };
@@ -171,191 +178,6 @@ function assertAuctionMatchesSourceSchedule(auctionType, payload, source) {
   }
 
   assertReverseAuctionBeforeService(payload, source.startAt);
-}
-
-function isMissingValue(value) {
-  return value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
-}
-
-function normalizeText(value) {
-  if (value === null || value === undefined) {
-    return null;
-  }
-
-  if (typeof value === 'string') {
-    return value.trim().slice(0, 500);
-  }
-
-  return JSON.stringify(value).slice(0, 500);
-}
-
-function normalizeBoolean(value) {
-  if (typeof value === 'boolean') {
-    return value;
-  }
-
-  if (value === 'true') {
-    return true;
-  }
-
-  if (value === 'false') {
-    return false;
-  }
-
-  throw new HttpError(400, 'Boolean requested attribute filter must be true or false');
-}
-
-function normalizeNumber(value) {
-  const numberValue = Number(value);
-
-  if (!Number.isFinite(numberValue)) {
-    throw new HttpError(400, 'Numeric requested attribute filter must be a valid number');
-  }
-
-  return numberValue;
-}
-
-function getFilterRawValue(filter) {
-  if (filter.value !== undefined) return filter.value;
-  if (filter.text !== undefined) return filter.text;
-  if (filter.number !== undefined) return filter.number;
-  if (filter.boolean !== undefined) return filter.boolean;
-  return undefined;
-}
-
-function assertSingleSelectOption(categoryAttribute, value) {
-  const options = categoryAttribute.options?.values;
-
-  if (Array.isArray(options) && !options.includes(value)) {
-    throw new HttpError(
-      400,
-      `Filter value for "${categoryAttribute.label}" is not one of the allowed options`
-    );
-  }
-}
-
-function buildRequestedAttributeValueCondition(categoryAttribute, filter) {
-  const valueType = categoryAttribute.attributeType.valueType;
-  const condition = {
-    categoryAttributeId: categoryAttribute.id
-  };
-
-  if (valueType === ATTRIBUTE_VALUE_TYPES.NUMBER) {
-    const numberFilter = {};
-
-    if (filter.min !== undefined) numberFilter.gte = filter.min;
-    if (filter.max !== undefined) numberFilter.lte = filter.max;
-
-    if (filter.number !== undefined || filter.value !== undefined) {
-      numberFilter.equals = normalizeNumber(filter.number ?? filter.value);
-    }
-
-    if (Object.keys(numberFilter).length === 0) {
-      throw new HttpError(400, `Numeric filter value is required for "${categoryAttribute.label}"`);
-    }
-
-    condition.normalizedNumber = numberFilter;
-    return condition;
-  }
-
-  if (valueType === ATTRIBUTE_VALUE_TYPES.BOOLEAN) {
-    condition.normalizedBoolean =
-      filter.boolean !== undefined ? filter.boolean : normalizeBoolean(filter.value);
-    return condition;
-  }
-
-  const rawValue = getFilterRawValue(filter);
-
-  if (isMissingValue(rawValue)) {
-    throw new HttpError(400, `Filter value is required for "${categoryAttribute.label}"`);
-  }
-
-  if (valueType === ATTRIBUTE_VALUE_TYPES.SINGLE_SELECT) {
-    assertSingleSelectOption(categoryAttribute, rawValue);
-    condition.normalizedText = {
-      equals: normalizeText(rawValue),
-      mode: 'insensitive'
-    };
-    return condition;
-  }
-
-  condition.normalizedText = {
-    contains: normalizeText(rawValue),
-    mode: 'insensitive'
-  };
-  return condition;
-}
-
-async function buildRequestedAttributeFilterConditions(query) {
-  const filters = query.requestedAttributeFilters || [];
-
-  if (filters.length === 0) {
-    return [];
-  }
-
-  if (!query.serviceRequestCategoryId) {
-    throw new HttpError(400, 'serviceRequestCategoryId is required when filtering by requested attributes');
-  }
-
-  const attributeIds = [...new Set(filters.map((filter) => filter.categoryAttributeId))];
-
-  if (attributeIds.length !== filters.length) {
-    throw new HttpError(400, 'Duplicate requested attribute filters are not allowed');
-  }
-
-  const categoryAttributes = await prisma.categoryAttribute.findMany({
-    where: {
-      id: {
-        in: attributeIds
-      },
-      isActive: true
-    },
-    include: {
-      attributeType: true
-    }
-  });
-
-  const categoryAttributesById = new Map(categoryAttributes.map((attribute) => [attribute.id, attribute]));
-
-  return filters.map((filter) => {
-    const categoryAttribute = categoryAttributesById.get(filter.categoryAttributeId);
-
-    if (!categoryAttribute) {
-      throw new HttpError(404, 'Category attribute not found');
-    }
-
-    if (categoryAttribute.categoryId !== query.serviceRequestCategoryId) {
-      throw new HttpError(400, 'Category attribute does not belong to the selected service request category');
-    }
-
-    if (!categoryAttribute.isFilterable) {
-      throw new HttpError(400, `Attribute "${categoryAttribute.label}" is not filterable`);
-    }
-
-    return {
-      serviceRequest: {
-        is: {
-          requestedAttributeValues: {
-            some: buildRequestedAttributeValueCondition(categoryAttribute, filter)
-          }
-        }
-      }
-    };
-  });
-}
-
-function applyServiceRequestFilters(where, query, requestedAttributeFilterConditions) {
-  if (query.serviceRequestCategoryId) {
-    where.serviceRequest = {
-      is: {
-        categoryId: query.serviceRequestCategoryId
-      }
-    };
-  }
-
-  if (requestedAttributeFilterConditions.length > 0) {
-    where.AND = [...(where.AND || []), ...requestedAttributeFilterConditions];
-  }
 }
 
 async function getAvailabilityForAuction(availabilityId) {
@@ -468,7 +290,7 @@ async function createForwardAuction(auth, user, payload) {
     include: auctionInclude
   });
 
-  return serializeAuction(auction);
+  return serializeAuction(auction, auth);
 }
 
 async function createReverseAuction(auth, user, payload) {
@@ -509,7 +331,7 @@ async function createReverseAuction(auth, user, payload) {
     include: auctionInclude
   });
 
-  return serializeAuction(auction);
+  return serializeAuction(auction, auth);
 }
 
 async function create(auth, user, payload) {
@@ -563,7 +385,7 @@ async function list(query, auth) {
   ]);
 
   return {
-    items: auctions.map(serializeAuction),
+    items: auctions.map((auction) => serializeAuction(auction, auth)),
     meta: {
       page,
       limit,
@@ -607,7 +429,7 @@ async function listMine(userId, query) {
   ]);
 
   return {
-    items: auctions.map(serializeAuction),
+    items: auctions.map((auction) => serializeAuction(auction, { userId, roles: [] })),
     meta: {
       page,
       limit,
@@ -635,7 +457,7 @@ async function getById(id, auth) {
     throw new HttpError(403, 'Auction access is not allowed');
   }
 
-  return serializeAuction(auction);
+  return serializeAuction(auction, auth);
 }
 
 async function update(id, auth, user, payload) {
@@ -716,7 +538,7 @@ async function update(id, auth, user, payload) {
     include: auctionInclude
   });
 
-  return serializeAuction(auction);
+  return serializeAuction(auction, auth);
 }
 
 async function publish(id, auth, user) {
@@ -854,7 +676,7 @@ async function publish(id, auth, user) {
     });
   });
 
-  return serializeAuction(auction);
+  return serializeAuction(auction, auth);
 }
 
 async function cancel(id, auth) {
@@ -926,7 +748,7 @@ async function cancel(id, auth) {
     });
   });
 
-  return serializeAuction(auction);
+  return serializeAuction(auction, auth);
 }
 
 async function close(id, auth) {
@@ -1107,7 +929,7 @@ async function close(id, auth) {
     return closedAuction;
   });
 
-  return serializeAuction(auction);
+  return serializeAuction(auction, auth);
 }
 
 async function selectWinner(id, auth, bidId) {
@@ -1130,7 +952,7 @@ async function selectWinner(id, auth, bidId) {
       throw new HttpError(409, 'Explicit winner selection is only available for reverse auction');
     }
 
-    if (existingAuction.status === AUCTION_STATUSES.CLOSED && existingAuction.order) {
+    if (existingAuction.status === AUCTION_STATUSES.CLOSED && existingAuction.orders.length) {
       throw new HttpError(409, 'Auction winner has already been selected');
     }
 
@@ -1174,13 +996,6 @@ async function selectWinner(id, auth, bidId) {
         'Penawaran ini belum memiliki aset. Minta Seller mengirim penawaran baru dengan aset atau listing yang dipilih.'
       );
     }
-    await assertBookingActors(
-      tx,
-      existingAuction.creatorId,
-      winningBid.bidderId,
-      winningBid.amount,
-      winningBid.currency
-    );
 
     if ((winningBid.offeredStartAt || existingAuction.serviceRequest.startAt) <= now) {
       throw new HttpError(
@@ -1189,7 +1004,16 @@ async function selectWinner(id, auth, bidId) {
       );
     }
 
+    // Listing before users, the order direct booking and allocation use: taking the users first
+    // deadlocks with the same Buyer booking this listing at the same moment.
     await assertListingCommitment(tx, winningBid.assetId, true);
+    await assertBookingActors(
+      tx,
+      existingAuction.creatorId,
+      winningBid.bidderId,
+      offerDeposit(winningBid, quantityOf(winningBid.quantity)).add(winningBid.amount),
+      winningBid.currency
+    );
     if (
       !winningBid.asset ||
       winningBid.asset.ownerId !== winningBid.bidderId ||
@@ -1219,6 +1043,7 @@ async function selectWinner(id, auth, bidId) {
         'Rincian jumlah penawaran tidak lagi sesuai kebutuhan. Minta Seller mengirim penawaran baru.'
       );
     }
+    await assertTrackingSupply(tx, winningBid.asset, winningBid.offerSnapshot?.trackingMode ?? null);
     const selectedAvailability = await reserveReverseOfferRange(
       tx,
       winningBid.asset,
@@ -1337,6 +1162,12 @@ async function selectWinner(id, auth, bidId) {
       }
     });
 
+    const otherBidders = await tx.bid.findMany({
+      where: { auctionId: existingAuction.id, bidderId: { not: orderData.vendorId } },
+      select: { bidderId: true },
+      distinct: ['bidderId']
+    });
+
     await notificationService.createManyForUsers(tx, [
       {
         userId: orderData.buyerId,
@@ -1353,7 +1184,16 @@ async function selectWinner(id, auth, bidId) {
         message: `Pemenang auction ${existingAuction.title} sudah dipilih dengan nilai ${orderData.currency} ${Number(orderData.amount)}.`,
         referenceType: orderData.orderType,
         referenceId: createdOrder.id
-      }
+      },
+      // Sellers whose bids were not chosen hear about it instead of waiting on a closed request.
+      ...otherBidders.map(({ bidderId }) => ({
+        userId: bidderId,
+        type: NOTIFICATION_TYPES.AUCTION_CLOSED,
+        title: 'Penawaran tidak dipilih',
+        message: `Buyer sudah memilih seller lain untuk ${existingAuction.title}. Terima kasih atas penawaran Anda.`,
+        referenceType: 'AUCTION',
+        referenceId: existingAuction.id
+      }))
     ]);
 
     return tx.auction.findUnique({
@@ -1364,10 +1204,12 @@ async function selectWinner(id, auth, bidId) {
     });
   });
 
-  return serializeAuction(auction);
+  return serializeAuction(auction, auth);
 }
 
 module.exports = {
+  buildOrderData,
+  createAuctionOrderPaymentDeadline,
   cancel,
   close,
   create,

@@ -236,7 +236,7 @@ describe('PostgreSQL reverse auction winner selection', () => {
       buyerAuth(fixture),
       fixture.bidIds[1]
     );
-    const order = await prisma.order.findUnique({
+    const order = await prisma.order.findFirst({
       where: {
         auctionId: fixture.auctionId
       }

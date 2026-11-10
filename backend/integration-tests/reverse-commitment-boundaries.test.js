@@ -294,6 +294,28 @@ describe('PostgreSQL mandatory reverse commitment boundaries', () => {
     }
   );
 
+  it('does not open a public slot the Seller never published when such an award is cancelled', async () => {
+    await prisma.asset.update({ where: { id: f.asset }, data: { status: 'ACTIVE' } });
+    await prisma.assetAvailability.deleteMany({ where: { assetId: f.asset, status: { not: 'RESERVED' } } });
+    const before = await prisma.assetAvailability.count({
+      where: { assetId: f.asset, status: 'AVAILABLE' }
+    });
+    const context = await legacyAuction();
+    const bid = await bids.create(auth(f.seller, 'VENDOR'), actor(f.seller, 'VENDOR'), {
+      auctionId: context.auction.id,
+      assetId: f.asset,
+      amount: 400000,
+      offeredStartAt: new Date('2099-11-20T02:00:00Z'),
+      offeredEndAt: new Date('2099-11-20T05:00:00Z')
+    });
+    const selected = await auctions.selectWinner(context.auction.id, auth(f.buyer), bid.id);
+    await require('../src/modules/orders/order.service').cancel(selected.order.id, auth(f.buyer));
+    // The offer was for this Buyer's request only; releasing it must not create bookable supply.
+    expect(await prisma.assetAvailability.count({ where: { assetId: f.asset, status: 'AVAILABLE' } })).toBe(
+      before
+    );
+  });
+
   it('rechecks category state after waiting for a concurrent archive before award side effects', async () => {
     const context = await legacyAuction();
     const bid = await legacyBid(context.auction.id, f.asset);

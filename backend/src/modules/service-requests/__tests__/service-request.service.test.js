@@ -543,8 +543,8 @@ describe('Service request service', () => {
         categoryId,
         auctions: {
           some: {
-            order: {
-              isNot: null
+            orders: {
+              some: {}
             }
           }
         },

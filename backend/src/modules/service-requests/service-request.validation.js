@@ -36,9 +36,31 @@ const requestedAttributeValueSchema = z.object({
   categoryAttributeId: z.string().uuid(),
   value: z.union([z.string(), z.number(), z.boolean(), z.record(z.string(), z.unknown())])
 });
-const metadataSchema = z.record(z.string(), z.unknown()).refine((value) => !('address' in value), {
-  message: 'Use the address field'
-});
+const referenceImagesSchema = z
+  .array(
+    z
+      .object({
+        url: z.string().regex(/^\/images\/curated\/[a-z0-9-]+\.(jpg|webp)$/),
+        alt: z.string().trim().min(1).max(240)
+      })
+      .strict()
+  )
+  .max(8)
+  .refine((images) => new Set(images.map((image) => image.url)).size === images.length, {
+    message: 'Reference images must be unique'
+  });
+const metadataSchema = z
+  .record(z.string(), z.unknown())
+  .refine((value) => !('address' in value), { message: 'Use the address field' })
+  .superRefine((value, ctx) => {
+    if (value.referenceImages === undefined) return;
+    const result = referenceImagesSchema.safeParse(value.referenceImages);
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        ctx.addIssue({ ...issue, path: ['referenceImages', ...issue.path] });
+      }
+    }
+  });
 
 const createServiceRequestSchema = z
   .object({

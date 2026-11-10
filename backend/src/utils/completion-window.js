@@ -11,11 +11,21 @@ function normalizeScheduledEnd(value) {
 
 function assertCompletionWindow({
   allowEarlyCompletion = false,
+  scheduledStartAt,
   scheduledEndAt,
   now = new Date(),
   subject = 'Order'
 }) {
+  // Admin may close an order early once the service has started, never before: an order that
+  // has not begun cannot have been fulfilled.
   if (allowEarlyCompletion) {
+    const startAt = normalizeScheduledEnd(scheduledStartAt);
+    if (startAt && now.getTime() < startAt.getTime()) {
+      throw new HttpError(409, 'Pesanan belum dimulai sehingga belum dapat ditandai selesai.', {
+        field: 'bookingStartAt',
+        completionAllowedAt: startAt.toISOString()
+      });
+    }
     return;
   }
 

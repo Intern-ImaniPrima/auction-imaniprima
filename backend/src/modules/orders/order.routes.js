@@ -13,6 +13,9 @@ const {
 } = require('../fulfillment-evidence/fulfillment-evidence.validation');
 const orderController = require('./order.controller');
 const {
+  answerOrderChangeSchema,
+  orderChangeParamsSchema,
+  proposeOrderChangeSchema,
   acknowledgeOrderSchema,
   adminListOrderQuerySchema,
   cancelOrderSchema,
@@ -53,6 +56,28 @@ router.delete(
   validateParams(fulfillmentEvidenceParamsSchema),
   fulfillmentEvidenceController.remove(PAYMENT_TARGET_TYPES.AUCTION_ORDER)
 );
+// Schedule changes on a paid Reverse order need the other party's consent; the service checks who may act.
+router.get('/:id/change-requests', validateParams(orderIdParamsSchema), orderController.listChanges);
+router.post(
+  '/:id/change-requests',
+  authorizeRoles(ROLES.BUYER, ROLES.VENDOR),
+  validateParams(orderIdParamsSchema),
+  validateBody(proposeOrderChangeSchema),
+  orderController.proposeChange
+);
+for (const [action, handler] of [
+  ['accept', 'acceptChange'],
+  ['reject', 'rejectChange'],
+  ['withdraw', 'withdrawChange']
+]) {
+  router.patch(
+    `/:id/change-requests/:requestId/${action}`,
+    authorizeRoles(ROLES.BUYER, ROLES.VENDOR),
+    validateParams(orderChangeParamsSchema),
+    validateBody(answerOrderChangeSchema),
+    orderController[handler]
+  );
+}
 router.get('/:id/timeline', validateParams(orderIdParamsSchema), orderController.listTimeline);
 router.get('/:id', validateParams(orderIdParamsSchema), orderController.getById);
 router.patch(

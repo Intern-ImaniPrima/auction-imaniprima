@@ -12,7 +12,8 @@ const {
 const { normalizeAndValidateNumericAttributeValue } = require('../../utils/category-attribute-rules');
 const HttpError = require('../../utils/http-error');
 const { withAuctionLock } = require('../../utils/transaction-lock');
-const { isAdmin } = require('../assets/asset.service');
+const { isAdmin } = require('../../utils/authorization');
+const { isMissingValue, normalizeText, normalizeBoolean } = require('../../utils/attribute-values');
 const {
   assertBuyerEligible,
   assertBuyerRole,
@@ -94,38 +95,6 @@ async function updateServiceRequestIfUnchanged(client, serviceRequest, data, con
   if (updateResult.count !== 1) {
     throw new HttpError(409, conflictMessage);
   }
-}
-
-function isMissingValue(value) {
-  return value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
-}
-
-function normalizeText(value) {
-  if (value === null || value === undefined) {
-    return null;
-  }
-
-  if (typeof value === 'string') {
-    return value.trim().slice(0, 500);
-  }
-
-  return JSON.stringify(value).slice(0, 500);
-}
-
-function normalizeBoolean(value) {
-  if (typeof value === 'boolean') {
-    return value;
-  }
-
-  if (value === 'true') {
-    return true;
-  }
-
-  if (value === 'false') {
-    return false;
-  }
-
-  throw new HttpError(400, 'Boolean attribute value must be true or false');
 }
 
 function normalizeJobRequestAttributeValue(categoryAttribute, value) {
@@ -386,7 +355,7 @@ async function create(auth, user, payload) {
       include: serviceRequestInclude
     });
 
-    return serializeServiceRequest(serviceRequest);
+    return serializeServiceRequest(serviceRequest, auth);
   }
 
   const serviceRequest = await prisma.$transaction(async (tx) => {
@@ -411,7 +380,7 @@ async function create(auth, user, payload) {
     });
   });
 
-  return serializeServiceRequest(serviceRequest);
+  return serializeServiceRequest(serviceRequest, auth);
 }
 
 async function list(query, auth) {
@@ -455,7 +424,7 @@ async function list(query, auth) {
   ]);
 
   return {
-    items: serviceRequests.map(serializeServiceRequest),
+    items: serviceRequests.map((request) => serializeServiceRequest(request, auth)),
     meta: {
       page,
       limit,
@@ -500,7 +469,7 @@ async function listMine(auth, query) {
   ]);
 
   return {
-    items: serviceRequests.map(serializeServiceRequest),
+    items: serviceRequests.map((request) => serializeServiceRequest(request, auth)),
     meta: {
       page,
       limit,
@@ -524,7 +493,7 @@ async function getById(id, auth) {
 
   assertCanViewServiceRequest(auth, serviceRequest);
 
-  return serializeServiceRequest(serviceRequest);
+  return serializeServiceRequest(serviceRequest, auth);
 }
 
 async function update(id, auth, user, payload) {
@@ -629,7 +598,7 @@ async function update(id, auth, user, payload) {
     });
   });
 
-  return serializeServiceRequest(serviceRequest);
+  return serializeServiceRequest(serviceRequest, auth);
 }
 
 async function open(id, auth, user) {
@@ -676,7 +645,7 @@ async function open(id, auth, user) {
     });
   });
 
-  return serializeServiceRequest(serviceRequest);
+  return serializeServiceRequest(serviceRequest, auth);
 }
 
 async function findCancellableReverseAuction(serviceRequestId, client = prisma) {
@@ -806,7 +775,7 @@ async function cancel(id, auth) {
       activeAuction.id
     );
 
-    return serializeServiceRequest(cancelledServiceRequest);
+    return serializeServiceRequest(cancelledServiceRequest, auth);
   }
 
   const serviceRequest = await prisma.$transaction(async (tx) => {
@@ -828,7 +797,7 @@ async function cancel(id, auth) {
     });
   });
 
-  return serializeServiceRequest(serviceRequest);
+  return serializeServiceRequest(serviceRequest, auth);
 }
 
 module.exports = {

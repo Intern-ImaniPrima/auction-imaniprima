@@ -1,8 +1,10 @@
 const { z } = require('zod');
-const { positiveMoneySchema } = require('../../utils/money');
+const { nonnegativeMoneySchema, positiveMoneySchema } = require('../../utils/money');
 const { quantitySchema } = require('../../utils/rental-quantity');
 const { bufferMinutesSchema } = require('../availabilities/booking-buffer');
 const { addressSchema } = require('../regions/region.service');
+const { locationFields } = require('./listing-location');
+const { trackingModeSchema } = require('../tracking/tracking-policy');
 
 const { ASSET_REVIEW_DECISIONS, ASSET_STATUSES, ASSET_TYPES } = require('../../constants/assets');
 
@@ -77,7 +79,11 @@ const assetFieldsSchema = z.object({
   assetType: z.enum(assetTypeValues),
   baseLocation: z.string().trim().min(2).max(180),
   address: addressSchema.optional(),
+  ...locationFields,
+  trackingMode: trackingModeSchema.optional(),
   defaultPriceAmount: positiveMoneySchema.optional(),
+  // Simulated deposit per unit, returned in full when the rental completes; 0 removes it.
+  depositAmount: nonnegativeMoneySchema.optional(),
   totalQuantity: quantitySchema.optional(),
   bufferBeforeMinutes: bufferMinutesSchema.optional(),
   bufferAfterMinutes: bufferMinutesSchema.optional(),
@@ -87,7 +93,7 @@ const assetFieldsSchema = z.object({
   terms: z.array(z.string().trim().min(2).max(300)).max(10).optional(),
   metadata: z
     .record(z.string(), z.unknown())
-    .refine((value) => !('rentalPricing' in value) && !('address' in value), {
+    .refine((value) => !('rentalPricing' in value) && !('address' in value) && !('tracking' in value), {
       message: 'Use the address and defaultPriceAmount fields'
     })
     .optional(),

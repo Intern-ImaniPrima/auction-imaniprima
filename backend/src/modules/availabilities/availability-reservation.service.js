@@ -5,6 +5,7 @@ const { assertOperatingRange } = require('./operating-hours');
 const { reservePooledRange } = require('./inventory-capacity');
 const { quantityOf, rethrowCapacityError } = require('../../utils/rental-quantity');
 const { hasBuffer } = require('./booking-buffer');
+const { captureSupply } = require('./availability-supply-snapshot');
 
 const AVAILABILITY_OVERLAP_CONSTRAINT = 'asset_availabilities_no_active_schedule_overlap';
 
@@ -30,7 +31,7 @@ function assertRangeInsideAvailability(availability, startAt, endAt) {
   }
 
   if (startAt < availability.startAt || endAt > availability.endAt) {
-    throw new HttpError(409, 'Requested schedule is no longer covered by this availability');
+    throw new HttpError(409, 'Waktu yang dipilih berada di luar jadwal tersedia seller.');
   }
 }
 
@@ -236,6 +237,7 @@ async function reserveReverseOfferRange(
     if (rates.size > 1 || overlaps.some((slot) => slot.currency && slot.currency !== currency)) {
       throw new HttpError(409, 'Seller perlu menyamakan tarif kalender pada rentang penawaran ini.');
     }
+    const supplySnapshot = captureSupply(overlaps, startAt, endAt);
     for (const slot of overlaps) {
       const retired = await tx.assetAvailability.updateMany({
         where: { id: slot.id, status: AVAILABILITY_STATUSES.AVAILABLE, updatedAt: slot.updatedAt },
@@ -253,6 +255,7 @@ async function reserveReverseOfferRange(
       data: {
         assetId: asset.id,
         status: AVAILABILITY_STATUSES.RESERVED,
+        supplySnapshot,
         startAt,
         endAt,
         priceAmount: overlaps[0]?.priceAmount ?? defaultRate,

@@ -16,12 +16,12 @@ jest.mock('../../../config/prisma', () => ({
   }
 }));
 
-jest.mock('../../assets/asset.service', () => ({
+jest.mock('../../assets/listing-attribute-filter.service', () => ({
   buildAttributeFilterConditions: jest.fn()
 }));
 
 const prisma = require('../../../config/prisma');
-const { buildAttributeFilterConditions } = require('../../assets/asset.service');
+const { buildAttributeFilterConditions } = require('../../assets/listing-attribute-filter.service');
 const configService = require('../../marketplace-config/marketplace-config.service');
 const rentalCatalogService = require('../rental-catalog.service');
 
@@ -162,7 +162,9 @@ describe('rental catalog service', () => {
       availableSlotCount: 14,
       verifiedListingCount: 7,
       locationCount: 2,
-      categoryCounts: { [categoryId]: 8 }
+      categoryCounts: { [categoryId]: 8 },
+      provinceCounts: {},
+      listingPrices: [500000, 750000]
     });
   });
 
@@ -242,7 +244,53 @@ describe('rental catalog service', () => {
     const categoryWhere = prisma.asset.groupBy.mock.calls[1][0].where;
     expect(categoryWhere).not.toHaveProperty('categoryId');
     expect(prisma.asset.count.mock.calls[0][0].where.categoryId).toBe(categoryId);
-    expect(prisma.asset.findMany).not.toHaveBeenCalled();
+    // Only the province facet reads listings; no page of listings is loaded.
+    expect(prisma.asset.findMany.mock.calls.every(([args]) => args.select?.metadata)).toBe(true);
+  });
+
+  it('returns every matching listing price for the histogram without the price choice', async () => {
+    prisma.assetAvailability.groupBy.mockResolvedValueOnce([]).mockResolvedValueOnce([
+      { assetId: firstAssetId, _min: { priceAmount: '150000' } },
+      { assetId: secondAssetId, _min: { priceAmount: '425000.50' } }
+    ]);
+
+    const result = await rentalCatalogService.list(
+      { userId: buyerId, roles: ['BUYER'] },
+      { minPrice: 200000, maxPrice: 300000 }
+    );
+
+    const histogramWhere = prisma.assetAvailability.groupBy.mock.calls[1][0].where;
+    expect(histogramWhere.priceAmount).toEqual({ gt: 0 });
+    expect(prisma.assetAvailability.groupBy.mock.calls[0][0].where.priceAmount).toMatchObject({
+      gte: 200000,
+      lte: 300000
+    });
+    expect(result.facets.listingPrices).toEqual([150000, 425000.5]);
+  });
+
+  it('filters by province and counts provinces without the province choice itself', async () => {
+    prisma.asset.findMany.mockResolvedValue([
+      { metadata: { address: { provinceCode: '64' } } },
+      { metadata: { address: { provinceCode: '64' } } },
+      { metadata: { address: { provinceCode: '61' } } },
+      { metadata: null }
+    ]);
+
+    const result = await rentalCatalogService.list(
+      { userId: buyerId, roles: ['BUYER'] },
+      { provinceCodes: ['64', '61'] }
+    );
+
+    const resultWhere = prisma.asset.count.mock.calls[0][0].where;
+    expect(resultWhere.AND).toContainEqual({
+      OR: [
+        { metadata: { path: ['address', 'provinceCode'], equals: '64' } },
+        { metadata: { path: ['address', 'provinceCode'], equals: '61' } }
+      ]
+    });
+    const facetWhere = prisma.asset.findMany.mock.calls.find(([args]) => args.select?.metadata)[0].where;
+    expect(JSON.stringify(facetWhere)).not.toContain('provinceCode');
+    expect(result.facets.provinceCounts).toEqual({ 64: 2, 61: 1 });
   });
 
   it('uses the same eligibility filters for category counts when no category is selected', async () => {

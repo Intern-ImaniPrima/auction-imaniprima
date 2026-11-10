@@ -153,7 +153,7 @@ describe('PostgreSQL category relevant reverse proposals', () => {
       amount: 450000,
       status: 'PENDING_PAYMENT'
     });
-    const order = await prisma.order.findUnique({ where: { auctionId: f.auctionIds[0] } });
+    const order = await prisma.order.findFirst({ where: { auctionId: f.auctionIds[0] } });
     expect(order).toMatchObject({ bookingStartAt: offeredStartAt, bookingEndAt: offeredEndAt });
     expect(order.specificationSnapshot.offer.attributes[0]).toMatchObject({
       requested: 50,

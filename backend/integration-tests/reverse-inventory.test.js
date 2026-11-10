@@ -126,8 +126,8 @@ describe('PostgreSQL internal inventory reverse offers', () => {
     expect((await assetService.list({ page: 1, limit: 100, categoryId: f.category }, buyer)).items).toEqual(
       []
     );
-    await expect(assetService.getById(asset.id, buyer)).rejects.toMatchObject({ statusCode: 403 });
-    await expect(availabilityService.list(asset.id, buyer, {})).rejects.toMatchObject({ statusCode: 403 });
+    await expect(assetService.getById(asset.id, buyer)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(availabilityService.list(asset.id, buyer, {})).rejects.toMatchObject({ statusCode: 404 });
     expect(updateAssetSchema.safeParse({ purpose: 'LISTING', status: 'ACTIVE' }).success).toBe(false);
     expect(
       createAssetSchema.safeParse({

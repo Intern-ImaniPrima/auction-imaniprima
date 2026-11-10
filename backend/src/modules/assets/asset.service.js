@@ -2,12 +2,14 @@ const prisma = require('../../config/prisma');
 const { quantityOf, rethrowCapacityError } = require('../../utils/rental-quantity');
 const { assertStockReduction } = require('../availabilities/inventory-capacity');
 const { assertListingCategoryPricing } = require('../categories/pricing-unit-guard.service');
-const { publicListingWhere } = require('../marketplace-config/booking-eligibility.service');
+const { publicListingWhere, listingReadWhere } = require('../marketplace-config/booking-eligibility.service');
 const configService = require('../marketplace-config/marketplace-config.service');
 const { ASSET_REVIEW_DECISIONS, ASSET_STATUSES } = require('../../constants/assets');
 const { ATTRIBUTE_VALUE_TYPES, CATEGORY_STATUSES } = require('../../constants/marketplace');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
-const ROLES = require('../../constants/roles');
+const { isAdmin } = require('../../utils/authorization');
+const { isMissingValue, normalizeText, normalizeBoolean } = require('../../utils/attribute-values');
+const { buildAttributeFilterConditions } = require('./listing-attribute-filter.service');
 const { normalizeAndValidateNumericAttributeValue } = require('../../utils/category-attribute-rules');
 const HttpError = require('../../utils/http-error');
 const {
@@ -17,6 +19,13 @@ const {
 const notificationService = require('../notifications/notification.service');
 const { assetInclude, serializeAsset } = require('./asset.serializer');
 const { validateAddress, addressLabel } = require('../regions/region.service');
+const { locationData, assertLocationChange } = require('./listing-location');
+const {
+  trackingMetadata,
+  assertTrackingChoice,
+  assertTrackingSupply,
+  assertTrackingMetadataInput
+} = require('../tracking/tracking-policy');
 
 const SUBMITTABLE_ASSET_STATUSES = new Set([
   ASSET_STATUSES.INVENTORY,
@@ -24,10 +33,6 @@ const SUBMITTABLE_ASSET_STATUSES = new Set([
   ASSET_STATUSES.REJECTED,
   ASSET_STATUSES.INACTIVE
 ]);
-
-function isAdmin(auth) {
-  return auth.roles.includes(ROLES.ADMIN);
-}
 
 function assertCanManageAsset(auth, asset) {
   if (isAdmin(auth) || asset.ownerId === auth.userId) {
@@ -38,7 +43,7 @@ function assertCanManageAsset(auth, asset) {
 }
 
 function buildAssetData(payload, currentMetadata = null) {
-  const data = {};
+  const data = locationData(payload);
   if (payload.totalQuantity !== undefined) data.totalQuantity = quantityOf(payload.totalQuantity);
   if (payload.bufferBeforeMinutes !== undefined) data.bufferBeforeMinutes = payload.bufferBeforeMinutes;
   if (payload.bufferAfterMinutes !== undefined) data.bufferAfterMinutes = payload.bufferAfterMinutes;
@@ -72,57 +77,23 @@ function buildAssetData(payload, currentMetadata = null) {
       ...(currentMetadata.rentalPricing ? { rentalPricing: currentMetadata.rentalPricing } : {})
     };
   }
-  if (payload.defaultPriceAmount !== undefined) {
+  if (payload.defaultPriceAmount !== undefined || payload.depositAmount !== undefined) {
+    const rentalPricing = { ...(currentMetadata?.rentalPricing || {}) };
+    if (payload.defaultPriceAmount !== undefined) rentalPricing.unitPriceAmount = payload.defaultPriceAmount;
+    if (payload.depositAmount !== undefined) rentalPricing.depositAmount = payload.depositAmount;
     data.metadata = {
       ...(currentMetadata || {}),
       ...(data.metadata || {}),
-      rentalPricing: { unitPriceAmount: payload.defaultPriceAmount }
+      rentalPricing
     };
   }
 
+  if (payload.trackingMode !== undefined || data.metadata !== undefined) {
+    data.metadata = trackingMetadata(payload, data.metadata ?? currentMetadata, {
+      metadata: currentMetadata
+    });
+  }
   return data;
-}
-
-function isMissingValue(value) {
-  return value === undefined || value === null || (typeof value === 'string' && value.trim() === '');
-}
-
-function normalizeText(value) {
-  if (value === null || value === undefined) {
-    return null;
-  }
-
-  if (typeof value === 'string') {
-    return value.trim().slice(0, 500);
-  }
-
-  return JSON.stringify(value).slice(0, 500);
-}
-
-function normalizeBoolean(value) {
-  if (typeof value === 'boolean') {
-    return value;
-  }
-
-  if (value === 'true') {
-    return true;
-  }
-
-  if (value === 'false') {
-    return false;
-  }
-
-  throw new HttpError(400, 'Boolean attribute value must be true or false');
-}
-
-function normalizeNumber(value) {
-  const numberValue = Number(value);
-
-  if (!Number.isFinite(numberValue)) {
-    throw new HttpError(400, 'Numeric attribute value must be a valid number');
-  }
-
-  return numberValue;
 }
 
 function normalizeListingAttributeValue(categoryAttribute, value) {
@@ -161,131 +132,6 @@ function normalizeListingAttributeValue(categoryAttribute, value) {
 
   data.normalizedText = normalizeText(value);
   return data;
-}
-
-function getFilterRawValue(filter) {
-  if (filter.value !== undefined) return filter.value;
-  if (filter.text !== undefined) return filter.text;
-  if (filter.number !== undefined) return filter.number;
-  if (filter.boolean !== undefined) return filter.boolean;
-  return undefined;
-}
-
-function assertSingleSelectOption(categoryAttribute, value) {
-  const options = categoryAttribute.options?.values;
-
-  if (Array.isArray(options) && !options.includes(value)) {
-    throw new HttpError(
-      400,
-      `Filter value for "${categoryAttribute.label}" is not one of the allowed options`
-    );
-  }
-}
-
-function buildAttributeValueCondition(categoryAttribute, filter) {
-  const valueType = categoryAttribute.attributeType.valueType;
-  const condition = {
-    categoryAttributeId: categoryAttribute.id
-  };
-
-  if (valueType === ATTRIBUTE_VALUE_TYPES.NUMBER) {
-    const numberFilter = {};
-
-    if (filter.min !== undefined) numberFilter.gte = filter.min;
-    if (filter.max !== undefined) numberFilter.lte = filter.max;
-
-    if (filter.number !== undefined || filter.value !== undefined) {
-      numberFilter.equals = normalizeNumber(filter.number ?? filter.value);
-    }
-
-    if (Object.keys(numberFilter).length === 0) {
-      throw new HttpError(400, `Numeric filter value is required for "${categoryAttribute.label}"`);
-    }
-
-    condition.normalizedNumber = numberFilter;
-    return condition;
-  }
-
-  if (valueType === ATTRIBUTE_VALUE_TYPES.BOOLEAN) {
-    condition.normalizedBoolean =
-      filter.boolean !== undefined ? filter.boolean : normalizeBoolean(filter.value);
-    return condition;
-  }
-
-  const rawValue = getFilterRawValue(filter);
-
-  if (isMissingValue(rawValue)) {
-    throw new HttpError(400, `Filter value is required for "${categoryAttribute.label}"`);
-  }
-
-  if (valueType === ATTRIBUTE_VALUE_TYPES.SINGLE_SELECT) {
-    assertSingleSelectOption(categoryAttribute, rawValue);
-    condition.normalizedText = {
-      equals: normalizeText(rawValue),
-      mode: 'insensitive'
-    };
-    return condition;
-  }
-
-  condition.normalizedText = {
-    contains: normalizeText(rawValue),
-    mode: 'insensitive'
-  };
-  return condition;
-}
-
-async function buildAttributeFilterConditions(query) {
-  const filters = query.attributeFilters || [];
-
-  if (filters.length === 0) {
-    return [];
-  }
-
-  if (!query.categoryId) {
-    throw new HttpError(400, 'categoryId is required when filtering by category attributes');
-  }
-
-  const attributeIds = [...new Set(filters.map((filter) => filter.categoryAttributeId))];
-
-  if (attributeIds.length !== filters.length) {
-    throw new HttpError(400, 'Duplicate category attribute filters are not allowed');
-  }
-
-  const categoryAttributes = await prisma.categoryAttribute.findMany({
-    where: {
-      id: {
-        in: attributeIds
-      },
-      isActive: true
-    },
-    include: {
-      attributeType: true
-    }
-  });
-
-  const categoryAttributesById = new Map(categoryAttributes.map((attribute) => [attribute.id, attribute]));
-
-  return filters.map((filter) => {
-    const categoryAttribute = categoryAttributesById.get(filter.categoryAttributeId);
-
-    if (!categoryAttribute) {
-      throw new HttpError(404, 'Category attribute not found');
-    }
-
-    if (categoryAttribute.categoryId !== query.categoryId) {
-      throw new HttpError(400, 'Category attribute does not belong to the selected category');
-    }
-
-    if (!categoryAttribute.isFilterable) {
-      throw new HttpError(400, `Attribute "${categoryAttribute.label}" is not filterable`);
-    }
-
-    return {
-      attributeValues: {
-        some: buildAttributeValueCondition(categoryAttribute, filter)
-      }
-    };
-  });
 }
 
 async function getActiveCategoryWithAttributes(categoryId) {
@@ -448,6 +294,7 @@ async function upsertAttributeValues(client, assetId, attributeValues) {
 }
 
 async function create(auth, user, payload) {
+  assertTrackingMetadataInput(payload);
   await assertSellerEligible(user);
   if (payload.purpose === 'INVENTORY' && !payload.categoryId) {
     throw new HttpError(400, 'Internal inventory requires an active category');
@@ -459,6 +306,7 @@ async function create(auth, user, payload) {
   const attributeValues = await prepareAttributeValuesForCreate(payload);
 
   const asset = await prisma.$transaction(async (tx) => {
+    await assertTrackingChoice(tx, { ...payload, metadata: null });
     const createdAsset = await tx.asset.create({
       data: {
         ownerId: auth.userId,
@@ -477,7 +325,7 @@ async function create(auth, user, payload) {
     });
   });
 
-  return serializeAsset(asset);
+  return serializeAsset(asset, auth);
 }
 
 async function list(query, auth) {
@@ -522,7 +370,7 @@ async function list(query, auth) {
   ]);
 
   return {
-    items: assets.map(serializeAsset),
+    items: assets.map((asset) => serializeAsset(asset, auth)),
     meta: {
       page,
       limit,
@@ -572,7 +420,7 @@ async function listMine(ownerId, query) {
   ]);
 
   return {
-    items: assets.map(serializeAsset),
+    items: assets.map((asset) => serializeAsset(asset, { userId: ownerId, roles: [] })),
     meta: {
       page,
       limit,
@@ -585,7 +433,8 @@ async function listMine(ownerId, query) {
 async function getById(id, auth) {
   const asset = await prisma.asset.findUnique({
     where: {
-      id
+      id,
+      ...listingReadWhere(auth, await configService.ensureConfig())
     },
     include: assetInclude
   });
@@ -600,10 +449,11 @@ async function getById(id, auth) {
     throw new HttpError(403, 'Asset access is not allowed');
   }
 
-  return serializeAsset(asset);
+  return serializeAsset(asset, auth);
 }
 
 async function update(id, auth, user, payload) {
+  assertTrackingMetadataInput(payload);
   const existingAsset = await prisma.asset.findUnique({
     where: {
       id
@@ -639,7 +489,7 @@ async function update(id, auth, user, payload) {
       metadata: { ...existingAsset.metadata, ...payload.metadata, address }
     };
   }
-  const updateData = buildAssetData(payload, existingAsset.metadata);
+  let updateData = buildAssetData(payload, existingAsset.metadata);
 
   if (
     !isAdmin(auth) &&
@@ -657,6 +507,28 @@ async function update(id, auth, user, payload) {
 
   const asset = await prisma
     .$transaction(async (tx) => {
+      if (
+        payload.trackingMode !== undefined ||
+        updateData.metadata !== undefined ||
+        payload.locationMode !== undefined ||
+        payload.categoryId !== undefined
+      ) {
+        await tx.$queryRaw`SELECT id FROM assets WHERE id = CAST(${id} AS uuid) FOR UPDATE`;
+        const current = await tx.asset.findUnique({ where: { id } });
+        if (
+          !current ||
+          current.categoryId !== existingAsset.categoryId ||
+          current.status !== existingAsset.status
+        )
+          throw new HttpError(409, 'Listing berubah. Muat ulang sebelum menyimpan.');
+        updateData = { ...updateData, ...buildAssetData(payload, current.metadata) };
+        await assertTrackingChoice(tx, {
+          ...current,
+          ...payload,
+          metadata: updateData.metadata ?? current.metadata
+        });
+      }
+      await assertLocationChange(tx, id, payload);
       if (attributeValueUpdate.categoryChanged)
         await assertListingCategoryPricing(tx, existingAsset, payload.categoryId);
       if (payload.totalQuantity !== undefined) {
@@ -688,7 +560,7 @@ async function update(id, auth, user, payload) {
     })
     .catch(rethrowCapacityError);
 
-  return serializeAsset(asset);
+  return serializeAsset(asset, auth);
 }
 
 async function submit(id, auth, user) {
@@ -715,6 +587,9 @@ async function submit(id, auth, user) {
   const submittedAt = new Date();
 
   const asset = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM assets WHERE id = CAST(${id} AS uuid) FOR UPDATE`;
+    const current = await tx.asset.findUnique({ where: { id } });
+    await assertTrackingSupply(tx, current);
     const transition = await tx.asset.updateMany({
       where: {
         id,
@@ -741,7 +616,7 @@ async function submit(id, auth, user) {
     });
   });
 
-  return serializeAsset(asset);
+  return serializeAsset(asset, auth);
 }
 
 async function review(id, auth, payload) {
@@ -806,7 +681,7 @@ async function review(id, auth, payload) {
     return updatedAsset;
   });
 
-  return serializeAsset(asset);
+  return serializeAsset(asset, auth);
 }
 
 async function deactivate(id, auth) {
@@ -849,7 +724,7 @@ async function deactivate(id, auth) {
     });
   });
 
-  return serializeAsset(asset);
+  return serializeAsset(asset, auth);
 }
 
 async function archive(id, auth) {
@@ -865,17 +740,35 @@ async function archive(id, auth) {
 
   assertCanManageAsset(auth, existingAsset);
 
-  const asset = await prisma.asset.update({
-    where: {
-      id
-    },
-    data: {
-      status: ASSET_STATUSES.ARCHIVED
-    },
-    include: assetInclude
+  // Archiving removes the listing for good; Buyers holding unpaid or paid, unfinished orders
+  // would be left with an order for a listing that no longer exists. Bookings lock the same
+  // asset row, so a booking either lands before the count or sees the archived status.
+  const openStatuses = ['PENDING_PAYMENT', 'CONFIRMED'];
+  const asset = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "assets" WHERE "id" = CAST(${id} AS uuid) FOR UPDATE`;
+    const [openRentals, openOrders] = await Promise.all([
+      tx.rentalOrder.count({ where: { assetId: id, status: { in: openStatuses } } }),
+      tx.order.count({ where: { assetId: id, status: { in: openStatuses } } })
+    ]);
+    if (openRentals + openOrders > 0) {
+      throw new HttpError(
+        409,
+        `Listing masih punya ${openRentals + openOrders} pesanan yang berjalan. Selesaikan pesanan tersebut atau nonaktifkan listing agar tidak menerima pesanan baru.`
+      );
+    }
+
+    return tx.asset.update({
+      where: {
+        id
+      },
+      data: {
+        status: ASSET_STATUSES.ARCHIVED
+      },
+      include: assetInclude
+    });
   });
 
-  return serializeAsset(asset);
+  return serializeAsset(asset, auth);
 }
 
 module.exports = {

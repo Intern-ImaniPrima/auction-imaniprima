@@ -48,6 +48,13 @@ router.post(
   validateBody(allocationPreviewSchema),
   auctionController.previewAllocation
 );
+router.post(
+  '/:id/allocations',
+  authorizeRoles(ROLES.BUYER),
+  validateParams(auctionIdParamsSchema),
+  validateBody(allocationPreviewSchema),
+  auctionController.confirmAllocation
+);
 router.patch(
   '/:id/select-winner',
   authorizeRoles(ROLES.BUYER, ROLES.ADMIN),

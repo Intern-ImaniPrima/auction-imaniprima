@@ -1,4 +1,5 @@
 const prisma = require('../../config/prisma');
+const { assignForReadiness } = require('../tracking/tracking-assignment.service');
 const { releaseAvailability } = require('../availabilities/availability-release.service');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const { ORDER_TIMELINE_EVENT_TYPES } = require('../../constants/order-timeline');
@@ -7,8 +8,10 @@ const ROLES = require('../../constants/roles');
 const { PAYMENT_TARGET_TYPES } = require('../../constants/payments');
 const { assertCompletionWindow } = require('../../utils/completion-window');
 const HttpError = require('../../utils/http-error');
-const { isAdmin } = require('../assets/asset.service');
+const { isAdmin } = require('../../utils/authorization');
 const notificationService = require('../notifications/notification.service');
+const { cancelOrderGroup } = require('../order-groups/order-group-lifecycle');
+const { refundDeposit } = require('../payments/deposit-refund.service');
 const {
   serializeOrderTimelineEvent,
   timelineInclude
@@ -237,6 +240,35 @@ async function cancel(id, auth, input = {}) {
   }`;
 
   const cancelledAt = new Date();
+  if (existingOrder.orderGroupId) {
+    // Cancelling one share cancels every Seller's share, so it follows the group route: only the
+    // Buyer who made the award or an Admin, never one of the Sellers.
+    if (!isAdmin(auth) && existingOrder.buyerId !== auth.userId) {
+      throw new HttpError(
+        403,
+        'Hanya Buyer pemilik alokasi atau Admin yang dapat membatalkan pesanan beberapa Seller.'
+      );
+    }
+    // One Seller's share of an unpaid multi-Seller award cannot be dropped alone.
+    const order = await prisma.$transaction(async (tx) => {
+      const cancelled = await cancelOrderGroup(tx, existingOrder.orderGroupId, {
+        actorId: auth.userId,
+        actorRole: auth.roles[0],
+        reason: isAdmin(auth) ? 'ADMIN_CANCEL' : 'MANUAL_CANCEL',
+        note: cancellationReason || null,
+        now: cancelledAt
+      });
+      if (!cancelled) {
+        throw new HttpError(
+          409,
+          'Hanya pesanan yang belum dibayar dapat dibatalkan. Pesanan berbayar tidak dapat dibatalkan melalui alur ini.'
+        );
+      }
+      return tx.order.findUnique({ where: { id }, include: orderInclude });
+    });
+    return serializeOrder(order);
+  }
+
   const order = await prisma.$transaction(async (tx) => {
     const statusUpdate = await tx.order.updateMany({
       where: {
@@ -347,6 +379,7 @@ async function complete(id, auth, input = {}) {
   const completedAt = new Date();
   assertCompletionWindow({
     allowEarlyCompletion: isAdmin(auth),
+    scheduledStartAt: existingOrder.bookingStartAt,
     scheduledEndAt: existingOrder.bookingEndAt,
     now: completedAt,
     subject: 'Auction order'
@@ -381,6 +414,13 @@ async function complete(id, auth, input = {}) {
       throw new HttpError(409, 'Order is no longer available');
     }
 
+    const depositNote = await refundDeposit(
+      tx,
+      PAYMENT_TARGET_TYPES.AUCTION_ORDER,
+      completedOrder,
+      completedAt
+    );
+
     await orderTimelineService.recordStatusChanged(tx, {
       targetType: PAYMENT_TARGET_TYPES.AUCTION_ORDER,
       targetId: completedOrder.id,
@@ -390,10 +430,11 @@ async function complete(id, auth, input = {}) {
       toStatus: ORDER_STATUSES.COMPLETED,
       occurredAt: completedAt,
       title: 'Auction order selesai',
-      message: completionMessage,
+      message: depositNote ? `${completionMessage} ${depositNote}` : completionMessage,
       metadata: {
         reason: isAdmin(auth) ? 'ADMIN_COMPLETION' : 'SELLER_COMPLETION',
-        completionNote
+        completionNote,
+        ...(depositNote ? { depositRefundedAmount: completedOrder.depositAmount.toString() } : {})
       }
     });
 
@@ -402,7 +443,7 @@ async function complete(id, auth, input = {}) {
         userId: completedOrder.buyerId,
         type: NOTIFICATION_TYPES.ORDER_COMPLETED,
         title: 'Auction order selesai',
-        message: completionMessage,
+        message: depositNote ? `${completionMessage} ${depositNote}` : completionMessage,
         referenceType: completedOrder.orderType,
         referenceId: completedOrder.id
       },
@@ -416,7 +457,7 @@ async function complete(id, auth, input = {}) {
       }
     ]);
 
-    return completedOrder;
+    return depositNote ? tx.order.findUnique({ where: { id }, include: orderInclude }) : completedOrder;
   });
 
   return serializeOrder(order);
@@ -434,6 +475,13 @@ async function acknowledge(id, auth, input = {}) {
     if (existing.orderType !== ORDER_TYPES.REVERSE_AUCTION || existing.status !== ORDER_STATUSES.CONFIRMED) {
       throw new HttpError(409, 'Only paid and confirmed reverse orders can be acknowledged');
     }
+    await assignForReadiness(
+      tx,
+      auth,
+      { targetType: 'AUCTION_ORDER', targetId: id },
+      input.trackingUnitIds,
+      existing
+    );
     if (existing.sellerAcknowledgedAt) return existing;
     const acknowledgedAt = new Date();
     const updated = await tx.order.updateMany({

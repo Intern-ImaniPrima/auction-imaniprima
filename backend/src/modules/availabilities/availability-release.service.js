@@ -1,4 +1,5 @@
 const HttpError = require('../../utils/http-error');
+const { restoreSupplyData } = require('./availability-supply-snapshot');
 
 function sameSupply(left, right) {
   return (
@@ -9,7 +10,7 @@ function sameSupply(left, right) {
   );
 }
 
-async function releaseAvailability(tx, id) {
+async function releaseAvailability(tx, id, { movingRentalOrderId, movingOrderId } = {}) {
   await tx.$queryRaw`
     SELECT a."id" FROM "assets" a JOIN "asset_availabilities" v ON v."asset_id" = a."id"
     WHERE v."id" = CAST(${id} AS uuid) FOR UPDATE OF a
@@ -21,22 +22,54 @@ async function releaseAvailability(tx, id) {
       data: { status: 'CANCELLED' }
     });
   }
+  if (current?.supplySnapshot != null) {
+    const supply = restoreSupplyData(current.supplySnapshot, current);
+    const released = await tx.assetAvailability.updateMany({
+      where: { id, status: 'RESERVED' },
+      data: { status: 'CANCELLED' }
+    });
+    if (released.count === 1) {
+      for (const data of supply) {
+        const restored = await tx.assetAvailability.create({ data });
+        await coalesceSupply(tx, restored, { movingRentalOrderId, movingOrderId });
+      }
+    }
+    return released;
+  }
   const released = await tx.assetAvailability.updateMany({
     where: { id, status: 'RESERVED' },
     data: { status: 'AVAILABLE' }
   });
   if (released.count !== 1) return released;
   const anchor = await tx.assetAvailability.findUnique({ where: { id } });
+  await coalesceSupply(tx, anchor, { movingRentalOrderId, movingOrderId });
+  return released;
+}
+
+async function coalesceSupply(tx, anchor, { movingRentalOrderId, movingOrderId }) {
+  const id = anchor.id;
   const windows = await tx.assetAvailability.findMany({
     where: {
       assetId: anchor.assetId,
       status: 'AVAILABLE',
-      rentalOrders: { none: { status: { not: 'CANCELLED' } } },
-      orders: { none: { status: { not: 'CANCELLED' } } }
+      rentalOrders: {
+        none: {
+          status: { not: 'CANCELLED' },
+          // Only the locked rental being moved may relinquish its own anchor. Other live
+          // references still prevent coalescing, including those on neighboring windows.
+          ...(movingRentalOrderId ? { id: { not: movingRentalOrderId } } : {})
+        }
+      },
+      orders: {
+        none: {
+          status: { not: 'CANCELLED' },
+          ...(movingOrderId ? { id: { not: movingOrderId } } : {})
+        }
+      }
     },
     orderBy: { startAt: 'asc' }
   });
-  if (!windows.some((item) => item.id === id)) return released;
+  if (!windows.some((item) => item.id === id)) return;
   let startAt = anchor.startAt;
   let endAt = anchor.endAt;
   const neighbors = [];
@@ -55,7 +88,7 @@ async function releaseAvailability(tx, id) {
     if (+next.endAt === +startAt) startAt = next.startAt;
     else endAt = next.endAt;
   }
-  if (!neighbors.length) return released;
+  if (!neighbors.length) return;
   for (const window of neighbors) {
     const retired = await tx.assetAvailability.updateMany({
       where: { id: window.id, status: 'AVAILABLE', updatedAt: window.updatedAt },
@@ -68,7 +101,6 @@ async function releaseAvailability(tx, id) {
     data: { startAt, endAt }
   });
   if (expanded.count !== 1) throw new HttpError(409, 'Jadwal berubah saat dipulihkan. Coba kembali.');
-  return released;
 }
 
 module.exports = { releaseAvailability, sameSupply };
