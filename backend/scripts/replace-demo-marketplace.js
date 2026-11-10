@@ -652,7 +652,7 @@ async function run({ apply = false, replace = false } = {}) {
       }
       if (item.winnerIndex !== null) {
         const chosen = bids[item.winnerIndex];
-        let order = await prisma.order.findUnique({ where: { auctionId: auction.id } });
+        let order = await prisma.order.findFirst({ where: { auctionId: auction.id } });
         if (!order) {
           const selected = await call('PATCH', `/auctions/${auction.id}/select-winner`, buyer.email, {
             bidId: chosen.id

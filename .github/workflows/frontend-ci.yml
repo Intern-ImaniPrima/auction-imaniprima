@@ -62,8 +62,11 @@ jobs:
       - name: Build production frontend
         run: npm run build -- --configuration production
 
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
+      - name: Audit runtime dependencies at every severity
+        run: npm audit --omit=dev --audit-level=low
+
+      - name: Audit build and test dependencies
+        run: npm audit --audit-level=moderate
 
   frontend-e2e:
     name: Playwright user journeys

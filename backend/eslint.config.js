@@ -4,7 +4,7 @@ const globals = require('globals');
 
 module.exports = [
   {
-    ignores: ['coverage/**', 'node_modules/**', 'uploads/**']
+    ignores: ['coverage/**', 'node_modules/**', 'uploads/**', 'test-results/**']
   },
   js.configs.recommended,
   {

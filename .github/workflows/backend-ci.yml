@@ -119,8 +119,11 @@ jobs:
       - name: Run PostgreSQL integration tests
         run: npm run test:integration
 
-      - name: Audit dependencies
-        run: npm audit --omit=dev --audit-level=high
+      - name: Audit runtime dependencies at every severity
+        run: npm audit --omit=dev --audit-level=low
+
+      - name: Audit build and test dependencies
+        run: npm audit --audit-level=moderate
 
   docker-build:
     name: Docker build (${{ matrix.target }})
