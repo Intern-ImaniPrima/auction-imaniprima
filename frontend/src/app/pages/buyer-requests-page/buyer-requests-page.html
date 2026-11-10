@@ -1,31 +1,31 @@
 <section class="buyer-requests-page">
   @if (error() && !loadFailed()) {
     <div class="feedback error" role="alert">
-      <svg lucideAlertCircle size="18"></svg>
+      <svg iconErrorWarning size="18"></svg>
       <span>{{ error() }}</span>
       <button type="button" title="Tutup pesan" (click)="error.set(null)">
-        <svg lucideX size="16"></svg>
+        <svg iconClose size="16"></svg>
       </button>
     </div>
   }
 
   @if (notice()) {
     <div class="feedback success" role="status">
-      <svg lucideCheckCircle2 size="18"></svg>
+      <svg iconCheckboxCircle size="18"></svg>
       <span>{{ notice() }}</span>
       <button type="button" title="Tutup pesan" (click)="notice.set(null)">
-        <svg lucideX size="16"></svg>
+        <svg iconClose size="16"></svg>
       </button>
     </div>
   }
 
   @if (loadFailed()) {
     <section class="empty-state load-failure" role="alert">
-      <span class="empty-icon"><svg lucideRefreshCw size="27"></svg></span>
+      <span class="empty-icon"><svg iconRefresh size="27"></svg></span>
       <h2>Kebutuhan belum dapat dimuat</h2>
       <p>{{ error() || 'Koneksi ke layanan marketplace sedang bermasalah.' }}</p>
       <button type="button" class="primary-action" (click)="loadWorkspace()">
-        <svg lucideRefreshCw size="17"></svg>
+        <svg iconRefresh size="17"></svg>
         Coba lagi
       </button>
     </section>
@@ -33,16 +33,25 @@
     <header class="requirements-heading">
       <div>
         <h1>Kebutuhan saya</h1>
-        <p>Pantau draft, penawaran seller, dan pesanan dari satu tempat.</p>
       </div>
       <div class="heading-action">
-        <button type="button" class="primary-action" (click)="openRequestForm()">
-          <svg lucidePlus size="18"></svg>
+        <!-- Phones show only "Buat"; the name keeps the full action for screen readers. -->
+        <button
+          type="button"
+          class="primary-action"
+          aria-label="Buat kebutuhan baru"
+          (click)="openRequestForm()"
+        >
+          <svg iconAdd size="18"></svg>
           <span class="create-label">Buat kebutuhan baru</span>
           <span class="mobile-create-label">Buat</span>
         </button>
       </div>
     </header>
+
+    @if (showcaseSlides().length > 0) {
+      <app-showcase [slides]="showcaseSlides()" [side]="showcaseSide()" />
+    }
 
     <nav class="request-status-tabs" aria-label="Filter status kebutuhan">
       <div class="status-tab-group">
@@ -83,7 +92,7 @@
 
     <div class="requirements-toolbar">
       <label class="request-search">
-        <svg lucideSearch size="18"></svg>
+        <svg iconSearch size="18"></svg>
         <input
           type="search"
           aria-label="Cari kebutuhan"
@@ -102,7 +111,7 @@
         [attr.aria-expanded]="mobileFiltersOpen()"
         (click)="mobileFiltersOpen.set(!mobileFiltersOpen())"
       >
-        <svg lucideSlidersHorizontal size="20"></svg>
+        <svg iconEqualizer3 size="20"></svg>
       </button>
       <div id="request-filters" class="toolbar-filters" [class.mobile-open]="mobileFiltersOpen()">
         <label>
@@ -114,7 +123,9 @@
           >
             <option value="ALL">Semua kategori</option>
             @for (category of categories(); track category.id) {
-              <option [value]="category.id">{{ category.name }}</option>
+              <option [value]="category.id" [selected]="category.id === categoryFilter()">
+                {{ category.name }}
+              </option>
             }
           </select>
         </label>
@@ -134,14 +145,12 @@
     </div>
 
     @if (loading()) {
-      <div class="workspace-loading" role="status">
-        <span class="loading-line"></span>
-        <span class="loading-line short"></span>
-        <span>Memuat kebutuhan dan penawaran...</span>
+      <div class="page-loading">
+        <app-spinner size="large" label="Memuat kebutuhan dan penawaran" />
       </div>
     } @else if (filteredRequests().length === 0) {
       <div class="empty-state">
-        <span class="empty-icon"><svg lucideFileText size="27"></svg></span>
+        <span class="empty-icon"><svg iconFileText size="27"></svg></span>
         <h2>{{ summary().all ? 'Kebutuhan tidak ditemukan' : 'Belum ada kebutuhan layanan' }}</h2>
         <p>
           {{
@@ -152,7 +161,7 @@
         </p>
         @if (!summary().all) {
           <button type="button" class="primary-action" (click)="openRequestForm()">
-            <svg lucidePlus size="17"></svg>
+            <svg iconAdd size="17"></svg>
             Buat kebutuhan baru
           </button>
         }
@@ -179,22 +188,17 @@
         </div>
 
         @if (remainingRequestCount() > 0) {
-          <footer class="request-pagination">
-            <p>Menampilkan {{ requests().length }} dari {{ requestTotal() }} kebutuhan</p>
-            <button type="button" [disabled]="loadingMore()" (click)="showMoreRequests()">
-              {{
-                loadingMore()
-                  ? 'Memuat kebutuhan...'
-                  : 'Muat ' + nextRequestBatchSize() + ' kebutuhan lagi'
-              }}
-            </button>
-          </footer>
+          <app-load-more
+            [loading]="loadingMore()"
+            [failed]="loadMoreFailed()"
+            (more)="showMoreRequests()"
+          />
         }
       </section>
     }
   } @else if (createMode()) {
-    <a routerLink="/buyer/requests" class="back-link" aria-label="Kembali ke Lelang Balik">
-      <svg lucideChevronLeft size="18"></svg>
+    <a routerLink="/buyer/requests" class="back-link">
+      <svg iconArrowLeftS size="18"></svg>
       Kembali ke kebutuhan saya
     </a>
 
@@ -206,10 +210,10 @@
           <span>
             @switch (createStep()) {
               @case (1) {
-                Pilih kategori dan jelaskan hasil layanan yang Anda butuhkan.
+                Pilih jenis layanan dan jelaskan hasil yang Anda butuhkan.
               }
               @case (2) {
-                Atur waktu layanan dan batas anggaran untuk penawaran seller.
+                Tentukan lokasi, waktu layanan, dan batas anggaran untuk penawaran seller.
               }
               @default {
                 Periksa kembali seluruh kebutuhan sebelum disimpan sebagai draft.
@@ -222,7 +226,7 @@
             <b>1</b>Layanan
           </li>
           <li [class.active]="createStep() === 2" [class.complete]="createStep() > 2">
-            <b>2</b>Jadwal & anggaran
+            <b>2</b>Lokasi & jadwal
           </li>
           <li [class.active]="createStep() === 3"><b>3</b>Review</li>
         </ol>
@@ -234,18 +238,18 @@
             @if (createStep() === 1) {
               <header class="panel-heading">
                 <h2>Jenis dan ruang lingkup layanan</h2>
-                <p>Atribut berikut menyesuaikan kategori yang dipilih admin.</p>
+                <p>Pertanyaan di bawah menyesuaikan jenis layanan yang Anda pilih.</p>
               </header>
 
               <div class="editor-fields service-fields">
                 <div class="form-field full">
-                  <label for="request-category">Kategori marketplace <span>*</span></label>
+                  <label for="request-category">Jenis layanan <span>*</span></label>
                   <select
                     id="request-category"
                     formControlName="categoryId"
                     (change)="chooseCategory($event)"
                   >
-                    <option value="">Pilih kategori marketplace</option>
+                    <option value="">Pilih jenis layanan</option>
                     @for (category of categories(); track category.id) {
                       <option [value]="category.id">{{ category.name }}</option>
                     }
@@ -301,7 +305,11 @@
                             >
                               <option value="">Pilih nilai</option>
                               @for (option of attributeOptions(attribute); track option) {
-                                <option [value]="option">
+                                <!-- [selected] too: the select's value binding runs before @for adds options. -->
+                                <option
+                                  [value]="option"
+                                  [selected]="option === attributeValue(attribute.id)"
+                                >
                                   {{ attributeOptionLabel(option, attribute.options) }}
                                 </option>
                               }
@@ -356,7 +364,7 @@
                       max="10000"
                       step="1"
                       inputmode="numeric"
-                      placeholder="Sama dengan dibutuhkan"
+                      placeholder="Opsional"
                       formControlName="maxQuantity"
                     />
                   </div>
@@ -365,11 +373,50 @@
                       >Isi bilangan bulat 1 sampai 10.000; maksimum tidak boleh kurang dari jumlah
                       dibutuhkan.</small
                     >
+                  } @else if (requestForm.controls.fulfillmentMode.value === 'MULTI_SELLER') {
+                    <small class="field-hint"
+                      >Beberapa Seller boleh menawarkan sebagian unit. Anda menyusun kombinasinya
+                      sendiri, lalu membayar seluruh alokasi sekaligus.</small
+                    >
                   } @else {
                     <small class="field-hint"
                       >Seller harus menyediakan minimal jumlah ini dari satu listing. Isi maksimum
                       bila Anda menerima jumlah lebih banyak, misalnya 6 sampai 7 lapangan.</small
                     >
+                  }
+                  @if (requestForm.controls.quantity.value > 1) {
+                    <div
+                      class="fulfillment-options"
+                      role="radiogroup"
+                      aria-label="Siapa yang memenuhi"
+                    >
+                      <label
+                        [class.selected]="
+                          requestForm.controls.fulfillmentMode.value === 'SINGLE_SELLER'
+                        "
+                      >
+                        <input
+                          type="radio"
+                          formControlName="fulfillmentMode"
+                          value="SINGLE_SELLER"
+                        />
+                        <strong>Satu Seller</strong>
+                        <small>Satu Seller menyediakan semua unit.</small>
+                      </label>
+                      <label
+                        [class.selected]="
+                          requestForm.controls.fulfillmentMode.value === 'MULTI_SELLER'
+                        "
+                      >
+                        <input
+                          type="radio"
+                          formControlName="fulfillmentMode"
+                          value="MULTI_SELLER"
+                        />
+                        <strong>Beberapa Seller</strong>
+                        <small>Unit boleh dibagi ke beberapa Seller.</small>
+                      </label>
+                    </div>
                   }
                 </fieldset>
 
@@ -398,10 +445,17 @@
                     <small class="field-error">Ruang lingkup kebutuhan wajib diisi.</small>
                   }
                 </div>
+              </div>
+            } @else if (createStep() === 2) {
+              <header class="panel-heading">
+                <h2>Lokasi, jadwal, dan anggaran</h2>
+                <p>Periode penawaran nantinya harus selesai sebelum layanan dimulai.</p>
+              </header>
 
+              <div class="editor-fields location-fields">
                 <div class="form-field full">
                   <h3>Lokasi pelaksanaan</h3>
-                  <app-address-picker (changed)="setAddress($event)" />
+                  <app-address-picker [initial]="address()" (changed)="setAddress($event)" />
                 </div>
                 <label class="check-row full">
                   <input
@@ -428,11 +482,6 @@
                   </div>
                 }
               </div>
-            } @else if (createStep() === 2) {
-              <header class="panel-heading">
-                <h2>Jadwal dan anggaran</h2>
-                <p>Periode penawaran nantinya harus selesai sebelum layanan dimulai.</p>
-              </header>
 
               <div class="editor-fields schedule-fields">
                 <div class="form-field">
@@ -588,13 +637,17 @@
                 <dt>Lokasi</dt>
                 <dd>{{ requestForm.controls.originLocation.value || 'Belum dipilih' }}</dd>
               </div>
-              <div>
+              <div [class.missing]="!scheduleSeen()">
                 <dt>Jadwal layanan</dt>
                 <dd>
-                  {{
-                    isoFromWib(requestForm.controls.startAt.value)
-                      | bookingRange: isoFromWib(requestForm.controls.endAt.value)
-                  }}
+                  @if (scheduleSeen()) {
+                    {{
+                      isoFromWib(requestForm.controls.startAt.value)
+                        | bookingRange: isoFromWib(requestForm.controls.endAt.value)
+                    }}
+                  } @else {
+                    Belum dipilih
+                  }
                 </dd>
               </div>
               <div [class.missing]="!requestForm.controls.maxBudget.value">
@@ -642,25 +695,25 @@
             @if (createStep() === 1) {
               <a routerLink="/buyer/requests" class="secondary-action">Batal</a>
               <button type="button" class="primary-action" (click)="nextCreateStep()">
-                Lanjut ke jadwal <svg lucideArrowRight size="16"></svg>
+                Lanjut ke lokasi & jadwal <svg iconArrowRight size="16"></svg>
               </button>
             } @else if (createStep() === 2) {
               <button type="button" class="secondary-action" (click)="previousCreateStep()">
-                <svg lucideChevronLeft size="16"></svg>Kembali
+                <svg iconArrowLeftS size="16"></svg>Kembali
               </button>
               <button type="button" class="primary-action" (click)="nextCreateStep()">
-                Review draft <svg lucideArrowRight size="16"></svg>
+                Review draft <svg iconArrowRight size="16"></svg>
               </button>
             } @else {
               <button type="button" class="secondary-action" (click)="previousCreateStep()">
-                <svg lucideChevronLeft size="16"></svg>Kembali
+                <svg iconArrowLeftS size="16"></svg>Kembali
               </button>
               <button
                 type="submit"
                 class="primary-action"
                 [disabled]="action() === 'CREATE_REQUEST'"
               >
-                <svg lucideFileText size="16"></svg>
+                <svg iconFileText size="16"></svg>
                 {{ action() === 'CREATE_REQUEST' ? 'Menyimpan...' : 'Simpan draft' }}
               </button>
             }
@@ -670,16 +723,12 @@
     </article>
   } @else if (detailMode()) {
     <a routerLink="/buyer/requests" class="back-link">
-      <svg lucideChevronLeft size="18"></svg>
+      <svg iconArrowLeftS size="18"></svg>
       Kembali ke kebutuhan saya
     </a>
 
     @if (loading()) {
-      <div class="workspace-loading" role="status">
-        <span class="loading-line"></span>
-        <span class="loading-line short"></span>
-        <span>Memuat detail kebutuhan...</span>
-      </div>
+      <div class="page-loading"><app-spinner size="large" label="Memuat detail kebutuhan" /></div>
     } @else if (selectedRequest(); as request) {
       <article class="request-detail">
         <header class="detail-heading">
@@ -697,29 +746,29 @@
               [disabled]="action() === 'OPEN_REQUEST:' + request.id || scheduleStarted(request)"
               (click)="openRequest(request)"
             >
-              Buka kebutuhan <svg lucideArrowRight size="16"></svg>
+              Buka kebutuhan <svg iconArrowRight size="16"></svg>
             </button>
           } @else if (
             request.status === 'OPEN' &&
             (!selectedAuction() || selectedAuction()?.status === 'CANCELLED')
           ) {
             <button type="button" class="primary-action" (click)="openAuctionForm()">
-              Atur lelang balik <svg lucideArrowRight size="16"></svg>
+              Atur lelang balik <svg iconArrowRight size="16"></svg>
             </button>
           } @else if (selectedAuction()?.order; as order) {
             <a class="brand-action" [routerLink]="['/orders', order.id]"
-              >Buka pesanan <svg lucideArrowRight size="16"></svg
+              >Buka pesanan <svg iconArrowRight size="16"></svg
             ></a>
           } @else if (selectedAuction(); as auction) {
             <a class="primary-action" [routerLink]="['/auctions', auction.id]"
-              >Ruang lelang <svg lucideArrowRight size="16"></svg
+              >Ruang lelang <svg iconArrowRight size="16"></svg
             ></a>
           }
         </header>
 
         @if (request.status === 'CANCELLED') {
           <div class="closed-notice" role="status">
-            <svg lucideCircleX size="18"></svg>
+            <svg iconCloseCircle size="18"></svg>
             <div>
               <strong>Kebutuhan ini dibatalkan</strong>
               <span>Tidak ada pemenang dan seller tidak dapat mengirim penawaran lagi.</span>
@@ -733,7 +782,7 @@
             >
               <span>
                 @if (workflowStage(request, selectedAuction()) > 1) {
-                  <svg lucideCheck size="15"></svg>
+                  <svg iconCheck size="15"></svg>
                 } @else {
                   1
                 }
@@ -749,7 +798,7 @@
             >
               <span>
                 @if (workflowStage(request, selectedAuction()) > 2) {
-                  <svg lucideCheck size="15"></svg>
+                  <svg iconCheck size="15"></svg>
                 } @else {
                   2
                 }
@@ -765,7 +814,7 @@
             >
               <span>
                 @if (workflowStage(request, selectedAuction()) > 3) {
-                  <svg lucideCheck size="15"></svg>
+                  <svg iconCheck size="15"></svg>
                 } @else {
                   3
                 }
@@ -787,7 +836,7 @@
                   request.status === 'CLOSED' &&
                   selectedAuction()?.order?.status !== 'PENDING_PAYMENT'
                 ) {
-                  <svg lucideCheck size="15"></svg>
+                  <svg iconCheck size="15"></svg>
                 } @else {
                   4
                 }
@@ -830,7 +879,7 @@
           </div>
         </section>
 
-        <div class="detail-main">
+        <div class="detail-main" [class.has-offers]="selectedBids().length > 0">
           <section class="scope-panel">
             <header>
               <h2>Ruang lingkup layanan</h2>
@@ -869,7 +918,7 @@
             </div>
           </section>
 
-          <aside class="auction-state-panel">
+          <aside class="auction-state-panel" aria-label="Penawaran dan keputusan">
             @if (!selectedAuction() && request.status === 'CANCELLED') {
               <h2>Kebutuhan dibatalkan</h2>
               <p>Buat kebutuhan baru jika layanan ini masih diperlukan.</p>
@@ -931,9 +980,38 @@
                 </button>
               }
             } @else if (selectedAuction(); as auction) {
-              @if (auction.order; as order) {
+              @if (auction.orderGroup; as group) {
                 <div class="winner-intro">
-                  <span><svg lucideCheck size="26"></svg></span>
+                  <span><svg iconCheck size="26"></svg></span>
+                  <div>
+                    <h2>Alokasi sudah dikonfirmasi</h2>
+                    <p>
+                      {{ group.orders?.length ?? 0 }} Seller dipilih. Jadwal mereka dikunci bersama.
+                    </p>
+                  </div>
+                </div>
+                <div class="created-order-card">
+                  <span>{{
+                    group.depositAmount ? 'Total alokasi termasuk deposit' : 'Total alokasi'
+                  }}</span>
+                  <strong>{{
+                    (group.totalAmount ?? 0) + (group.depositAmount ?? 0)
+                      | money: group.currency || auction.currency
+                  }}</strong>
+                  <small>{{ orderStatusLabel(group.status) }}</small>
+                </div>
+                @if (group.status === 'PENDING_PAYMENT') {
+                  <div class="payment-pending">
+                    <strong>Saldo wallet belum dipotong</strong
+                    ><span>Bayar seluruh alokasi sekaligus dari halaman alokasi.</span>
+                  </div>
+                }
+                <a class="panel-brand-action" [routerLink]="['/orders/groups', group.id]"
+                  >Buka alokasi <svg iconArrowRight size="16"></svg
+                ></a>
+              } @else if (auction.order; as order) {
+                <div class="winner-intro">
+                  <span><svg iconCheck size="26"></svg></span>
                   <div>
                     <h2>Seller berhasil dipilih</h2>
                     <p>Bid lain ditutup dan pesanan baru sudah dibuat.</p>
@@ -949,7 +1027,7 @@
                 <div class="created-order-card">
                   <span
                     >Pesanan
-                    <span class="ref-code">{{ order.id.slice(0, 8).toUpperCase() }}</span></span
+                    <span class="ref-code">{{ order.id.slice(-8).toUpperCase() }}</span></span
                   >
                   <strong>{{ order.amount | money: order.currency }}</strong>
                   <small>{{ orderStatusLabel(order.status) }}</small>
@@ -961,7 +1039,7 @@
                   </div>
                 }
                 <a class="panel-brand-action" [routerLink]="['/orders', order.id]"
-                  >Buka pesanan <svg lucideArrowRight size="16"></svg
+                  >Buka pesanan <svg iconArrowRight size="16"></svg
                 ></a>
               } @else if (selectedBids().length === 0) {
                 <h2>
@@ -1036,6 +1114,14 @@
                             ? 'Seller terverifikasi'
                             : 'Verifikasi belum tersedia'
                         }}</small>
+                        @if (specDifferences(bid); as labels) {
+                          @if (labels.length) {
+                            <small class="bid-deviation">Berbeda: {{ labels.join(', ') }}</small>
+                          }
+                        }
+                        @if (bid.notes) {
+                          <p class="bid-note">{{ bid.notes }}</p>
+                        }
                       </div>
                       <div class="bid-commercial">
                         <strong>{{ bid.amount | money: bid.currency }}</strong>
@@ -1056,20 +1142,44 @@
                             }}</span
                           >
                         }
-                        @if (bid.status === 'ACTIVE' && canSelectWinner(auction)) {
+                        @if (bid.offerSnapshot?.depositPerUnit; as deposit) {
+                          <small class="bid-basis"
+                            >+ deposit {{ deposit | money: bid.currency }}/unit, kembali
+                            penuh</small
+                          >
+                        }
+                        @if (request.fulfillmentMode === 'MULTI_SELLER') {
+                          <small class="bid-basis">{{
+                            bid.priceBasis === 'PER_UNIT'
+                              ? (bid.unitOfferAmount ?? 0 | money: bid.currency) +
+                                ' per unit, boleh sebagian'
+                              : 'Paket utuh'
+                          }}</small>
+                        }
+                        @if (
+                          bid.status === 'ACTIVE' &&
+                          canSelectWinner(auction) &&
+                          request.fulfillmentMode !== 'MULTI_SELLER'
+                        ) {
                           <button type="button" (click)="requestWinnerSelection(bid.id)">
-                            Pilih seller <svg lucideArrowRight size="14"></svg>
+                            Pilih seller <svg iconArrowRight size="14"></svg>
                           </button>
-                        } @else {
+                        } @else if (bid.status !== 'ACTIVE' || !canSelectWinner(auction)) {
                           <small>{{ bidStatusLabel(bid.status) }}</small>
                         }
                       </div>
                     </article>
                   }
                 </div>
-                <a class="panel-link" [routerLink]="['/auctions', auction.id]"
-                  >Buka ruang lelang <svg lucideArrowRight size="15"></svg
-                ></a>
+                @if (request.fulfillmentMode === 'MULTI_SELLER' && canSelectWinner(auction)) {
+                  <a class="panel-brand-action" [routerLink]="['/auctions', auction.id]"
+                    >Susun alokasi beberapa Seller <svg iconArrowRight size="16"></svg
+                  ></a>
+                } @else {
+                  <a class="panel-link" [routerLink]="['/auctions', auction.id]"
+                    >Buka ruang lelang <svg iconArrowRight size="15"></svg
+                  ></a>
+                }
               }
             }
           </aside>
@@ -1135,7 +1245,7 @@
       </article>
     } @else {
       <section class="empty-state">
-        <span class="empty-icon"><svg lucideFileText size="27"></svg></span>
+        <span class="empty-icon"><svg iconFileText size="27"></svg></span>
         <h2>Kebutuhan tidak ditemukan</h2>
         <p>Data mungkin sudah dihapus atau URL detail tidak lagi valid.</p>
         <a routerLink="/buyer/requests" class="secondary-action">Kembali ke daftar</a>
@@ -1156,7 +1266,7 @@
       <header>
         <h2 id="auction-dialog-title">Atur lelang balik</h2>
         <button type="button" title="Tutup" (click)="closeAuctionForm()">
-          <svg lucideX size="19"></svg>
+          <svg iconClose size="19"></svg>
         </button>
       </header>
       <form [formGroup]="auctionForm" (ngSubmit)="createAuction()">
@@ -1244,7 +1354,7 @@
       <header>
         <span>Konfirmasi pemenang</span
         ><button type="button" title="Tutup" (click)="cancelWinnerSelection()">
-          <svg lucideX size="19"></svg>
+          <svg iconClose size="19"></svg>
         </button>
       </header>
       <div class="winner-dialog-intro">
@@ -1313,7 +1423,7 @@
                   {{ attribute.label
                   }}{{ attribute.needsReview ? ' (berbeda dari permintaan)' : '' }}
                 </dt>
-                <dd>{{ attribute.offered === null ? 'Belum dicantumkan' : attribute.offered }}</dd>
+                <dd>{{ offeredValue(attribute.offered, attribute.options) }}</dd>
               </div>
             }
           </dl>

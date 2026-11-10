@@ -1,6 +1,8 @@
-import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { Component, Injector, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { ViewportScroller } from '@angular/common';
 import {
   NavigationEnd,
+  NavigationStart,
   PRIMARY_OUTLET,
   Router,
   RouterLink,
@@ -9,26 +11,7 @@ import {
 } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
-import {
-  LucideActivity,
-  LucideBadgeCheck,
-  LucideBoxes,
-  LucideBell,
-  LucideClipboardList,
-  LucideGavel,
-  LucideHandshake,
-  LucideLayoutDashboard,
-  LucideLogOut,
-  LucideMailCheck,
-  LucideMessageCircle,
-  LucideMonitor,
-  LucideMoon,
-  LucideSettings2,
-  LucideShieldCheck,
-  LucideSun,
-  LucideUserRound,
-  LucideWalletCards,
-} from '@lucide/angular';
+import { ShellIcon } from './shared/shell-icon/shell-icon';
 
 import { ApiClientService } from './core/api-client.service';
 import { authReturnUrl } from './core/auth-return-url';
@@ -36,42 +19,30 @@ import { reportNavigationFailure } from './core/navigation-result';
 import { Wallet } from './core/models';
 import { NotificationRealtimeService } from './core/notification-realtime.service';
 import { SessionService } from './core/session.service';
-import { WorkspaceStoreService } from './core/workspace-store.service';
+import type { WorkspaceStoreService } from './core/workspace-store.service';
 import { FinanceApiService } from './core/finance-api.service';
+import { CategoryMenu } from './shared/category-menu/category-menu';
 import { MobileNavigation } from './shared/mobile-navigation/mobile-navigation';
+import { SiteFooter } from './shared/site-footer/site-footer';
 import { ThemePreference, ThemeService } from './core/theme.service';
 
+// Names the next step of the cycle; the icon shows the current preference.
 const THEME_LABELS: Record<ThemePreference, string> = {
-  system: 'Tema mengikuti sistem. Klik untuk tema terang',
-  light: 'Tema terang. Klik untuk tema gelap',
-  dark: 'Tema gelap. Klik untuk mengikuti sistem',
+  system: 'Ganti ke tema terang',
+  light: 'Ganti ke tema gelap',
+  dark: 'Ikuti tema sistem',
 };
 
 @Component({
   selector: 'app-root',
   imports: [
+    ShellIcon,
     RouterOutlet,
     RouterLink,
     RouterLinkActive,
     MobileNavigation,
-    LucideActivity,
-    LucideBadgeCheck,
-    LucideBoxes,
-    LucideBell,
-    LucideClipboardList,
-    LucideGavel,
-    LucideHandshake,
-    LucideLayoutDashboard,
-    LucideLogOut,
-    LucideMailCheck,
-    LucideMessageCircle,
-    LucideMonitor,
-    LucideMoon,
-    LucideSettings2,
-    LucideSun,
-    LucideShieldCheck,
-    LucideUserRound,
-    LucideWalletCards,
+    CategoryMenu,
+    SiteFooter,
   ],
   templateUrl: './app.html',
   styleUrls: ['./app.scss', './app-mobile.scss'],
@@ -90,6 +61,43 @@ export class App implements OnInit {
     ),
     { initialValue: this.router.url },
   );
+  // The header search shows the catalogue query it opened, so the active search stays visible.
+  readonly headerQuery = computed(
+    () => this.router.parseUrl(this.currentRoute()).queryParams['q'] ?? '',
+  );
+  // Phone header of the Buyer app: the home screen has location and search, top-level tabs a
+  // compact bar, and every deeper screen a back button with its title.
+  readonly mobileBar = computed<'home' | 'root' | 'detail'>(() => {
+    const path = this.currentRoute().split(/[?#]/)[0];
+    if (path === '/beranda' || path === '/') return 'home';
+    const roots = [
+      '/rentals',
+      '/peta',
+      '/buyer/requests',
+      '/orders',
+      '/finance',
+      '/chat',
+      '/notifications',
+    ];
+    return roots.includes(path) ? 'root' : 'detail';
+  });
+  readonly mobileTitle = computed(() => {
+    const path = this.currentRoute().split(/[?#]/)[0];
+    const titles: [RegExp, string][] = [
+      [/^\/rentals\//, 'Detail listing'],
+      [/^\/checkout\//, 'Checkout'],
+      [/^\/orders\/.+\/receipt/, 'Bukti transaksi'],
+      [/^\/orders\//, 'Detail pesanan'],
+      [/^\/buyer\/requests\/new/, 'Buat permintaan'],
+      [/^\/buyer\/requests\//, 'Detail kebutuhan'],
+      [/^\/auctions\//, 'Penawaran seller'],
+      [/^\/members\//, 'Profil'],
+      [/^\/account\//, 'Akun'],
+      [/^\/verifications/, 'Verifikasi'],
+    ];
+    return titles.find(([pattern]) => pattern.test(path))?.[1] ?? '';
+  });
+
   readonly isAccountAccessRoute = computed(() => {
     const segments = this.router.parseUrl(this.currentRoute()).root.children[PRIMARY_OUTLET]
       ?.segments;
@@ -99,7 +107,10 @@ export class App implements OnInit {
       ['reset-password', 'verify-email'].includes(segments[1].path)
     );
   });
-  readonly store = inject(WorkspaceStoreService);
+  // The demo store only serves demo sessions, so it loads when one starts instead of joining the
+  // initial bundle of every visitor.
+  private readonly injector = inject(Injector);
+  private readonly demoStore = signal<WorkspaceStoreService | null>(null);
   private readonly finance = inject(FinanceApiService);
   private readonly apiWallet = signal<Wallet | null>(null);
   private readonly apiWalletUnavailable = signal(false);
@@ -107,9 +118,19 @@ export class App implements OnInit {
 
   readonly unreadNotifications = computed(() =>
     this.session.mode() === 'demo'
-      ? this.store.unreadNotificationsForUser(this.session.user()).length
+      ? (this.demoStore()?.unreadNotificationsForUser(this.session.user()).length ?? 0)
       : this.notificationRealtime.unreadCount(),
   );
+  // The badge number is part of the visible text, so it is part of the name too.
+  readonly notificationLabel = computed(() =>
+    this.unreadNotifications() > 0
+      ? `Notifikasi, ${this.unreadNotifications()} belum dibaca`
+      : 'Notifikasi',
+  );
+  readonly chatLabel = computed(() => {
+    const unread = this.notificationRealtime.unreadChatCount();
+    return unread > 0 ? `Chat, ${unread} belum dibaca` : 'Chat';
+  });
   readonly sessionRoleLabel = computed(() => {
     if (this.session.hasRole('BUYER')) return 'Buyer';
     if (this.session.hasRole('VENDOR')) return 'Seller';
@@ -127,7 +148,9 @@ export class App implements OnInit {
 
     if (this.session.mode() === 'demo') {
       return (
-        this.store.wallets().find((wallet) => wallet.userId === this.session.user().id) || null
+        this.demoStore()
+          ?.wallets()
+          .find((wallet) => wallet.userId === this.session.user().id) || null
       );
     }
 
@@ -177,9 +200,27 @@ export class App implements OnInit {
 
   constructor() {
     effect(() => {
+      if (this.session.mode() !== 'demo' || this.demoStore()) return;
+      void import('./core/workspace-store.service').then(({ WorkspaceStoreService: store }) =>
+        this.demoStore.set(this.injector.get(store)),
+      );
+    });
+    effect(() => {
       if (this.api.authExpired()) this.navigateToAuth(true);
     });
-    this.router.events.subscribe(() => this.revealActiveNav());
+    // A new screen opens at its top. Query-only changes such as tabs keep the reading position,
+    // and Back/Forward leave restoration to the browser.
+    const scroller = inject(ViewportScroller);
+    let lastPath = this.router.url.split(/[?#]/)[0];
+    let fromHistory = false;
+    this.router.events.subscribe((event) => {
+      this.revealActiveNav();
+      if (event instanceof NavigationStart) fromHistory = event.navigationTrigger === 'popstate';
+      if (!(event instanceof NavigationEnd)) return;
+      const path = event.urlAfterRedirects.split(/[?#]/)[0];
+      if (path !== lastPath && !fromHistory) scroller.scrollToPosition([0, 0]);
+      lastPath = path;
+    });
 
     effect((onCleanup) => {
       const mode = this.session.mode();
@@ -224,6 +265,19 @@ export class App implements OnInit {
 
   refreshHealth(): void {
     this.api.checkHealth();
+  }
+
+  goBack(): void {
+    if (window.history.length > 1) window.history.back();
+    else void this.router.navigateByUrl('/beranda');
+  }
+
+  // Header search opens the catalogue with the words as its query.
+  searchCatalog(event: Event): void {
+    event.preventDefault();
+    const form = event.target as HTMLFormElement;
+    const query = String(new FormData(form).get('q') || '').trim();
+    void this.router.navigate(['/rentals'], { queryParams: query ? { q: query } : {} });
   }
 
   resetSession(): void {

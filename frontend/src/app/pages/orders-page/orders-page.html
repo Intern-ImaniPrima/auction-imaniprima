@@ -1,7 +1,6 @@
 <div class="orders-page" [class.seller-view]="session.hasRole('VENDOR')">
   <header class="orders-header">
     <h1>{{ pageTitle() }}</h1>
-    <p>{{ pageSubtitle() }}</p>
   </header>
 
   @if (notice()) {
@@ -29,7 +28,7 @@
 
     <div class="search-controls">
       <label class="search-field">
-        <svg lucideSearch size="18"></svg>
+        <svg iconSearch size="18"></svg>
         <input
           type="search"
           aria-label="Cari pesanan"
@@ -58,7 +57,6 @@
 
   <div class="results-summary" aria-live="polite">
     <p>
-      Menampilkan <strong>{{ filteredItems().length }}</strong> dari
       <strong>{{ resultTotal() }}</strong> pesanan
     </p>
     @if (session.hasRole('VENDOR') && !hasActiveFilters()) {
@@ -66,7 +64,7 @@
     }
     @if (hasActiveFilters()) {
       <button type="button" (click)="clearFilters()">
-        <svg lucideX size="16"></svg>
+        <svg iconClose size="16"></svg>
         Hapus penyaring
       </button>
     }
@@ -87,13 +85,13 @@
       role="alert"
       aria-labelledby="order-load-error-title"
     >
-      <span><svg lucideRefreshCw size="24"></svg></span>
+      <span><svg iconRefresh size="24"></svg></span>
       <div>
         <h2 id="order-load-error-title">Pesanan belum dapat dimuat</h2>
         <p>{{ error() }} Riwayat transaksi tetap aman dan dapat dicoba kembali.</p>
       </div>
       <button type="button" [disabled]="loading()" (click)="load()">
-        <svg lucideRefreshCw size="16"></svg>
+        <svg iconRefresh size="16"></svg>
         Coba lagi
       </button>
     </section>
@@ -105,6 +103,20 @@
           [attr.data-status]="item.status"
           [attr.aria-labelledby]="'order-title-' + index"
         >
+          <header class="order-card-heading">
+            <p class="order-kind">
+              @if (item.kind === 'AUCTION') {
+                <svg iconAuction size="16"></svg>
+              } @else {
+                <svg iconCalendar size="16"></svg>
+              }
+              <span>{{ item.typeLabel }}</span>
+              <code>#{{ shortReference(item.id) }}</code>
+            </p>
+            <span class="order-status" [attr.data-status]="item.status">
+              {{ statusLabel(item.status) }}
+            </span>
+          </header>
           <div class="order-card-body">
             @if (itemImageUrl(item); as imageUrl) {
               <div class="order-visual">
@@ -113,21 +125,12 @@
             }
 
             <div class="order-primary-info">
-              <p class="order-kind">
-                @if (item.kind === 'AUCTION') {
-                  <svg lucideGavel size="15"></svg>
-                } @else {
-                  <svg lucideCalendarDays size="15"></svg>
-                }
-                <span>{{ item.typeLabel }}</span>
-                <code>#{{ shortReference(item.id) }}</code>
-              </p>
               <h2 [id]="'order-title-' + index">{{ item.title }}</h2>
               <p class="counterparty">
                 <span>{{ item.counterpartyRole }}</span>
                 <strong>{{ item.counterpartyName }}</strong>
                 @if (item.counterpartyVerified) {
-                  <small><svg lucideCheckCircle2 size="14"></svg>Terverifikasi</small>
+                  <small><svg iconCheckboxCircle size="14"></svg>Terverifikasi</small>
                 }
               </p>
               <p class="schedule-line">
@@ -140,10 +143,14 @@
             </div>
 
             <div class="order-price">
-              <span class="order-status" [attr.data-status]="item.status">
-                {{ statusLabel(item.status) }}
-              </span>
-              <strong>{{ item.amount | money: item.currency }}</strong>
+              <span>Total pembayaran</span>
+              <strong>{{ item.amount + item.deposit | money: item.currency }}</strong>
+              @if (item.deposit > 0) {
+                <small class="price-breakdown"
+                  >Sewa {{ item.amount | money: item.currency }} + deposit
+                  {{ item.deposit | money: item.currency }}</small
+                >
+              }
               <small>Dibuat {{ item.createdAt | date: 'dd MMM y, HH.mm' : '+0700' }} WIB</small>
             </div>
           </div>
@@ -151,9 +158,9 @@
           @if (showStatusContext(item)) {
             <div class="status-context" [attr.data-status]="item.status">
               @if (item.status === 'PENDING_PAYMENT') {
-                <svg lucideCreditCard size="17"></svg>
+                <svg iconBankCard size="17"></svg>
               } @else {
-                <svg lucideClock3 size="17"></svg>
+                <svg iconTime size="17"></svg>
               }
               <p>{{ actionHint(item) }}</p>
               @if (item.status === 'PENDING_PAYMENT' && item.paymentExpiresAt) {
@@ -172,14 +179,14 @@
                 [disabled]="actionBusy() !== null"
                 (click)="requestConfirmation(item, 'CANCEL')"
               >
-                <svg lucideBan size="16"></svg>
+                <svg iconProhibited size="16"></svg>
                 <span>Batalkan</span>
               </button>
             }
 
             @if (receiptRoute(item); as receipt) {
               <a [routerLink]="receipt" class="receipt-link">
-                <svg lucideReceiptText size="16"></svg>
+                <svg iconBill size="16"></svg>
                 Bukti transaksi
               </a>
             }
@@ -191,14 +198,14 @@
                 [class.primary]="canPay(item) || needsSellerReadiness(item)"
               >
                 @if (canPay(item)) {
-                  <svg lucideCreditCard size="16"></svg>
+                  <svg iconBankCard size="16"></svg>
                   Bayar sekarang
                 } @else if (session.hasRole('VENDOR')) {
                   {{ sellerDetailActionLabel(item) }}
-                  <svg lucideArrowRight size="16"></svg>
+                  <svg iconArrowRight size="16"></svg>
                 } @else {
                   Lihat detail
-                  <svg lucideArrowRight size="16"></svg>
+                  <svg iconArrowRight size="16"></svg>
                 }
               </a>
             }
@@ -207,26 +214,21 @@
       }
     </section>
     @if (session.mode() === 'api' && remainingCount() > 0) {
-      <footer class="orders-pagination">
-        <p>{{ apiItems().length }} dari {{ workspaceTotal() }} pesanan telah dimuat.</p>
-        <button type="button" [disabled]="loadingMore()" (click)="showMore()">
-          {{ loadingMore() ? 'Memuat pesanan...' : 'Muat ' + nextBatchSize() + ' pesanan lagi' }}
-        </button>
-      </footer>
+      <app-load-more [loading]="loadingMore()" [failed]="loadMoreFailed()" (more)="showMore()" />
     }
   } @else if (overview().total || hasActiveFilters()) {
     <section class="orders-state empty-state">
-      <span><svg lucideSearch size="25"></svg></span>
+      <span><svg iconSearch size="25"></svg></span>
       <h2>Tidak ada pesanan yang cocok</h2>
       <p>Ubah kata pencarian, status, atau jenis pesanan.</p>
       <button type="button" (click)="clearFilters()">
-        <svg lucideX size="16"></svg>
+        <svg iconClose size="16"></svg>
         Hapus penyaring
       </button>
     </section>
   } @else {
     <section class="orders-state empty-state">
-      <span><svg lucideReceiptText size="25"></svg></span>
+      <span><svg iconBill size="25"></svg></span>
       <h2>Belum ada pesanan</h2>
       <p>
         {{

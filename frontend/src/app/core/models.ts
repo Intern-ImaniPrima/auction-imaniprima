@@ -36,12 +36,15 @@ export type NotificationType =
   | 'RENTAL_CANCELLED'
   | 'RENTAL_COMPLETED'
   | 'RENTAL_ACKNOWLEDGED'
+  | 'RENTAL_CHANGE_PROPOSED'
+  | 'RENTAL_CHANGE_ANSWERED'
   | 'ORDER_ACKNOWLEDGED'
   | 'VERIFICATION_APPROVED'
   | 'VERIFICATION_REJECTED'
   | 'LISTING_APPROVED'
   | 'LISTING_REJECTED'
-  | 'FULFILLMENT_EVIDENCE_ADDED';
+  | 'FULFILLMENT_EVIDENCE_ADDED'
+  | 'TRACKING_UNIT_CHANGED';
 export type NotificationReadFilter = 'ALL' | 'READ' | 'UNREAD';
 export type DocumentType =
   'PERSONAL_ID' | 'COMPANY_LEGAL_DOCUMENT' | 'TAX_DOCUMENT' | 'BUSINESS_LICENSE' | 'OTHER';
@@ -114,7 +117,17 @@ export interface AssetMedia {
   createdAt: string;
 }
 
+export type ListingLocationMode = 'FIXED' | 'MOVING';
+export type ListingTrackingMode = 'NONE' | 'SIMULATED';
+
+/** WGS84 point the Seller chose on the map; not a verified GPS fix. */
+export interface MapPoint {
+  latitude: number;
+  longitude: number;
+}
+
 export interface Asset {
+  trackingMode?: ListingTrackingMode | null;
   id: string;
   ownerId: string;
   categoryId?: string | null;
@@ -123,7 +136,14 @@ export interface Asset {
   assetType: AssetType;
   status: AssetStatus;
   baseLocation: string;
+  /** FIXED: the pin is where the service happens. MOVING: the pin is a base or meeting point. */
+  locationMode?: ListingLocationMode;
+  mapPoint?: MapPoint | null;
+  /** EXACT for the owner and Admin; APPROXIMATE (0.02-degree grid) for everyone else. */
+  mapPointPrecision?: 'EXACT' | 'APPROXIMATE' | null;
   defaultPriceAmount?: number | null;
+  // Simulated deposit per unit, returned in full when a rental completes.
+  depositAmount?: number;
   serviceArea?: string | null;
   capacityValue?: number | null;
   capacityUnit?: string | null;
@@ -150,6 +170,8 @@ export interface Category {
   slug: string;
   description?: string | null;
   durationUnit?: string | null;
+  // Admin allows Sellers to attach simulated tracking units to listings of this category.
+  trackingEnabled?: boolean;
   status: CategoryStatus;
   createdAt?: string;
   updatedAt?: string;
@@ -257,6 +279,9 @@ export interface AvailabilityAsset {
   assetType: AssetType;
   status: AssetStatus;
   baseLocation: string;
+  locationMode?: ListingLocationMode;
+  /** Current category permission and MOVING mode; not a GPS connection or assignment status. */
+  trackingEnabled?: boolean;
   serviceArea?: string | null;
   capacityValue?: number | null;
   capacityUnit?: string | null;
@@ -265,6 +290,34 @@ export interface AvailabilityAsset {
   category?: Category | null;
   media?: AssetMedia[];
   owner?: Pick<User, 'id' | 'name' | 'email' | 'verificationStatus'> | null;
+}
+
+export type ReverseFulfillmentMode = 'SINGLE_SELLER' | 'MULTI_SELLER';
+export type BidPriceBasis = 'FIXED_PACKAGE' | 'PER_UNIT';
+
+export interface AuctionOrderSummary {
+  id: string;
+  orderType: OrderType;
+  winningBidId: string;
+  buyerId: string;
+  vendorId: string;
+  amount: number;
+  quantity?: number;
+  currency: string;
+  status: OrderStatus;
+  createdAt: string;
+}
+
+/** Buyer and Admin see every Seller share; a chosen Seller sees only id, status and deadline. */
+export interface AuctionOrderGroupSummary {
+  id: string;
+  status: OrderStatus;
+  paymentExpiresAt: string;
+  /** Rent of every Seller share; deposits are charged on top. */
+  totalAmount?: number;
+  depositAmount?: number;
+  currency?: string;
+  orders?: (AuctionOrderSummary | null)[];
 }
 
 export interface Auction {
@@ -291,17 +344,8 @@ export interface Auction {
   asset?: AvailabilityAsset | null;
   availability?: Availability | null;
   serviceRequest?: ServiceRequest | null;
-  order?: {
-    id: string;
-    orderType: OrderType;
-    winningBidId: string;
-    buyerId: string;
-    vendorId: string;
-    amount: number;
-    currency: string;
-    status: OrderStatus;
-    createdAt: string;
-  } | null;
+  order?: AuctionOrderSummary | null;
+  orderGroup?: AuctionOrderGroupSummary | null;
   creator?: Pick<User, 'id' | 'name' | 'email' | 'verificationStatus'> | null;
 }
 
@@ -313,18 +357,28 @@ export interface Bid {
   amount: number;
   /** Units offered; amount is the complete total for all of them. */
   quantity?: number;
+  /** PER_UNIT quotes may be partly allocated; a FIXED_PACKAGE is taken whole. */
+  priceBasis?: BidPriceBasis;
+  unitOfferAmount?: number | null;
   currency: string;
   status: BidStatus;
   notes?: string | null;
   offeredStartAt?: string | null;
   offeredEndAt?: string | null;
   offerSnapshot?: {
+    trackingMode?: ListingTrackingMode | null;
     version: number;
     listingName: string;
     baseLocation?: string;
     quantity?: number;
+    fulfillmentMode?: ReverseFulfillmentMode;
+    priceBasis?: BidPriceBasis;
+    unitOfferAmount?: number | null;
+    offeredTotalAmount?: number;
     requestedQuantity?: number;
     requestedMaxQuantity?: number;
+    /** Listing deposit per unit frozen with the offer; absent when the listing has none. */
+    depositPerUnit?: number;
     attributes: {
       categoryAttributeId: string;
       label: string;
@@ -369,6 +423,7 @@ export interface ServiceRequest {
   /** Minimum units required; maxQuantity null means exactly this many. */
   quantity?: number;
   maxQuantity?: number | null;
+  fulfillmentMode?: ReverseFulfillmentMode;
   currency: string;
   status: ServiceRequestStatus;
   metadata?: Record<string, unknown> | null;
@@ -434,6 +489,7 @@ export interface SpecificationSnapshotAttribute {
 }
 
 export interface SpecificationSnapshotListing {
+  trackingMode?: ListingTrackingMode | null;
   id: string;
   categoryId?: string | null;
   name: string;
@@ -441,6 +497,10 @@ export interface SpecificationSnapshotListing {
   assetType: AssetType;
   status: AssetStatus;
   baseLocation: string;
+  /** Absent on snapshots taken before location modes existed; do not read that as FIXED. */
+  locationMode?: ListingLocationMode;
+  mapPoint?: MapPoint | null;
+  mapPointPrecision?: 'EXACT' | 'APPROXIMATE' | null;
   serviceArea?: string | null;
   capacityValue?: number | null;
   capacityUnit?: string | null;
@@ -509,6 +569,12 @@ export interface FulfillmentEvidence {
 }
 
 export interface Order {
+  trackingMode?: ListingTrackingMode | null;
+  /** Set when this order is one Seller's share of a multi-Seller allocation. */
+  orderGroupId?: string | null;
+  /** Simulated deposit charged with the price and returned in full on completion. */
+  depositAmount?: number;
+  depositRefundedAt?: string | null;
   sellerAcknowledgedAt?: string | null;
   sellerAcknowledgementNote?: string | null;
   id: string;
@@ -580,6 +646,7 @@ export interface OrderTimelineEvent {
 }
 
 export interface RentalOrder {
+  trackingMode?: ListingTrackingMode | null;
   id: string;
   buyerId: string;
   vendorId: string;
@@ -592,6 +659,9 @@ export interface RentalOrder {
   billableUnits?: number | null;
   quantity?: number;
   priceAmount: number;
+  // Simulated deposit charged with the rent; depositRefundedAt is set once it is returned.
+  depositAmount?: number;
+  depositRefundedAt?: string | null;
   currency: string;
   status: RentalOrderStatus;
   sellerAcknowledgedAt?: string | null;
@@ -610,6 +680,49 @@ export interface RentalOrder {
   availability?: Availability | null;
   timeline?: OrderTimelineEvent[];
   fulfillmentEvidence?: FulfillmentEvidence[];
+}
+
+export type RentalChangeStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN';
+
+// A proposed new schedule for a paid rental; the order changes only once the other party accepts.
+export interface RentalChangeRequest {
+  id: string;
+  rentalOrderId: string;
+  proposedById: string;
+  respondedById?: string | null;
+  status: RentalChangeStatus;
+  previousStartAt: string;
+  previousEndAt: string;
+  previousPriceAmount: number;
+  proposedStartAt: string;
+  proposedEndAt: string;
+  proposedPriceAmount: number;
+  priceDifference: number;
+  billableUnits: number;
+  note?: string | null;
+  responseNote?: string | null;
+  respondedAt?: string | null;
+  createdAt: string;
+}
+
+/** A proposed new schedule and package price for a paid Reverse order. */
+export interface OrderChangeRequest {
+  id: string;
+  orderId: string;
+  proposedById: string;
+  respondedById?: string | null;
+  status: RentalChangeStatus;
+  previousStartAt: string;
+  previousEndAt: string;
+  previousAmount: number;
+  proposedStartAt: string;
+  proposedEndAt: string;
+  proposedAmount: number;
+  amountDifference: number;
+  note?: string | null;
+  responseNote?: string | null;
+  respondedAt?: string | null;
+  createdAt: string;
 }
 
 export interface Wallet {
@@ -702,6 +815,10 @@ export interface PaymentReceipt {
       billableUnits: number | null;
       /** Present on receipts issued after unit quantities were introduced. */
       quantity?: number;
+      /** Present only on rental receipts that include a simulated deposit. */
+      rentAmount?: number;
+      depositAmount?: number;
+      depositPolicy?: 'SIMULATED_RETURNED_IN_FULL_ON_COMPLETION';
     };
   };
   parties: {
@@ -905,4 +1022,66 @@ export interface StorageDiagnostics {
     verifications: StorageNamespaceDiagnostics;
   };
   alerts: StorageOperationalAlert[];
+}
+
+export interface AllocationSelection {
+  bidId: string;
+  quantity?: number;
+}
+
+export type AllocationIssueCode = 'QUANTITY_SHORTAGE' | 'QUANTITY_EXCESS' | 'BUDGET_EXCEEDED';
+
+export interface AllocationIssue {
+  code: AllocationIssueCode;
+  missingQuantity?: number;
+  excessQuantity?: number;
+  budgetAmount?: number;
+  excessAmount?: number;
+}
+
+export interface AllocationPreview {
+  previewOnly: true;
+  canConfirm: boolean;
+  currency: string;
+  totalAmount: number;
+  /** Simulated deposits of the chosen offers, charged with the rent and returned on completion. */
+  depositAmount?: number;
+  complete: boolean;
+  withinBudget: boolean;
+  issues: AllocationIssue[];
+  coverage: {
+    startAt: string;
+    endAt: string;
+    minimumQuantity: number;
+    maximumQuantity: number;
+    allocatedQuantity: number;
+  }[];
+  allocations: {
+    bidId: string;
+    seller: { id: string; name: string };
+    asset: { id: string; name: string };
+    quantity: number;
+    priceBasis: BidPriceBasis;
+    unitOfferAmount: number | null;
+    amount: number;
+  }[];
+}
+
+/** One Buyer checkout for every Seller chosen in a multi-Seller allocation. */
+export interface OrderGroup {
+  id: string;
+  auctionId: string;
+  serviceRequestId: string;
+  buyerId: string;
+  status: OrderStatus;
+  totalAmount: number;
+  currency: string;
+  bookingStartAt: string;
+  bookingEndAt: string;
+  paymentExpiresAt: string;
+  confirmedAt?: string | null;
+  cancelledAt?: string | null;
+  createdAt: string;
+  title: string | null;
+  orders: (Order & { receiptNumber: string | null })[];
 }

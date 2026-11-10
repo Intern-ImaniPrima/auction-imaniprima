@@ -19,6 +19,8 @@ const UPDATE_MESSAGES: Partial<Record<Notification['type'], string>> = {
   RENTAL_COMPLETED: 'Layanan sewa selesai. Timeline diperbarui secara realtime.',
   RENTAL_ACKNOWLEDGED: 'Seller telah mengonfirmasi kesiapan pesanan Anda.',
   ORDER_ACKNOWLEDGED: 'Seller terpilih telah mengonfirmasi kesiapan pesanan Anda.',
+  RENTAL_CHANGE_PROPOSED: 'Pengajuan jadwal baru tersedia. Pesanan belum berubah.',
+  RENTAL_CHANGE_ANSWERED: 'Pengajuan perubahan jadwal telah dijawab. Detail pesanan diperbarui.',
 };
 
 export function realtimeOrderUpdate(notification: Notification | null): RealtimeOrderUpdate | null {
@@ -30,6 +32,9 @@ export function realtimeOrderUpdate(notification: Notification | null): Realtime
     notification.type === 'RENTAL_CANCELLED' ||
     notification.type === 'RENTAL_COMPLETED' ||
     notification.type === 'RENTAL_ACKNOWLEDGED' ||
+    ((notification.type === 'RENTAL_CHANGE_PROPOSED' ||
+      notification.type === 'RENTAL_CHANGE_ANSWERED') &&
+      notification.referenceType === 'RENTAL_ORDER') ||
     (notification.type === 'FULFILLMENT_EVIDENCE_ADDED' &&
       notification.referenceType === 'RENTAL_ORDER') ||
     (notification.type === 'PAYMENT_SUCCEEDED' && notification.referenceType === 'RENTAL_ORDER')
@@ -41,6 +46,9 @@ export function realtimeOrderUpdate(notification: Notification | null): Realtime
     notification.type === 'ORDER_CANCELLED' ||
     notification.type === 'ORDER_COMPLETED' ||
     notification.type === 'ORDER_ACKNOWLEDGED' ||
+    ((notification.type === 'RENTAL_CHANGE_PROPOSED' ||
+      notification.type === 'RENTAL_CHANGE_ANSWERED') &&
+      notification.referenceType === 'REVERSE_AUCTION') ||
     (notification.type === 'FULFILLMENT_EVIDENCE_ADDED' &&
       notification.referenceType === 'AUCTION_ORDER') ||
     (notification.type === 'PAYMENT_SUCCEEDED' && notification.referenceType === 'AUCTION_ORDER')

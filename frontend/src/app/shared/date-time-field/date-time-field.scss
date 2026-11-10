@@ -80,7 +80,7 @@ select:focus-visible {
   color: var(--color-text-secondary);
 }
 fieldset:disabled {
-  opacity: 0.6;
+  opacity: var(--opacity-disabled);
 }
 @media (max-width: 360px) {
   .fields {

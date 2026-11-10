@@ -31,8 +31,6 @@
   align-items: stretch;
   gap: 24px;
   padding: 24px 0;
-  border-top: 1px solid var(--color-border);
-  border-bottom: 1px solid var(--color-border);
 }
 
 .header-copy {
@@ -139,7 +137,6 @@
   align-content: center;
   gap: 7px;
   padding: 18px;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
@@ -203,7 +200,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   overflow: hidden;
@@ -316,7 +312,7 @@
 }
 
 .refresh-button:disabled {
-  opacity: 0.55;
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 
@@ -401,7 +397,6 @@
   align-items: center;
   gap: 12px;
   padding: 16px;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
@@ -696,7 +691,7 @@
 .action-button:disabled,
 .primary-command:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  opacity: var(--opacity-disabled);
 }
 
 .empty-bids,
@@ -1247,4 +1242,67 @@
 
 .bid-seller > small.field-error {
   color: var(--color-danger-text);
+}
+
+/* Multi-Seller allocation: the Buyer composes the mix, the server prices and validates it. */
+.bid-commercial small.bid-basis {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.allocation-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 16px;
+}
+
+.allocation-toggle,
+.allocation-quantity {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.allocation-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-brand);
+}
+
+.allocation-quantity input {
+  width: 72px;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.allocation-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.allocation-total strong {
+  font-size: var(--text-md);
+}
+
+.decision-summary small.field-error {
+  color: var(--color-danger-text);
+  font-weight: var(--weight-semibold);
+}
+
+@media (max-width: 720px) {
+  .allocation-control {
+    justify-content: flex-start;
+  }
 }

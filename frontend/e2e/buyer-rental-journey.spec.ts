@@ -1,17 +1,12 @@
 import { expect, Page, test } from '@playwright/test';
+import { fillDateTime } from './helpers/date-time';
+import { logoutFromWorkspace } from './helpers/session-actions';
 
 const PASSWORD = 'ImaniPrima@2026';
 const PENDING_RENTAL_ID = '70000000-0000-4000-8000-000000000002';
 const CANCELLED_RENTAL_ID = '70000000-0000-4000-8000-000000000099';
 const JOURNEY_RENTAL_ID = '70000000-0000-4000-8000-000000000098';
 const JOURNEY_ASSET_ID = '20000000-0000-4000-8000-000000000003';
-
-function toDatetimeLocalValue(value: Date): string {
-  const pad = (part: number) => String(part).padStart(2, '0');
-  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}T${pad(
-    value.getHours(),
-  )}:${pad(value.getMinutes())}`;
-}
 
 function apiResponse(data: unknown) {
   return {
@@ -154,7 +149,7 @@ async function login(page: Page, email: string): Promise<string> {
   await form.getByLabel('Email').fill(email);
   await form.getByLabel('Password').fill(PASSWORD);
   await form.getByRole('button', { name: 'Masuk', exact: true }).click();
-  await expect(page).toHaveURL(/\/rentals$/);
+  await expect(page).toHaveURL(/\/beranda$/);
 
   const userId = await page.evaluate(() => {
     const storedUser = localStorage.getItem('auction_session_user');
@@ -185,7 +180,7 @@ test('guest sees authentication before marketplace content', async ({ page }, te
   await expect(page.getByRole('heading', { name: 'Masuk ke akun' })).toBeVisible();
   await expect(page.getByRole('img', { name: 'PT Imani Prima' })).toBeVisible();
   await expect(
-    page.getByRole('img', { name: 'Operasional layanan logistik di Imani Marketplace' }),
+    page.getByRole('img', { name: 'Kapal kontainer bersandar di terminal pelabuhan' }),
   ).toBeVisible();
   await expect(page.locator('.brand-mark')).toHaveCount(0);
   if (!testInfo.project.name.includes('mobile')) {
@@ -197,10 +192,8 @@ test('guest sees authentication before marketplace content', async ({ page }, te
   );
   await expect(page.locator('.sidebar')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
-  await expect(page.locator('body')).toHaveCSS('font-family', /IBM Plex Sans Variable/);
-  expect(await page.evaluate(() => document.fonts.check('16px "IBM Plex Sans Variable"'))).toBe(
-    true,
-  );
+  await expect(page.locator('body')).toHaveCSS('font-family', /Hanken Grotesk/);
+  expect(await page.evaluate(() => document.fonts.check('16px "Hanken Grotesk"'))).toBe(true);
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('authentication.png'));
 
@@ -247,8 +240,10 @@ test.describe('buyer rental journey', () => {
       await route.fulfill({ response, json: payload });
     });
 
+    // Buyers land on /beranda since the 2026-10-30 storefront; the catalog is one click away.
+    await page.goto('/rentals');
     await expect(page.getByRole('heading', { name: 'Sewa langsung', level: 1 })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Semua/ })).toBeVisible();
+    await expect(page.getByLabel('Kategori').getByRole('button', { name: /Semua/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Venue Rental/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Heavy Equipment Rental/ })).toBeVisible();
     await expect(
@@ -256,14 +251,10 @@ test.describe('buyer rental journey', () => {
     ).toBeVisible();
     // One batch holds 12 listings, so the seeded catalog fits without loading more.
     await expect(page.locator('article.listing-card')).toHaveCount(12);
+    await expect(page.locator('app-load-more')).toHaveCount(0);
     await expect(
-      page.getByText('Semua 12 listing sudah ditampilkan', { exact: true }),
-    ).toBeVisible();
-    await expect(page.locator('.scroll-sentinel')).toHaveCount(0);
-    await expect(page.getByRole('link', { name: /Buat permintaan/ })).toHaveAttribute(
-      'href',
-      '/buyer/requests/new',
-    );
+      page.getByLabel('Katalog sewa').getByRole('link', { name: /Buat permintaan/ }),
+    ).toHaveAttribute('href', '/buyer/requests/new');
     const listing = page
       .locator('article.listing-card')
       .filter({ hasText: 'Priority Cargo Van Service' });
@@ -290,12 +281,12 @@ test.describe('buyer rental journey', () => {
     await expect(specificationFilter.getByText('Max Load (tons)', { exact: true })).toBeVisible();
     await expect(page.locator('article.listing-card')).toHaveCount(3);
 
-    await page.getByRole('button', { name: /Semua/ }).click();
+    await page.getByLabel('Kategori').getByRole('button', { name: /Semua/ }).click();
     await expect(page.locator('article.listing-card')).toHaveCount(12);
     await expectNoHorizontalOverflow(page);
     await capture(page, testInfo.outputPath('rental-catalog.png'));
 
-    await listing.getByRole('link', { name: 'Lihat detail' }).click();
+    await listing.getByRole('link', { name: 'Priority Cargo Van Service' }).click();
     await expect(
       page.getByRole('heading', { name: 'Priority Cargo Van Service', exact: true }),
     ).toBeVisible();
@@ -305,7 +296,7 @@ test.describe('buyer rental journey', () => {
     await page.getByRole('tab', { name: 'Spesifikasi' }).click();
     await expect(page.getByRole('heading', { name: 'Spesifikasi layanan' })).toBeVisible();
     await expect(page.getByText('Service Type', { exact: true })).toBeVisible();
-    await expect(page.getByText('Cargo Transport', { exact: true })).toBeVisible();
+    await expect(page.getByText('Cargo transport', { exact: true })).toBeVisible();
     await expect(page.getByText('Load Capacity', { exact: true })).toBeVisible();
     await page.getByRole('tab', { name: 'Ketentuan' }).click();
     await expect(page.getByRole('heading', { name: 'Ketentuan pemesanan' })).toBeVisible();
@@ -316,10 +307,10 @@ test.describe('buyer rental journey', () => {
     await expect(page.getByRole('tab', { name: 'Ulasan' })).toHaveCount(0);
     await page.getByRole('tab', { name: 'Spesifikasi' }).click();
     await expect(page.getByRole('heading', { name: 'Jadwal tersedia' })).toBeVisible();
-    await expect(page.getByLabel('Mulai sewa')).toBeVisible();
-    await expect(page.getByLabel('Selesai sewa')).toBeVisible();
+    await expect(page.getByLabel('Mulai sewa', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Selesai sewa', { exact: true })).toBeVisible();
     await expect(page.getByLabel('Rincian harga booking')).toContainText('Durasi tertagih');
-    await expect(page.getByRole('button', { name: 'Lanjutkan pemesanan' })).toBeEnabled();
+    await expect(page.locator('form button.submit-button')).toBeEnabled();
     const mainImage = page.getByRole('img', {
       name: 'Priority Cargo Van Service',
       exact: true,
@@ -334,16 +325,19 @@ test.describe('buyer rental journey', () => {
     await page.getByLabel('Catatan untuk seller').fill('x');
     await page.getByLabel('Catatan untuk seller').press('Tab');
     await expect(page.getByText('Catatan minimal 2 karakter jika diisi.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Lanjutkan pemesanan' })).toBeDisabled();
+    await expect(page.locator('form button.submit-button')).toBeDisabled();
     await page.getByLabel('Catatan untuk seller').fill('Dokumen perlu ditangani dengan hati-hati.');
-    await expect(page.getByRole('button', { name: 'Lanjutkan pemesanan' })).toBeEnabled();
+    await expect(page.locator('form button.submit-button')).toBeEnabled();
     await expectNoHorizontalOverflow(page);
     await capture(page, testInfo.outputPath('rental-detail.png'));
 
     await page.goto('/assets');
     await expect(page).toHaveURL(/\/access-denied/);
 
-    await page.getByTitle('Keluar').click();
+    await page.getByRole('link', { name: 'Kembali ke Beranda' }).click();
+    await expect(page).toHaveURL(/\/beranda$/);
+    await expect(page.locator('h1').first()).toBeVisible();
+    await logoutFromWorkspace(page);
     await expect(page).toHaveURL(/\/auth$/);
     await expect(page.getByRole('heading', { name: 'Masuk ke akun' })).toBeVisible();
   });
@@ -422,16 +416,32 @@ test.describe('buyer rental journey', () => {
       });
     });
 
+    await page.goto('/rentals');
     const listing = page
       .locator('article.listing-card')
       .filter({ hasText: 'Priority Cargo Van Service' });
-    await listing.getByRole('link', { name: 'Lihat detail' }).click();
-    const selectedStart = new Date(await page.getByLabel('Mulai sewa').inputValue());
+    await listing.getByRole('link', { name: 'Priority Cargo Van Service' }).click();
+    // Date, hour and minute are separate controls in WIB.
+    const form = page.locator('body');
+    // The calendar field shows a formatted date; its component holds the ISO day.
+    const startDate = await form.getByLabel('Mulai sewa', { exact: true }).evaluate((input) =>
+      (
+        window as unknown as {
+          ng: { getComponent(element: Element | null): { date(): string } };
+        }
+      ).ng
+        .getComponent(input.closest('app-date-time-field'))
+        .date(),
+    );
+    const startHour = await form.getByLabel('Jam Mulai sewa', { exact: true }).inputValue();
+    const startMinute = await form.getByLabel('Menit Mulai sewa', { exact: true }).inputValue();
+    const selectedStart = new Date(`${startDate}T${startHour}:${startMinute}:00+07:00`);
     const selectedEnd = new Date(selectedStart.getTime() + 20 * 60 * 60 * 1000);
-    await page.getByLabel('Selesai sewa').fill(toDatetimeLocalValue(selectedEnd));
+    const wibEnd = new Date(selectedEnd.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 16);
+    await fillDateTime(form, 'Selesai sewa', wibEnd);
     await expect(page.locator('.selected-summary')).toContainText('Rp600.000 per hari');
     await page.getByLabel('Catatan untuk seller').fill('Dokumen perlu ditangani dengan hati-hati.');
-    await page.getByRole('button', { name: 'Lanjutkan pemesanan' }).click();
+    await page.locator('form button.submit-button').click();
 
     await expect(page).toHaveURL(new RegExp(`/checkout/rentals/${JOURNEY_RENTAL_ID}$`));
     await expect(page.getByRole('heading', { name: 'Detail penggunaan' })).toBeVisible();

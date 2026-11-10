@@ -30,7 +30,7 @@ const COOKIE_PATHS = new Set([
   '/auth/logout',
 ]);
 
-type ApiMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+type ApiMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
 interface ApiRequestOptions {
   idempotencyKey?: string;
@@ -115,6 +115,10 @@ export class ApiClientService {
     return this.request<T>('PATCH', path, body);
   }
 
+  put<T>(path: string, body: unknown = {}): Observable<T> {
+    return this.request<T>('PUT', path, body);
+  }
+
   delete<T>(path: string): Observable<T> {
     return this.request<T>('DELETE', path);
   }
@@ -188,6 +192,8 @@ export class ApiClientService {
       response$ = this.http.post<ApiResponse<T>>(requestUrl, body, requestOptions);
     } else if (method === 'DELETE') {
       response$ = this.http.delete<ApiResponse<T>>(requestUrl, requestOptions);
+    } else if (method === 'PUT') {
+      response$ = this.http.put<ApiResponse<T>>(requestUrl, body, requestOptions);
     } else {
       response$ = this.http.patch<ApiResponse<T>>(requestUrl, body, requestOptions);
     }

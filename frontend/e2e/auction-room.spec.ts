@@ -186,7 +186,7 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 test('buyer compares offers and selects a seller from the auction room', async ({
   page,
 }, testInfo) => {
-  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/rentals$/);
+  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/beranda$/);
   const vendorId = '10000000-0000-4000-8000-000000000003';
   const { auction } = roomFixture(buyerId);
   const { bestBid, secondBid } = bidFixtures(vendorId);

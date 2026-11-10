@@ -50,12 +50,23 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
   await expect(dialog.getByText('Jelaskan layanan kepada Buyer')).toBeVisible();
   await dialog.getByRole('button', { name: 'Lanjut' }).click();
   await expect(dialog.getByText('Nama listing minimal 2 karakter.')).toBeVisible();
-  await expect(dialog.getByText('Masukkan lokasi utama.')).toBeVisible();
+  await expect(dialog.getByText('Lengkapi wilayah dan alamat jalan.')).toBeVisible();
+  await expect(dialog.getByText('Isi tarif dasar minimal Rp1.')).toBeVisible();
   await dialog.getByLabel('Nama listing').fill('Forklift Gudang Produksi');
   await dialog
     .getByLabel('Deskripsi')
     .fill('Forklift diesel dan operator untuk pemindahan material produksi perusahaan.');
-  await dialog.getByLabel('Lokasi utama').fill('Jakarta Selatan');
+  // Indonesian address: Province -> Regency/City -> District -> Village, then the street.
+  await dialog.getByRole('button', { name: 'Provinsi', exact: true }).click();
+  const addressDialog = page.locator('dialog[open]').last();
+  await addressDialog.getByRole('button', { name: 'DKI Jakarta', exact: true }).click();
+  await addressDialog
+    .getByRole('button', { name: 'Kota Administrasi Jakarta Selatan', exact: true })
+    .click();
+  await addressDialog.getByRole('button', { name: 'Kebayoran Baru', exact: true }).click();
+  await addressDialog.getByRole('button', { name: 'Senayan', exact: true }).click();
+  await dialog.getByLabel('Alamat lengkap').fill('Jalan Asia Afrika 8, gudang produksi');
+  await dialog.getByLabel(/^Tarif dasar per/).fill('1500000');
   await dialog.getByLabel('Area layanan').fill('Jabodetabek');
   await dialog.getByRole('button', { name: 'Lanjut' }).click();
 

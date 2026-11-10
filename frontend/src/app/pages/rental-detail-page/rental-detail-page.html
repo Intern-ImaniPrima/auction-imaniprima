@@ -7,7 +7,7 @@
     </div>
   } @else if (loadFailed()) {
     <section class="not-found load-failure" role="alert">
-      <span class="state-icon"><svg lucideRefreshCw size="28"></svg></span>
+      <span class="state-icon"><svg iconRefresh size="28"></svg></span>
       <h1>Detail listing belum dapat dimuat</h1>
       <p>{{ error() }}</p>
       <button type="button" (click)="retryLoad()">Coba lagi</button>
@@ -16,9 +16,9 @@
   } @else if (asset(); as listing) {
     <nav class="breadcrumb" aria-label="Breadcrumb">
       <a routerLink="/rentals">Sewa langsung</a>
-      <svg lucideChevronRight size="14" aria-hidden="true"></svg>
+      <svg iconArrowRightS size="14" aria-hidden="true"></svg>
       <a routerLink="/rentals">{{ listing.category?.name || assetTypeLabel(listing.assetType) }}</a>
-      <svg lucideChevronRight size="14" aria-hidden="true"></svg>
+      <svg iconArrowRightS size="14" aria-hidden="true"></svg>
       <strong>{{ listing.name }}</strong>
     </nav>
 
@@ -34,10 +34,15 @@
             />
           } @else {
             <span class="visual-placeholder">
-              <svg lucideImage size="36"></svg>
+              <svg iconImage size="36"></svg>
               <span>Seller belum menambahkan foto</span>
             </span>
           }
+
+          <span class="gallery-chip">
+            <svg iconMapPin size="15"></svg>
+            {{ listing.category?.name }} · {{ listing.baseLocation.split(',').slice(-1)[0] }}
+          </span>
 
           @if (galleryMedia().length > 1) {
             <div class="gallery-navigation">
@@ -48,7 +53,7 @@
                 [disabled]="selectedMediaIndex() === 0"
                 (click)="previousMedia()"
               >
-                <svg lucideChevronLeft size="19"></svg>
+                <svg iconArrowLeftS size="19"></svg>
               </button>
               <strong>{{ selectedMediaIndex() + 1 }} / {{ galleryMedia().length }}</strong>
               <button
@@ -58,7 +63,7 @@
                 [disabled]="selectedMediaIndex() === galleryMedia().length - 1"
                 (click)="nextMedia()"
               >
-                <svg lucideChevronRight size="19"></svg>
+                <svg iconArrowRightS size="19"></svg>
               </button>
             </div>
           }
@@ -81,7 +86,7 @@
                     (error)="markThumbnailBroken(media)"
                   />
                 } @else {
-                  <svg lucideImage size="20"></svg>
+                  <svg iconImage size="20"></svg>
                 }
               </button>
             }
@@ -95,8 +100,17 @@
             {{ listing.category?.name || assetTypeLabel(listing.assetType) }}
           </p>
           <h1>{{ listing.name }}</h1>
+          @if (listing.trackingMode) {
+            <p>
+              {{
+                listing.trackingMode === 'SIMULATED'
+                  ? 'Dengan pelacakan simulasi, bukan GPS'
+                  : 'Tanpa pelacakan'
+              }}
+            </p>
+          }
           <p class="location-line">
-            <svg lucideMapPin size="15"></svg>
+            <svg iconMapPin size="15"></svg>
             <span>{{ listing.baseLocation }}</span>
           </p>
           <app-member-actions
@@ -181,7 +195,7 @@
           }
           @if (selectedSlot()?.operatingHours; as hours) {
             <p class="operating-hours-summary">
-              <svg lucideClock size="15"></svg>
+              <svg iconTime size="15"></svg>
               <span><strong>Jam operasional</strong> {{ operatingHoursLabel(hours) }}</span>
             </p>
           }
@@ -253,10 +267,16 @@
                   <strong>{{ estimate.quantity }} unit</strong>
                 </div>
               }
+              @if (depositDue(); as deposit) {
+                <div>
+                  <span>Deposit, kembali penuh saat selesai</span>
+                  <strong>{{ deposit | money: selectedSlot()?.currency }}</strong>
+                </div>
+              }
               <div class="order-total">
-                <span>Total estimasi</span>
+                <span>{{ depositDue() ? 'Total dibayar' : 'Total estimasi' }}</span>
                 <strong>
-                  {{ estimate.totalPriceAmount | money: selectedSlot()?.currency }}
+                  {{ amountDue() | money: selectedSlot()?.currency }}
                 </strong>
               </div>
             </div>
@@ -293,9 +313,9 @@
           }
 
           <button
+            #submitButton
             type="submit"
             class="submit-button"
-            aria-label="Lanjutkan pemesanan"
             [disabled]="
               booking() ||
               (!createdRentalId() &&
@@ -312,7 +332,7 @@
                   ? 'Lanjutkan ke checkout'
                   : 'Tinjau pesanan'
             }}</span>
-            <svg lucideArrowRight size="18"></svg>
+            <svg iconArrowRight size="18"></svg>
           </button>
           <p class="booking-note">
             Jadwal ditahan saat pesanan dibuat dan dikonfirmasi setelah pembayaran berhasil.
@@ -504,7 +524,7 @@
           </div>
         } @else {
           <div class="no-slots">
-            <svg lucideCalendarDays size="22"></svg>
+            <svg iconCalendar size="22"></svg>
             <div>
               <strong>Belum ada jadwal tersedia</strong>
               <span>{{ emptyAvailabilityMessage() }}</span>
@@ -514,12 +534,12 @@
       </section>
     </div>
 
-    <div class="mobile-booking-bar">
+    <div class="mobile-booking-bar" [class.desktop-visible]="bookingEstimate() && !submitInView()">
       @if (bookingEstimate(); as estimate) {
         <div class="bar-copy">
-          <small>Total estimasi</small>
+          <small>{{ depositDue() ? 'Total dibayar, termasuk deposit' : 'Total estimasi' }}</small>
           <strong>
-            {{ estimate.totalPriceAmount | money: selectedSlot()?.currency }}
+            {{ amountDue() | money: selectedSlot()?.currency }}
           </strong>
         </div>
         <button

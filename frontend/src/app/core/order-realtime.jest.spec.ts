@@ -18,6 +18,18 @@ function notification(overrides: Partial<Notification>): Notification {
 }
 
 describe('realtimeOrderUpdate', () => {
+  it.each(['RENTAL_CHANGE_PROPOSED', 'RENTAL_CHANGE_ANSWERED'] as const)(
+    'refreshes the affected rental on %s, not an unrelated target',
+    (type) => {
+      expect(realtimeOrderUpdate(notification({ type }))).toMatchObject({
+        targetType: 'RENTAL_ORDER',
+        targetId: 'rental-1',
+      });
+      expect(
+        realtimeOrderUpdate(notification({ type, referenceType: 'AUCTION_ORDER' })),
+      ).toBeNull();
+    },
+  );
   it('maps rental payment notifications to the affected rental', () => {
     expect(realtimeOrderUpdate(notification({}))).toEqual({
       notificationId: 'notification-1',

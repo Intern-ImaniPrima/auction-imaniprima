@@ -23,8 +23,8 @@
         <p>Keamanan akun</p>
         <strong>Akses aman untuk setiap transaksi.</strong>
         <div class="security-points" aria-label="Perlindungan akses akun">
-          <span><svg lucideShieldCheck size="19"></svg> Verifikasi kepemilikan akun</span>
-          <span><svg lucideKeyRound size="19"></svg> Token sekali pakai</span>
+          <span><svg iconShieldCheck size="19"></svg> Verifikasi kepemilikan akun</span>
+          <span><svg iconKey2 size="19"></svg> Token sekali pakai</span>
         </div>
       </div>
 
@@ -34,7 +34,7 @@
           [class.offline]="api.apiStatus() === 'offline'"
           aria-live="polite"
         >
-          <svg lucideServer size="16"></svg>
+          <svg iconServer size="16"></svg>
           <span>
             @if (api.apiStatus() === 'online') {
               Sistem siap digunakan
@@ -53,18 +53,18 @@
   <main class="access-main">
     <section class="access-workspace" aria-labelledby="access-title">
       <a class="back-link" [routerLink]="backRoute()">
-        <svg lucideArrowLeft size="17"></svg>
+        <svg iconArrowLeft size="17"></svg>
         <span>{{ backLabel() }}</span>
       </a>
 
       <div class="access-heading">
         <p class="access-kicker">
           @if (operation() === 'forgot-password') {
-            <svg lucideKeyRound size="17"></svg>
+            <svg iconKey2 size="17"></svg>
           } @else if (operation() === 'reset-password') {
-            <svg lucideLockKeyhole size="17"></svg>
+            <svg iconLock2 size="17"></svg>
           } @else {
-            <svg lucideMailCheck size="17"></svg>
+            <svg iconMailOpen size="17"></svg>
           }
           {{ kicker() }}
         </p>
@@ -78,7 +78,7 @@
 
       @if (completed()) {
         <div class="completion-state" role="status">
-          <span class="completion-icon"><svg lucideCircleCheck size="24"></svg></span>
+          <span class="completion-icon"><svg iconCheckboxCircle size="24"></svg></span>
           <div>
             <strong>Proses berhasil</strong>
             <p>{{ successMessage() }}</p>
@@ -98,7 +98,7 @@
             </div>
             <a class="primary-button" [routerLink]="devActionUrl()">
               <span>Buka tautan uji</span>
-              <svg lucideArrowRight size="18"></svg>
+              <svg iconArrowRight size="18"></svg>
             </a>
           </div>
         }
@@ -111,12 +111,12 @@
           @if (operation() === 'reset-password') {
             <a class="primary-button" routerLink="/auth">
               <span>Masuk dengan password baru</span>
-              <svg lucideArrowRight size="18"></svg>
+              <svg iconArrowRight size="18"></svg>
             </a>
           } @else if (isEmailVerification() && hasToken()) {
             <a class="primary-button" [routerLink]="backRoute()">
               <span>{{ session.isActiveSession() ? 'Buka workspace' : 'Kembali ke login' }}</span>
-              <svg lucideArrowRight size="18"></svg>
+              <svg iconArrowRight size="18"></svg>
             </a>
           }
         </div>
@@ -125,7 +125,7 @@
           <div class="field-control">
             <label for="access-email">Email akun</label>
             <span class="input-wrap">
-              <svg lucideMail size="18"></svg>
+              <svg iconMail size="18"></svg>
               <input
                 id="access-email"
                 type="email"
@@ -149,7 +149,7 @@
 
           <button type="submit" class="primary-button full" [disabled]="busy()">
             <span>{{ busy() ? 'Mengirim...' : 'Kirim tautan reset' }}</span>
-            <svg lucideArrowRight size="18"></svg>
+            <svg iconArrowRight size="18"></svg>
           </button>
         </form>
       } @else if (operation() === 'reset-password') {
@@ -159,7 +159,7 @@
             <p>Minta tautan baru melalui halaman pemulihan akun.</p>
             <a class="primary-button" routerLink="/auth/forgot-password">
               <span>Minta tautan baru</span>
-              <svg lucideArrowRight size="18"></svg>
+              <svg iconArrowRight size="18"></svg>
             </a>
           </div>
         } @else {
@@ -167,7 +167,7 @@
             <div class="field-control">
               <label for="new-password">Password baru</label>
               <span class="input-wrap">
-                <svg lucideLockKeyhole size="18"></svg>
+                <svg iconLock2 size="18"></svg>
                 <input
                   id="new-password"
                   [type]="passwordVisible() ? 'text' : 'password'"
@@ -194,9 +194,9 @@
                   (click)="togglePasswordVisibility()"
                 >
                   @if (passwordVisible()) {
-                    <svg lucideEyeOff size="19"></svg>
+                    <svg iconEyeOff size="19"></svg>
                   } @else {
-                    <svg lucideEye size="19"></svg>
+                    <svg iconEye size="19"></svg>
                   }
                 </button>
               </span>
@@ -217,7 +217,7 @@
             <div class="field-control">
               <label for="confirm-password">Konfirmasi password</label>
               <span class="input-wrap">
-                <svg lucideLockKeyhole size="18"></svg>
+                <svg iconLock2 size="18"></svg>
                 <input
                   id="confirm-password"
                   [type]="confirmPasswordVisible() ? 'text' : 'password'"
@@ -245,9 +245,9 @@
                   (click)="toggleConfirmPasswordVisibility()"
                 >
                   @if (confirmPasswordVisible()) {
-                    <svg lucideEyeOff size="19"></svg>
+                    <svg iconEyeOff size="19"></svg>
                   } @else {
-                    <svg lucideEye size="19"></svg>
+                    <svg iconEye size="19"></svg>
                   }
                 </button>
               </span>
@@ -258,7 +258,7 @@
 
             <button type="submit" class="primary-button full" [disabled]="busy()">
               <span>{{ busy() ? 'Memperbarui...' : 'Perbarui password' }}</span>
-              <svg lucideArrowRight size="18"></svg>
+              <svg iconArrowRight size="18"></svg>
             </button>
           </form>
         }
@@ -277,14 +277,14 @@
           (click)="confirmEmail()"
         >
           <span>{{ busy() ? 'Memverifikasi...' : 'Verifikasi email' }}</span>
-          <svg lucideArrowRight size="18"></svg>
+          <svg iconArrowRight size="18"></svg>
         </button>
       } @else {
         <form class="access-form" [formGroup]="emailForm" (ngSubmit)="submitEmailRequest()">
           <div class="field-control">
             <label for="verification-email">Email akun</label>
             <span class="input-wrap">
-              <svg lucideMail size="18"></svg>
+              <svg iconMail size="18"></svg>
               <input
                 id="verification-email"
                 type="email"
@@ -309,7 +309,7 @@
 
           <button type="submit" class="primary-button full" [disabled]="busy()">
             <span>{{ busy() ? 'Mengirim...' : 'Kirim tautan verifikasi' }}</span>
-            <svg lucideArrowRight size="18"></svg>
+            <svg iconArrowRight size="18"></svg>
           </button>
         </form>
       }

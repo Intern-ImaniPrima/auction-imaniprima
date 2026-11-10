@@ -1,13 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import {
-  LucideCheckCircle2,
-  LucideChevronLeft,
-  LucidePrinter,
-  LucideReceiptText,
-  LucideShieldCheck,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 
 import { FinanceApiService } from '../../core/finance-api.service';
 import { attributeOptionLabel } from '../../core/category-attributes';
@@ -31,11 +25,7 @@ import { MoneyPipe } from '../../shared/money.pipe';
     OrderSpecificationSnapshotPanel,
 
     RouterLink,
-    LucideCheckCircle2,
-    LucideChevronLeft,
-    LucidePrinter,
-    LucideReceiptText,
-    LucideShieldCheck,
+    AppIcon,
   ],
   templateUrl: './transaction-receipt-page.html',
   styleUrl: './transaction-receipt-page.scss',

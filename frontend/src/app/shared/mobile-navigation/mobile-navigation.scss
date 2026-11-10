@@ -7,43 +7,74 @@
     display: block;
   }
 
+  // Hidden on deeper Buyer screens, where the page keeps its own action bar
+  :host(.tabs-hidden) {
+    display: none;
+  }
+
+  // App tab bar: icons only, the current tab on a dark pill
   .mobile-navigation {
     position: fixed;
     z-index: 40;
     inset: auto 0 0;
+    min-height: 64px;
     display: flex;
-    min-height: 68px;
-    padding: 5px 8px calc(5px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--ui-border);
-    background: var(--ui-surface);
+    align-items: center;
+    padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+    background: var(--color-surface);
+    box-shadow: 0 -1px 0 var(--color-border);
   }
 
   .mobile-navigation a,
   .mobile-navigation button {
-    flex: 1;
     min-width: 0;
-    min-height: 56px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
+    min-height: 48px;
+    flex: 1;
+    display: grid;
+    place-items: center;
     border: 0;
-    padding: 5px 2px;
+    padding: 0;
     background: transparent;
-    color: var(--ui-text-secondary);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
+    color: var(--color-text-secondary);
     text-decoration: none;
     cursor: pointer;
   }
 
-  .mobile-navigation .active {
-    color: var(--ui-tracking);
-    font-weight: var(--weight-bold);
+  .mobile-navigation svg {
+    width: 52px;
+    height: 40px;
+    padding: 9px 15px;
+    border-radius: var(--radius-pill);
+    box-sizing: border-box;
   }
+
+  .mobile-navigation .active {
+    color: var(--color-surface);
+  }
+
   .mobile-navigation .active svg {
-    stroke-width: 2.5;
+    background: var(--color-text);
+  }
+
+  // Outline icon while idle, the filled one on the active tab.
+  .mobile-navigation :is(a, button):not(.active) .nav-icon-active,
+  .mobile-navigation .active .nav-icon {
+    display: none;
+  }
+
+  .mobile-navigation a:focus-visible,
+  .mobile-navigation button:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: -4px;
+  }
+
+  .tab-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 
   .mobile-account-dialog {
@@ -62,7 +93,7 @@
   }
 
   .mobile-account-dialog::backdrop {
-    background: rgb(18 36 33 / 45%);
+    background: var(--color-scrim);
   }
   .account-sheet {
     padding: 24px 20px calc(22px + env(safe-area-inset-bottom, 0px));

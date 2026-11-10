@@ -148,6 +148,24 @@ describe('RentalCheckoutPage', () => {
     TestBed.resetTestingModule();
   });
 
+  it('charges the rent plus the simulated deposit and shows the deposit apart', async () => {
+    const { fixture } = await render(
+      [{ ...PENDING_RENTAL, priceAmount: 300000, depositAmount: 200000 }],
+      { ...WALLET, balance: 400000 },
+    );
+    const page = fixture.componentInstance;
+    // The wallet covers the rent but not the deposit, so payment must wait for a top-up.
+    expect(page.amountDue()).toBe(500000);
+    expect(page.shortfall()).toBe(100000);
+    const text = (fixture.nativeElement.textContent as string).replace(/\s+/g, ' ');
+    expect(text).toContain('Deposit, kembali penuh saat pesanan selesai');
+    expect(fixture.nativeElement.querySelector('.summary-total').textContent).toContain(
+      'Rp500.000',
+    );
+    page.wallet.set({ ...WALLET, balance: 600000 });
+    expect(page.remainingBalance()).toBe(100000);
+  });
+
   it('shows confirmation before opening tracking after a successful simulated payment', async () => {
     const confirmedRental: RentalOrder = {
       ...PENDING_RENTAL,

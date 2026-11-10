@@ -2,7 +2,6 @@
   <header class="finance-header">
     <div>
       <h1>Wallet dan pembayaran</h1>
-      <p>Kelola saldo dan selesaikan pembayaran pesanan dari satu tempat.</p>
     </div>
   </header>
 
@@ -14,7 +13,7 @@
   }
   @if (loadFailed()) {
     <section class="finance-recovery" role="alert">
-      <svg lucideRefreshCw size="28"></svg>
+      <svg iconRefresh size="28"></svg>
       <h2>Data wallet belum dapat dimuat</h2>
       <p>{{ error() }}</p>
       <button type="button" (click)="load()">Coba lagi</button>
@@ -27,7 +26,7 @@
   <section class="wallet-overview" aria-label="Ringkasan wallet">
     <article class="balance-card">
       <header>
-        <span class="wallet-label"><svg lucideWalletCards size="18"></svg> Wallet Saya</span>
+        <span class="wallet-label"><svg iconWallet3 size="18"></svg> Wallet Saya</span>
       </header>
 
       <div class="balance-copy">
@@ -58,7 +57,7 @@
           <h2 id="top-up-title">Isi saldo</h2>
           <p>Tambahkan saldo sebelum membayar pesanan.</p>
         </div>
-        <svg lucideBanknoteArrowUp size="21"></svg>
+        <svg iconCoins size="21"></svg>
       </header>
 
       <form [formGroup]="topUpForm" (ngSubmit)="topUp()">
@@ -97,7 +96,7 @@
         </label>
 
         <button type="submit" class="top-up-button" [disabled]="topUpForm.invalid || actionBusy()">
-          <svg lucideBanknoteArrowUp size="17"></svg>
+          <svg iconCoins size="17"></svg>
           Tambah saldo
         </button>
       </form>
@@ -116,7 +115,7 @@
       <div class="bill-list">
         @for (order of pendingAuctionOrders(); track order.id) {
           <article class="bill-row" [class.highlighted]="isHighlighted('AUCTION_ORDER', order.id)">
-            <span class="bill-icon auction"><svg lucideReceiptText size="21"></svg></span>
+            <span class="bill-icon auction"><svg iconBill size="21"></svg></span>
             <div class="bill-copy">
               <div class="bill-title-row">
                 <div>
@@ -144,14 +143,14 @@
               (click)="openAuctionReview(order)"
             >
               Tinjau
-              <svg lucideEye size="17"></svg>
+              <svg iconEye size="17"></svg>
             </button>
           </article>
         }
 
         @for (rental of pendingRentals(); track rental.id) {
           <article class="bill-row" [class.highlighted]="isHighlighted('RENTAL_ORDER', rental.id)">
-            <span class="bill-icon rental"><svg lucideCreditCard size="21"></svg></span>
+            <span class="bill-icon rental"><svg iconBankCard size="21"></svg></span>
             <div class="bill-copy">
               <div class="bill-title-row">
                 <div>
@@ -181,14 +180,14 @@
               (click)="openRentalReview(rental)"
             >
               Tinjau
-              <svg lucideEye size="17"></svg>
+              <svg iconEye size="17"></svg>
             </button>
           </article>
         }
       </div>
     } @else {
       <div class="bills-empty">
-        <span><svg lucideCreditCard size="25"></svg></span>
+        <span><svg iconBankCard size="25"></svg></span>
         <div>
           <h3>Semua pembayaran sudah selesai</h3>
           <p>Tagihan baru dari sewa atau lelang akan tampil di sini.</p>
@@ -332,7 +331,7 @@
             </p>
           </div>
           <button type="button" class="icon-button" title="Tutup" (click)="closeReview()">
-            <svg lucideX size="18"></svg>
+            <svg iconClose size="18"></svg>
           </button>
         </header>
 
@@ -399,7 +398,7 @@
             [disabled]="actionBusy() || !canPaySelected()"
             (click)="paySelected()"
           >
-            <svg lucideCreditCard size="17"></svg>
+            <svg iconBankCard size="17"></svg>
             Bayar sekarang
           </button>
         </footer>

@@ -7,7 +7,7 @@ import {
   Output,
   signal,
 } from '@angular/core';
-import { LucideCalendarDays } from '@lucide/angular';
+import { AppIcon } from '../icon/icon';
 import {
   AbstractControl,
   ControlValueAccessor,
@@ -20,7 +20,7 @@ import { parseWibDateTime } from '../../core/wib-date-time';
 
 @Component({
   selector: 'app-date-time-field',
-  imports: [LucideCalendarDays],
+  imports: [AppIcon],
   providers: [
     { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => DateTimeField), multi: true },
     { provide: NG_VALIDATORS, useExisting: forwardRef(() => DateTimeField), multi: true },
@@ -50,7 +50,7 @@ import { parseWibDateTime } from '../../core/wib-date-time';
               (click)="requestDate()"
               title="Pilih tanggal"
             >
-              <svg lucideCalendarDays size="16"></svg>
+              <svg iconCalendar size="16"></svg>
             </button>
           }
         </label>

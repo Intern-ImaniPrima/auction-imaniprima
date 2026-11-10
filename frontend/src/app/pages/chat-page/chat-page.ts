@@ -12,20 +12,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import {
-  LucideArrowDown,
-  LucideArrowLeft,
-  LucideBadgeCheck,
-  LucideCheck,
-  LucideCheckCheck,
-  LucideChevronRight,
-  LucideImageOff,
-  LucideMessageCircle,
-  LucideSearch,
-  LucideSend,
-  LucideShieldBan,
-  LucideX,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { Subscription, catchError, combineLatest, interval, of, switchMap } from 'rxjs';
 import { ChatApiService, ChatConversation, ChatMessage } from '../../core/chat-api.service';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
@@ -35,6 +22,8 @@ import { SellerApiService } from '../../core/seller-api.service';
 import { listingThumbnailUrl } from '../../core/listing-media';
 import { rentalDurationUnitLabel } from '../../core/rental-booking';
 import { MoneyPipe } from '../../shared/money.pipe';
+import { InfiniteScrollDirective } from '../../shared/infinite-scroll.directive';
+import { Spinner } from '../../shared/spinner/spinner';
 
 /** Listing shown as a product card in the thread and above the composer. */
 export interface ChatListingCard {
@@ -98,23 +87,7 @@ function daysBetween(fromKey: string, toKey: string): number {
 
 @Component({
   selector: 'app-chat-page',
-  imports: [
-    DatePipe,
-    MoneyPipe,
-    RouterLink,
-    LucideArrowDown,
-    LucideArrowLeft,
-    LucideBadgeCheck,
-    LucideCheck,
-    LucideCheckCheck,
-    LucideChevronRight,
-    LucideImageOff,
-    LucideMessageCircle,
-    LucideSearch,
-    LucideSend,
-    LucideShieldBan,
-    LucideX,
-  ],
+  imports: [Spinner, InfiniteScrollDirective, DatePipe, MoneyPipe, RouterLink, AppIcon],
   templateUrl: './chat-page.html',
   styleUrl: './chat-page.scss',
 })
@@ -138,6 +111,8 @@ export class ChatPage implements OnInit {
   readonly loading = signal(true);
   readonly sending = signal(false);
   readonly olderLoading = signal(false);
+  readonly olderFailed = signal(false);
+  readonly infiniteScrollSupported = InfiniteScrollDirective.supported;
   readonly blockBusy = signal(false);
   readonly nextBefore = signal<number | null>(null);
   readonly listingId = signal<string | null>(null);
@@ -362,6 +337,7 @@ export class ChatPage implements OnInit {
     const before = this.nextBefore();
     if (!before || this.olderLoading()) return;
     this.olderLoading.set(true);
+    this.olderFailed.set(false);
     const revision = this.revision;
     this.api
       .messages(this.activeId, before)
@@ -370,13 +346,20 @@ export class ChatPage implements OnInit {
         next: (result) => {
           this.olderLoading.set(false);
           if (revision !== this.revision) return;
+          // Older messages go above the ones being read; keep those where they are on screen.
+          const element = this.feed()?.nativeElement;
+          const fromBottom = element ? element.scrollHeight - element.scrollTop : 0;
           const current = new Map(this.messages().map((message) => [message.id, message]));
           for (const message of result.items) current.set(message.id, message);
           this.messages.set([...current.values()].sort((a, b) => a.sequence - b.sequence));
           this.nextBefore.set(result.nextBefore);
+          setTimeout(() => {
+            if (element) element.scrollTop = element.scrollHeight - fromBottom;
+          }, 0);
         },
         error: () => {
           this.olderLoading.set(false);
+          this.olderFailed.set(true);
           this.error.set('Pesan sebelumnya belum dapat dimuat.');
         },
       });

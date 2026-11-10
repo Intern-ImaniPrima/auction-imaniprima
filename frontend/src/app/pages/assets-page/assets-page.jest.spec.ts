@@ -88,7 +88,7 @@ describe('AssetsPage availability planner', () => {
     const { fixture } = await render();
     const asset = { ...ASSET, metadata: { imageUrl: '/images/marketplace/courier-service.jpg' } };
     const component = fixture.componentInstance;
-    expect(component.thumbnailFor(asset)).toBe('/images/marketplace/courier-service.jpg');
+    expect(component.thumbnailFor(asset)).toBe('/images/marketplace/thumbs/courier-service.jpg');
     component.markThumbnailBroken(asset.id);
     expect(component.thumbnailFor(asset)).toBeNull();
   });

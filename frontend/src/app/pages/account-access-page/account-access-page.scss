@@ -26,7 +26,7 @@
   position: relative;
   display: block;
   overflow: hidden;
-  background: var(--ui-brand-deep);
+  background: var(--color-brand-panel);
   color: var(--color-text-inverse);
 }
 
@@ -284,7 +284,7 @@
 .input-wrap:focus-within {
   border-color: var(--ui-tracking);
   background: var(--color-surface);
-  box-shadow: 0 0 0 3px rgb(12 135 105 / 11%);
+  box-shadow: var(--focus-ring);
 }
 
 .input-wrap input {
@@ -358,7 +358,7 @@
 
 .primary-button:disabled {
   cursor: wait;
-  opacity: 0.65;
+  opacity: var(--opacity-disabled);
 }
 
 .form-alert,

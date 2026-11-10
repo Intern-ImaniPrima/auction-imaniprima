@@ -5,18 +5,20 @@
 
 :root {
   color-scheme: light;
-  // Neutrals
-  --color-page: #f5f7f6;
+  // Neutrals: a near-white page so white cards still read as cards without borders,
+  // #f8f8f8 inside cards
+  --color-page: #fafafa;
   --color-surface: #ffffff;
-  --color-surface-muted: #f1f5f3;
-  --color-border: #dde5e2;
-  --color-border-strong: #c3cfcb;
+  --color-surface-muted: #f8f8f8;
+  --color-border: #e2e2e2;
+  --color-border-strong: #c4c4c4;
   --color-text: #142421;
   --color-text-secondary: #526963;
   --color-text-inverse: #ffffff;
   --color-text-inverse-muted: #c9d9d5;
 
-  // Brand: teal leads, amber is the single accent for attention
+  // Brand: one teal family. Accents are deeper or softer steps of it, never a second hue, so the
+  // orange of the official logo stays the only warm colour on screen. Amber is kept for warnings.
   --color-brand: #305e63;
   --color-brand-strong: #244a4e;
   --color-brand-soft: #e4efec;
@@ -26,12 +28,36 @@
   --color-sidebar: #16292c;
   --color-sidebar-hover: #213b3f;
   --color-sidebar-active: var(--color-brand);
-  --color-accent: #ffa809;
-  --color-accent-soft: #fff4dc;
-  --color-accent-text: #8a5300;
-  --color-accent-on-brand: #ffd27a;
-  // Text placed on the amber accent stays dark in both themes
-  --color-on-accent: #142421;
+  --color-accent: #1f4a4e;
+  --color-accent-soft: #e4efec;
+  --color-accent-text: #244a4e;
+  // Light teal for text and marks placed on brand-coloured surfaces
+  --color-accent-on-brand: #bfe3d9;
+  --color-on-accent: #ffffff;
+  // App header and avatars: white storefront header with a deep teal mark and soft teal
+  // avatars in light, plain black and white in dark
+  --color-header: var(--color-surface);
+  --color-header-raised: var(--color-surface-muted);
+  --color-header-mark: var(--color-accent);
+  --color-avatar: var(--color-brand-soft);
+  --color-on-avatar: var(--color-brand-strong);
+  // Large brand-coloured panels (wallet balance, welcome bands); grey cards in dark
+  --color-brand-panel: var(--color-brand);
+  --color-brand-panel-hover: var(--color-brand-strong);
+  // Grey tile behind product photos
+  --color-media: #f1f1f1;
+  // Seller/Admin sidebar: a light panel with a teal-tinted active item
+  --color-nav: var(--color-surface);
+  --color-nav-text: var(--color-text-secondary);
+  --color-nav-text-strong: var(--color-text);
+  --color-nav-hover: var(--color-surface-muted);
+  --color-nav-active: var(--color-brand-soft);
+  --color-nav-active-text: var(--color-brand-text);
+  // Site footer: the brand's near-black teal
+  --color-footer: #142421;
+  --color-footer-text: #ffffff;
+  --color-footer-muted: #b9c9c5;
+  --color-footer-line: #2a3d3a;
 
   // Status (text colours are AA on their soft backgrounds and on surface)
   --color-success-text: #0b7a5f;
@@ -51,12 +77,12 @@
   --color-danger-border: #efbcb7;
   --color-notice-text: #285d89;
   --color-notice-soft: #e8f0f8;
-  --color-accent-hover: #ce7000;
-  // Completed workflow steps
-  --color-highlight: #ddf247;
-  --color-highlight-soft: #eef8c8;
-  --color-highlight-border: #a3e635;
-  --color-highlight-text: #43520a;
+  --color-accent-hover: #305e63;
+  // Completed workflow steps: a pale step of the brand teal
+  --color-highlight: #cfe7e0;
+  --color-highlight-soft: #e9f4f0;
+  --color-highlight-border: #8cc1b3;
+  --color-highlight-text: #1f4f45;
   // Light status text placed on the dark sidebar or brand surfaces
   --color-danger-on-dark: #ffb4ad;
   --color-success-on-dark: #92e2c7;
@@ -64,17 +90,25 @@
   // Focus ring: brand teal stays >= 3:1 against page and surface
   --focus-ring: 0 0 0 3px rgb(48 94 99 / 35%);
   --focus-outline: 2px solid var(--color-brand);
+  // On brand-coloured panels the brand outline would match the background; use white there.
+  --focus-outline-on-brand: 2px solid #ffffff;
 
-  // Type scale (minimum size is 12px). Body copy is 14px; page titles top out at 32px.
-  --text-xs: 12px;
-  --text-sm: 13px;
-  --text-md: 14px;
+  // One dimming layer behind every dialog, one strength for every disabled control
+  --color-scrim: rgb(14 28 26 / 55%);
+  --opacity-disabled: 0.55;
+
+  // Shared screen scale: body/controls 16px, secondary text at least 14px.
+  // Keep legacy token names as aliases so old and redesigned pages use the same scale.
+  --text-xs: 14px;
+  --text-sm: 16px;
+  --text-md: 16px;
   --text-base: 16px;
   --text-lg: 18px;
   --text-xl: 20px;
   --text-2xl: 24px;
   --text-3xl: 28px;
   --text-4xl: 32px;
+  --text-display: 48px;
   --leading-tight: 1.15;
   --leading-snug: 1.35;
   --leading-normal: 1.5;
@@ -95,14 +129,16 @@
   --space-12: 48px;
   --space-16: 64px;
 
-  // Radius: one soft language
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  // Radius: rounded storefront shapes; chips and primary actions are pills
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
   --radius-pill: 999px;
 
-  // Elevation: most surfaces are flat
+  // Elevation: cards lift slightly off the page; overlays float
   --shadow-raised: 0 1px 2px rgb(20 36 33 / 6%);
+  --shadow-card: 0 1px 2px rgb(20 36 33 / 4%), 0 6px 20px rgb(20 36 33 / 5%);
   --shadow-overlay: 0 12px 32px rgb(20 36 33 / 16%);
 
   // Motion
@@ -147,30 +183,53 @@
 // Dark theme. <html data-theme> is set before first paint by public/theme-init.js and kept
 // in sync by ThemeService (explicit choice, or the system preference). Screen only: printed
 // receipts keep the light palette.
+// Black and white, like X: brand teal is kept only for solid primary buttons; the accent is a grey
+// surface with white text, like a selected tab. Amber stays for warnings only. Links, chips,
+// selected states and secondary buttons are white on grey.
 @mixin dark-palette {
   color-scheme: dark;
-  --color-page: #0e1817;
-  --color-surface: #152220;
-  --color-surface-muted: #1b2b29;
-  --color-border: #283b38;
-  --color-border-strong: #55706a;
-  --color-text: #e3eeeb;
-  --color-text-secondary: #a2b7b1;
+  --color-page: #000000;
+  --color-surface: #16181c;
+  --color-surface-muted: #202327;
+  --color-border: #2f3336;
+  --color-border-strong: #5b6168;
+  --color-text: #e7e9ea;
+  --color-text-secondary: #9ba1a6;
   --color-text-inverse: #ffffff;
-  --color-text-inverse-muted: #c9d9d5;
+  --color-text-inverse-muted: #b9bdc1;
 
   --color-brand: #2f6466;
   --color-brand-strong: #285758;
-  --color-brand-soft: #1d3533;
+  --color-brand-soft: #202327;
   --color-brand-hover: #3a7072;
-  --color-brand-text: #8fcfcc;
-  --color-sidebar: #0a1413;
-  --color-sidebar-hover: #16292c;
-  --color-accent: #ffa809;
-  --color-accent-soft: #36290c;
-  --color-accent-text: #f2b65c;
-  --color-accent-on-brand: #ffd27a;
-  --color-accent-hover: #ffbb3d;
+  --color-brand-text: #ffffff;
+  --color-sidebar: #000000;
+  --color-sidebar-hover: #16181c;
+  --color-sidebar-active: #202327;
+  --color-header: #000000;
+  --color-header-raised: #16181c;
+  --color-header-mark: #ffffff;
+  --color-avatar: #2f3336;
+  --color-on-avatar: #ffffff;
+  --color-brand-panel: #16181c;
+  --color-brand-panel-hover: #202327;
+  --color-media: #202327;
+  --color-nav: #000000;
+  --color-nav-text: #9ba1a6;
+  --color-nav-text-strong: #e7e9ea;
+  --color-nav-hover: #16181c;
+  --color-nav-active: #202327;
+  --color-nav-active-text: #ffffff;
+  --color-footer: #000000;
+  --color-footer-text: #e7e9ea;
+  --color-footer-muted: #9ba1a6;
+  --color-footer-line: #2f3336;
+  --color-accent: #202327;
+  --color-accent-soft: #202327;
+  --color-accent-text: #e7e9ea;
+  --color-accent-on-brand: #cfe7e0;
+  --color-accent-hover: #2f3336;
+  --color-on-accent: #ffffff;
 
   --color-success: #1d7f63;
   --color-success-text: #6fd2ad;
@@ -183,18 +242,20 @@
   --color-danger-text: #ff9d93;
   --color-danger-soft: #3a1a17;
   --color-danger-border: #6e2f2a;
-  --color-info-text: #8fcfcc;
-  --color-info-soft: #1d3533;
+  --color-info-text: #e7e9ea;
+  --color-info-soft: #202327;
   --color-notice-text: #9cc3ef;
   --color-notice-soft: #172738;
-  --color-highlight: #3c4a12;
-  --color-highlight-soft: #262f0e;
-  --color-highlight-border: #7a9a1c;
-  --color-highlight-text: #d4ec6a;
+  --color-highlight: #2f3336;
+  --color-highlight-soft: #202327;
+  --color-highlight-border: #5b6168;
+  --color-highlight-text: #e7e9ea;
 
-  --focus-ring: 0 0 0 3px rgb(143 207 204 / 40%);
+  --focus-ring: 0 0 0 3px rgb(231 233 234 / 40%);
   --focus-outline: 2px solid var(--color-brand-text);
+  --color-scrim: rgb(0 0 0 / 65%);
   --shadow-raised: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 40%);
   --shadow-overlay: 0 12px 32px rgb(0 0 0 / 55%);
 }
 

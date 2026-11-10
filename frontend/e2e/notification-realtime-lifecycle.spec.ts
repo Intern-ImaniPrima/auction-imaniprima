@@ -1,5 +1,6 @@
 import { expect, test, WebSocketRoute } from '@playwright/test';
 import { logoutFromWorkspace } from './helpers/session-actions';
+import { emptyCatalog } from './helpers/catalog-fixture';
 import type { Notification, RoleName, User } from '../src/app/core/models';
 
 // API and WebSocket fixtures exercise the real client without database writes or real credentials.
@@ -48,6 +49,10 @@ for (const role of ['BUYER', 'VENDOR', 'ADMIN'] satisfies RoleName[]) {
         data = { id: 'fixture-wallet', userId: user.id, balance: 100000, currency: 'IDR' };
       } else if (path === '/health' || path === '/users/me') {
         data = path === '/health' ? { status: 'ok' } : user;
+      } else if (path === '/categories') {
+        data = { items: [], meta: { page: 1, limit: 50, total: 0, totalPages: 0 } };
+      } else if (path === '/rentals/catalog') {
+        data = emptyCatalog();
       } else {
         throw new Error(`Unexpected API call in realtime fixture: ${path}`);
       }
@@ -86,8 +91,13 @@ for (const role of ['BUYER', 'VENDOR', 'ADMIN'] satisfies RoleName[]) {
     await expect(page.getByRole('heading', { name: 'Pusat Notifikasi' })).toBeVisible();
     await expect.poll(() => handshake).toBe(true);
     expect(opened).toBe(1);
-    const badge = page.locator('a[aria-label="Notifikasi"]').locator('span');
+    // The link name carries the unread count, so match its prefix.
+    const badge = page
+      .locator('a[aria-label^="Notifikasi"]')
+      .filter({ visible: true })
+      .locator('span');
     await expect(badge).toHaveText('3');
+    await expect(page.getByRole('link', { name: 'Notifikasi, 3 belum dibaca' })).toBeVisible();
     const notification: Notification = {
       id: 'fixture-notification',
       userId: user.id,

@@ -1,22 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import {
-  LucideAlertCircle,
-  LucideCheck,
-  LucideCheckCircle2,
-  LucideClock3,
-  LucideDownload,
-  LucideFileCheck2,
-  LucideFileText,
-  LucideIdCard,
-  LucideRefreshCw,
-  LucideSend,
-  LucideShieldCheck,
-  LucideUploadCloud,
-  LucideX,
-  LucideXCircle,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { finalize } from 'rxjs';
 
 import {
@@ -31,6 +16,7 @@ import {
   VerificationApiService,
 } from '../../core/verification-api.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
+import { Spinner } from '../../shared/spinner/spinner';
 
 const MAX_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_DOCUMENT_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
@@ -43,24 +29,7 @@ interface DocumentOption {
 
 @Component({
   selector: 'app-verification-page',
-  imports: [
-    DatePipe,
-    ReactiveFormsModule,
-    LucideAlertCircle,
-    LucideCheck,
-    LucideCheckCircle2,
-    LucideClock3,
-    LucideDownload,
-    LucideFileCheck2,
-    LucideFileText,
-    LucideIdCard,
-    LucideRefreshCw,
-    LucideSend,
-    LucideShieldCheck,
-    LucideUploadCloud,
-    LucideX,
-    LucideXCircle,
-  ],
+  imports: [Spinner, DatePipe, ReactiveFormsModule, AppIcon],
   templateUrl: './verification-page.html',
   styleUrls: ['./verification-page.scss', './verification-seller-clean.scss'],
 })

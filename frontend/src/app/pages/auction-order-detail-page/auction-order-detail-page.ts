@@ -1,27 +1,11 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { OrderUnitPicker } from '../../shared/order-unit-picker/order-unit-picker';
+import { OrderVehicles } from '../../shared/order-vehicles/order-vehicles';
 import { MemberActions } from '../../shared/member-actions/member-actions';
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import {
-  LucideArrowRight,
-  LucideBadgeCheck,
-  LucideBan,
-  LucideCalendarClock,
-  LucideCheck,
-  LucideCheckCircle2,
-  LucideChevronLeft,
-  LucideClock3,
-  LucideCreditCard,
-  LucideFileText,
-  LucideGavel,
-  LucidePlus,
-  LucideReceiptText,
-  LucideRefreshCw,
-  LucideShieldCheck,
-  LucideUserRound,
-  LucideWalletCards,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { forkJoin } from 'rxjs';
 
 import { FinanceApiService } from '../../core/finance-api.service';
@@ -38,13 +22,17 @@ import {
   AdminOrderActionDialog,
 } from '../../shared/admin-order-action-dialog/admin-order-action-dialog';
 import { FulfillmentEvidencePanel } from '../../shared/fulfillment-evidence-panel/fulfillment-evidence-panel';
+import { OrderTrackingPanel } from '../../shared/order-tracking/order-tracking';
 import { OrderSpecificationSnapshotPanel } from '../../shared/order-specification-snapshot/order-specification-snapshot';
 import { PaymentReviewDialog } from '../../shared/payment-review-dialog/payment-review-dialog';
 import { BookingRangePipe } from '../../shared/booking-range.pipe';
 import { serviceDurationLabel } from '../../core/service-pricing';
 import { subtractMoney } from '../../core/money';
+import { originalOrderAmount } from '../../core/original-order-amount';
+import { showOrderTracking } from '../../core/order-tracking-visibility';
 
 import { MoneyPipe } from '../../shared/money.pipe';
+import { OrderChangePanel } from '../../shared/order-change-panel/order-change-panel';
 import { NotificationTextPipe } from '../../shared/notification-text.pipe';
 
 type AuctionOrderStep = 'REQUEST' | 'AUCTION' | 'SELECTED' | 'PAYMENT' | 'FULFILLMENT';
@@ -53,6 +41,9 @@ type StepState = 'complete' | 'active' | 'upcoming';
 @Component({
   selector: 'app-auction-order-detail-page',
   imports: [
+    OrderUnitPicker,
+    OrderVehicles,
+    OrderChangePanel,
     NotificationTextPipe,
     MoneyPipe,
     MemberActions,
@@ -63,25 +54,10 @@ type StepState = 'complete' | 'active' | 'upcoming';
     ReactiveFormsModule,
     FormsModule,
     RouterLink,
-    LucideArrowRight,
-    LucideBadgeCheck,
-    LucideBan,
-    LucideCalendarClock,
-    LucideCheck,
-    LucideCheckCircle2,
-    LucideChevronLeft,
-    LucideClock3,
-    LucideCreditCard,
-    LucideFileText,
-    LucideGavel,
-    LucidePlus,
-    LucideReceiptText,
-    LucideRefreshCw,
-    LucideShieldCheck,
-    LucideUserRound,
-    LucideWalletCards,
+    AppIcon,
     AdminOrderActionDialog,
     FulfillmentEvidencePanel,
+    OrderTrackingPanel,
     OrderSpecificationSnapshotPanel,
   ],
   templateUrl: './auction-order-detail-page.html',
@@ -98,10 +74,28 @@ export class AuctionOrderDetailPage implements OnInit {
   private readonly store = inject(WorkspaceStoreService);
 
   readonly order = signal<Order | null>(null);
+  readonly originalContractAmount = computed(() => originalOrderAmount(this.order()));
+  readonly showTracking = computed(() => showOrderTracking(this.order()));
   readonly wallet = signal<Wallet | null>(null);
   readonly payment = signal<Payment | null>(null);
   readonly acknowledgementBusy = signal(false);
   acknowledgementNote = '';
+  readonly trackingUnitIds = signal<string[] | null>(null);
+  readonly vehiclesBusy = signal(false);
+  readonly vehiclesVersion = signal(0);
+  // A paid order with tracking can get another set of vehicles until its schedule starts.
+  readonly canChangeVehicles = computed(() => {
+    const order = this.order();
+    return (
+      !!order &&
+      this.isSeller() &&
+      order.orderType === 'REVERSE_AUCTION' &&
+      order.status === 'CONFIRMED' &&
+      order.trackingMode === 'SIMULATED' &&
+      !!order.bookingStartAt &&
+      new Date(order.bookingStartAt).getTime() > this.completionClock().getTime()
+    );
+  });
   readonly paymentReviewOpen = signal(false);
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
@@ -139,6 +133,7 @@ export class AuctionOrderDetailPage implements OnInit {
       vendorId: order.vendorId,
       currentUserId: this.session.user().id,
       isAdmin: this.isAdmin(),
+      scheduledStartAt: order.bookingStartAt,
       scheduledEndAt: order.bookingEndAt,
       now: this.completionClock(),
     });
@@ -157,10 +152,14 @@ export class AuctionOrderDetailPage implements OnInit {
     if (status === 'COMPLETED') return 'Pesanan telah selesai';
     return 'Pesanan dibatalkan';
   });
-  readonly shortfall = computed(() => {
+  /** The agreed price plus the simulated deposit, charged together. */
+  readonly totalDue = computed(() => {
     const order = this.order();
-    if (!order) return 0;
-    return Math.max(0, subtractMoney(order.amount, this.wallet()?.balance || 0));
+    return order ? order.amount + (order.depositAmount ?? 0) : 0;
+  });
+  readonly shortfall = computed(() => {
+    if (!this.order()) return 0;
+    return Math.max(0, subtractMoney(this.totalDue(), this.wallet()?.balance || 0));
   });
   readonly timeline = computed(() =>
     [...(this.order()?.timeline || [])].sort(
@@ -191,7 +190,7 @@ export class AuctionOrderDetailPage implements OnInit {
       if (this.order()?.status !== 'PENDING_PAYMENT') this.paymentReviewOpen.set(false);
     });
     effect((onCleanup) => {
-      const intervalId = window.setInterval(() => this.completionClock.set(new Date()), 30_000);
+      const intervalId = window.setInterval(() => this.completionClock.set(new Date()), 1_000);
       onCleanup(() => window.clearInterval(intervalId));
     });
 
@@ -333,6 +332,10 @@ export class AuctionOrderDetailPage implements OnInit {
 
   acknowledgeReadiness(): void {
     const order = this.order();
+    if (order?.trackingMode === 'SIMULATED' && !this.trackingUnitIds()) {
+      this.error.set('Pilih kendaraan sesuai jumlah pesanan terlebih dahulu.');
+      return;
+    }
     if (
       !order ||
       order.orderType !== 'REVERSE_AUCTION' ||
@@ -362,7 +365,15 @@ export class AuctionOrderDetailPage implements OnInit {
       this.acknowledgementBusy.set(false);
       return;
     }
-    this.operationsApi.acknowledgeOrder(order.id, this.acknowledgementNote.trim()).subscribe({
+    const request =
+      order.trackingMode === 'SIMULATED'
+        ? this.operationsApi.acknowledgeOrder(
+            order.id,
+            this.acknowledgementNote.trim(),
+            this.trackingUnitIds()!,
+          )
+        : this.operationsApi.acknowledgeOrder(order.id, this.acknowledgementNote.trim());
+    request.subscribe({
       next: (updated) => {
         this.order.set(updated);
         this.notice.set('Kesiapan dikonfirmasi. Buyer telah diberi tahu.');
@@ -371,6 +382,35 @@ export class AuctionOrderDetailPage implements OnInit {
       error: (error) => {
         this.error.set(error?.error?.message || 'Kesiapan belum tersimpan. Silakan coba lagi.');
         this.acknowledgementBusy.set(false);
+      },
+    });
+  }
+
+  // Readiness again with the new set: the server swaps this order's vehicles atomically and keeps
+  // every other order in the units' queues.
+  changeVehicles(trackingUnitIds: string[]): void {
+    const order = this.order();
+    if (
+      !order ||
+      !this.canChangeVehicles() ||
+      this.vehiclesBusy() ||
+      !order.bookingStartAt ||
+      Date.parse(order.bookingStartAt) <= Date.now()
+    )
+      return;
+    this.clearFeedback();
+    this.vehiclesBusy.set(true);
+    this.operationsApi.acknowledgeOrder(order.id, '', trackingUnitIds).subscribe({
+      next: () => {
+        this.vehiclesBusy.set(false);
+        this.vehiclesVersion.update((version) => version + 1);
+        this.notice.set('Kendaraan pesanan diperbarui.');
+      },
+      error: (error) => {
+        this.vehiclesBusy.set(false);
+        this.error.set(
+          error?.error?.message || 'Kendaraan belum dapat diganti. Silakan coba lagi.',
+        );
       },
     });
   }

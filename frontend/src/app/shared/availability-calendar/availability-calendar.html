@@ -7,9 +7,9 @@
     >
     <div>
       <button type="button" aria-label="Bulan sebelumnya" (click)="moveMonth(-1)">
-        <svg lucideChevronLeft size="19"></svg></button
+        <svg iconArrowLeftS size="19"></svg></button
       ><button type="button" aria-label="Bulan berikutnya" (click)="moveMonth(1)">
-        <svg lucideChevronRight size="19"></svg>
+        <svg iconArrowRightS size="19"></svg>
       </button>
     </div>
   </header>
@@ -61,11 +61,11 @@
       >
         {{ day.date.getUTCDate() }}
         @if (day.reserved && !day.available) {
-          <svg lucideLockKeyhole size="11" class="day-symbol"></svg>
+          <svg iconLock2 size="11" class="day-symbol"></svg>
         } @else if (day.reserved) {
           <i class="partial-mark" aria-hidden="true"></i>
         } @else if (day.selected) {
-          <svg lucideCheck size="11" class="day-symbol"></svg>
+          <svg iconCheck size="11" class="day-symbol"></svg>
         }
       </button>
     }

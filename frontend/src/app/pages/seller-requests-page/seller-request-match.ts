@@ -94,7 +94,8 @@ export function evaluateSellerAssetMatch(
   }
 
   const stock = asset.totalQuantity ?? 1;
-  const required = request.quantity ?? 1;
+  // A multi-Seller need may be covered partly by each Seller, so one unit is enough to take part.
+  const required = request.fulfillmentMode === 'MULTI_SELLER' ? 1 : (request.quantity ?? 1);
   const quantityMatches = stock >= required;
   if (!quantityMatches) {
     issues.push(`Stok listing ${stock} unit, buyer membutuhkan minimal ${required} unit.`);
@@ -118,4 +119,13 @@ export function evaluateSellerAssetMatch(
     issues,
     unmatchedLabels,
   };
+}
+
+// Closest listings first: active ones, then by how many requested specifications differ.
+export function sortMatchesByFit(matches: SellerAssetMatch[]): SellerAssetMatch[] {
+  return [...matches].sort(
+    (left, right) =>
+      Number(right.eligible) - Number(left.eligible) ||
+      left.unmatchedLabels.length - right.unmatchedLabels.length,
+  );
 }

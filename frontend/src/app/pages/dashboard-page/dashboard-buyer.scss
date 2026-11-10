@@ -4,8 +4,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(340px, 0.65fr);
   overflow: hidden;
-  border: 1px solid var(--color-brand);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   background: var(--color-surface);
 }
 
@@ -14,7 +13,7 @@
   display: grid;
   align-content: center;
   padding: 27px 30px;
-  background: var(--color-brand);
+  background: var(--color-brand-panel);
   color: var(--color-text-inverse);
 }
 
@@ -79,7 +78,6 @@
 }
 
 .buyer-account-pulse > div + div {
-  border-top: 1px solid var(--color-border);
 }
 
 .buyer-account-pulse dt {
@@ -107,15 +105,8 @@
 .buyer-request-preview {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
-}
-
-.buyer-activity {
-}
-
-.buyer-request-preview {
 }
 
 .buyer-activity > header,
@@ -125,7 +116,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  border-bottom: 1px solid var(--color-border);
   padding: 13px 16px;
 }
 
@@ -163,11 +153,6 @@
   padding: 12px 16px;
   color: inherit;
   text-decoration: none;
-}
-
-.buyer-activity-list > a + a,
-.buyer-request-list > a + a {
-  border-top: 1px solid var(--color-brand-soft);
 }
 
 .buyer-activity-list > a:hover,
@@ -275,8 +260,6 @@
   }
 
   .buyer-account-pulse > div + div {
-    border-top: 0;
-    border-left: 1px solid var(--color-border);
   }
 
   .buyer-account-pulse dd {
@@ -307,8 +290,6 @@
   }
 
   .buyer-account-pulse > div + div {
-    border-top: 1px solid var(--color-border);
-    border-left: 0;
   }
 
   .buyer-account-pulse dd {

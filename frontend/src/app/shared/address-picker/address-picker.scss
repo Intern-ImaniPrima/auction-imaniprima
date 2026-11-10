@@ -85,7 +85,7 @@ dialog {
   background: var(--color-surface);
 }
 dialog::backdrop {
-  background: rgb(15 34 39 / 45%);
+  background: var(--color-scrim);
 }
 header {
   display: flex;

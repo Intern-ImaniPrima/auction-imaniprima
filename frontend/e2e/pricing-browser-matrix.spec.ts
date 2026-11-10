@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import scenarios from '../../quality-fixtures/rental-pricing-cases.json';
 import { fillDateTime } from './helpers/date-time';
+import { emptyCatalog } from './helpers/catalog-fixture';
 import { wibDateTime } from '../src/app/core/wib-date-time';
 
 const chosen = scenarios.filter((item) =>
@@ -65,6 +66,7 @@ for (const scenario of chosen) {
       id: 'order-price',
       buyerId: user.id,
       vendorId: 'seller',
+      trackingMode: 'NONE',
       assetId: asset.id,
       availabilityId: slot.id,
       asset,
@@ -100,6 +102,7 @@ for (const scenario of chosen) {
       else if (path === '/assets/asset') data = asset;
       else if (path.endsWith('/availabilities')) data = paged([slot]);
       else if (path === '/categories') data = paged([category]);
+      else if (path === '/rentals/catalog') data = emptyCatalog();
       else if (path === '/wallet/me')
         data = {
           id: 'wallet',
@@ -113,6 +116,8 @@ for (const scenario of chosen) {
         posted = request.postDataJSON();
         data = order();
       } else if (path === '/rentals/order-price') data = order();
+      else if (path === '/rentals/order-price/change-requests')
+        data = { rental: order(), items: [] };
       else if (path === '/payments' && request.method() === 'POST') {
         expect(request.postDataJSON()).toEqual({
           targetType: 'RENTAL_ORDER',
@@ -202,7 +207,7 @@ for (const scenario of chosen) {
     await expect(page.locator('.selected-summary')).toContainText(
       `${scenario.expectedUnits} ${category.durationUnit === 'day' ? 'hari' : 'jam'}`,
     );
-    await page.getByRole('button', { name: 'Lanjutkan pemesanan', exact: true }).click();
+    await page.locator('form button.submit-button').click();
     await expect(page).toHaveURL(/\/checkout\/rentals\/order-price$/);
     expect(posted).toMatchObject({ availabilityId: 'slot', startAt, endAt });
     await expect(page.locator('.summary-total')).toContainText(
@@ -230,10 +235,10 @@ for (const scenario of chosen) {
     await expect(page.locator('.payment-summary')).toContainText(
       money.format(scenario.expectedTotal),
     );
-    await expect(page.locator('.service-lines')).toContainText(
+    await expect(page.getByRole('region', { name: 'Rincian layanan' })).toContainText(
       `${scenario.expectedUnits} ${category.durationUnit === 'day' ? 'hari' : 'jam'}`,
     );
-    await expect(page.locator('.service-lines')).toContainText(
+    await expect(page.getByRole('region', { name: 'Rincian layanan' })).toContainText(
       wibDateTime(startAt).slice(11).replace(':', '.'),
     );
     if (['H05', 'D06', 'M04'].includes(scenario.id))

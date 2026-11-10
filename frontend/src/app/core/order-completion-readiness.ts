@@ -7,6 +7,7 @@ export interface OrderCompletionReadinessInput {
   vendorId: string;
   currentUserId: string;
   isAdmin: boolean;
+  scheduledStartAt?: string | Date | null;
   scheduledEndAt?: string | Date | null;
   now?: Date;
 }
@@ -26,14 +27,18 @@ function parseScheduledEnd(value?: string | Date | null): Date | null {
 export function orderCompletionReadiness(
   input: OrderCompletionReadinessInput,
 ): OrderCompletionReadiness {
-  const allowedAt = parseScheduledEnd(input.scheduledEndAt);
+  const allowedAt = parseScheduledEnd(
+    input.isAdmin ? input.scheduledStartAt : input.scheduledEndAt,
+  );
 
   if (input.status !== 'CONFIRMED') {
     return { allowed: false, blockReason: 'STATUS', allowedAt };
   }
 
   if (input.isAdmin) {
-    return { allowed: true, blockReason: null, allowedAt };
+    return allowedAt && (input.now || new Date()).getTime() < allowedAt.getTime()
+      ? { allowed: false, blockReason: 'SCHEDULE', allowedAt }
+      : { allowed: true, blockReason: null, allowedAt };
   }
 
   if (input.vendorId !== input.currentUserId) {

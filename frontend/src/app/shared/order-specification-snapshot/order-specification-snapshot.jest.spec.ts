@@ -136,6 +136,18 @@ describe('OrderSpecificationSnapshotPanel', () => {
     expect(revised.textContent).toContain('Proyektor, Wi-Fi');
     expect(revised.querySelector('.snapshot-price').textContent).toContain('Rp800.000');
     expect(revised.querySelector('.snapshot-price').textContent).not.toContain('Tarif katalog');
+
+    // A multi-Seller award took 2 of the 4 offered units: the contract names the 2 bought.
+    fixture.componentRef.setInput('snapshot', {
+      ...snapshot,
+      availability: { ...snapshot.availability!, quantity: 2 },
+      offer: { version: 1, listingName: 'Ruang Rapat Nusantara', quantity: 4, attributes: [] },
+    });
+    fixture.detectChanges();
+    const partial = fixture.nativeElement;
+    expect(partial.querySelector('.offer-quantity').textContent).toContain('diambil Buyer 2 unit');
+    expect(partial.querySelector('.snapshot-price').textContent).toContain('1 paket untuk 2 unit');
+    expect(partial.querySelector('.snapshot-price').textContent).not.toContain('4 unit');
   });
 
   it('does not render an empty legacy snapshot panel', async () => {

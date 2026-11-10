@@ -27,6 +27,43 @@
   box-sizing: border-box;
 }
 
+// The interface never sets text in italics; emphasis comes from weight or colour.
+em,
+i,
+cite {
+  font-style: normal;
+}
+
+// Centred spinner for a page or panel that is still loading
+.page-loading {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-12) 0;
+}
+
+// The logo with dark lettering on light surfaces, white lettering on dark ones
+.logo-on-dark {
+  display: none !important;
+}
+
+:root[data-theme='dark'] .logo-on-light {
+  display: none !important;
+}
+
+:root[data-theme='dark'] .logo-on-dark {
+  display: block !important;
+}
+
+// Read by screen readers, not shown
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 html {
   font-size: var(--text-base);
 }
@@ -70,6 +107,11 @@ textarea {
   font: inherit;
 }
 
+// Do not let browser-default small text shrink below the shared caption scale.
+small {
+  font-size: var(--text-xs);
+}
+
 :focus-visible {
   outline: var(--focus-outline);
   outline-offset: 2px;
@@ -100,7 +142,7 @@ textarea {
 
 .page-title {
   margin: 0;
-  font-size: var(--text-2xl);
+  font-size: var(--text-4xl);
   line-height: 1.2;
   letter-spacing: 0;
 }
@@ -134,7 +176,6 @@ textarea {
 
 .panel {
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   min-width: 0;
 }
@@ -145,8 +186,7 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--color-brand-soft);
+  padding: 16px 16px 0;
 }
 
 .panel-title {

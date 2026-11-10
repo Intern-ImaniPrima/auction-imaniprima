@@ -247,7 +247,7 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
   await page.locator('.heading-action button.primary-action').click();
   await expect(page).toHaveURL(/\/buyer\/requests\/new$/);
   const editor = page.locator('form.request-editor');
-  await editor.getByLabel('Kategori marketplace').selectOption(LOGISTICS_CATEGORY_ID);
+  await editor.getByLabel('Jenis layanan').selectOption(LOGISTICS_CATEGORY_ID);
   await editor.getByLabel('Service Type').selectOption('CARGO_TRANSPORT');
   await editor.getByLabel('Load Capacity').fill('20');
   await editor.getByLabel('Service Area').fill('DKI Jakarta');
@@ -259,6 +259,7 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
     .fill(
       'Distribusi dokumen perusahaan dengan pelacakan dan jadwal layanan yang telah ditentukan.',
     );
+  await page.getByRole('button', { name: 'Lanjut ke lokasi & jadwal' }).click();
   await editor.getByRole('button', { name: 'Provinsi', exact: true }).click();
   const addressDialog = page.locator('dialog[open]');
   await addressDialog.getByRole('button', { name: 'DKI Jakarta', exact: true }).click();
@@ -270,7 +271,6 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
   await editor.getByLabel('Alamat lengkap').fill('Jalan Medan Merdeka 12, titik layanan UAT');
   await editor.getByRole('checkbox', { name: 'Layanan memerlukan lokasi tujuan berbeda' }).check();
   await editor.getByLabel('Lokasi tujuan', { exact: true }).fill('Jakarta Pusat');
-  await page.getByRole('button', { name: 'Lanjut ke jadwal' }).click();
   await fillDateTime(editor, 'Mulai layanan', localDateTime(serviceStart));
   await fillDateTime(editor, 'Selesai layanan', localDateTime(serviceEnd));
   await editor.getByLabel('Anggaran maksimum').fill('500000');

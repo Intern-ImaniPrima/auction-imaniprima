@@ -1,23 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import {
-  LucideAlertTriangle,
-  LucideArchive,
-  LucideCheck,
-  LucideChevronRight,
-  LucideCircleDollarSign,
-  LucideListFilter,
-  LucidePencil,
-  LucidePlus,
-  LucideRefreshCw,
-  LucideRotateCcw,
-  LucideSave,
-  LucideSearch,
-  LucideSettings2,
-  LucideShieldCheck,
-  LucideStore,
-  LucideTags,
-  LucideX,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { finalize, forkJoin } from 'rxjs';
 
 import {
@@ -40,6 +22,7 @@ import {
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { MoneyPipe } from '../../shared/money.pipe';
+import { Spinner } from '../../shared/spinner/spinner';
 
 type WorkspaceSection = 'POLICIES' | 'CATEGORIES' | 'ATTRIBUTE_TYPES';
 type CategoryFilter = 'ALL' | CategoryStatus;
@@ -60,6 +43,7 @@ interface CategoryDraft {
   slug: string;
   description: string;
   durationUnit: string;
+  trackingEnabled: boolean;
 }
 
 interface AttributeDraft {
@@ -80,6 +64,7 @@ const EMPTY_CATEGORY_DRAFT: CategoryDraft = {
   slug: '',
   description: '',
   durationUnit: 'day',
+  trackingEnabled: false,
 };
 
 const EMPTY_ATTRIBUTE_DRAFT: AttributeDraft = {
@@ -124,26 +109,7 @@ const ATTRIBUTE_TYPE_COPY: Readonly<Record<string, { name: string; description: 
 
 @Component({
   selector: 'app-admin-marketplace-config-page',
-  imports: [
-    MoneyPipe,
-    LucideAlertTriangle,
-    LucideArchive,
-    LucideCheck,
-    LucideChevronRight,
-    LucideCircleDollarSign,
-    LucideListFilter,
-    LucidePencil,
-    LucidePlus,
-    LucideRefreshCw,
-    LucideRotateCcw,
-    LucideSave,
-    LucideSearch,
-    LucideSettings2,
-    LucideShieldCheck,
-    LucideStore,
-    LucideTags,
-    LucideX,
-  ],
+  imports: [Spinner, MoneyPipe, AppIcon],
   templateUrl: './admin-marketplace-config-page.html',
   styleUrls: ['./admin-marketplace-config-page.scss', './admin-config-mobile.scss'],
 })
@@ -494,6 +460,7 @@ export class AdminMarketplaceConfigPage implements OnInit {
       slug: category.slug,
       description: category.description || '',
       durationUnit: category.durationUnit || 'day',
+      trackingEnabled: Boolean(category.trackingEnabled),
     });
     this.categoryEditorMode.set('EDIT');
     this.categoryFormError.set(null);
@@ -508,6 +475,11 @@ export class AdminMarketplaceConfigPage implements OnInit {
 
     this.categoryDraft.update((draft) => ({ ...draft, [field]: value }));
     this.categoryFormError.set(null);
+  }
+
+  setCategoryTracking(event: Event): void {
+    const trackingEnabled = (event.target as HTMLInputElement).checked;
+    this.categoryDraft.update((draft) => ({ ...draft, trackingEnabled }));
   }
 
   closeCategoryEditor(): void {
@@ -557,6 +529,7 @@ export class AdminMarketplaceConfigPage implements OnInit {
         ...(slug ? { slug } : {}),
         description: description || null,
         durationUnit,
+        trackingEnabled: draft.trackingEnabled,
       };
 
       if (this.session.mode() === 'demo') {
@@ -576,6 +549,7 @@ export class AdminMarketplaceConfigPage implements OnInit {
       slug,
       description: description || null,
       durationUnit,
+      trackingEnabled: draft.trackingEnabled,
     };
 
     if (this.session.mode() === 'demo') {

@@ -22,6 +22,14 @@ describe('notificationDestination', () => {
     expect(notificationDestination(notification())).toBe('/orders/rentals/rental-1');
   });
 
+  it('opens the shared checkout of a multi-Seller allocation', () => {
+    expect(
+      notificationDestination(
+        notification({ referenceType: 'ORDER_GROUP', referenceId: 'group-1' }),
+      ),
+    ).toBe('/orders/groups/group-1');
+  });
+
   it('opens the referenced auction order detail', () => {
     expect(
       notificationDestination(

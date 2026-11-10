@@ -90,7 +90,7 @@
 .open-button:disabled,
 .read-button:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  opacity: var(--opacity-disabled);
 }
 
 .notification-alert {
@@ -189,7 +189,6 @@
   justify-content: space-between;
   gap: 14px;
   padding: 13px 17px;
-  border-bottom: 1px solid var(--color-border);
 }
 
 .notification-inbox > header h2 {
@@ -502,7 +501,7 @@
     cursor: pointer;
   }
   button:disabled {
-    opacity: 0.45;
+    opacity: var(--opacity-disabled);
     cursor: default;
   }
 }

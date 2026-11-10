@@ -208,7 +208,7 @@ test('admin updates marketplace transaction policies', async ({ page }, testInfo
 
   await expect(page.getByRole('heading', { name: 'Konfigurasi marketplace' })).toBeVisible();
   await expect(page.getByText('Multi seller', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText('KYB wajib', { exact: true })).toBeVisible();
+  await expect(page.getByText('KYB wajib untuk seller', { exact: true })).toBeVisible();
   await page.getByText('Persetujuan listing oleh Admin', { exact: true }).click();
   await page.getByText('KYC wajib untuk seluruh buyer', { exact: true }).click();
   await page.getByRole('button', { name: 'Tandai dibayar', exact: true }).click();

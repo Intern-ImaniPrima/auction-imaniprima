@@ -19,7 +19,7 @@
         role="tab"
         (click)="setSection('overview')"
       >
-        <svg lucideActivity size="16"></svg>
+        <svg iconPulse size="16"></svg>
         Ringkasan
       </button>
       <button
@@ -31,7 +31,7 @@
         role="tab"
         (click)="setSection('orders')"
       >
-        <svg lucideGavel size="16"></svg>
+        <svg iconAuction size="16"></svg>
         Marketplace
       </button>
       <button
@@ -43,7 +43,7 @@
         role="tab"
         (click)="setSection('finance')"
       >
-        <svg lucideWalletCards size="16"></svg>
+        <svg iconWallet3 size="16"></svg>
         Keuangan
       </button>
       <button
@@ -55,7 +55,7 @@
         role="tab"
         (click)="setSection('activity')"
       >
-        <svg lucideActivity size="16"></svg>
+        <svg iconPulse size="16"></svg>
         Aktivitas
       </button>
       <button
@@ -67,7 +67,7 @@
         role="tab"
         (click)="setSection('storage')"
       >
-        <svg lucideHardDrive size="16"></svg>
+        <svg iconHardDrive2 size="16"></svg>
         Penyimpanan
       </button>
     </div>
@@ -84,11 +84,11 @@
     @if (activeSection() === 'overview') {
       <nav class="operations-priority-links" aria-label="Perlu tindakan">
         <a routerLink="/admin/verifications" [class.attention]="pendingVerifications() > 0">
-          <span><svg lucideShieldCheck size="17"></svg> Verifikasi akun</span>
+          <span><svg iconShieldCheck size="17"></svg> Verifikasi akun</span>
           <strong>{{ pendingVerifications() }}</strong>
         </a>
         <a routerLink="/admin/listings" [class.attention]="pendingListings() > 0">
-          <span><svg lucideBoxes size="17"></svg> Review listing</span>
+          <span><svg iconBox3 size="17"></svg> Review listing</span>
           <strong>{{ pendingListings() }}</strong>
         </a>
         <button
@@ -96,7 +96,7 @@
           [class.attention]="pendingFulfillment() > 0"
           (click)="setSection('orders')"
         >
-          <span><svg lucideGavel size="17"></svg> Transaksi diproses</span>
+          <span><svg iconAuction size="17"></svg> Transaksi diproses</span>
           <strong>{{ pendingFulfillment() }}</strong>
         </button>
       </nav>
@@ -108,7 +108,7 @@
       <article class="panel operations-queue-panel">
         <div class="panel-header">
           <h2 class="panel-title">Volume marketplace</h2>
-          <svg lucideShieldCheck size="18"></svg>
+          <svg iconShieldCheck size="18"></svg>
         </div>
         <div class="panel-body queue-list">
           <div>
@@ -133,7 +133,7 @@
       <article class="panel operations-bids-panel">
         <div class="panel-header">
           <h2 class="panel-title">Penawaran Terbaru</h2>
-          <svg lucideGavel size="18"></svg>
+          <svg iconAuction size="18"></svg>
         </div>
         <div class="table-wrap">
           <table class="data-table compact overview-table">
@@ -233,7 +233,7 @@
       <article class="panel operations-auction-panel">
         <div class="panel-header">
           <h2 class="panel-title">Kontrol Lelang</h2>
-          <svg lucideGavel size="18"></svg>
+          <svg iconAuction size="18"></svg>
         </div>
         <div class="table-wrap">
           <table class="data-table compact overview-table">
@@ -274,7 +274,7 @@
                         "
                         (click)="closeAuction(auction)"
                       >
-                        <svg lucideGavel size="16"></svg>
+                        <svg iconAuction size="16"></svg>
                         Tutup
                       </button>
                     </div>
@@ -345,7 +345,7 @@
         <div class="market-search-field">
           <label for="market-search">Cari transaksi</label>
           <div class="market-search-control">
-            <svg lucideSearch size="18"></svg>
+            <svg iconSearch size="18"></svg>
             <input
               id="market-search"
               type="search"
@@ -392,7 +392,7 @@
             [disabled]="marketLoading()"
             (click)="applyMarketFilters()"
           >
-            <svg lucideSearch size="17"></svg>
+            <svg iconSearch size="17"></svg>
             Cari
           </button>
           <button
@@ -401,7 +401,7 @@
             [disabled]="marketLoading() || !marketCanReset()"
             (click)="resetMarketFilters()"
           >
-            <svg lucideX size="17"></svg>
+            <svg iconClose size="17"></svg>
             Reset
           </button>
         </div>
@@ -414,20 +414,17 @@
 
       @if (marketError()) {
         <div class="alert stop market-error" role="alert">
-          <svg lucideTriangleAlert size="20"></svg>
+          <svg iconAlert size="20"></svg>
           <span>{{ marketError() }}</span>
           <button type="button" class="btn secondary" (click)="loadMarket()">
-            <svg lucideRefreshCw size="16"></svg>
+            <svg iconRefresh size="16"></svg>
             Coba lagi
           </button>
         </div>
       }
 
       @if (marketLoading() && !marketLoaded()) {
-        <div class="market-loading">
-          <svg lucideRefreshCw class="spin" size="22"></svg>
-          <span>Memuat transaksi...</span>
-        </div>
+        <div class="page-loading"><app-spinner size="large" label="Memuat transaksi" /></div>
       } @else {
         <div class="market-results" [class.is-loading]="marketLoading()">
           @if (showAuctionOrders()) {
@@ -485,7 +482,7 @@
                           <td data-label="Tindakan">
                             <div class="table-actions">
                               <a class="btn secondary" [routerLink]="['/orders', order.id]">
-                                <svg lucideEye size="16"></svg>
+                                <svg iconEye size="16"></svg>
                                 Tinjau
                               </a>
                               @if (canCompleteOrder(order)) {
@@ -495,7 +492,7 @@
                                   [disabled]="isBusy('order-complete-' + order.id)"
                                   (click)="requestMarketOrderAction('COMPLETE', 'AUCTION', order)"
                                 >
-                                  <svg lucideCheckCircle2 size="16"></svg>
+                                  <svg iconCheckboxCircle size="16"></svg>
                                   Selesaikan
                                 </button>
                               }
@@ -506,7 +503,7 @@
                                   [disabled]="isBusy('order-cancel-' + order.id)"
                                   (click)="requestMarketOrderAction('CANCEL', 'AUCTION', order)"
                                 >
-                                  <svg lucideBan size="16"></svg>
+                                  <svg iconProhibited size="16"></svg>
                                   Batalkan
                                 </button>
                               }
@@ -529,7 +526,7 @@
                       [disabled]="orderMeta().page <= 1 || marketLoading()"
                       (click)="previousOrderPage()"
                     >
-                      <svg lucideChevronLeft size="17"></svg>
+                      <svg iconArrowLeftS size="17"></svg>
                       Sebelumnya
                     </button>
                     <span>Halaman {{ orderMeta().page }} dari {{ orderMeta().totalPages }}</span>
@@ -540,13 +537,13 @@
                       (click)="nextOrderPage()"
                     >
                       Berikutnya
-                      <svg lucideChevronRight size="17"></svg>
+                      <svg iconArrowRightS size="17"></svg>
                     </button>
                   </div>
                 </div>
               } @else {
                 <div class="market-empty">
-                  <svg lucideGavel size="24"></svg>
+                  <svg iconAuction size="24"></svg>
                   <strong>Tidak ada pesanan Lelang Balik</strong>
                   <span>{{
                     marketHasFilters()
@@ -616,7 +613,7 @@
                                 class="btn secondary"
                                 [routerLink]="['/orders/rentals', rental.id]"
                               >
-                                <svg lucideEye size="16"></svg>
+                                <svg iconEye size="16"></svg>
                                 Tinjau
                               </a>
                               @if (canCompleteRental(rental)) {
@@ -626,7 +623,7 @@
                                   [disabled]="isBusy('rental-complete-' + rental.id)"
                                   (click)="requestMarketOrderAction('COMPLETE', 'RENTAL', rental)"
                                 >
-                                  <svg lucideCheckCircle2 size="16"></svg>
+                                  <svg iconCheckboxCircle size="16"></svg>
                                   Selesaikan
                                 </button>
                               }
@@ -637,7 +634,7 @@
                                   [disabled]="isBusy('rental-cancel-' + rental.id)"
                                   (click)="requestMarketOrderAction('CANCEL', 'RENTAL', rental)"
                                 >
-                                  <svg lucideBan size="16"></svg>
+                                  <svg iconProhibited size="16"></svg>
                                   Batalkan
                                 </button>
                               }
@@ -660,7 +657,7 @@
                       [disabled]="rentalMeta().page <= 1 || marketLoading()"
                       (click)="previousRentalPage()"
                     >
-                      <svg lucideChevronLeft size="17"></svg>
+                      <svg iconArrowLeftS size="17"></svg>
                       Sebelumnya
                     </button>
                     <span>Halaman {{ rentalMeta().page }} dari {{ rentalMeta().totalPages }}</span>
@@ -671,13 +668,13 @@
                       (click)="nextRentalPage()"
                     >
                       Berikutnya
-                      <svg lucideChevronRight size="17"></svg>
+                      <svg iconArrowRightS size="17"></svg>
                     </button>
                   </div>
                 </div>
               } @else {
                 <div class="market-empty">
-                  <svg lucideClock3 size="24"></svg>
+                  <svg iconTime size="24"></svg>
                   <strong>Tidak ada pesanan Sewa Langsung</strong>
                   <span>{{
                     marketHasFilters()
@@ -744,7 +741,7 @@
 
         @if (!markAsPaidEnabled() && settlementLoaded()) {
           <div class="settlement-mode-guidance">
-            <svg lucideCreditCard size="20"></svg>
+            <svg iconBankCard size="20"></svg>
             <div>
               <strong>Konfirmasi manual sedang dinonaktifkan</strong>
               <span>
@@ -772,7 +769,7 @@
 
         @if (settlementLoading()) {
           <div class="settlement-loading">
-            <svg lucideRefreshCw size="21"></svg>
+            <svg iconRefresh size="21"></svg>
             <span>Memeriksa transaksi yang masih dapat dibayar...</span>
           </div>
         } @else if (settlementTargets().length > 0) {
@@ -808,7 +805,7 @@
                   [disabled]="!canMarkSettlementPaid(target)"
                   (click)="requestMarkSettlementPaid(target)"
                 >
-                  <svg lucideCheckCircle2 size="17"></svg>
+                  <svg iconCheckboxCircle size="17"></svg>
                   Tandai lunas
                 </button>
               </article>
@@ -816,7 +813,7 @@
           </div>
         } @else if (settlementLoaded() && !settlementError()) {
           <div class="finance-empty settlement-empty">
-            <svg lucideCheckCircle2 size="25"></svg>
+            <svg iconCheckboxCircle size="25"></svg>
             <strong>Tidak ada transaksi yang menunggu</strong>
             <span>Semua transaksi aktif sudah dibayar atau tidak lagi eligible.</span>
           </div>
@@ -892,7 +889,7 @@
           </div>
         } @else {
           <div class="finance-empty">
-            <svg lucideCreditCard size="25"></svg>
+            <svg iconBankCard size="25"></svg>
             <strong>Belum ada pembayaran</strong>
             <span>Catatan akan muncul setelah Buyer memulai pembayaran.</span>
           </div>
@@ -905,7 +902,7 @@
             <h2 class="panel-title">Aktivitas wallet terbaru</h2>
             <p class="panel-caption">Saldo sebelum dan sesudah setiap mutasi</p>
           </div>
-          <svg lucideWalletCards size="20"></svg>
+          <svg iconWallet3 size="20"></svg>
         </div>
 
         @if (recentWalletTransactions().length > 0) {
@@ -970,7 +967,7 @@
           </div>
         } @else {
           <div class="finance-empty">
-            <svg lucideWalletCards size="25"></svg>
+            <svg iconWallet3 size="25"></svg>
             <strong>Belum ada mutasi wallet</strong>
             <span>Top up dan pembayaran wallet akan tercatat di sini.</span>
           </div>
@@ -982,7 +979,7 @@
   @if (activeSection() === 'activity') {
     @if (!isAdmin() || session.mode() !== 'api') {
       <section class="panel audit-unavailable">
-        <svg lucideShieldCheck size="28"></svg>
+        <svg iconShieldCheck size="28"></svg>
         <div>
           <h2>Audit trail tersedia pada sesi API Admin</h2>
           <p>
@@ -1082,7 +1079,7 @@
             </details>
             <div class="audit-filter-actions">
               <button type="submit" class="btn primary" [disabled]="auditLoading()">
-                <svg lucideSearch size="17"></svg>
+                <svg iconSearch size="17"></svg>
                 Terapkan filter
               </button>
               <button
@@ -1091,7 +1088,7 @@
                 [disabled]="auditLoading() || auditActiveFilterCount() === 0"
                 (click)="resetAuditFilters()"
               >
-                <svg lucideX size="17"></svg>
+                <svg iconClose size="17"></svg>
                 Reset
               </button>
             </div>
@@ -1152,7 +1149,7 @@
                         [attr.aria-label]="'Periksa aktivitas ' + auditLog.action"
                         (click)="openAuditDetail(auditLog)"
                       >
-                        <svg lucideEye size="17"></svg>
+                        <svg iconEye size="17"></svg>
                         Periksa
                       </button>
                     </td>
@@ -1162,7 +1159,7 @@
                   <tr>
                     <td colspan="6" class="history-empty">
                       <div class="audit-empty-state">
-                        <svg lucideActivity size="24"></svg>
+                        <svg iconPulse size="24"></svg>
                         <strong>Tidak ada aktivitas yang ditemukan</strong>
                         <span>Ubah filter atau rentang tanggal untuk memperluas pencarian.</span>
                       </div>
@@ -1171,7 +1168,9 @@
                 }
                 @if (auditLoading()) {
                   <tr>
-                    <td colspan="6" class="history-empty">Memuat riwayat aktivitas...</td>
+                    <td colspan="6" class="history-empty">
+                      <app-spinner label="Memuat riwayat aktivitas" />
+                    </td>
                   </tr>
                 }
               </tbody>
@@ -1216,7 +1215,7 @@
 
     @if (!canUseStorageOperations()) {
       <section class="panel storage-unavailable">
-        <svg lucideServer size="28"></svg>
+        <svg iconServer size="28"></svg>
         <div>
           <h2>Hubungkan sesi Admin ke backend</h2>
           <p>
@@ -1227,7 +1226,7 @@
       </section>
     } @else if (storageLoading() && !storageDiagnostics()) {
       <section class="panel storage-loading" aria-live="polite">
-        <svg lucideRefreshCw class="spin" size="22"></svg>
+        <svg iconRefresh class="spin" size="22"></svg>
         Membaca inventaris dan referensi storage...
       </section>
     } @else if (storageDiagnostics(); as diagnostics) {
@@ -1246,9 +1245,9 @@
         >
           <div class="storage-health-main">
             @if (diagnostics.status === 'HEALTHY') {
-              <svg lucideCheckCircle2 size="24"></svg>
+              <svg iconCheckboxCircle size="24"></svg>
             } @else {
-              <svg lucideTriangleAlert size="24"></svg>
+              <svg iconAlert size="24"></svg>
             }
             <div>
               <span>Kesehatan storage</span>
@@ -1309,7 +1308,7 @@
           <div class="storage-alert-list">
             @for (alertItem of diagnostics.alerts; track alertItem.code + alertItem.namespace) {
               <div [class.critical]="alertItem.severity === 'CRITICAL'">
-                <svg lucideTriangleAlert size="19"></svg>
+                <svg iconAlert size="19"></svg>
                 <p>
                   <strong>{{ storageAlertMessage(alertItem.code) }}</strong>
                   <span>
@@ -1340,7 +1339,7 @@
             [class.active]="selectedStorageNamespace() === 'LISTINGS'"
             (click)="setStorageNamespace('LISTINGS')"
           >
-            <svg lucideHardDrive size="17"></svg>
+            <svg iconHardDrive2 size="17"></svg>
             Media listing
           </button>
           <button
@@ -1350,7 +1349,7 @@
             [class.active]="selectedStorageNamespace() === 'VERIFICATIONS'"
             (click)="setStorageNamespace('VERIFICATIONS')"
           >
-            <svg lucideDatabase size="17"></svg>
+            <svg iconDatabase2 size="17"></svg>
             Dokumen verifikasi
           </button>
           <button
@@ -1360,7 +1359,7 @@
             [class.active]="selectedStorageNamespace() === 'FULFILLMENT_EVIDENCE'"
             (click)="setStorageNamespace('FULFILLMENT_EVIDENCE')"
           >
-            <svg lucidePaperclip size="17"></svg>
+            <svg iconAttachment size="17"></svg>
             Bukti pemenuhan
           </button>
         </div>
@@ -1461,7 +1460,7 @@
             <div class="panel-body cleanup-body">
               @if (report.cleanup.status === 'RUNNING') {
                 <div class="running-cleanup" role="status">
-                  <svg lucideClock3 size="18"></svg>
+                  <svg iconTime size="18"></svg>
                   <div>
                     <strong>Cleanup sedang berjalan</strong>
                     <span>
@@ -1558,7 +1557,7 @@
                   "
                   (click)="runStoragePreview()"
                 >
-                  <svg lucideEye size="17"></svg>
+                  <svg iconEye size="17"></svg>
                   {{ storageAction() === 'preview' ? 'Memeriksa...' : 'Jalankan dry-run' }}
                 </button>
                 <button
@@ -1567,7 +1566,7 @@
                   [disabled]="!canRunStorageCleanup()"
                   (click)="openCleanupConfirmation()"
                 >
-                  <svg lucideTrash2 size="17"></svg>
+                  <svg iconDeleteBin size="17"></svg>
                   Bersihkan file
                 </button>
               </div>
@@ -1750,14 +1749,14 @@
           [disabled]="auditDetailLoading()"
           (click)="closeAuditDetail()"
         >
-          <svg lucideX size="20"></svg>
+          <svg iconClose size="20"></svg>
         </button>
       </header>
 
       <div class="audit-dialog-body">
         @if (auditDetailLoading()) {
           <div class="audit-detail-loading" aria-live="polite">
-            <svg lucideRefreshCw class="spin" size="17"></svg>
+            <svg iconRefresh class="spin" size="17"></svg>
             Memperbarui detail dari backend...
           </div>
         }
@@ -1871,14 +1870,14 @@
       (click)="$event.stopPropagation()"
     >
       <header>
-        <div class="payment-confirmation-icon"><svg lucideCheckCircle2 size="25"></svg></div>
+        <div class="payment-confirmation-icon"><svg iconCheckboxCircle size="25"></svg></div>
         <button
           type="button"
           aria-label="Tutup konfirmasi pembayaran"
           [disabled]="actionBusy() === 'payment-mark-paid-' + settlement.targetId"
           (click)="dismissMarkAsPaid()"
         >
-          <svg lucideX size="20"></svg>
+          <svg iconClose size="20"></svg>
         </button>
       </header>
       <div class="payment-confirmation-body">
@@ -1921,7 +1920,7 @@
         }
 
         <div class="payment-simulation-warning">
-          <svg lucideCreditCard size="18"></svg>
+          <svg iconBankCard size="18"></svg>
           Tidak ada perpindahan dana bank.
         </div>
       </div>
@@ -1942,7 +1941,7 @@
           "
           (click)="confirmMarkAsPaid()"
         >
-          <svg lucideCheckCircle2 size="17"></svg>
+          <svg iconCheckboxCircle size="17"></svg>
           {{
             actionBusy() === 'payment-mark-paid-' + settlement.targetId
               ? 'Memproses...'
@@ -1964,14 +1963,14 @@
       (click)="$event.stopPropagation()"
     >
       <header>
-        <div class="dialog-warning-icon"><svg lucideTriangleAlert size="25"></svg></div>
+        <div class="dialog-warning-icon"><svg iconAlert size="25"></svg></div>
         <button
           type="button"
           aria-label="Tutup konfirmasi cleanup"
           [disabled]="storageAction() === 'cleanup'"
           (click)="closeCleanupConfirmation()"
         >
-          <svg lucideX size="20"></svg>
+          <svg iconClose size="20"></svg>
         </button>
       </header>
       <div class="cleanup-dialog-body">
@@ -1998,7 +1997,7 @@
           </div>
         </dl>
         <div class="destructive-warning">
-          <svg lucideTrash2 size="18"></svg>
+          <svg iconDeleteBin size="18"></svg>
           Penghapusan file tidak dapat dibatalkan. Record database tidak ikut dihapus.
         </div>
       </div>
@@ -2017,7 +2016,7 @@
           [disabled]="storageAction() === 'cleanup'"
           (click)="confirmStorageCleanup()"
         >
-          <svg lucideTrash2 size="17"></svg>
+          <svg iconDeleteBin size="17"></svg>
           {{ storageAction() === 'cleanup' ? 'Menghapus...' : 'Ya, hapus file' }}
         </button>
       </footer>

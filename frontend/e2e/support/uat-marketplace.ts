@@ -35,7 +35,7 @@ export async function buyerLogin(page: Page): Promise<AuthData> {
   );
   await page.getByRole('button', { name: 'Masuk', exact: true }).click();
   const session = await data<AuthData>(await response);
-  await expect(page).toHaveURL(/\/rentals$/);
+  await expect(page).toHaveURL(/\/beranda$/);
   return session;
 }
 

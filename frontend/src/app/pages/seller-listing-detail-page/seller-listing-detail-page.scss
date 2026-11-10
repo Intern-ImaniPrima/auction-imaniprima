@@ -22,7 +22,7 @@ textarea {
 
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  opacity: var(--opacity-disabled);
 }
 
 .back-link {
@@ -118,8 +118,9 @@ button:disabled {
   grid-template-columns: 190px minmax(0, 1fr) auto;
   align-items: center;
   gap: 24px;
-  border-bottom: 1px solid var(--color-border);
-  padding: 24px 0 22px;
+  border-radius: var(--radius-lg);
+  padding: 20px 24px;
+  background: var(--color-surface);
 }
 
 .listing-media {
@@ -582,7 +583,6 @@ button:disabled {
 .readiness-panel,
 .lifecycle-panel,
 .agenda-section {
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
@@ -876,6 +876,13 @@ button:disabled {
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
   line-height: 1.5;
+}
+
+.archive-confirmation .archive-error {
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-soft);
+  padding: 10px 12px;
+  color: var(--color-danger-text);
 }
 
 .archive-confirmation div {

@@ -12,29 +12,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import {
-  LucideActivity,
-  LucideBan,
-  LucideBoxes,
-  LucideCheckCircle2,
-  LucideChevronLeft,
-  LucideChevronRight,
-  LucideClock3,
-  LucideCreditCard,
-  LucideDatabase,
-  LucideEye,
-  LucideGavel,
-  LucideHardDrive,
-  LucidePaperclip,
-  LucideRefreshCw,
-  LucideSearch,
-  LucideServer,
-  LucideShieldCheck,
-  LucideTrash2,
-  LucideTriangleAlert,
-  LucideWalletCards,
-  LucideX,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { Observable, Subscription, forkJoin, interval } from 'rxjs';
 
 import { AdminApiService } from '../../core/admin-api.service';
@@ -98,6 +76,7 @@ import {
 import { AdminStorageState, storageErrorMessage } from './admin-storage-state';
 
 import { MoneyPipe } from '../../shared/money.pipe';
+import { Spinner } from '../../shared/spinner/spinner';
 
 type AdminSection = 'overview' | 'orders' | 'finance' | 'activity' | 'storage';
 type StorageAction = 'preview' | 'cleanup';
@@ -129,34 +108,7 @@ const STORAGE_POLL_INTERVAL_MS = 5_000;
 @Component({
   selector: 'app-admin-operations-page',
   providers: [AdminStorageState],
-  imports: [
-    MoneyPipe,
-    DatePipe,
-    DecimalPipe,
-    RouterLink,
-    LucideActivity,
-    LucideBan,
-    LucideBoxes,
-    LucideCheckCircle2,
-    LucideChevronLeft,
-    LucideChevronRight,
-    LucideClock3,
-    LucideCreditCard,
-    LucideDatabase,
-    LucideEye,
-    LucideGavel,
-    LucideHardDrive,
-    LucidePaperclip,
-    LucideRefreshCw,
-    LucideSearch,
-    LucideServer,
-    LucideShieldCheck,
-    LucideTrash2,
-    LucideTriangleAlert,
-    LucideWalletCards,
-    LucideX,
-    AdminOrderActionDialog,
-  ],
+  imports: [Spinner, MoneyPipe, DatePipe, DecimalPipe, RouterLink, AppIcon, AdminOrderActionDialog],
   templateUrl: './admin-operations-page.html',
   styleUrls: [
     './admin-operations-storage.scss',
@@ -1535,7 +1487,7 @@ export class AdminOperationsPage implements OnInit {
   cancelOrder(order: Order, reason?: string): void {
     this.runAction({
       actionKey: `order-cancel-${order.id}`,
-      successMessage: `Pesanan lelang #${order.id.slice(0, 8).toUpperCase()} dibatalkan.`,
+      successMessage: `Pesanan lelang #${order.id.slice(-8).toUpperCase()} dibatalkan.`,
       failureMessage: 'Pesanan lelang tidak dapat dibatalkan.',
       demoAction: () => this.store.cancelAuctionOrder(this.session.user(), order.id),
       apiAction: () => this.adminApi.cancelOrder(order.id, reason),
@@ -1545,7 +1497,7 @@ export class AdminOperationsPage implements OnInit {
   completeOrder(order: Order, completionNote: string): void {
     this.runAction({
       actionKey: `order-complete-${order.id}`,
-      successMessage: `Pesanan lelang #${order.id.slice(0, 8).toUpperCase()} diselesaikan.`,
+      successMessage: `Pesanan lelang #${order.id.slice(-8).toUpperCase()} diselesaikan.`,
       failureMessage: 'Pesanan lelang tidak dapat diselesaikan.',
       demoAction: () =>
         this.store.completeAuctionOrder(this.session.user(), order.id, completionNote),
@@ -1556,7 +1508,7 @@ export class AdminOperationsPage implements OnInit {
   cancelRental(rental: RentalOrder, reason?: string): void {
     this.runAction({
       actionKey: `rental-cancel-${rental.id}`,
-      successMessage: `Sewa langsung #${rental.id.slice(0, 8).toUpperCase()} dibatalkan.`,
+      successMessage: `Sewa langsung #${rental.id.slice(-8).toUpperCase()} dibatalkan.`,
       failureMessage: 'Sewa langsung tidak dapat dibatalkan.',
       demoAction: () => this.store.cancelRental(rental.id),
       apiAction: () => this.adminApi.cancelRental(rental.id, reason),
@@ -1566,7 +1518,7 @@ export class AdminOperationsPage implements OnInit {
   completeRental(rental: RentalOrder, completionNote: string): void {
     this.runAction({
       actionKey: `rental-complete-${rental.id}`,
-      successMessage: `Sewa langsung #${rental.id.slice(0, 8).toUpperCase()} diselesaikan.`,
+      successMessage: `Sewa langsung #${rental.id.slice(-8).toUpperCase()} diselesaikan.`,
       failureMessage: 'Sewa langsung tidak dapat diselesaikan.',
       demoAction: () =>
         this.store.completeRentalOrder(this.session.user(), rental.id, completionNote),

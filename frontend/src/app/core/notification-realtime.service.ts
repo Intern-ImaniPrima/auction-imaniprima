@@ -5,6 +5,7 @@ import type { io, Socket } from 'socket.io-client';
 import { environment } from '../../environments/environment';
 import { ApiClientService } from './api-client.service';
 import { ChatApiService } from './chat-api.service';
+import { FinanceApiService } from './finance-api.service';
 import { Notification } from './models';
 import { NotificationApiService } from './notification-api.service';
 import { SessionService } from './session.service';
@@ -24,6 +25,7 @@ export class NotificationRealtimeService {
   private readonly api = inject(ApiClientService);
   private readonly notificationApi = inject(NotificationApiService);
   private readonly chatApi = inject(ChatApiService);
+  private readonly finance = inject(FinanceApiService);
   private readonly session = inject(SessionService);
   private readonly loadSocket = inject(NOTIFICATION_SOCKET_LOADER);
   private readonly destroyRef = inject(DestroyRef);
@@ -162,6 +164,17 @@ export class NotificationRealtimeService {
       });
       this.socket.on('notifications:new', (notification: Notification) => {
         if (!current()) return;
+        if (
+          // Completion may return a deposit; reread the balance instead of guessing the amount.
+          [
+            'PAYMENT_SUCCEEDED',
+            'RENTAL_COMPLETED',
+            'ORDER_COMPLETED',
+            'RENTAL_CHANGE_ANSWERED',
+          ].includes(notification.type)
+        ) {
+          this.finance.invalidateWallet();
+        }
         this.latestNotification.set(notification);
         this.unreadCount.update((count) => count + 1);
       });

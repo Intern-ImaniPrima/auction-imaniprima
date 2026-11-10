@@ -1,7 +1,7 @@
 @if (snapshot(); as currentSnapshot) {
   <section class="snapshot-panel" [class.embedded]="embedded()" aria-labelledby="snapshot-heading">
     <header class="snapshot-header">
-      <span class="header-icon"><svg lucideLockKeyhole size="19"></svg></span>
+      <span class="header-icon"><svg iconLock2 size="19"></svg></span>
       <div>
         <h2 id="snapshot-heading">Spesifikasi saat transaksi</h2>
         <small>
@@ -13,7 +13,7 @@
     @if (currentSnapshot.request; as request) {
       <div class="snapshot-block">
         <div class="block-heading">
-          <svg lucideClipboardList size="18"></svg>
+          <svg iconFileList3 size="18"></svg>
           <div>
             <p>Kebutuhan buyer</p>
             <h3>{{ request.title }}</h3>
@@ -80,14 +80,19 @@
     @if (currentSnapshot.offer; as offer) {
       <div class="snapshot-block">
         <div class="block-heading">
-          <svg lucideClipboardList size="18"></svg>
+          <svg iconFileList3 size="18"></svg>
           <div>
             <p>Penawaran yang dipilih Buyer</p>
             <h3>{{ offer.listingName }}</h3>
           </div>
         </div>
         @if (offer.quantity) {
-          <p class="offer-quantity">Jumlah ditawarkan: {{ offer.quantity }} unit</p>
+          <p class="offer-quantity">
+            Jumlah ditawarkan: {{ offer.quantity }} unit
+            @if (purchasedQuantity() < offer.quantity) {
+              · diambil Buyer {{ purchasedQuantity() }} unit
+            }
+          </p>
         }
         @if (offer.notes) {
           <p>{{ offer.notes }}</p>
@@ -117,7 +122,7 @@
     @if (currentSnapshot.listing; as listing) {
       <div class="snapshot-block">
         <div class="block-heading">
-          <svg lucidePackageCheck size="18"></svg>
+          <svg iconBox3 size="18"></svg>
           <div>
             <p>
               {{
@@ -137,10 +142,31 @@
             <dt>Kategori</dt>
             <dd>{{ listing.category?.name || 'Tanpa kategori' }}</dd>
           </div>
+          @if (currentSnapshot.offer?.trackingMode ?? listing.trackingMode; as mode) {
+            <div>
+              <dt>Pelacakan</dt>
+              <dd>{{ mode === 'SIMULATED' ? 'Simulasi, bukan GPS' : 'Tanpa pelacakan' }}</dd>
+            </div>
+          }
           <div>
             <dt>Lokasi utama</dt>
             <dd>{{ transactionAddress(listing.metadata, listing.baseLocation) }}</dd>
           </div>
+          @if (listing.locationMode) {
+            <div>
+              <dt>{{ listing.locationMode === 'MOVING' ? 'Titik pangkalan' : 'Titik lokasi' }}</dt>
+              <dd>
+                @if (listing.mapPoint; as point) {
+                  {{ point.latitude.toFixed(6) }}, {{ point.longitude.toFixed(6) }}
+                  @if (listing.locationMode === 'MOVING') {
+                    <small>Bukan posisi unit saat ini.</small>
+                  }
+                } @else {
+                  Titik peta tidak diisi Seller.
+                }
+              </dd>
+            </div>
+          }
           @if ((listing.totalQuantity ?? 1) > 1) {
             <div>
               <dt>Stok listing</dt>
@@ -180,9 +206,9 @@
     @if (currentSnapshot.availability; as availability) {
       <div class="snapshot-block schedule-block">
         <div class="block-heading">
-          <svg lucideCalendarClock size="18"></svg>
+          <svg iconCalendarEvent size="18"></svg>
           <div>
-            <p>Jadwal yang dikunci</p>
+            <p>Jadwal saat transaksi dibuat</p>
             <h3>
               {{ availability.startAt | bookingRange: availability.endAt }}
             </h3>
@@ -198,11 +224,8 @@
               {{ contractAmount() | money: contractCurrency() }}
               <small
                 >1 paket untuk
-                {{
-                  (snapshot()?.offer?.quantity ?? 1) > 1
-                    ? snapshot()?.offer?.quantity + ' unit dan '
-                    : ''
-                }}seluruh jadwal</small
+                {{ purchasedQuantity() > 1 ? purchasedQuantity() + ' unit dan ' : '' }}seluruh
+                jadwal</small
               >
             </strong>
           } @else if (availability.priceAmount !== null && availability.priceAmount !== undefined) {

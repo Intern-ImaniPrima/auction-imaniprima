@@ -1,21 +1,21 @@
 <div class="rental-order-page" [class.seller-view]="isSeller()">
   @if (isAdmin()) {
     <a routerLink="/admin" [queryParams]="{ section: 'orders' }" class="back-link">
-      <svg lucideChevronLeft size="17"></svg>
+      <svg iconArrowLeftS size="17"></svg>
       Kembali ke operasional
     </a>
   } @else {
     <a routerLink="/orders" class="back-link">
-      <svg lucideChevronLeft size="17"></svg>
+      <svg iconArrowLeftS size="17"></svg>
       Kembali ke pesanan
     </a>
   }
 
   @if (loading()) {
-    <section class="page-state">Memuat detail pesanan sewa...</section>
+    <div class="page-loading"><app-spinner size="large" label="Memuat detail pesanan sewa" /></div>
   } @else if (loadFailed()) {
     <section class="page-state error-state load-failure" role="alert">
-      <svg lucideRefreshCw size="28"></svg>
+      <svg iconRefresh size="28"></svg>
       <h1>Detail pesanan belum dapat dimuat</h1>
       <p>{{ error() }}</p>
       <button type="button" (click)="retryLoad()">Coba lagi</button>
@@ -51,7 +51,7 @@
       >
         <span>
           @if (stepState('BOOKED') === 'complete') {
-            <svg lucideCheck size="15"></svg>
+            <svg iconCheck size="15"></svg>
           } @else {
             1
           }
@@ -67,7 +67,7 @@
       >
         <span>
           @if (stepState('PAID') === 'complete') {
-            <svg lucideCheck size="15"></svg>
+            <svg iconCheck size="15"></svg>
           } @else {
             2
           }
@@ -83,7 +83,7 @@
       >
         <span>
           @if (stepState('FULFILLMENT') === 'complete') {
-            <svg lucideCheck size="15"></svg>
+            <svg iconCheck size="15"></svg>
           } @else {
             3
           }
@@ -109,7 +109,7 @@
       >
         <span>
           @if (stepState('DONE') === 'complete') {
-            <svg lucideCheck size="15"></svg>
+            <svg iconCheck size="15"></svg>
           } @else {
             4
           }
@@ -124,11 +124,11 @@
     <section class="status-banner" [attr.data-status]="currentRental.status">
       <span class="status-banner-icon">
         @if (currentRental.status === 'PENDING_PAYMENT') {
-          <svg lucideCreditCard size="22"></svg>
+          <svg iconBankCard size="22"></svg>
         } @else if (currentRental.status === 'CANCELLED') {
-          <svg lucideBan size="22"></svg>
+          <svg iconProhibited size="22"></svg>
         } @else {
-          <svg lucideCheckCircle2 size="22"></svg>
+          <svg iconCheckboxCircle size="22"></svg>
         }
       </span>
 
@@ -164,7 +164,7 @@
           } @else {
             <span>Total pembayaran</span>
             <strong>
-              {{ currentRental.priceAmount | money: currentRental.currency }}
+              {{ amountDue(currentRental) | money: currentRental.currency }}
             </strong>
           }
         } @else if (currentRental.status === 'COMPLETED') {
@@ -215,10 +215,10 @@
     }
 
     <div class="order-layout">
-      <main class="order-content">
+      <section class="order-content">
         <section class="order-summary">
           <div class="section-heading">
-            <span><svg lucideReceiptText size="19"></svg></span>
+            <span><svg iconBill size="19"></svg></span>
             <div>
               <p>Ringkasan booking</p>
               <h2>{{ currentRental.asset?.name || 'Layanan sewa langsung' }}</h2>
@@ -234,7 +234,7 @@
                   (error)="markListingImageBroken(imageUrl)"
                 />
               } @else {
-                <svg lucideFileText size="30"></svg>
+                <svg iconFileText size="30"></svg>
               }
             </div>
             <div class="listing-copy">
@@ -242,7 +242,7 @@
               <span>{{ currentRental.vendor?.name || currentRental.vendorId }}</span>
               @if (currentRental.vendor?.verificationStatus === 'VERIFIED') {
                 <small class="verified">
-                  <svg lucideBadgeCheck size="15"></svg>
+                  <svg iconVerifiedBadge size="15"></svg>
                   Seller terverifikasi
                 </small>
               }
@@ -289,6 +289,20 @@
                 {{ currentRental.priceAmount | money: currentRental.currency }}
               </dd>
             </div>
+            @if (currentRental.depositAmount) {
+              <div>
+                <dt>Deposit simulasi</dt>
+                <dd>
+                  {{ currentRental.depositAmount | money: currentRental.currency }} ·
+                  @if (currentRental.depositRefundedAt) {
+                    dikembalikan penuh
+                    {{ currentRental.depositRefundedAt | date: 'dd MMM y, HH.mm' : '+0700' }} WIB
+                  } @else {
+                    dikembalikan penuh saat pesanan selesai
+                  }
+                </dd>
+              </div>
+            }
             @if (
               currentRental.unitPriceAmount &&
               currentRental.billableUnits &&
@@ -324,9 +338,29 @@
           (evidenceChanged)="updateFulfillmentEvidence($event)"
         />
 
+        @if (session.mode() === 'api' && (isBuyer() || isSeller())) {
+          <app-rental-change-panel
+            class="change-section"
+            [rental]="currentRental"
+            [viewerId]="session.user().id"
+            (rentalChanged)="rental.set($event)"
+          />
+        }
+
+        @if (showTracking()) {
+          <app-order-tracking
+            class="tracking-section"
+            targetType="RENTAL_ORDER"
+            [targetId]="currentRental.id"
+            [bookingStartAt]="currentRental.bookingStartAt"
+            [bookingEndAt]="currentRental.bookingEndAt"
+            [sellerView]="isSeller()"
+          />
+        }
+
         <section class="timeline-section">
           <div class="section-heading">
-            <span><svg lucideClock3 size="19"></svg></span>
+            <span><svg iconTime size="19"></svg></span>
             <div>
               <h2>Riwayat pesanan</h2>
             </div>
@@ -360,15 +394,15 @@
             }
           </ol>
         </section>
-      </main>
+      </section>
 
       <div class="order-sidebar">
         <aside class="action-panel">
           <div class="action-panel-icon">
             @if (currentRental.status === 'COMPLETED') {
-              <svg lucideCheckCircle2 size="24"></svg>
+              <svg iconCheckboxCircle size="24"></svg>
             } @else {
-              <svg lucideShieldCheck size="24"></svg>
+              <svg iconShieldCheck size="24"></svg>
             }
           </div>
 
@@ -408,8 +442,8 @@
                 <p>Pastikan layanan sudah dipenuhi sebelum menyimpan catatan penyelesaian.</p>
               }
               <div class="fulfillment-facts">
-                <span><svg lucideCalendarDays size="16"></svg>Jadwal sudah dikunci</span>
-                <span><svg lucideBadgeCheck size="16"></svg>Pembayaran dikonfirmasi</span>
+                <span><svg iconCalendar size="16"></svg>Jadwal sudah dikunci</span>
+                <span><svg iconVerifiedBadge size="16"></svg>Pembayaran dikonfirmasi</span>
               </div>
             } @else if (currentRental.status === 'COMPLETED') {
               <h2>Pemenuhan selesai</h2>
@@ -450,7 +484,7 @@
 
           @if (currentRental.sellerAcknowledgedAt) {
             <div class="readiness-confirmed" role="status">
-              <strong><svg lucideBadgeCheck size="18"></svg>Kesiapan dikonfirmasi</strong>
+              <strong><svg iconVerifiedBadge size="18"></svg>Kesiapan dikonfirmasi</strong>
               <small
                 >{{
                   currentRental.sellerAcknowledgedAt | date: 'dd MMM y, HH.mm' : '+0700'
@@ -460,9 +494,32 @@
               @if (currentRental.sellerAcknowledgementNote) {
                 <p>{{ currentRental.sellerAcknowledgementNote }}</p>
               }
+              @if (
+                isSeller() &&
+                currentRental.status === 'CONFIRMED' &&
+                currentRental.trackingMode === 'SIMULATED'
+              ) {
+                <app-order-vehicles
+                  targetType="RENTAL_ORDER"
+                  [targetId]="currentRental.id"
+                  [requiredQuantity]="currentRental.quantity ?? 1"
+                  [canChange]="canChangeVehicles()"
+                  [busy]="vehiclesBusy()"
+                  [version]="vehiclesVersion()"
+                  (save)="changeVehicles($event)"
+                />
+              }
             </div>
           } @else if (isSeller() && currentRental.status === 'CONFIRMED') {
             <form class="readiness-form" (ngSubmit)="acknowledgeReadiness()">
+              @if (currentRental.trackingMode === 'SIMULATED') {
+                <app-order-unit-picker
+                  targetType="RENTAL_ORDER"
+                  [targetId]="currentRental.id"
+                  [requiredQuantity]="currentRental.quantity ?? 1"
+                  (selectedChange)="trackingUnitIds.set($event)"
+                />
+              }
               <label for="readiness-note">Catatan untuk buyer <small>Opsional</small></label>
               <textarea
                 id="readiness-note"
@@ -476,9 +533,13 @@
               <button
                 type="submit"
                 class="primary-action"
-                [disabled]="acknowledgementBusy() || actionBusy() !== null"
+                [disabled]="
+                  acknowledgementBusy() ||
+                  actionBusy() !== null ||
+                  (currentRental.trackingMode === 'SIMULATED' && !trackingUnitIds())
+                "
               >
-                <svg lucideCheckCircle2 size="18"></svg>
+                <svg iconCheckboxCircle size="18"></svg>
                 {{ acknowledgementBusy() ? 'Menyimpan...' : 'Konfirmasi kesiapan' }}
               </button>
             </form>
@@ -551,7 +612,7 @@
 
           @if (isBuyer() && currentRental.status === 'PENDING_PAYMENT') {
             <a class="primary-action" [routerLink]="['/checkout/rentals', currentRental.id]">
-              <svg lucideCreditCard size="18"></svg>
+              <svg iconBankCard size="18"></svg>
               Ke pembayaran
             </a>
           }
@@ -561,7 +622,7 @@
               class="receipt-action"
               [routerLink]="['/orders/rentals', currentRental.id, 'receipt']"
             >
-              <svg lucideReceiptText size="18"></svg>
+              <svg iconBill size="18"></svg>
               Lihat bukti transaksi
             </a>
           }
@@ -574,9 +635,9 @@
               (click)="requestAction('COMPLETE')"
             >
               @if (completionReadiness().blockReason === 'SCHEDULE') {
-                <svg lucideClock3 size="18"></svg>
+                <svg iconTime size="18"></svg>
               } @else {
-                <svg lucideCheckCircle2 size="18"></svg>
+                <svg iconCheckboxCircle size="18"></svg>
               }
               {{ actionBusy() === 'COMPLETE' ? 'Memproses...' : 'Tandai layanan selesai' }}
             </button>
@@ -585,7 +646,7 @@
               completionReadiness().blockReason === 'SCHEDULE' && completionReadiness().allowedAt
             ) {
               <div class="completion-window-note">
-                <svg lucideClock3 size="16"></svg>
+                <svg iconTime size="16"></svg>
                 <span>
                   Dapat diselesaikan setelah
                   <strong>
@@ -602,7 +663,7 @@
               [disabled]="actionBusy() !== null"
               (click)="requestAction('CANCEL')"
             >
-              <svg lucideBan size="17"></svg>
+              <svg iconProhibited size="17"></svg>
               Batalkan pesanan
             </button>
           }

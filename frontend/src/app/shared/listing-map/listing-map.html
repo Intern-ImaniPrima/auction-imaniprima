@@ -1,0 +1,153 @@
+<section class="listing-map">
+  <div
+    #mapCanvas
+    class="map-canvas"
+    role="region"
+    aria-label="Peta listing. Seret untuk menggeser, gulir untuk memperbesar. Pilih titik untuk melihat listing di wilayahnya, atau gunakan pilihan Area."
+  ></div>
+
+  @if (categories().length > 0) {
+    <div
+      class="category-drawer"
+      [class.open]="categoriesOpen()"
+      (keydown.escape)="closeCategories(drawerHandle)"
+    >
+      <button
+        #drawerHandle
+        type="button"
+        class="drawer-handle"
+        aria-controls="map-categories"
+        [attr.aria-expanded]="categoriesOpen()"
+        (click)="toggleCategories()"
+      >
+        <svg iconFilter3 size="18"></svg>
+        <span>Kategori</span>
+        @if (activeCategory(); as key) {
+          <span class="category-dot" aria-hidden="true" [style.background]="colorOf(key)"></span>
+          <span class="visually-hidden">, satu kategori dipilih</span>
+        }
+        @if (categoriesOpen()) {
+          <svg iconArrowLeftS size="16"></svg>
+        } @else {
+          <svg iconArrowRightS size="16"></svg>
+        }
+      </button>
+      <div
+        id="map-categories"
+        class="map-categories"
+        role="group"
+        aria-label="Kategori di peta"
+        [attr.inert]="drawerMode() && !categoriesOpen() ? '' : null"
+      >
+        <button
+          type="button"
+          class="all"
+          [attr.aria-pressed]="activeCategory() === null"
+          (click)="chooseCategory(null)"
+        >
+          <span class="category-name">Semua kategori</span>&ngsp;
+          <span class="category-count">{{ placedCount() }}</span>
+        </button>
+        @for (category of categories(); track category.key) {
+          <button
+            type="button"
+            [attr.aria-pressed]="activeCategory() === category.key"
+            (click)="chooseCategory(category.key)"
+          >
+            <span class="category-dot" [style.background]="colorOf(category.key)"></span>
+            <span class="category-name">{{ category.name }}</span
+            >&ngsp;
+            <span class="category-count">{{ category.count }}</span>
+          </button>
+        }
+      </div>
+    </div>
+  }
+
+  <div class="map-tools">
+    @if (visibleAreas().length > 0) {
+      <label class="area-select">
+        <span class="visually-hidden">Area</span>
+        <select (change)="selectArea($any($event.target).value)">
+          <option value="" [selected]="selectedCodes().length === 0">Semua area</option>
+          @for (group of visibleAreas(); track group.area.code) {
+            <option
+              [value]="group.area.code"
+              [selected]="selectedCodes().length === 1 && selectedCodes()[0] === group.area.code"
+            >
+              {{ group.area.name }} ({{ group.listings.length }})
+            </option>
+          }
+        </select>
+      </label>
+    }
+    <ng-content />
+  </div>
+
+  @if (hoverTip(); as tip) {
+    <div class="map-tooltip" aria-hidden="true" [style.left.px]="tip.x" [style.top.px]="tip.y">
+      <strong>{{ tip.title }}</strong>
+      <span>{{ tip.detail }}</span>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="map-loading"><app-spinner size="large" label="Memuat peta" /></div>
+  } @else if (error()) {
+    <div class="map-state" role="alert">
+      <p>{{ error() }}</p>
+      <button type="button" (click)="load()">Coba lagi</button>
+    </div>
+  } @else if (areas().length === 0) {
+    <div class="map-state">
+      <p>Belum ada listing dengan wilayah yang dapat ditampilkan.</p>
+    </div>
+  }
+
+  <p class="map-summary" role="status">
+    @if (!loading() && !error()) {
+      {{ visibleCount() }} listing di {{ visibleAreas().length }} kabupaten/kota. Titik menandai
+      wilayah, bukan alamat.
+      @if (unplacedCount() > 0) {
+        {{ unplacedCount() }} listing belum mencantumkan wilayah dan hanya tampil di daftar.
+      }
+      @if (visibleFleet().length > 0) {
+        <span class="fleet-legend">
+          <span class="fleet-dot" aria-hidden="true"></span>
+          {{ visibleFleet().length }} posisi armada, simulasi perkiraan ±2 km{{
+            fleetStale() ? ' (belum diperbarui)' : ''
+          }}. Ketersediaan tetap mengikuti kalender listing.
+        </span>
+      }
+      @if (total() > listings().length) {
+        Peta memuat {{ listings().length }} dari {{ total() }} listing.
+      }
+    }
+  </p>
+
+  @if (selectedListings().length > 0) {
+    <aside class="map-panel" aria-labelledby="map-panel-title">
+      <header>
+        <div>
+          <h2 id="map-panel-title">{{ selectedTitle() }}</h2>
+          <p>{{ selectedListings().length }} listing</p>
+        </div>
+        <button type="button" aria-label="Tutup daftar wilayah" (click)="closePanel()">
+          <svg iconClose size="18"></svg>
+        </button>
+      </header>
+      <div class="map-panel-list">
+        @for (listing of selectedListings(); track listing.asset.id) {
+          <app-rental-listing-card
+            layout="row"
+            [headingLevel]="3"
+            [asset]="listing.asset"
+            [price]="listing.price"
+            [currency]="listing.currency"
+            [availableFrom]="listing.availableFrom"
+          />
+        }
+      </div>
+    </aside>
+  }
+</section>

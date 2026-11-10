@@ -71,7 +71,10 @@ describe('AuthPage', () => {
       '/images/brand/imani-prima-logo.png',
     );
     expect(element.querySelector('.brand-photo')?.getAttribute('src')).toBe(
-      '/images/marketplace/courier-service.jpg',
+      '/images/brand/maritime-port-markus-spiske.jpg',
+    );
+    expect(element.querySelector('.brand-photo')?.getAttribute('alt')).toBe(
+      'Kapal kontainer bersandar di terminal pelabuhan',
     );
     expect(element.querySelector('.brand-mark')).toBeNull();
   });

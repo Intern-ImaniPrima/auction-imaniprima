@@ -32,7 +32,6 @@
   color: var(--color-text);
 
   .order-header {
-    padding-block: 20px;
     gap: 16px;
   }
   .order-header h1 {
@@ -55,7 +54,6 @@
   .order-summary,
   .timeline-section {
     padding: 24px;
-    border: 1px solid var(--color-border);
     border-radius: var(--radius-sm);
     background: var(--color-surface);
   }
@@ -118,7 +116,6 @@
   .wallet-balance,
   .seller-readiness {
     background: var(--color-surface-muted);
-    border: 1px solid var(--color-border);
     padding: 16px;
     color: var(--color-text);
   }
@@ -212,7 +209,6 @@
   .order-summary {
     background: var(--color-surface);
     padding: 24px;
-    border: 1px solid var(--color-border);
   }
   .admin-complete.full:disabled,
   .pay-button:disabled {
@@ -296,7 +292,6 @@
 // Content never sits directly on the page background.
 .order-flow {
   padding: var(--space-4) var(--space-5);
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }

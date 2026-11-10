@@ -1,0 +1,141 @@
+<h1 class="visually-hidden">Beranda</h1>
+
+<section class="hero" aria-label="Sorotan">
+  <div class="hero-main">
+    <div class="hero-copy">
+      <h2>Sewa alat berat dan armada logistik dari seller terverifikasi</h2>
+      @if (facets(); as facts) {
+        <p>
+          {{ total() }} listing aktif di {{ facts.locationCount }} lokasi, siap dipesan sesuai
+          jadwal Anda.
+        </p>
+      }
+      <div class="hero-actions">
+        <a class="pill-button light" routerLink="/rentals">
+          Jelajahi sewa
+          <svg iconArrowRight size="17"></svg>
+        </a>
+        <a class="pill-button ghost" routerLink="/peta">
+          <svg iconMap2 size="17"></svg>
+          Lihat peta
+        </a>
+      </div>
+    </div>
+    <img src="/images/marketplace/heavy-excavator-pc300.jpg" alt="" />
+  </div>
+
+  <div class="hero-side">
+    <h2>Belum ada unit yang cocok?</h2>
+    <p>Pasang kebutuhan Anda. Seller terverifikasi mengirim penawaran, Anda yang memilih.</p>
+    <a class="pill-button dark" routerLink="/buyer/requests/new">
+      <svg iconAdd size="17"></svg>
+      Buat permintaan
+    </a>
+    <img src="/images/marketplace/truck-ranger-cargo.jpg" alt="" />
+  </div>
+</section>
+
+@if (loading()) {
+  <div class="page-loading"><app-spinner size="large" label="Memuat beranda" /></div>
+} @else if (error()) {
+  <div class="home-error" role="alert">
+    <p>{{ error() }}</p>
+    <button type="button" class="pill-button dark" (click)="load()">Coba lagi</button>
+  </div>
+} @else {
+  <section class="home-section categories" aria-labelledby="categories-title">
+    <header class="section-head">
+      <h2 id="categories-title">Jelajahi kategori</h2>
+      <a routerLink="/rentals">
+        Semua listing
+        <svg iconArrowRight size="16"></svg>
+      </a>
+    </header>
+    <div class="category-tiles">
+      @for (shelf of shelves(); track shelf.category.id) {
+        <a
+          class="category-tile"
+          routerLink="/rentals"
+          [queryParams]="{ category: shelf.category.id }"
+        >
+          <span class="tile-name">{{ shelf.category.name }}</span>
+          <span class="tile-count">{{ shelf.count }} listing</span>
+          <span class="tile-media">
+            @if (shelf.imageUrl; as url) {
+              <img [src]="url" alt="" loading="lazy" />
+            }
+          </span>
+        </a>
+      }
+    </div>
+  </section>
+
+  @if (activeShelf(); as shelf) {
+    <section class="home-section popular" aria-labelledby="popular-title">
+      <header class="section-head">
+        <h2 id="popular-title">Listing populer</h2>
+        <a routerLink="/rentals" [queryParams]="{ category: shelf.category.id }">
+          Lihat semua
+          <svg iconArrowRight size="16"></svg>
+        </a>
+      </header>
+      <div class="shelf-pills" role="group" aria-label="Kategori listing populer">
+        @for (item of shelves(); track item.category.id) {
+          <button
+            type="button"
+            [attr.aria-pressed]="item.category.id === shelf.category.id"
+            (click)="selectShelf(item.category.id)"
+          >
+            {{ item.category.name }}
+          </button>
+        }
+      </div>
+      <div class="listing-grid">
+        @for (listing of shelf.listings; track listing.asset.id) {
+          <app-rental-listing-card
+            class="flat-on-phone"
+            [headingLevel]="3"
+            [asset]="listing.asset"
+            [price]="cheapest(listing)"
+            [currency]="listing.slots[0]?.currency"
+            [availableFrom]="earliest(listing)"
+          />
+        }
+      </div>
+    </section>
+  }
+
+  @if (sellers().length > 0) {
+    <section class="home-section sellers" aria-labelledby="sellers-title">
+      <header class="section-head">
+        <h2 id="sellers-title">Seller terverifikasi</h2>
+      </header>
+      <div class="seller-grid">
+        @for (seller of sellers(); track seller.id) {
+          <a class="seller-card" [routerLink]="['/members', seller.id]">
+            <span class="seller-avatar" aria-hidden="true">{{ initials(seller.name) }}</span>
+            <span class="seller-copy">
+              <strong>
+                {{ seller.name }}
+                <svg iconVerifiedBadge size="15" aria-label="Terverifikasi"></svg>
+              </strong>
+              <span>{{ seller.area }}</span>
+              <span class="seller-categories">{{ seller.categories.join(' · ') }}</span>
+            </span>
+          </a>
+        }
+      </div>
+    </section>
+  }
+
+  <section class="map-banner" aria-labelledby="map-banner-title">
+    <div>
+      <h2 id="map-banner-title">Cari unit terdekat dari lokasi proyek</h2>
+      <p>Peta menunjukkan sebaran listing di setiap kabupaten dan kota.</p>
+    </div>
+    <a class="pill-button light" routerLink="/peta">
+      <svg iconMap2 size="17"></svg>
+      Buka peta
+    </a>
+  </section>
+}

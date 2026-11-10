@@ -1,12 +1,12 @@
 import { DecimalPipe } from '@angular/common';
 import { AfterViewInit, Component, ElementRef, input, output, viewChild } from '@angular/core';
-import { LucideCreditCard, LucideX } from '@lucide/angular';
+import { AppIcon } from '../icon/icon';
 import { BookingRangePipe } from '../booking-range.pipe';
 import { serviceDurationLabel } from '../../core/service-pricing';
 
 @Component({
   selector: 'app-payment-review-dialog',
-  imports: [DecimalPipe, BookingRangePipe, LucideCreditCard, LucideX],
+  imports: [DecimalPipe, BookingRangePipe, AppIcon],
   template: `
     <dialog #dialog aria-labelledby="payment-review-title" (cancel)="cancel($event)">
       <header>
@@ -18,7 +18,7 @@ import { serviceDurationLabel } from '../../core/service-pricing';
           [disabled]="busy()"
           (click)="dismissed.emit()"
         >
-          <svg lucideX size="20"></svg>
+          <svg iconClose size="20"></svg>
         </button>
       </header>
       <div class="body">
@@ -49,6 +49,14 @@ import { serviceDurationLabel } from '../../core/service-pricing';
               </dd>
             </div>
           }
+          @if (deposit() > 0) {
+            <div>
+              <dt>Deposit simulasi</dt>
+              <dd>
+                {{ currency() }} {{ deposit() | number: '1.0-2' }}, dikembalikan penuh saat selesai
+              </dd>
+            </div>
+          }
           <div class="total">
             <dt>Total pembayaran</dt>
             <dd>{{ currency() }} {{ amount() | number: '1.0-2' }}</dd>
@@ -64,8 +72,7 @@ import { serviceDurationLabel } from '../../core/service-pricing';
           Batal
         </button>
         <button type="button" [disabled]="busy() || blocked()" (click)="confirmed.emit()">
-          <svg lucideCreditCard size="18"></svg
-          >{{ busy() ? 'Memproses...' : 'Konfirmasi dan bayar' }}
+          <svg iconBankCard size="18"></svg>{{ busy() ? 'Memproses...' : 'Konfirmasi dan bayar' }}
         </button>
       </footer>
     </dialog>
@@ -200,6 +207,8 @@ export class PaymentReviewDialog implements AfterViewInit {
   readonly endAt = input<string | null>(null);
   readonly amount = input.required<number>();
   readonly quantity = input(1);
+  /** Already included in amount; shown so the Buyer sees what returns on completion. */
+  readonly deposit = input(0);
   readonly currency = input('IDR');
   readonly busy = input(false);
   readonly blocked = input(false);

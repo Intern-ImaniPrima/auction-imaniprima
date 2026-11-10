@@ -1,29 +1,14 @@
 import { DatePipe } from '@angular/common';
+import { TrackingChoice } from '../../shared/tracking-choice/tracking-choice';
 import { DateTimeField } from '../../shared/date-time-field/date-time-field';
 import { OperatingHoursEditor } from '../../shared/operating-hours-editor/operating-hours-editor';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { LocationPicker, samePoint } from '../../shared/location-picker/location-picker';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ReverseBidDraftService } from '../../core/reverse-bid-draft.service';
-import {
-  LucideArchive,
-  LucideArrowRight,
-  LucideBoxes,
-  LucideCalendarDays,
-  LucideCheckCircle2,
-  LucideClock3,
-  LucideFileText,
-  LucideImage,
-  LucideMapPin,
-  LucidePencilLine,
-  LucidePlus,
-  LucideRefreshCw,
-  LucideSearch,
-  LucideSend,
-  LucideX,
-  LucideXCircle,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { Observable, catchError, finalize, forkJoin, of, switchMap, tap } from 'rxjs';
 
 import {
@@ -32,6 +17,8 @@ import {
   Availability,
   Category,
   CategoryAttribute,
+  ListingLocationMode,
+  MapPoint,
   PageResult,
   OperatingHours,
 } from '../../core/models';
@@ -75,7 +62,9 @@ function listingTermsValidator(control: AbstractControl<string>) {
 @Component({
   selector: 'app-assets-page',
   imports: [
-    LucideImage,
+    TrackingChoice,
+    LocationPicker,
+    AppIcon,
     MoneyPipe,
     DateTimeField,
     OperatingHoursEditor,
@@ -84,22 +73,6 @@ function listingTermsValidator(control: AbstractControl<string>) {
 
     ReactiveFormsModule,
     RouterLink,
-    LucideArchive,
-    LucideArrowRight,
-    LucideBoxes,
-    LucideCalendarDays,
-    LucideCheckCircle2,
-    LucideClock3,
-    LucideFileText,
-    LucideMapPin,
-    LucidePencilLine,
-    LucidePlus,
-    LucideRefreshCw,
-    LucideSearch,
-    LucideSend,
-
-    LucideX,
-    LucideXCircle,
   ],
   templateUrl: './assets-page.html',
   styleUrls: ['./assets-page.scss', './assets-listing-wizard.scss', './assets-mobile.scss'],
@@ -107,6 +80,16 @@ function listingTermsValidator(control: AbstractControl<string>) {
 export class AssetsPage implements OnInit {
   readonly attributeOptionLabel = attributeOptionLabel;
   readonly address = signal<RegionAddress | null>(null);
+  readonly locationMode = signal<ListingLocationMode>('FIXED');
+  readonly trackingMode = signal<'NONE' | 'SIMULATED'>('NONE');
+  readonly mapPoint = signal<MapPoint | null>(null);
+  readonly locationPicker = viewChild(LocationPicker);
+  readonly pinPending = signal(false);
+  // Compared with the form's own value, which updates at once, not the picker's input.
+  private pinMovedWithoutConfirm(): boolean {
+    const picker = this.locationPicker();
+    return Boolean(picker && !samePoint(picker.draft(), this.mapPoint()));
+  }
   setAddress(address: RegionAddress | null): void {
     this.address.set(address);
     this.listingForm.controls.baseLocation.setValue(address ? regionAddressLabel(address) : '');
@@ -173,6 +156,7 @@ export class AssetsPage implements OnInit {
     baseLocation: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(180)]],
     serviceArea: ['', [Validators.maxLength(300)]],
     defaultPriceAmount: [0, [Validators.min(0)]],
+    depositAmount: [0, [Validators.min(0)]],
     totalQuantity: [
       1,
       [Validators.required, Validators.min(1), Validators.max(10000), Validators.pattern(/^\d+$/)],
@@ -379,6 +363,10 @@ export class AssetsPage implements OnInit {
 
   openListingForm(): void {
     this.address.set(null);
+    this.locationMode.set('FIXED');
+    this.trackingMode.set('NONE');
+    this.mapPoint.set(null);
+    this.pinPending.set(false);
     this.listingForm.reset({
       name: '',
       description: '',
@@ -387,6 +375,7 @@ export class AssetsPage implements OnInit {
       baseLocation: '',
       serviceArea: '',
       defaultPriceAmount: 0,
+      depositAmount: 0,
       totalQuantity: 1,
     });
     this.selectedCategoryId.set('');
@@ -530,7 +519,11 @@ export class AssetsPage implements OnInit {
         assetType: matchingAssetType,
         baseLocation: value.baseLocation.trim(),
         address: this.address() || undefined,
+        locationMode: this.locationMode(),
+        trackingMode: this.locationMode() === 'MOVING' ? this.trackingMode() : 'NONE',
+        ...(this.mapPoint() ? { mapPoint: this.mapPoint() } : {}),
         defaultPriceAmount: value.defaultPriceAmount > 0 ? value.defaultPriceAmount : undefined,
+        depositAmount: value.depositAmount > 0 ? value.depositAmount : undefined,
         serviceArea: value.serviceArea.trim() || undefined,
         totalQuantity: value.totalQuantity,
         attributeValues,
@@ -811,10 +804,15 @@ export class AssetsPage implements OnInit {
       this.listingForm.controls.name.markAsTouched();
       this.listingForm.controls.baseLocation.markAsTouched();
       this.listingForm.controls.totalQuantity.markAsTouched();
+      this.listingForm.controls.defaultPriceAmount.markAsTouched();
+      // A pin moved but not confirmed would be lost silently; ask for a decision instead.
+      this.pinPending.set(this.pinMovedWithoutConfirm());
       return (
+        !this.pinPending() &&
         this.listingForm.controls.name.valid &&
         this.listingForm.controls.baseLocation.valid &&
-        this.listingForm.controls.totalQuantity.valid
+        this.listingForm.controls.totalQuantity.valid &&
+        this.listingForm.controls.defaultPriceAmount.valid
       );
     }
 

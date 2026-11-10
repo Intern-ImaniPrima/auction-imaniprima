@@ -95,6 +95,23 @@ describe('App', () => {
     expect(compiled.querySelector('.guest-shell')).toBeTruthy();
   });
 
+  it('loads the demo store only once a demo session starts and reads its wallet', async () => {
+    const fixture = TestBed.createComponent(App);
+    const session = TestBed.inject(SessionService);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.buyerWallet()).toBeNull();
+
+    session.useDemo('BUYER');
+    fixture.detectChanges();
+    // The store arrives through a dynamic import.
+    for (let attempt = 0; attempt < 50 && !fixture.componentInstance.buyerWallet(); attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      fixture.detectChanges();
+    }
+
+    expect(fixture.componentInstance.buyerWallet()?.userId).toBe(session.user().id);
+  });
+
   it('renders the marketplace header for a buyer session', () => {
     const fixture = TestBed.createComponent(App);
     const session = TestBed.inject(SessionService);
@@ -110,12 +127,16 @@ describe('App', () => {
     expect(compiled.querySelector('.marketplace-nav')?.textContent).toContain('Lelang Balik');
     expect(compiled.querySelector('.marketplace-nav')?.textContent).toContain('Pesanan');
     expect(compiled.querySelector('.wallet-summary')?.textContent).toContain('Saldo wallet');
+    // Dark lettering on the white header; the white-lettered logo is for the dark theme.
     expect(compiled.querySelector<HTMLImageElement>('.marketplace-brand-logo')?.src).toContain(
-      '/images/brand/imani-prima-logo.png',
+      '/images/brand/imani-prima-logo-dark.png',
     );
     expect(compiled.querySelector('.marketplace-status-strip')).toBeNull();
     expect(compiled.querySelector('.backend-context')).toBeNull();
-    expect(compiled.querySelector('[aria-label="Profil akun Buyer"]')).toBeTruthy();
+    // The profile link is named by what it shows: the account name and role.
+    const identity = compiled.querySelector('a.marketplace-identity');
+    expect(identity?.getAttribute('aria-label')).toBeNull();
+    expect(identity?.textContent).toContain('Buyer');
     expect(compiled.querySelector('[aria-label="Keluar"]')).toBeTruthy();
   });
 

@@ -2,8 +2,8 @@
   <section class="brand-panel" aria-label="Imani Marketplace">
     <img
       class="brand-photo"
-      src="/images/marketplace/courier-service.jpg"
-      alt="Operasional layanan logistik di Imani Marketplace"
+      src="/images/brand/maritime-port-markus-spiske.jpg"
+      alt="Kapal kontainer bersandar di terminal pelabuhan"
       fetchpriority="high"
     />
     <div class="brand-overlay" aria-hidden="true"></div>
@@ -24,11 +24,11 @@
 
         <div class="market-modes" aria-label="Layanan utama marketplace">
           <span>
-            <svg lucideCalendarCheck2 size="19"></svg>
+            <svg iconCalendarCheck size="19"></svg>
             Sewa langsung
           </span>
           <span>
-            <svg lucideArrowDownUp size="19"></svg>
+            <svg iconArrowUpDown size="19"></svg>
             Lelang balik
           </span>
         </div>
@@ -40,7 +40,7 @@
           [class.offline]="api.apiStatus() === 'offline'"
           aria-live="polite"
         >
-          <svg lucideServer size="16"></svg>
+          <svg iconServer size="16"></svg>
           <span>
             @if (api.apiStatus() === 'online') {
               Sistem siap digunakan
@@ -56,17 +56,10 @@
     </div>
   </section>
 
-  <main class="auth-main">
+  <div class="auth-main">
     <section class="auth-form-wrap">
       <div class="auth-heading">
         <h1>{{ view() === 'login' ? 'Masuk ke akun' : 'Buat akun baru' }}</h1>
-        <p>
-          {{
-            view() === 'login'
-              ? 'Masuk sebagai Buyer, Seller, atau Administrator.'
-              : 'Daftarkan satu tipe akun untuk melanjutkan.'
-          }}
-        </p>
       </div>
 
       <div class="auth-tabs" role="tablist" aria-label="Pilihan autentikasi">
@@ -111,7 +104,7 @@
           <div class="field-control">
             <label for="login-email">Email</label>
             <div class="input-wrap">
-              <svg lucideMail size="18"></svg>
+              <svg iconMail size="18"></svg>
               <input
                 id="login-email"
                 type="email"
@@ -131,7 +124,7 @@
               <a routerLink="/auth/forgot-password">Lupa password?</a>
             </div>
             <div class="input-wrap">
-              <svg lucideLockKeyhole size="18"></svg>
+              <svg iconLock2 size="18"></svg>
               <input
                 id="login-password"
                 [type]="loginPasswordVisible() ? 'text' : 'password'"
@@ -149,9 +142,9 @@
                 (click)="toggleLoginPassword()"
               >
                 @if (loginPasswordVisible()) {
-                  <svg lucideEyeOff size="18"></svg>
+                  <svg iconEyeOff size="18"></svg>
                 } @else {
-                  <svg lucideEye size="18"></svg>
+                  <svg iconEye size="18"></svg>
                 }
               </button>
             </div>
@@ -164,7 +157,7 @@
             <div class="field-control">
               <label for="login-mfa-code">Kode autentikator atau pemulihan</label>
               <div class="input-wrap">
-                <svg lucideShieldCheck size="18"></svg>
+                <svg iconShieldCheck size="18"></svg>
                 <input
                   id="login-mfa-code"
                   formControlName="mfaCode"
@@ -181,7 +174,7 @@
           }
           <button type="submit" class="submit-button" [disabled]="busy()">
             <span>{{ busy() ? 'Memproses...' : 'Masuk' }}</span>
-            <svg lucideArrowRight size="19"></svg>
+            <svg iconArrowRight size="19"></svg>
           </button>
         </form>
       } @else {
@@ -197,7 +190,7 @@
           <div class="field-control">
             <label for="register-name">Nama lengkap</label>
             <div class="input-wrap">
-              <svg lucideUserRound size="18"></svg>
+              <svg iconUser3 size="18"></svg>
               <input
                 id="register-name"
                 type="text"
@@ -214,7 +207,7 @@
           <div class="field-control">
             <label for="register-email">Email</label>
             <div class="input-wrap">
-              <svg lucideMail size="18"></svg>
+              <svg iconMail size="18"></svg>
               <input
                 id="register-email"
                 type="email"
@@ -231,7 +224,7 @@
           <div class="field-control">
             <label for="register-password">Password</label>
             <div class="input-wrap">
-              <svg lucideLockKeyhole size="18"></svg>
+              <svg iconLock2 size="18"></svg>
               <input
                 id="register-password"
                 [type]="registerPasswordVisible() ? 'text' : 'password'"
@@ -260,9 +253,9 @@
                 (click)="toggleRegisterPassword()"
               >
                 @if (registerPasswordVisible()) {
-                  <svg lucideEyeOff size="18"></svg>
+                  <svg iconEyeOff size="18"></svg>
                 } @else {
-                  <svg lucideEye size="18"></svg>
+                  <svg iconEye size="18"></svg>
                 }
               </button>
             </div>
@@ -284,7 +277,7 @@
             <legend>Tipe akun</legend>
             <label [class.selected]="registerForm.controls.role.value === 'BUYER'">
               <input type="radio" formControlName="role" value="BUYER" />
-              <svg lucideUserRound size="19"></svg>
+              <svg iconUser3 size="19"></svg>
               <span>
                 <strong>Buyer</strong>
                 <small>Menyewa layanan</small>
@@ -292,7 +285,7 @@
             </label>
             <label [class.selected]="registerForm.controls.role.value === 'VENDOR'">
               <input type="radio" formControlName="role" value="VENDOR" />
-              <svg lucideBuilding2 size="19"></svg>
+              <svg iconBuilding size="19"></svg>
               <span>
                 <strong>Seller</strong>
                 <small>Menawarkan layanan</small>
@@ -302,18 +295,18 @@
 
           <button type="submit" class="submit-button" [disabled]="busy()">
             <span>{{ busy() ? 'Memproses...' : 'Buat akun' }}</span>
-            <svg lucideArrowRight size="19"></svg>
+            <svg iconArrowRight size="19"></svg>
           </button>
         </form>
       }
 
       <div class="security-link">
-        <svg lucideShieldCheck size="17"></svg>
+        <svg iconShieldCheck size="17"></svg>
         <span>Sudah menerima tautan keamanan?</span>
         <a routerLink="/auth/verify-email">Verifikasi email</a>
       </div>
 
       <p class="auth-owner">PT Imani Prima | Marketplace Layanan</p>
     </section>
-  </main>
+  </div>
 </div>

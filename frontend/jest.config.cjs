@@ -2,7 +2,10 @@ const { createCjsPreset } = require('jest-preset-angular/presets');
 
 module.exports = {
   ...createCjsPreset({ tsconfig: '<rootDir>/tsconfig.jest.json' }),
-  testMatch: ['<rootDir>/src/**/*.spec.ts'],
+  roots: ['<rootDir>/src'],
+  testMatch: ['**/src/**/*.spec.ts'],
+  // OpenLayers and its geometry helpers ship ES modules only.
+  transformIgnorePatterns: ['node_modules/(?!(ol|rbush|quickselect|earcut|pbf)/|.*\.mjs$)'],
   modulePathIgnorePatterns: ['<rootDir>/test-results/', '<rootDir>/dist/'],
   setupFilesAfterEnv: ['<rootDir>/quality-tests/jest-setup.ts'],
   restoreMocks: true,

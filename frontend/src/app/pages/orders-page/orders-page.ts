@@ -2,19 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import {
-  LucideArrowRight,
-  LucideBan,
-  LucideCalendarDays,
-  LucideCheckCircle2,
-  LucideClock3,
-  LucideCreditCard,
-  LucideGavel,
-  LucideReceiptText,
-  LucideRefreshCw,
-  LucideSearch,
-  LucideX,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { Observable, finalize } from 'rxjs';
 
 import { listingImageUrl as resolveListingImageUrl } from '../../core/listing-media';
@@ -41,6 +29,7 @@ import {
 
 import { BookingRangePipe } from '../../shared/booking-range.pipe';
 import { MoneyPipe } from '../../shared/money.pipe';
+import { LoadMore } from '../../shared/load-more/load-more';
 
 type OrderKind = 'AUCTION' | 'RENTAL';
 type OrderKindFilter = OrderWorkspaceKind;
@@ -55,6 +44,8 @@ interface OrderListItem {
   imageUrl: string | null;
   status: OrderStatus;
   amount: number;
+  // Simulated deposit paid together with the rent and returned on completion.
+  deposit: number;
   currency: string;
   buyerId: string;
   vendorId: string;
@@ -80,23 +71,14 @@ const GENERIC_ORDER_HINTS = new Set([
 @Component({
   selector: 'app-orders-page',
   imports: [
+    LoadMore,
     BookingRangePipe,
     MoneyPipe,
     DatePipe,
 
     FormsModule,
     RouterLink,
-    LucideArrowRight,
-    LucideBan,
-    LucideCalendarDays,
-    LucideCheckCircle2,
-    LucideClock3,
-    LucideCreditCard,
-    LucideGavel,
-    LucideReceiptText,
-    LucideRefreshCw,
-    LucideSearch,
-    LucideX,
+    AppIcon,
     AdminOrderActionDialog,
   ],
   templateUrl: './orders-page.html',
@@ -112,6 +94,7 @@ export class OrdersPage implements OnInit, OnDestroy {
   readonly apiItems = signal<OrderListItem[]>([]);
   readonly loading = signal(false);
   readonly loadingMore = signal(false);
+  readonly loadMoreFailed = signal(false);
   readonly loadFailed = signal(false);
   readonly actionBusy = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
@@ -214,18 +197,12 @@ export class OrdersPage implements OnInit, OnDestroy {
   readonly remainingCount = computed(() =>
     Math.max(0, this.workspaceTotal() - this.apiItems().length),
   );
-  readonly nextBatchSize = computed(() => Math.min(this.pageSize, this.remainingCount()));
   readonly confirmationItem = computed(() => {
     const confirmation = this.confirmation();
     return confirmation ? this.items().find((item) => item.key === confirmation.key) || null : null;
   });
   readonly pageTitle = computed(() =>
     this.session.hasRole('VENDOR') ? 'Pesanan masuk' : 'Pesanan saya',
-  );
-  readonly pageSubtitle = computed(() =>
-    this.session.hasRole('VENDOR')
-      ? 'Pantau pembayaran buyer dan selesaikan layanan yang sudah dikonfirmasi.'
-      : 'Lanjutkan pembayaran dan pantau layanan sampai selesai.',
   );
 
   private lastRealtimeNotificationId = this.notificationRealtime.latestNotification()?.id || null;
@@ -536,6 +513,7 @@ export class OrdersPage implements OnInit, OnDestroy {
       imageUrl: resolveListingImageUrl(order.asset),
       status: order.status,
       amount: order.amount,
+      deposit: order.depositAmount ?? 0,
       currency: order.currency,
       buyerId: order.buyerId,
       vendorId: order.vendorId,
@@ -564,6 +542,7 @@ export class OrdersPage implements OnInit, OnDestroy {
       imageUrl: resolveListingImageUrl(rental.asset),
       status: rental.status,
       amount: rental.priceAmount,
+      deposit: rental.depositAmount ?? 0,
       currency: rental.currency,
       buyerId: rental.buyerId,
       vendorId: rental.vendorId,
@@ -624,6 +603,7 @@ export class OrdersPage implements OnInit, OnDestroy {
       vendorId: item.vendorId,
       currentUserId: this.session.user().id,
       isAdmin: this.session.hasRole('ADMIN'),
+      scheduledStartAt: item.startAt,
       scheduledEndAt: item.completionEndAt,
       now: this.completionClock(),
     });
@@ -663,6 +643,7 @@ export class OrdersPage implements OnInit, OnDestroy {
     if (append) this.loadingMore.set(true);
     else this.loading.set(true);
     if (markLoadFailure) this.loadFailed.set(false);
+    this.loadMoreFailed.set(false);
     this.error.set(null);
 
     this.operationsApi
@@ -680,6 +661,7 @@ export class OrdersPage implements OnInit, OnDestroy {
         },
         error: (error) => {
           if (markLoadFailure) this.loadFailed.set(true);
+          if (append) this.loadMoreFailed.set(true);
           this.error.set(error?.error?.message || 'Pesanan belum dapat dimuat.');
         },
       });

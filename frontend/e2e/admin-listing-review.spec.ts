@@ -235,6 +235,10 @@ test('admin inspects category details and approves a submitted listing', async (
   await page.goto('/admin/listings', { waitUntil: 'domcontentloaded' });
 
   await expect(page.getByRole('heading', { name: 'Review listing', exact: true })).toBeVisible();
+  // Phones show the queue first; tapping an item opens its detail.
+  if (testInfo.project.name.startsWith('mobile')) {
+    await page.getByRole('button', { name: /^Armada Kurir Korporat/ }).click();
+  }
   await expect(page.getByRole('heading', { name: 'Armada Kurir Korporat' })).toBeVisible();
   await expect(
     page.getByRole('article').getByText('PT Kurir Aman Nusantara', { exact: true }),
@@ -246,7 +250,10 @@ test('admin inspects category details and approves a submitted listing', async (
   await expect(page.getByText('Dokumen harus sudah dikemas sebelum penjemputan.')).toBeVisible();
   await expect(page.getByText('2 ketentuan', { exact: true })).toBeVisible();
   await expect(page.getByText('Seller terverifikasi')).toBeVisible();
-  await expect(page.getByText('4/4 kontrol', { exact: true })).toBeVisible();
+  // The count sits on the queue item, which phones hide while the detail is open.
+  if (!testInfo.project.name.startsWith('mobile')) {
+    await expect(page.getByText('4/4 kontrol', { exact: true })).toBeVisible();
+  }
   await expect(page.getByText('Seluruh kontrol awal sudah lolos')).toBeVisible();
   await expect(page.getByRole('article').getByText('Aktif', { exact: true })).toBeVisible();
   await expect(page.getByRole('article').getByText('Jam', { exact: true })).toBeVisible();
@@ -307,6 +314,9 @@ test('admin inspects category details and approves a submitted listing', async (
   });
 
   await page.getByRole('tab', { name: /Aktif/ }).click();
+  if (testInfo.project.name.startsWith('mobile')) {
+    await page.getByRole('button', { name: /^Armada Kurir Korporat/ }).click();
+  }
   await expect(page.getByRole('heading', { name: 'Armada Kurir Korporat' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Hasil review' })).toBeVisible();
   await expect(

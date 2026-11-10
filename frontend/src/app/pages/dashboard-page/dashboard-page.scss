@@ -11,11 +11,8 @@
   justify-content: space-between;
   gap: 20px;
 }
-
-.eyebrow,
 .work-section header p,
 .latest-section header p,
-.opportunity-section header p,
 .buyer-start > header p {
   margin: 0 0 7px;
   color: var(--color-brand-text);
@@ -114,46 +111,30 @@
 
 .work-section,
 .latest-section,
-.opportunity-section,
 .buyer-start {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
   background: var(--ui-surface);
 }
 
-.work-section {
-  border-radius: 1px;
-}
-
-.latest-section {
-  border-radius: var(--radius-sm);
-}
-
-.opportunity-section {
-  border-radius: 0;
-  background: var(--color-page);
-}
-
+// The entry tiles are cards of their own; the section around them is just a heading.
 .buyer-start {
-  border-radius: 1px;
+  background: transparent;
 }
 
 .work-section > header,
-.latest-section > header,
-.opportunity-section > header {
+.latest-section > header {
   min-height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
   padding: 14px 16px;
-  border-bottom: 1px solid var(--color-border);
 }
 
 .work-section h2,
 .latest-section h2,
-.opportunity-section h2,
 .buyer-start h2 {
   margin: 0;
   color: var(--ui-ink);
@@ -169,8 +150,7 @@
   font-weight: var(--weight-semibold);
 }
 
-.latest-section header a,
-.opportunity-section header a {
+.latest-section header a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -206,14 +186,12 @@
   background: var(--ui-surface-alt);
 }
 
-.work-icon,
-.listing-icon,
-.auction-title > span {
+.work-icon {
   width: 34px;
   height: 38px;
   display: grid;
   place-items: center;
-  color: var(--ui-tracking);
+  color: var(--color-brand-text);
 }
 
 .work-icon.requests,
@@ -237,9 +215,7 @@
 }
 
 .work-list strong,
-.listing-rows strong,
-.admin-auction-list strong,
-.auction-title strong {
+.admin-auction-list strong {
   color: var(--ui-ink);
   font-family: var(--font-heading);
   font-size: var(--text-md);
@@ -247,9 +223,7 @@
 }
 
 .work-list small,
-.listing-rows small,
-.admin-auction-list small,
-.auction-title small {
+.admin-auction-list small {
   overflow: hidden;
   color: var(--ui-text-secondary);
   font-size: var(--text-md);
@@ -275,13 +249,9 @@
 .work-list > a > svg {
   color: var(--color-text-secondary);
 }
-
-.listing-rows,
 .admin-auction-list {
   display: grid;
 }
-
-.listing-rows article,
 .admin-auction-list article {
   min-width: 0;
   display: grid;
@@ -295,13 +265,9 @@
 .admin-auction-list article {
   grid-template-columns: minmax(0, 1fr) auto;
 }
-
-.listing-rows article:last-child,
 .admin-auction-list article:last-child {
   border-bottom: 0;
 }
-
-.listing-rows article > div,
 .admin-auction-list article > div {
   min-width: 0;
   display: grid;
@@ -345,37 +311,6 @@
   text-align: center;
 }
 
-.auction-rows {
-  display: grid;
-}
-
-.auction-rows article {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(280px, 1.5fr) minmax(140px, 0.55fr) minmax(155px, 0.65fr) auto;
-  align-items: center;
-  gap: 18px;
-  padding: 15px 16px;
-  border-bottom: 1px solid var(--color-brand-soft);
-}
-
-.auction-rows article:last-child {
-  border-bottom: 0;
-}
-
-.auction-title {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 11px;
-}
-
-.auction-title > span {
-  flex: 0 0 auto;
-  color: var(--color-brand-text);
-}
-
-.auction-title > div,
 .auction-rows article > div:not(.auction-title) {
   min-width: 0;
   display: grid;
@@ -393,14 +328,14 @@
 }
 
 .buyer-start > header {
-  padding: 20px 22px;
-  border-bottom: 1px solid var(--color-border);
+  padding: 0 0 var(--space-3);
 }
 
 .buyer-start > div {
   display: grid;
   grid-template-columns: minmax(280px, 1.3fr) repeat(2, minmax(0, 0.85fr));
   grid-template-rows: repeat(2, minmax(118px, auto));
+  gap: var(--space-3);
 }
 
 .buyer-start a {
@@ -411,18 +346,10 @@
   align-items: center;
   gap: 13px;
   padding: 20px;
-  border-right: 1px solid var(--color-brand-soft);
-  border-bottom: 1px solid var(--color-brand-soft);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
   color: inherit;
   text-decoration: none;
-}
-
-.buyer-start a:nth-child(even) {
-  border-right: 0;
-}
-
-.buyer-start a:nth-last-child(-n + 2) {
-  border-bottom: 0;
 }
 
 .buyer-start a:hover {
@@ -435,18 +362,6 @@
   display: grid;
   place-items: center;
   color: var(--ui-tracking);
-}
-
-.buyer-start a:nth-child(2) > span {
-  color: var(--color-brand-text);
-}
-
-.buyer-start a:nth-child(3) > span {
-  color: var(--color-warning-text);
-}
-
-.buyer-start a:nth-child(4) > span {
-  color: var(--color-notice-text);
 }
 
 .buyer-start a > div {
@@ -475,14 +390,13 @@
   min-height: 236px;
   grid-row: 1 / span 2;
   align-content: center;
-  border-bottom: 0;
   padding: 28px;
-  background: var(--ui-brand-deep);
+  background: var(--color-brand-panel);
   color: var(--color-text-inverse);
 }
 
 .buyer-start a:first-child:hover {
-  background: var(--color-brand-strong);
+  background: var(--color-brand-panel-hover);
 }
 
 .buyer-start a:first-child > span {
@@ -505,16 +419,11 @@
 
 .buyer-start a:nth-child(2) {
   grid-column: 2 / -1;
-  background: var(--ui-accent-soft);
 }
 
 @media (max-width: 1040px) {
   .home-columns {
     grid-template-columns: 1fr;
-  }
-
-  .auction-rows article {
-    grid-template-columns: minmax(260px, 1fr) repeat(2, minmax(130px, auto)) auto;
   }
 }
 
@@ -530,15 +439,6 @@
 
   .header-actions > a {
     flex: 1;
-  }
-
-  .auction-rows article {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 12px;
-  }
-
-  .auction-title {
-    grid-column: 1 / -1;
   }
 
   .auction-rows article > div:nth-child(3) {
@@ -592,18 +492,8 @@
     display: none;
   }
 
-  .listing-rows article {
-    grid-template-columns: 38px minmax(0, 1fr);
-  }
-
-  .listing-rows .item-status {
-    grid-column: 2;
-    justify-self: start;
-  }
-
   .work-section > header,
-  .latest-section > header,
-  .opportunity-section > header {
+  .latest-section > header {
     align-items: flex-start;
   }
 }
@@ -648,25 +538,12 @@
 }
 
 .seller-home .work-section,
-.seller-home .latest-section,
-.seller-home .opportunity-section {
+.seller-home .latest-section {
   border-color: var(--color-border);
   border-radius: var(--radius-sm);
 }
 
-.seller-home .work-section {
-}
-
-.seller-home .latest-section {
-}
-
-.seller-home .opportunity-section {
-  background: var(--color-surface);
-}
-
-.seller-home .work-list > a:hover,
-.seller-home .listing-rows article:hover,
-.seller-home .auction-rows article:hover {
+.seller-home .work-list > a:hover {
   background: var(--color-page);
 }
 
@@ -679,37 +556,6 @@
   white-space: nowrap;
 }
 
-.seller-home .listing-rows article > div > a {
-  color: inherit;
-  text-decoration: none;
-}
-
-.seller-home .listing-rows article > div > a:hover strong {
-  color: var(--color-success-text);
-}
-
-.opportunity-actions {
-  display: flex !important;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 7px !important;
-}
-
-.opportunity-actions > a {
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  color: var(--color-brand-text);
-}
-
-.opportunity-actions > a:hover {
-  border-color: var(--color-success-text);
-  background: var(--color-brand-soft);
-}
-
 @media (max-width: 760px) {
   .seller-home .home-header h1 {
     font-size: var(--text-3xl);
@@ -719,10 +565,6 @@
 @media (max-width: 520px) {
   .seller-home .work-section h2 {
     font-size: var(--text-lg);
-  }
-
-  .opportunity-actions {
-    justify-self: end;
   }
 }
 
@@ -774,7 +616,7 @@
   display: grid;
   align-content: center;
   padding: 27px 30px;
-  background: var(--color-brand);
+  background: var(--color-brand-panel);
   color: var(--color-text-inverse);
 }
 
@@ -833,7 +675,7 @@
   border: 1px solid rgb(255 255 255 / 22%);
   border-radius: var(--radius-sm);
   padding: 0 13px;
-  background: var(--color-brand-strong);
+  background: var(--color-brand-panel-hover);
   color: var(--color-text-inverse);
   font-family: var(--font-ui);
   font-size: var(--text-sm);
@@ -843,7 +685,6 @@
 
 .admin-priority-links a:hover {
   border-color: var(--color-accent);
-  background: var(--color-brand-strong);
 }
 
 .admin-priority-links a > span {
@@ -976,7 +817,6 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: stretch;
   overflow: hidden;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
 }
@@ -1032,12 +872,6 @@
 .admin-home .latest-section {
   border-color: var(--color-border);
   border-radius: var(--radius-sm);
-}
-
-.admin-home .work-section {
-}
-
-.admin-home .latest-section {
 }
 
 .admin-home .work-list > a:hover,
@@ -1185,25 +1019,20 @@
 }
 
 .seller-home .work-section,
-.seller-home .latest-section,
-.seller-home .opportunity-section {
+.seller-home .latest-section {
   padding: var(--space-5) var(--space-6);
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
 
 .seller-home .work-section > header,
-.seller-home .latest-section > header,
-.seller-home .opportunity-section > header {
-  min-height: 76px;
-  padding: 0 0 18px;
-  border-bottom: 1px solid var(--color-border-strong);
+.seller-home .latest-section > header {
+  min-height: 0;
+  padding: 0 0 var(--space-2);
 }
 
 .seller-home .work-section h2,
-.seller-home .latest-section h2,
-.seller-home .opportunity-section h2 {
+.seller-home .latest-section h2 {
   font-size: var(--text-2xl);
 }
 
@@ -1214,39 +1043,17 @@
   border-bottom-color: var(--color-border);
 }
 
-.seller-home .work-list strong,
-.seller-home .listing-rows strong,
-.seller-home .auction-title strong {
+.seller-home .work-list strong {
   font-size: var(--text-base);
 }
 
-.seller-home .work-list small,
-.seller-home .listing-rows small,
-.seller-home .auction-title small {
+.seller-home .work-list small {
   margin-top: 2px;
   font-size: var(--text-md);
 }
 
-.seller-home .listing-rows article {
-  min-height: 82px;
-  padding: 17px 6px;
-  border-bottom-color: var(--color-border);
-}
-
-.seller-home .work-list > a:hover,
-.seller-home .listing-rows article:hover,
-.seller-home .auction-rows article:hover {
+.seller-home .work-list > a:hover {
   background: var(--color-surface-muted);
-}
-
-.seller-home .opportunity-section {
-  padding: var(--space-5) var(--space-6) var(--space-2);
-  background: var(--color-surface);
-}
-
-.seller-home .auction-rows article {
-  min-height: 86px;
-  padding: 18px 0;
 }
 
 @media (max-width: 1040px) {

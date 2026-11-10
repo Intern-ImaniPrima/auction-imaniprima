@@ -1,6 +1,10 @@
 import { describe, expect, it } from '@jest/globals';
 import { Asset, Availability, ServiceRequest } from '../../core/models';
-import { evaluateSellerAssetMatch } from './seller-request-match';
+import {
+  SellerAssetMatch,
+  evaluateSellerAssetMatch,
+  sortMatchesByFit,
+} from './seller-request-match';
 
 const categoryId = 'category-1';
 const attributeId = 'attribute-1';
@@ -146,5 +150,35 @@ describe('evaluateSellerAssetMatch', () => {
     );
     expect(enough.quantityMatches).toBe(true);
     expect(enough.eligible).toBe(true);
+  });
+
+  it('lets a Seller with part of the stock join a multi-Seller request', () => {
+    const partial = evaluateSellerAssetMatch(
+      asset({ totalQuantity: 2 }),
+      request({ quantity: 6, fulfillmentMode: 'MULTI_SELLER' }),
+      [],
+    );
+    expect(partial.quantityMatches).toBe(true);
+    expect(partial.eligible).toBe(true);
+  });
+});
+
+describe('sortMatchesByFit', () => {
+  it('puts active listings with the fewest differing specifications first', () => {
+    const match = (id: string, eligible: boolean, unmatchedLabels: string[]) =>
+      ({ asset: { id }, eligible, unmatchedLabels }) as unknown as SellerAssetMatch;
+    const sorted = sortMatchesByFit([
+      match('crane', true, ['Equipment Type', 'Brand']),
+      match('draft-excavator', false, []),
+      match('excavator', true, ['Brand']),
+      match('exact', true, []),
+    ]);
+
+    expect(sorted.map((item) => item.asset.id)).toEqual([
+      'exact',
+      'excavator',
+      'crane',
+      'draft-excavator',
+    ]);
   });
 });

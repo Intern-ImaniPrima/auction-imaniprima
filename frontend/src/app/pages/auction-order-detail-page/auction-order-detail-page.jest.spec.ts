@@ -4,6 +4,7 @@ import type { WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
+import { TrackingApiService } from '../../core/tracking-api.service';
 
 import { FinanceApiService } from '../../core/finance-api.service';
 import { Notification, Order, User } from '../../core/models';
@@ -82,9 +83,9 @@ const ORDER: Order = {
 describe('AuctionOrderDetailPage order operations', () => {
   let fixture: ComponentFixture<AuctionOrderDetailPage>;
   let operationsApi: {
-    [K in 'getOrder' | 'cancelOrder' | 'completeOrder' | 'acknowledgeOrder']: jest.Mock<
-      OperationsApiService[K]
-    >;
+    [
+      K in 'getOrder' | 'cancelOrder' | 'completeOrder' | 'acknowledgeOrder' | 'listOrderChanges'
+    ]: jest.Mock<OperationsApiService[K]>;
   };
   let sessionUser: WritableSignal<User>;
 
@@ -95,8 +96,10 @@ describe('AuctionOrderDetailPage order operations', () => {
       cancelOrder: jest.fn<OperationsApiService['cancelOrder']>(),
       completeOrder: jest.fn<OperationsApiService['completeOrder']>(),
       acknowledgeOrder: jest.fn<OperationsApiService['acknowledgeOrder']>(),
+      listOrderChanges: jest.fn<OperationsApiService['listOrderChanges']>(),
     };
     operationsApi.getOrder.mockReturnValue(of(ORDER));
+    operationsApi.listOrderChanges.mockReturnValue(of({ order: ORDER, items: [] }));
     operationsApi.cancelOrder.mockReturnValue(
       of({ ...ORDER, status: 'CANCELLED', cancelledAt: '2026-08-04T10:15:00.000Z' }),
     );
@@ -127,6 +130,22 @@ describe('AuctionOrderDetailPage order operations', () => {
             latestNotification: signal<Notification | null>(null),
           },
         },
+        {
+          provide: TrackingApiService,
+          useValue: {
+            forOrder: () =>
+              of({
+                ...{
+                  items: [],
+                  meta: { page: 1, limit: 50, total: 0, totalPages: 0 },
+                  pollAfterSeconds: 5,
+                  source: 'SIMULATED',
+                  isLiveGps: false,
+                },
+                state: 'NOT_CONFIGURED',
+              }),
+          },
+        },
         { provide: OperationsApiService, useValue: operationsApi },
         {
           provide: SessionService,
@@ -142,6 +161,7 @@ describe('AuctionOrderDetailPage order operations', () => {
 
   afterEach(() => {
     TestBed.resetTestingModule();
+    jest.useRealTimers();
   });
 
   it('lets only the assigned Seller acknowledge a paid reverse order once', () => {
@@ -344,5 +364,83 @@ describe('AuctionOrderDetailPage order operations', () => {
     expect(component.loadFailed()).toBe(false);
     expect(component.order()?.id).toBe(ORDER.id);
     expect(fixture.nativeElement.textContent).toContain('Pengawasan Admin');
+  });
+
+  it('renders the original allocated agreement next to its original schedule after an amendment', () => {
+    const snapshot = {
+      version: 1,
+      capturedAt: ORDER.createdAt,
+      availability: {
+        id: 'slot',
+        assetId: 'asset',
+        quantity: 2,
+        startAt: ORDER.bookingStartAt!,
+        endAt: ORDER.bookingEndAt!,
+        currency: 'IDR',
+      },
+      offer: {
+        version: 1,
+        listingName: 'Armada setara',
+        quantity: 4,
+        attributes: [],
+        priceBasis: 'PER_UNIT' as const,
+        unitOfferAmount: 25000,
+        offeredTotalAmount: 100000,
+      },
+    };
+    const originalBid = {
+      id: 'bid',
+      bidderId: 'seller',
+      amount: 100000,
+      currency: 'IDR',
+      status: 'WINNING' as const,
+      submittedAt: ORDER.createdAt,
+    };
+    fixture.componentInstance.order.set({
+      ...ORDER,
+      amount: 120000,
+      specificationSnapshot: snapshot,
+      winningBid: originalBid,
+    });
+    fixture.detectChanges();
+    let price = fixture.nativeElement.querySelector(
+      'app-order-specification-snapshot .snapshot-price',
+    );
+    expect(price.textContent).toContain('Rp100.000');
+    expect(price.textContent).not.toContain('Rp120.000');
+    fixture.componentInstance.order.update((current) => ({ ...current!, orderGroupId: 'group' }));
+    fixture.detectChanges();
+    price = fixture.nativeElement.querySelector('app-order-specification-snapshot .snapshot-price');
+    expect(price.textContent).toContain('Rp50.000');
+    expect(price.textContent).toContain('2 unit');
+    expect(price.textContent).not.toContain('Rp100.000');
+  });
+
+  it('does not mount or poll tracking for fixed assets, but retains it for an eligible moving asset', () => {
+    jest.useFakeTimers();
+    const tracking = jest.spyOn(TestBed.inject(TrackingApiService), 'forOrder');
+    tracking.mockClear();
+    const asset = {
+      id: 'asset',
+      ownerId: SELLER.id,
+      name: 'Ruang tetap',
+      assetType: 'VEHICLE' as const,
+      status: 'ACTIVE' as const,
+      baseLocation: 'Jakarta',
+      locationMode: 'FIXED' as const,
+      trackingEnabled: false,
+    };
+    fixture.componentInstance.order.set({ ...ORDER, asset });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-order-tracking')).toBeNull();
+    expect(tracking).not.toHaveBeenCalled();
+    fixture.componentInstance.order.set({
+      ...ORDER,
+      asset: { ...asset, locationMode: 'MOVING', trackingEnabled: true },
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-order-tracking')).not.toBeNull();
+    jest.advanceTimersByTime(0);
+    expect(tracking).toHaveBeenCalledWith('AUCTION_ORDER', ORDER.id);
   });
 });

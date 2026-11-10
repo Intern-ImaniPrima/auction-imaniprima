@@ -1,0 +1,125 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.site-footer {
+  background: var(--color-footer);
+  color: var(--color-footer-text);
+}
+
+.footer-brand {
+  width: min(100%, 1280px);
+  margin: 0 auto;
+  padding: var(--space-6);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.footer-brand strong {
+  font-size: var(--text-lg);
+}
+
+.footer-brand img {
+  width: 132px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.footer-links {
+  width: min(100%, 1280px);
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-6) var(--space-6);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--space-8) var(--space-6);
+  border-top: 1px solid var(--color-footer-line);
+}
+
+.footer-column h3 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
+.footer-column ul {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.footer-column a {
+  color: var(--color-footer-muted);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.footer-column a:hover {
+  color: var(--color-footer-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.footer-column a:focus-visible {
+  outline: 2px solid var(--color-footer-text);
+  outline-offset: 2px;
+}
+
+.footer-bottom {
+  width: min(100%, 1280px);
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-6) var(--space-8);
+  color: var(--color-footer-muted);
+  font-size: var(--text-xs);
+}
+
+.workspace-footer {
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+}
+
+.workspace-footer-inner {
+  min-width: 0;
+  min-height: 72px;
+  padding: var(--space-5) var(--space-8);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.workspace-footer-inner p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.workspace-footer-inner nav {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+}
+
+.workspace-footer-inner a {
+  color: var(--color-brand-text);
+  text-underline-offset: 3px;
+}
+
+.workspace-footer-inner a:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 3px;
+}
+
+// Phones get the app layout: tab bar instead of a footer
+@media (max-width: 760px) {
+  :host {
+    display: none;
+  }
+}

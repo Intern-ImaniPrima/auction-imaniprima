@@ -31,7 +31,8 @@ function compiled(configPath) {
 test('Jest discovers every unit spec without filename-based migration exclusions', () => {
   assert.ok(allSpecs.length > 0);
   assert.equal(jestFiles.size, allSpecs.length);
-  assert.deepEqual(jestConfig.testMatch, ['<rootDir>/src/**/*.spec.ts']);
+  assert.deepEqual(jestConfig.roots, ['<rootDir>/src']);
+  assert.deepEqual(jestConfig.testMatch, ['**/src/**/*.spec.ts']);
   assert.deepEqual(jestConfig.modulePathIgnorePatterns, [
     '<rootDir>/test-results/',
     '<rootDir>/dist/',
@@ -105,7 +106,7 @@ test('the unit gate and CI require policy and strict typecheck before Jest', () 
   assert.equal(pkg.scripts.test, 'npm run test:all');
   assert.equal(
     pkg.scripts['test:unit-policy'],
-    'node --test quality-tests/unit-runner-policy.test.cjs quality-tests/development-proxy.test.cjs quality-tests/monetary-display.test.cjs',
+    'node --test quality-tests/unit-runner-policy.test.cjs quality-tests/development-proxy.test.cjs quality-tests/monetary-display.test.cjs quality-tests/shell-icons.test.cjs quality-tests/readability.test.cjs',
   );
   assert.equal(
     pkg.scripts['test:all'],

@@ -1,6 +1,6 @@
 <section class="evidence-panel" aria-labelledby="fulfillment-evidence-heading">
   <header class="evidence-header">
-    <span class="header-icon"><svg lucidePaperclip size="19"></svg></span>
+    <span class="header-icon"><svg iconAttachment size="19"></svg></span>
     <div>
       <h2 id="fulfillment-evidence-heading">Bukti layanan</h2>
       <small>Dokumen hanya dapat diakses oleh pihak transaksi dan admin.</small>
@@ -10,13 +10,13 @@
 
   @if (notice()) {
     <div class="feedback success" role="status">
-      <svg lucideCheck size="17"></svg>
+      <svg iconCheck size="17"></svg>
       {{ notice() }}
     </div>
   }
   @if (error()) {
     <div class="feedback error" role="alert">
-      <svg lucideX size="17"></svg>
+      <svg iconClose size="17"></svg>
       {{ error() }}
     </div>
   }
@@ -32,7 +32,7 @@
           (change)="selectFile($event)"
         />
         <label [for]="fileInputId" class="file-picker">
-          <svg lucideUpload size="17"></svg>
+          <svg iconUpload2 size="17"></svg>
           Pilih file
         </label>
         @if (selectedFile(); as file) {
@@ -46,7 +46,7 @@
             aria-label="Batalkan pilihan file"
             (click)="clearSelectedFile()"
           >
-            <svg lucideX size="17"></svg>
+            <svg iconClose size="17"></svg>
           </button>
         } @else {
           <span class="file-placeholder">PDF atau gambar, maksimal 10 MB</span>
@@ -72,7 +72,7 @@
           [disabled]="!selectedFile() || noteControl.invalid || action() !== null"
           (click)="upload()"
         >
-          <svg lucideUpload size="17"></svg>
+          <svg iconUpload2 size="17"></svg>
           {{ action() === 'UPLOAD' ? 'Mengunggah...' : 'Unggah bukti' }}
         </button>
       </div>
@@ -89,9 +89,9 @@
         <li>
           <span class="document-icon">
             @if (isImage(item)) {
-              <svg lucideImage size="20"></svg>
+              <svg iconImage size="20"></svg>
             } @else {
-              <svg lucideFileText size="20"></svg>
+              <svg iconFileText size="20"></svg>
             }
           </span>
           <div class="document-copy">
@@ -117,7 +117,7 @@
                 [disabled]="action() !== null"
                 (click)="remove(item)"
               >
-                <svg lucideTrash2 size="16"></svg>
+                <svg iconDeleteBin size="16"></svg>
                 {{ action() === 'DELETE:' + item.id ? 'Menghapus...' : 'Hapus' }}
               </button>
             </div>
@@ -131,7 +131,7 @@
                 [disabled]="action() !== null"
                 (click)="download(item)"
               >
-                <svg lucideDownload size="18"></svg>
+                <svg iconDownload2 size="18"></svg>
               </button>
               @if (canRemove(item)) {
                 <button
@@ -142,7 +142,7 @@
                   [disabled]="action() !== null"
                   (click)="requestRemoval(item)"
                 >
-                  <svg lucideTrash2 size="18"></svg>
+                  <svg iconDeleteBin size="18"></svg>
                 </button>
               }
             </div>
@@ -152,7 +152,7 @@
     </ul>
   } @else {
     <div class="empty-evidence">
-      <svg lucideFileText size="24"></svg>
+      <svg iconFileText size="24"></svg>
       <div>
         <strong>Belum ada bukti layanan</strong>
         <p>Dokumentasi yang ditambahkan seller atau admin akan muncul di sini.</p>

@@ -12,21 +12,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import {
-  LucideBuilding2,
-  LucideCheckCircle2,
-  LucideChevronLeft,
-  LucideClock3,
-  LucideDownload,
-  LucideEye,
-  LucideFileText,
-  LucideRefreshCw,
-  LucideSearch,
-  LucideShieldCheck,
-  LucideUserRound,
-  LucideX,
-  LucideXCircle,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { finalize } from 'rxjs';
 
 import { AdminApiService } from '../../core/admin-api.service';
@@ -38,6 +24,7 @@ import {
 } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
+import { Spinner } from '../../shared/spinner/spinner';
 
 type VerificationFilter = 'ALL' | VerificationRequestStatus;
 type ReviewDecision = 'APPROVE' | 'REJECT';
@@ -56,22 +43,7 @@ interface VerificationDocumentPreview {
 
 @Component({
   selector: 'app-admin-verifications-page',
-  imports: [
-    DatePipe,
-    LucideBuilding2,
-    LucideCheckCircle2,
-    LucideChevronLeft,
-    LucideClock3,
-    LucideDownload,
-    LucideEye,
-    LucideFileText,
-    LucideRefreshCw,
-    LucideSearch,
-    LucideShieldCheck,
-    LucideUserRound,
-    LucideX,
-    LucideXCircle,
-  ],
+  imports: [Spinner, DatePipe, AppIcon],
   templateUrl: './admin-verifications-page.html',
   styleUrls: [
     './admin-verifications-page.scss',

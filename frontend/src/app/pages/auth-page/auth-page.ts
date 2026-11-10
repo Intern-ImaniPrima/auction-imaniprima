@@ -1,19 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import {
-  LucideArrowDownUp,
-  LucideArrowRight,
-  LucideBuilding2,
-  LucideCalendarCheck2,
-  LucideEye,
-  LucideEyeOff,
-  LucideLockKeyhole,
-  LucideMail,
-  LucideServer,
-  LucideShieldCheck,
-  LucideUserRound,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 
 import { ApiClientService } from '../../core/api-client.service';
 import { authReturnUrl } from '../../core/auth-return-url';
@@ -30,22 +18,7 @@ type AuthView = 'login' | 'register';
 
 @Component({
   selector: 'app-auth-page',
-  imports: [
-    ReactiveFormsModule,
-    PasswordRequirements,
-    RouterLink,
-    LucideArrowDownUp,
-    LucideArrowRight,
-    LucideBuilding2,
-    LucideCalendarCheck2,
-    LucideEye,
-    LucideEyeOff,
-    LucideLockKeyhole,
-    LucideMail,
-    LucideServer,
-    LucideShieldCheck,
-    LucideUserRound,
-  ],
+  imports: [ReactiveFormsModule, PasswordRequirements, RouterLink, AppIcon],
   templateUrl: './auth-page.html',
   styleUrls: ['./auth-page.scss', './auth-mobile.scss'],
 })

@@ -1,11 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
-import {
-  LucideCalendarClock,
-  LucideClipboardList,
-  LucideLockKeyhole,
-  LucidePackageCheck,
-} from '@lucide/angular';
+import { AppIcon } from '../icon/icon';
 
 import { OrderSpecificationSnapshot } from '../../core/models';
 import { attributeOptionLabel } from '../../core/category-attributes';
@@ -18,16 +13,7 @@ import { MoneyPipe } from '../money.pipe';
 
 @Component({
   selector: 'app-order-specification-snapshot',
-  imports: [
-    MoneyPipe,
-    DatePipe,
-    BookingRangePipe,
-    DecimalPipe,
-    LucideCalendarClock,
-    LucideClipboardList,
-    LucideLockKeyhole,
-    LucidePackageCheck,
-  ],
+  imports: [MoneyPipe, DatePipe, BookingRangePipe, DecimalPipe, AppIcon],
   templateUrl: './order-specification-snapshot.html',
   styleUrl: './order-specification-snapshot.scss',
 })
@@ -63,6 +49,14 @@ export class OrderSpecificationSnapshotPanel {
   });
   readonly contractAmount = input<number | null>(null);
   readonly contractCurrency = input('IDR');
+  // Units actually bought. A multi-Seller award may take part of an offer; the reservation frozen
+  // in the snapshot holds the allocated units, the offer keeps what the Seller proposed. Older
+  // snapshots without that fall back to the offer.
+  readonly purchasedQuantity = computed(() => {
+    const offered = this.snapshot()?.offer?.quantity ?? 1;
+    const reserved = this.snapshot()?.availability?.quantity;
+    return reserved && reserved < offered ? reserved : offered;
+  });
   readonly serviceDurationLabel = serviceDurationLabel;
 
   formatValue(value: unknown, options?: unknown): string {

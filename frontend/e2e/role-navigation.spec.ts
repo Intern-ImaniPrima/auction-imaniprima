@@ -39,7 +39,7 @@ async function expectSessionCleared(page: Page): Promise<void> {
 test('Buyer receives only Buyer navigation, account access, and a complete logout', async ({
   page,
 }, testInfo) => {
-  await login(page, 'buyer2@imaniprima.local', /\/rentals$/);
+  await login(page, 'buyer2@imaniprima.local', /\/beranda$/);
 
   const navigation = page.locator('.marketplace-nav');
   await expect(navigation.locator('a[href="/rentals"]')).toHaveCount(1);
@@ -47,7 +47,16 @@ test('Buyer receives only Buyer navigation, account access, and a complete logou
   await expect(navigation.locator('a[href="/orders"]')).toHaveCount(1);
   await expect(navigation.locator('a[href="/finance"]')).toHaveCount(1);
   await expect(page.locator('.sidebar')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Profil akun Buyer' })).toBeVisible();
+  // Phones reach the account from the bottom tab bar instead of the header identity.
+  if (testInfo.project.name.startsWith('mobile')) {
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Navigasi mobile', exact: true })
+        .getByRole('button', { name: 'Akun', exact: true }),
+    ).toBeVisible();
+  } else {
+    await expect(page.locator('a.marketplace-identity')).toBeVisible();
+  }
   await expectSessionActions(page);
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('buyer-role-navigation.png') });
@@ -55,10 +64,12 @@ test('Buyer receives only Buyer navigation, account access, and a complete logou
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/access-denied/);
   await expect(page.getByRole('heading', { name: 'Halaman tidak tersedia' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Kembali ke Sewa Langsung' })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: 'Kembali ke Beranda' })).toHaveAttribute(
     'href',
-    '/rentals',
+    '/beranda',
   );
+  await page.getByRole('link', { name: 'Kembali ke Beranda' }).click();
+  await expect(page).toHaveURL(/\/beranda$/);
 
   await logoutFromWorkspace(page);
   await expectSessionCleared(page);

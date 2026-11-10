@@ -3,15 +3,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import {
-  LucideBanknoteArrowUp,
-  LucideCreditCard,
-  LucideEye,
-  LucideReceiptText,
-  LucideRefreshCw,
-  LucideWalletCards,
-  LucideX,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { forkJoin, map } from 'rxjs';
 
 import { FinanceApiService } from '../../core/finance-api.service';
@@ -51,19 +43,7 @@ interface LoadOptions {
 
 @Component({
   selector: 'app-finance-page',
-  imports: [
-    MoneyPipe,
-    DatePipe,
-    DecimalPipe,
-    ReactiveFormsModule,
-    LucideBanknoteArrowUp,
-    LucideCreditCard,
-    LucideEye,
-    LucideReceiptText,
-    LucideRefreshCw,
-    LucideWalletCards,
-    LucideX,
-  ],
+  imports: [MoneyPipe, DatePipe, DecimalPipe, ReactiveFormsModule, AppIcon],
   templateUrl: './finance-page.html',
   styleUrls: ['./finance-page.scss', './finance-mobile.scss'],
 })

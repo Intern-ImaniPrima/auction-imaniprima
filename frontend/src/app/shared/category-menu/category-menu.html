@@ -1,0 +1,40 @@
+<button
+  type="button"
+  class="category-trigger"
+  aria-haspopup="true"
+  [attr.aria-expanded]="open()"
+  aria-controls="category-menu-panel"
+  (click)="toggle()"
+>
+  <svg iconApps2 size="18"></svg>
+  Semua kategori
+  <svg iconArrowDownS size="16"></svg>
+</button>
+
+@if (open()) {
+  <div class="category-panel" id="category-menu-panel">
+    @if (loading()) {
+      <div class="panel-loading"><app-spinner label="Memuat kategori" /></div>
+    } @else if (categories()?.length === 0) {
+      <p class="panel-empty">Kategori belum dapat dimuat.</p>
+    } @else {
+      <ul>
+        <li>
+          <a routerLink="/rentals" (click)="open.set(false)">Semua listing</a>
+        </li>
+        @for (item of categories(); track item.category.id) {
+          <li>
+            <a
+              routerLink="/rentals"
+              [queryParams]="{ category: item.category.id }"
+              (click)="open.set(false)"
+            >
+              <span>{{ item.category.name }}</span>
+              <span class="item-count">{{ item.count }}</span>
+            </a>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+}

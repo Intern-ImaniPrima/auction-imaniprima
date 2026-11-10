@@ -24,6 +24,7 @@ import { SellerApiService } from '../../core/seller-api.service';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { DashboardPage } from './dashboard-page';
+import { CatalogIndexService } from '../../core/catalog-index.service';
 
 const SELLER: User = {
   id: 'seller-api',
@@ -156,6 +157,10 @@ describe('DashboardPage Seller API mode', () => {
     await TestBed.configureTestingModule({
       imports: [DashboardPage],
       providers: [
+        {
+          provide: CatalogIndexService,
+          useValue: { all: () => of([]), categoryPhotos: () => of(new Map()) },
+        },
         provideRouter([]),
         { provide: AdminApiService, useValue: adminApi },
         { provide: SellerApiService, useValue: sellerApi },
@@ -197,18 +202,15 @@ describe('DashboardPage Seller API mode', () => {
     fixture.componentInstance.sellerApiAssets.set([listing]);
     fixture.detectChanges();
     const image = fixture.nativeElement.querySelector(
-      '.recent-listing-photo img',
+      '.listing-tile .tile-photo img',
     ) as HTMLImageElement;
-    expect(image.getAttribute('src')).toBe('/images/marketplace/courier-service.jpg');
-    expect(fixture.nativeElement.querySelector('.recent-listing')?.getAttribute('href')).toBe(
+    expect(image.getAttribute('src')).toBe('/images/marketplace/thumbs/courier-service.jpg');
+    expect(fixture.nativeElement.querySelector('.listing-tile')?.getAttribute('href')).toBe(
       '/assets/asset-api',
     );
     image.dispatchEvent(new Event('error'));
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.recent-listing-photo img')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.recent-listing-photo')?.textContent).toContain(
-      'Belum ada foto',
-    );
+    expect(fixture.nativeElement.querySelector('.listing-tile .tile-photo img')).toBeNull();
     expect(fixture.componentInstance.sellerMetrics().activeAssets).toBe(1);
   });
 });
@@ -265,6 +267,10 @@ describe('DashboardPage Admin API mode', () => {
     await TestBed.configureTestingModule({
       imports: [DashboardPage],
       providers: [
+        {
+          provide: CatalogIndexService,
+          useValue: { all: () => of([]), categoryPhotos: () => of(new Map()) },
+        },
         provideRouter([]),
         { provide: AdminApiService, useValue: adminApi },
         {
@@ -363,6 +369,10 @@ describe('DashboardPage Buyer API mode', () => {
     await TestBed.configureTestingModule({
       imports: [DashboardPage],
       providers: [
+        {
+          provide: CatalogIndexService,
+          useValue: { all: () => of([]), categoryPhotos: () => of(new Map()) },
+        },
         provideRouter([]),
         {
           provide: AdminApiService,

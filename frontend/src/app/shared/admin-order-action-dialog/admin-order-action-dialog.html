@@ -10,9 +10,9 @@
     <header>
       <span class="dialog-icon" [class.complete]="action() === 'COMPLETE'">
         @if (action() === 'CANCEL') {
-          <svg lucideTriangleAlert size="24"></svg>
+          <svg iconAlert size="24"></svg>
         } @else {
-          <svg lucideCheckCircle2 size="24"></svg>
+          <svg iconCheckboxCircle size="24"></svg>
         }
       </span>
       <button
@@ -22,7 +22,7 @@
         [disabled]="busy()"
         (click)="dismiss()"
       >
-        <svg lucideX size="20"></svg>
+        <svg iconClose size="20"></svg>
       </button>
     </header>
 
@@ -89,10 +89,10 @@
         (click)="confirm()"
       >
         @if (action() === 'CANCEL') {
-          <svg lucideBan size="18"></svg>
+          <svg iconProhibited size="18"></svg>
           {{ busy() ? 'Membatalkan...' : 'Ya, batalkan' }}
         } @else {
-          <svg lucideCheckCircle2 size="18"></svg>
+          <svg iconCheckboxCircle size="18"></svg>
           {{ busy() ? 'Menyimpan...' : 'Ya, selesai' }}
         }
       </button>

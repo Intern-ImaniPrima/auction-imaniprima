@@ -63,7 +63,7 @@
 }
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  opacity: var(--opacity-disabled);
 }
 
 .feedback {
@@ -146,6 +146,10 @@ button:disabled {
   background: var(--color-surface);
   color: var(--color-text-secondary);
 }
+.search-control:focus-within {
+  border-color: var(--color-brand);
+  box-shadow: var(--focus-ring);
+}
 .search-control input {
   width: 100%;
   min-width: 0;
@@ -173,38 +177,81 @@ button:disabled {
   color: var(--color-text);
   font-size: var(--text-sm);
 }
-.icon-action {
-  width: 36px;
-  height: 36px;
+// Listing row actions are quiet icon buttons: no border, no permanent colour, a soft fill on
+// hover and the action's name as a tip on hover and keyboard focus. Archiving is as neutral as
+// the others until hovered and asks to confirm anyway.
+.row-action {
+  width: 40px;
+  height: 40px;
   flex: 0 0 auto;
-  display: grid;
+  position: relative;
+  display: inline-grid;
   place-items: center;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: 0;
+  background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
-  text-decoration: none;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
-.icon-action:hover {
-  border-color: var(--color-brand);
+.row-action:hover {
   background: var(--color-brand-soft);
   color: var(--color-brand-text);
 }
-// Destructive action reads as such before hover.
-.icon-action.archive {
-  color: var(--color-danger-text);
-}
-.icon-action.archive:hover {
-  border-color: var(--color-danger);
+.row-action.archive:hover {
   background: var(--color-danger-soft);
   color: var(--color-danger-text);
+}
+.row-action:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 1px;
+}
+.row-action::after {
+  content: attr(data-tip);
+  position: absolute;
+  z-index: 2;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  border-radius: var(--radius-sm);
+  padding: 3px 8px;
+  background: var(--color-text);
+  color: var(--color-surface);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 2px);
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+.row-action:hover::after,
+.row-action:focus-visible::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-action,
+  .row-action::after {
+    transition: none;
+  }
+}
+// The three actions stay together; a draft's Kirim sits beside them.
+.row-links {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
 }
 
 .list-heading,
 .listing-row {
   display: grid;
-  grid-template-columns: minmax(180px, 2fr) minmax(140px, 1.2fr) 104px 100px 100px 212px;
+  grid-template-columns: minmax(180px, 2fr) minmax(140px, 1.2fr) 150px 100px 100px 228px;
   gap: 14px;
   align-items: center;
 }
@@ -268,8 +315,16 @@ button:disabled {
   min-width: 0;
 }
 .listing-copy a {
+  min-width: 0;
+  // Block, so its focus outline wraps the title instead of an empty inline box.
+  display: block;
   color: inherit;
   text-decoration: none;
+}
+.listing-copy a:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: var(--focus-outline);
+  outline-offset: 2px;
 }
 .listing-copy a:hover strong {
   color: var(--color-success-text);
@@ -330,6 +385,7 @@ button:disabled {
   display: inline-flex;
   min-height: 23px;
   align-items: center;
+  white-space: nowrap;
   border-radius: var(--radius-sm);
   padding: 0 7px;
   background: var(--color-surface-muted);
@@ -359,6 +415,10 @@ button:disabled {
   align-items: center;
   justify-content: flex-end;
   gap: 5px;
+}
+.listing-actions {
+  flex-wrap: wrap;
+  gap: 4px;
 }
 .submit-action {
   min-height: 36px;
@@ -482,7 +542,6 @@ button:disabled {
   min-height: 520px;
   display: grid;
   grid-template-columns: 250px minmax(0, 1fr);
-  border: 1px solid var(--color-border);
   border-top: 0;
   border-radius: 0 0 6px 6px;
   overflow: hidden;
@@ -619,7 +678,6 @@ button:disabled {
 }
 .schedule-heading {
   min-height: 34px;
-  border-bottom: 1px solid var(--color-border);
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
@@ -712,7 +770,7 @@ button:disabled {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgb(16 24 40 / 48%);
+  background: var(--color-scrim);
 }
 .modal-panel {
   width: min(100%, 760px);
@@ -836,7 +894,7 @@ button:disabled {
 .field-control select:focus,
 .field-control textarea:focus {
   border-color: var(--color-success-text);
-  box-shadow: 0 0 0 3px rgb(23 104 93 / 9%);
+  box-shadow: var(--focus-ring);
 }
 .field-control small {
   color: var(--color-danger-text);
@@ -901,19 +959,15 @@ button:disabled {
   gap: 8px;
 }
 
-@media (max-width: 1100px) {
+// The six-column table needs about 970px; with the 253px sidebar that is a 1320px window.
+// The date column has a header in the table; in the compact card it carries its own label.
+.listing-updated .cell-label {
+  display: none;
+}
+
+@media (max-width: 1320px) {
   .list-heading {
     display: none;
-  }
-  .listing-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .listing-identity {
-    grid-column: span 2;
-  }
-  .listing-actions {
-    grid-column: 3;
-    grid-row: 1;
   }
   .schedule-heading {
     display: none;
@@ -924,6 +978,44 @@ button:disabled {
   }
   .schedule-actions {
     grid-column: 2 / -1;
+  }
+}
+
+// Laptop widths: the title and its actions on top, then the four facts in one aligned row.
+@media (min-width: 781px) and (max-width: 1320px) {
+  .listing-row {
+    grid-template-columns:
+      minmax(0, 1.4fr) minmax(0, 0.9fr) minmax(0, 0.8fr) minmax(0, 0.8fr)
+      auto;
+    grid-template-areas:
+      'identity identity identity identity actions'
+      'location status slots updated updated';
+    align-items: start;
+    row-gap: var(--space-3);
+  }
+  .listing-identity {
+    grid-area: identity;
+  }
+  .listing-location {
+    grid-area: location;
+  }
+  .listing-status {
+    grid-area: status;
+  }
+  .listing-slots {
+    grid-area: slots;
+  }
+  .listing-updated {
+    grid-area: updated;
+  }
+  .listing-updated .cell-label {
+    display: block;
+    color: var(--color-text-secondary);
+    font-size: var(--text-xs);
+  }
+  .listing-actions {
+    grid-area: actions;
+    align-self: center;
   }
 }
 

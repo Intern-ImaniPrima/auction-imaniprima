@@ -15,7 +15,7 @@
     @if (status(); as current) {
       <div class="security-card">
         <div class="security-status">
-          <svg lucideShieldCheck size="28"></svg>
+          <svg iconShieldCheck size="28"></svg>
           <div>
             <h2>Autentikasi dua langkah</h2>
             <p>
@@ -45,7 +45,7 @@
             </ul>
             <div class="actions">
               <button type="button" class="secondary" (click)="downloadCodes()">
-                <svg lucideDownload size="18"></svg>Unduh kode
+                <svg iconDownload2 size="18"></svg>Unduh kode
               </button>
               <button type="button" (click)="acknowledgeCodes()">Saya sudah menyimpan kode</button>
             </div>
@@ -78,7 +78,7 @@
                   <small class="error">Masukkan kode 6 digit.</small>
                 }
                 <button type="submit" [disabled]="busy()">
-                  <svg lucideShieldCheck size="18"></svg>Aktifkan autentikator
+                  <svg iconShieldCheck size="18"></svg>Aktifkan autentikator
                 </button>
                 <button
                   type="button"
@@ -101,7 +101,7 @@
                 maxlength="72"
               />
               <button type="submit" [disabled]="busy()">
-                <svg lucideShieldCheck size="18"></svg>Daftarkan autentikator
+                <svg iconShieldCheck size="18"></svg>Daftarkan autentikator
               </button>
             </form>
           }
@@ -164,11 +164,11 @@
       </div>
       @if (!session.user().mfaEnrollmentRequired && !recoveryCodes().length) {
         <a [routerLink]="session.homeRoute()" class="back-link"
-          >Kembali ke aktivitas<svg lucideArrowRight size="18"></svg
+          >Kembali ke aktivitas<svg iconArrowRight size="18"></svg
         ></a>
       }
     } @else if (busy()) {
-      <p role="status">Memuat keamanan akun...</p>
+      <div class="page-loading"><app-spinner size="large" label="Memuat keamanan akun" /></div>
     }
   }
 </section>

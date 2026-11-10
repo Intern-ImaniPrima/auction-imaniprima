@@ -10,6 +10,7 @@ import { RentalApiService, RentalCatalogPage } from '../../core/rental-api.servi
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { RentalsPage } from './rentals-page';
+import { CatalogIndexService } from '../../core/catalog-index.service';
 
 const BUYER: User = {
   id: 'buyer-catalog',
@@ -96,6 +97,10 @@ describe('RentalsPage', () => {
     await TestBed.configureTestingModule({
       imports: [RentalsPage],
       providers: [
+        {
+          provide: CatalogIndexService,
+          useValue: { all: () => of([]), categoryPhotos: () => of(new Map()) },
+        },
         provideRouter([]),
         { provide: MarketApiService, useValue: marketApi },
         { provide: RentalApiService, useValue: rentalApi },
@@ -137,6 +142,10 @@ describe('RentalsPage', () => {
     await TestBed.configureTestingModule({
       imports: [RentalsPage],
       providers: [
+        {
+          provide: CatalogIndexService,
+          useValue: { all: () => of([]), categoryPhotos: () => of(new Map()) },
+        },
         provideRouter([]),
         { provide: MarketApiService, useValue: marketApi },
         { provide: RentalApiService, useValue: rentalApi },
@@ -152,18 +161,17 @@ describe('RentalsPage', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelectorAll('.listing-card').length).toBe(8);
-    expect(fixture.nativeElement.textContent).toContain('Menampilkan 8 dari 10 listing');
+    expect(fixture.nativeElement.textContent).not.toContain('Menampilkan');
     const cta = fixture.nativeElement.querySelector('.request-cta');
-    expect(cta.previousElementSibling.classList).toContain('listing-card');
+    expect(cta.previousElementSibling.tagName).toBe('APP-RENTAL-LISTING-CARD');
     expect(cta.querySelector('a').getAttribute('href')).toBe('/buyer/requests/new');
 
     // jsdom has no IntersectionObserver, so the manual fallback button is shown.
-    fixture.nativeElement.querySelector('.load-more-button').click();
+    fixture.nativeElement.querySelector('app-load-more button').click();
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelectorAll('.listing-card').length).toBe(10);
-    expect(fixture.nativeElement.querySelector('.load-more-button')).toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('Semua 10 listing sudah ditampilkan');
+    expect(fixture.nativeElement.querySelector('app-load-more')).toBeNull();
     expect(fixture.nativeElement.querySelectorAll('.request-cta').length).toBe(1);
     expect(rentalApi.listCatalog.mock.calls.map(([filters]) => filters?.page)).toEqual([1, 2]);
   });
@@ -182,6 +190,10 @@ describe('RentalsPage', () => {
     await TestBed.configureTestingModule({
       imports: [RentalsPage],
       providers: [
+        {
+          provide: CatalogIndexService,
+          useValue: { all: () => of([]), categoryPhotos: () => of(new Map()) },
+        },
         provideRouter([]),
         { provide: MarketApiService, useValue: marketApi },
         { provide: RentalApiService, useValue: rentalApi },
@@ -202,7 +214,7 @@ describe('RentalsPage', () => {
 
     expect(component.loadMoreFailed()).toBe(true);
     expect(fixture.nativeElement.textContent).toContain('Koneksi terputus.');
-    const retry = fixture.nativeElement.querySelector('.load-more-button');
+    const retry = fixture.nativeElement.querySelector('app-load-more button');
     expect(retry.textContent.trim()).toBe('Coba lagi');
 
     retry.click();
@@ -236,6 +248,10 @@ describe('RentalsPage', () => {
     await TestBed.configureTestingModule({
       imports: [RentalsPage],
       providers: [
+        {
+          provide: CatalogIndexService,
+          useValue: { all: () => of([]), categoryPhotos: () => of(new Map()) },
+        },
         provideRouter([]),
         { provide: MarketApiService, useValue: marketApi },
         { provide: RentalApiService, useValue: rentalApi },
@@ -254,11 +270,76 @@ describe('RentalsPage', () => {
         chip.textContent?.replace(/\s+/g, ' ').trim(),
       );
 
-    expect(chipLabels()).toEqual(['Semua', 'Kategori a 3', 'Kategori b 2']);
+    expect(chipLabels()).toEqual(['Semua kategori', 'Kategori a 3', 'Kategori b 2']);
 
     fixture.componentInstance.selectCategory('a');
     fixture.detectChanges();
 
-    expect(chipLabels()).toEqual(['Semua', 'Kategori a 3', 'Kategori b 2']);
+    expect(chipLabels()).toEqual(['Semua kategori', 'Kategori a 3', 'Kategori b 2']);
+  });
+
+  it('filters provinces on the server and shows its province counts', async () => {
+    const located = (index: number, regencyCode: string): Asset => ({
+      ...catalogAsset(index),
+      metadata: { address: { provinceCode: regencyCode.slice(0, 2), regencyCode } },
+    });
+    const assets = [
+      located(1, '64.72'),
+      located(2, '31.74'),
+      located(3, '64.71'),
+      located(4, '31.71'),
+      located(5, '64.72'),
+    ];
+    const slots = assets.map((_, index) => catalogAvailability(index + 1));
+    const withProvinces = (page: RentalCatalogPage): RentalCatalogPage => ({
+      ...page,
+      facets: { ...page.facets, provinceCounts: { 64: 3, 31: 2 } },
+    });
+    const marketApi = { listCategories: jest.fn<MarketApiService['listCategories']>() };
+    const rentalApi = { listCatalog: jest.fn<RentalApiService['listCatalog']>() };
+    marketApi.listCategories.mockReturnValue(of(emptyPage<Category>()));
+    rentalApi.listCatalog
+      .mockReturnValueOnce(of(withProvinces(catalogPage(assets, slots, 1, 5))))
+      .mockReturnValueOnce(
+        of(withProvinces(catalogPage([assets[0], assets[2], assets[4]], slots, 1, 3))),
+      );
+
+    await TestBed.configureTestingModule({
+      imports: [RentalsPage],
+      providers: [
+        { provide: CatalogIndexService, useValue: { all: () => of([]) } },
+        provideRouter([]),
+        { provide: MarketApiService, useValue: marketApi },
+        { provide: RentalApiService, useValue: rentalApi },
+        {
+          provide: SessionService,
+          useValue: { mode: signal<'api'>('api'), user: signal(BUYER) },
+        },
+        { provide: WorkspaceStoreService, useValue: {} },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(RentalsPage);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+
+    expect(page.provinceFacets().map((facet) => [facet.key, facet.label, facet.count])).toEqual([
+      ['64', 'Kalimantan Timur', 3],
+      ['31', 'Daerah Khusus Ibukota Jakarta', 2],
+    ]);
+    page.toggleProvince('64');
+    fixture.detectChanges();
+
+    expect(rentalApi.listCatalog).toHaveBeenCalledTimes(2);
+    expect(rentalApi.listCatalog).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, provinceCodes: ['64'] }),
+    );
+    expect(page.listings().map((listing) => listing.asset.id)).toEqual([
+      'asset-1',
+      'asset-3',
+      'asset-5',
+    ]);
+    expect(page.resultTotal()).toBe(3);
+    expect(page.activeFilterCount()).toBe(1);
   });
 });

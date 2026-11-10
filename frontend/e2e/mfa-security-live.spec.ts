@@ -29,7 +29,7 @@ test('MFA enrollment, login and recovery work through the real UAT UI', async ({
     await page.locator('#login-email').fill(email);
     await page.locator('#login-password').fill(password);
     await page.getByRole('button', { name: 'Masuk', exact: true }).click();
-    await expect(page).toHaveURL(/\/rentals$/);
+    await expect(page).toHaveURL(/\/beranda$/);
     await page.goto('/account/security');
     await expect(page.getByRole('heading', { name: 'Keamanan akun' })).toBeVisible();
     await expect(page.getByText('Belum aktif', { exact: true })).toBeVisible();
@@ -84,7 +84,7 @@ test('MFA enrollment, login and recovery work through the real UAT UI', async ({
     expect(await page.evaluate(() => localStorage.getItem('auction_access_token'))).toBeNull();
     await page.locator('#login-mfa-code').fill(codes[0]);
     await page.getByRole('button', { name: 'Masuk', exact: true }).click();
-    await expect(page).toHaveURL(/\/rentals$/);
+    await expect(page).toHaveURL(/\/beranda$/);
     await page.goto('/account/security');
     await expect(page.getByText('9 kode pemulihan tersedia.', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Ganti kode pemulihan' }).click();

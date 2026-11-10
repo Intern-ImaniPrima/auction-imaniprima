@@ -12,6 +12,8 @@ export function notificationDestination(notification: Notification): string {
     case 'FORWARD_AUCTION':
     case 'REVERSE_AUCTION':
       return detailUrl('/orders', notification.referenceId);
+    case 'ORDER_GROUP':
+      return detailUrl('/orders/groups', notification.referenceId);
     case 'TOP_UP':
       return '/finance';
     case 'VERIFICATION_REQUEST':

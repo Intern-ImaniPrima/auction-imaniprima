@@ -1,0 +1,518 @@
+// Global because OpenLayers renders its controls outside Angular templates; every rule is
+// scoped by the element name.
+@use 'ol/ol';
+
+app-listing-map {
+  display: block;
+  min-width: 0;
+}
+
+// The map is the page: no card around it, controls float on it, and its edges fade into the
+// page background.
+app-listing-map .listing-map {
+  height: 100%;
+  min-height: 420px;
+  position: relative;
+  overflow: hidden;
+  background: var(--color-page);
+}
+
+app-listing-map .map-canvas {
+  position: absolute;
+  inset: 0;
+  mask-image:
+    linear-gradient(to right, transparent, #000 64px, #000 calc(100% - 64px), transparent),
+    linear-gradient(to bottom, transparent, #000 40px, #000 calc(100% - 56px), transparent);
+  mask-composite: intersect;
+}
+
+// Full-colour OpenStreetMap, slightly brighter; dark mode inverts it but keeps the hues.
+app-listing-map .basemap-layer {
+  filter: saturate(1.15) brightness(1.03);
+}
+
+:root[data-theme='dark'] app-listing-map .basemap-layer {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) saturate(1.1);
+}
+
+// Category filter: a drawer on the left edge of the map, one row per category with its marker
+// colour. Closed, only a strip of it and the handle show, and neither catches map clicks.
+app-listing-map .category-drawer {
+  --drawer-width: 288px;
+  --drawer-peek: 12px;
+
+  position: absolute;
+  z-index: 2;
+  top: var(--space-4);
+  bottom: 140px;
+  left: 0;
+  display: flex;
+  // The handle comes first for keyboard order and sits to the right of the list.
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: var(--space-2);
+  pointer-events: none;
+  transform: translateX(calc(var(--drawer-peek) - var(--drawer-width)));
+  transition: transform 260ms var(--ease-out);
+}
+
+app-listing-map .category-drawer.open {
+  transform: none;
+}
+
+app-listing-map .category-drawer.open .map-categories,
+app-listing-map .drawer-handle {
+  pointer-events: auto;
+}
+
+app-listing-map .map-categories {
+  width: var(--drawer-width);
+  max-height: 100%;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+  scrollbar-width: thin;
+}
+
+// Rows keep their own height: a long name wraps onto a second line instead of being squeezed
+// under the next row when the list scrolls.
+app-listing-map .map-categories button {
+  min-height: 40px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+  text-align: left;
+  cursor: pointer;
+}
+
+app-listing-map .drawer-handle {
+  min-height: var(--control-height);
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+app-listing-map .drawer-handle:hover {
+  background: var(--color-surface-muted);
+}
+
+app-listing-map .drawer-handle:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  app-listing-map .category-drawer {
+    transition: none;
+  }
+}
+
+app-listing-map .map-categories button:hover {
+  background: var(--color-surface-muted);
+}
+
+app-listing-map .map-categories button[aria-pressed='true'] {
+  background: var(--color-brand-soft);
+  font-weight: var(--weight-semibold);
+}
+
+app-listing-map .map-categories button:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: -2px;
+}
+
+app-listing-map .category-dot {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  display: inline-block;
+  margin-block: calc(0.65em - 6px);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+app-listing-map .category-name {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+app-listing-map .category-count {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+// The fleet line inside the map summary.
+app-listing-map .fleet-legend {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: 4px;
+}
+
+app-listing-map .fleet-dot {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  margin-top: 3px;
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+  background: var(--color-text);
+  box-shadow: 0 0 0 1px var(--color-border);
+}
+
+app-listing-map .map-tools {
+  position: absolute;
+  z-index: 1;
+  top: var(--space-4);
+  right: var(--space-6);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+app-listing-map .area-select select {
+  height: var(--control-height);
+  max-width: 240px;
+  padding: 0 var(--space-8) 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-text);
+  font-size: var(--text-md);
+}
+
+app-listing-map .area-select select:focus {
+  outline: 0;
+  box-shadow: var(--focus-ring);
+}
+
+app-listing-map .map-summary {
+  max-width: min(520px, calc(100% - 140px));
+  position: absolute;
+  z-index: 1;
+  bottom: var(--space-8);
+  left: var(--space-6);
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+}
+
+app-listing-map .map-tooltip {
+  position: absolute;
+  z-index: 3;
+  max-width: 240px;
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 22px));
+}
+
+app-listing-map .map-tooltip span {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+
+app-listing-map .map-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+app-listing-map .map-state {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  max-width: calc(100% - var(--space-12));
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-overlay);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  transform: translate(-50%, -50%);
+}
+
+app-listing-map .map-state p {
+  margin: 0;
+}
+
+app-listing-map .map-state button {
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-brand);
+  color: var(--color-text-inverse);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+// Listings of the chosen area, floating over the right side of the map
+app-listing-map .map-panel {
+  width: min(400px, 50%);
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--space-4) + var(--control-height) + var(--space-3));
+  right: var(--space-6);
+  bottom: 120px;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  background: var(--color-page);
+  box-shadow: var(--shadow-overlay);
+}
+
+app-listing-map .map-panel > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-2) var(--space-4);
+}
+
+app-listing-map .map-panel h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-base);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+}
+
+app-listing-map .map-panel header p {
+  margin: 2px 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+app-listing-map .map-panel header button {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+app-listing-map .map-panel header button:hover {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+app-listing-map .map-panel-list {
+  min-height: 0;
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+// OpenLayers controls: zoom at the bottom right, attribution at the bottom left
+app-listing-map .ol-control {
+  padding: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+}
+
+app-listing-map .ol-control button {
+  width: 40px;
+  height: 40px;
+  margin: 0 0 var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-regular);
+}
+
+app-listing-map .ol-control button:hover,
+app-listing-map .ol-control button:focus {
+  outline: 0;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+}
+
+app-listing-map .ol-control button:focus-visible {
+  outline: var(--focus-outline);
+}
+
+app-listing-map .ol-zoom {
+  top: auto;
+  right: var(--space-6);
+  bottom: var(--space-4);
+  left: auto;
+}
+
+app-listing-map .ol-attribution {
+  right: auto;
+  bottom: var(--space-2);
+  left: var(--space-6);
+  flex-flow: row;
+}
+
+app-listing-map .ol-attribution.ol-uncollapsible,
+app-listing-map .ol-attribution:not(.ol-collapsed) {
+  background: transparent;
+}
+
+app-listing-map .ol-attribution ul {
+  padding: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  text-shadow: none;
+}
+
+app-listing-map .ol-attribution a {
+  color: var(--color-text-secondary);
+}
+
+// Phones: categories become one scrolling row at the top, the area list a sheet at the bottom
+@media (max-width: 759px) {
+  app-listing-map .category-drawer {
+    right: 0;
+    bottom: auto;
+    top: var(--space-2);
+    display: block;
+    pointer-events: auto;
+    transform: none;
+    transition: none;
+  }
+
+  app-listing-map .drawer-handle {
+    display: none;
+  }
+
+  app-listing-map .map-categories {
+    width: auto;
+    max-height: none;
+    flex-direction: row;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-4);
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    scrollbar-width: none;
+  }
+
+  app-listing-map .map-categories button {
+    min-height: 36px;
+    flex: 0 0 auto;
+    align-items: center;
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-raised);
+    white-space: nowrap;
+  }
+
+  app-listing-map .map-categories button:hover {
+    background: var(--color-surface);
+  }
+
+  app-listing-map .map-categories button[aria-pressed='true'] {
+    background: var(--color-text);
+    color: var(--color-surface);
+  }
+
+  app-listing-map .map-categories button[aria-pressed='true'] .category-count {
+    color: inherit;
+  }
+
+  app-listing-map .category-name {
+    flex: 0 0 auto;
+  }
+
+  app-listing-map .map-tools {
+    top: 56px;
+    right: var(--space-4);
+    left: var(--space-4);
+    flex-wrap: nowrap;
+  }
+
+  app-listing-map .area-select {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  app-listing-map .area-select select {
+    width: 100%;
+    max-width: none;
+  }
+
+  app-listing-map .map-summary {
+    right: 72px;
+    bottom: var(--space-8);
+    left: var(--space-4);
+    max-width: none;
+  }
+
+  app-listing-map .map-panel {
+    width: auto;
+    max-height: 62%;
+    top: auto;
+    right: var(--space-2);
+    bottom: var(--space-2);
+    left: var(--space-2);
+  }
+
+  app-listing-map .ol-zoom {
+    right: var(--space-4);
+  }
+
+  app-listing-map .ol-attribution {
+    left: var(--space-4);
+  }
+}

@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { TestBed } from '@angular/core/testing';
 
+import { of, throwError } from 'rxjs';
 import { ApiClientService } from './api-client.service';
+import { FinanceApiService } from './finance-api.service';
 import { OperationsApiService } from './operations-api.service';
 
 describe('OperationsApiService', () => {
@@ -22,6 +24,24 @@ describe('OperationsApiService', () => {
       providers: [OperationsApiService, { provide: ApiClientService, useValue: api }],
     });
     service = TestBed.inject(OperationsApiService);
+  });
+
+  it('refreshes the Buyer balance after accepting a Reverse change, not after reject or failure', () => {
+    const finance = TestBed.inject(FinanceApiService);
+    api.patch.mockReturnValue(of({}));
+    service.answerOrderChange('order-1', 'change-1', 'reject').subscribe();
+    expect(finance.walletRevision()).toBe(0);
+    service.answerOrderChange('order-1', 'change-1', 'accept').subscribe();
+    expect(api.patch).toHaveBeenLastCalledWith(
+      '/orders/order-1/change-requests/change-1/accept',
+      {},
+    );
+    expect(finance.walletRevision()).toBe(1);
+    api.patch.mockReturnValue(throwError(() => new Error('409')));
+    service
+      .answerOrderChange('order-1', 'change-1', 'accept')
+      .subscribe({ error: () => undefined });
+    expect(finance.walletRevision()).toBe(1);
   });
 
   it('loads an auction order detail by id', () => {

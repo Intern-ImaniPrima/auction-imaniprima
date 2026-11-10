@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LucideArrowRight, LucideCalendarDays, LucideCheck, LucideMapPin } from '@lucide/angular';
+import { AppIcon } from '../../../shared/icon/icon';
 
 import { Auction, Bid, ServiceRequest, ServiceRequestStatus } from '../../../core/models';
 import { MoneyPipe } from '../../../shared/money.pipe';
@@ -9,15 +9,7 @@ import { quantityRangeLabel } from '../../../core/rental-capacity';
 
 @Component({
   selector: 'app-buyer-request-card',
-  imports: [
-    MoneyPipe,
-    DatePipe,
-    RouterLink,
-    LucideArrowRight,
-    LucideCalendarDays,
-    LucideCheck,
-    LucideMapPin,
-  ],
+  imports: [MoneyPipe, DatePipe, RouterLink, AppIcon],
   templateUrl: './buyer-request-card.html',
   styleUrl: './buyer-request-card.scss',
 })
@@ -42,9 +34,12 @@ export class BuyerRequestCard {
     () => this.bids().find((bid) => bid.status === 'WINNING') || null,
   );
 
-  readonly hasOrder = computed(() => Boolean(this.auction()?.order));
+  // A multi-Seller award shows the shared checkout instead of one order.
+  readonly hasOrder = computed(() => Boolean(this.auction()?.order || this.auction()?.orderGroup));
 
-  readonly orderStatus = computed(() => this.auction()?.order?.status || null);
+  readonly orderStatus = computed(
+    () => this.auction()?.orderGroup?.status || this.auction()?.order?.status || null,
+  );
 
   readonly stateTone = computed(() => {
     const orderStatus = this.orderStatus();
@@ -66,6 +61,7 @@ export class BuyerRequestCard {
   });
 
   readonly actionLabel = computed(() => {
+    if (this.auction()?.orderGroup) return 'Buka alokasi';
     if (this.hasOrder()) return 'Buka pesanan';
     if (this.request().status === 'DRAFT') return 'Lanjutkan draft';
     if (this.request().status === 'ON_AUCTION' && this.bids().length) return 'Bandingkan penawaran';
@@ -73,6 +69,8 @@ export class BuyerRequestCard {
   });
 
   readonly actionRoute = computed(() => {
+    const groupId = this.auction()?.orderGroup?.id;
+    if (groupId) return ['/orders/groups', groupId];
     const orderId = this.auction()?.order?.id;
     return orderId ? ['/orders', orderId] : ['/buyer/requests', this.request().id];
   });
@@ -106,7 +104,7 @@ export class BuyerRequestCard {
       DRAFT: 'Draft',
       OPEN: 'Terbuka',
       ON_AUCTION: 'Dalam lelang',
-      CLOSED: 'Selesai',
+      CLOSED: 'Penawaran ditutup',
       CANCELLED: 'Dibatalkan',
     };
     return labels[status];

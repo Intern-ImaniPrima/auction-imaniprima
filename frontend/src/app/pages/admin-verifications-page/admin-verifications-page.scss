@@ -109,7 +109,7 @@ button {
 
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.58;
+  opacity: var(--opacity-disabled);
 }
 
 .feedback {
@@ -167,7 +167,7 @@ button:disabled {
 
 .search-field > div:focus-within {
   border-color: var(--color-success-text);
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+  box-shadow: var(--focus-ring);
 }
 
 .search-field input {
@@ -189,7 +189,6 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 3px;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: 3px;
   background: var(--color-surface);
@@ -245,7 +244,6 @@ button:disabled {
   display: grid;
   grid-template-columns: minmax(320px, 370px) minmax(0, 1fr);
   overflow: hidden;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
@@ -265,7 +263,6 @@ button:disabled {
   justify-content: space-between;
   gap: 12px;
   padding: 12px 15px;
-  border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
 }
 
@@ -413,8 +410,6 @@ button:disabled {
   background: var(--color-danger-soft);
   color: var(--color-danger-text);
 }
-
-.queue-loading,
 .queue-empty,
 .detail-empty {
   flex: 1;
@@ -426,23 +421,6 @@ button:disabled {
   text-align: center;
 }
 
-.queue-loading > span {
-  width: 100%;
-  height: 68px;
-  display: block;
-  margin-bottom: 8px;
-  border-radius: var(--radius-sm);
-  background: linear-gradient(
-    90deg,
-    var(--color-surface-muted),
-    var(--color-page),
-    var(--color-surface-muted)
-  );
-  background-size: 200% 100%;
-  animation: queue-pulse 1.4s ease-in-out infinite;
-}
-
-.queue-loading p,
 .queue-empty p,
 .detail-empty p {
   margin: 9px 0 0;
@@ -480,7 +458,6 @@ button:disabled {
   justify-content: space-between;
   gap: 20px;
   padding: 18px 22px;
-  border-bottom: 1px solid var(--color-border);
 }
 
 .detail-labels {
@@ -721,7 +698,7 @@ button:disabled {
 
 .decision-section textarea:focus {
   border-color: var(--color-success-text);
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+  box-shadow: var(--focus-ring);
 }
 
 .decision-section small {
@@ -867,7 +844,7 @@ button:disabled {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgb(8 29 27 / 78%);
+  background: var(--color-scrim);
   backdrop-filter: blur(2px);
   overscroll-behavior: contain;
 }
@@ -1131,11 +1108,5 @@ button:disabled {
 
   .decision-confirmation > div:last-child {
     flex-direction: column;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .queue-loading > span {
-    animation: none;
   }
 }

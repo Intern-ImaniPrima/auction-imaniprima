@@ -1,0 +1,57 @@
+@if (current(); as slide) {
+  <section class="featured" [class.single]="!side()" aria-label="Sorotan">
+    <div class="featured-main">
+      @if (slide.image) {
+        <img class="featured-photo" [src]="slide.image" alt="" />
+      }
+      @if (slide.chip) {
+        <span class="featured-chip">
+          <svg iconMapPin size="15"></svg>
+          {{ slide.chip }}
+        </span>
+      }
+      <div class="featured-bar">
+        <a class="featured-item" [routerLink]="slide.link">
+          @if (slide.image) {
+            <img [src]="slide.image" alt="" />
+          }
+          <span>
+            <strong>{{ slide.title }}</strong>
+            <small>{{ slide.subtitle }}</small>
+          </span>
+        </a>
+        @if (slides().length > 1) {
+          <div class="featured-steps">
+            <button type="button" aria-label="Sebelumnya" (click)="step(-1)">
+              <svg iconArrowLeftS size="18"></svg>
+            </button>
+            <span>{{ index() + 1 }}/{{ slides().length }}</span>
+            <button type="button" aria-label="Berikutnya" (click)="step(1)">
+              <svg iconArrowRightS size="18"></svg>
+            </button>
+          </div>
+        }
+      </div>
+    </div>
+
+    @if (side(); as item) {
+      <article class="featured-side">
+        @if (item.image) {
+          <img [src]="item.image" alt="" />
+        }
+        <div class="side-copy">
+          <div>
+            <h2>{{ item.title }}</h2>
+            <p>{{ item.subtitle }}</p>
+          </div>
+          <a class="side-action" [routerLink]="item.link">
+            {{ item.action }}
+            @if (item.actionDetail) {
+              <span>{{ item.actionDetail }}</span>
+            }
+          </a>
+        </div>
+      </article>
+    }
+  </section>
+}

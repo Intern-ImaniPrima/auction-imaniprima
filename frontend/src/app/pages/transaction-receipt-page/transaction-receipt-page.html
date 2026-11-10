@@ -1,12 +1,12 @@
 <div class="receipt-page">
   <nav class="receipt-toolbar" aria-label="Tindakan bukti transaksi">
     <a [routerLink]="backRoute()" class="back-link"
-      ><svg lucideChevronLeft size="18"></svg><span class="desktop-label">Kembali ke pesanan</span
+      ><svg iconArrowLeftS size="18"></svg><span class="desktop-label">Kembali ke pesanan</span
       ><span class="mobile-label">Kembali</span></a
     >
     @if (receipt()) {
       <button type="button" class="print-button" (click)="printReceipt()">
-        <svg lucidePrinter size="18"></svg><span class="desktop-label">Cetak / simpan PDF</span
+        <svg iconPrinter size="18"></svg><span class="desktop-label">Cetak / simpan PDF</span
         ><span class="mobile-label">Simpan PDF</span>
       </button>
     }
@@ -28,7 +28,7 @@
         <div class="receipt-heading">
           <h1 id="receipt-title">Bukti Transaksi</h1>
           <span class="success-status"
-            ><svg lucideCheckCircle2 size="16"></svg>Pembayaran berhasil</span
+            ><svg iconCheckboxCircle size="16"></svg>Pembayaran berhasil</span
           >
         </div>
       </header>
@@ -94,6 +94,27 @@
               </div>
             }
           }
+          @if (currentReceipt.transaction.pricing; as pricing) {
+            @if (pricing.depositAmount) {
+              <div>
+                <dt>
+                  {{
+                    currentReceipt.transaction.orderType === 'DIRECT_RENTAL'
+                      ? 'Sewa'
+                      : 'Penawaran sewa'
+                  }}
+                </dt>
+                <dd>{{ pricing.rentAmount | money: currentReceipt.payment.currency }}</dd>
+              </div>
+              <div>
+                <dt>Deposit simulasi</dt>
+                <dd>
+                  {{ pricing.depositAmount | money: currentReceipt.payment.currency }}, dikembalikan
+                  penuh saat pesanan selesai
+                </dd>
+              </div>
+            }
+          }
         </dl>
         @if (currentReceipt.transaction.orderType !== 'DIRECT_RENTAL') {
           <p class="pricing-note">
@@ -103,13 +124,7 @@
 
         <div class="payment-summary" aria-label="Total transaksi">
           <div>
-            <span>
-              {{
-                currentReceipt.transaction.orderType === 'DIRECT_RENTAL'
-                  ? 'Total dibayar'
-                  : 'Total penawaran disepakati'
-              }}
-            </span>
+            <span>Total dibayar</span>
             <small>
               Lunas pada
               {{ currentReceipt.payment.paidAt | date: 'dd MMM y, HH:mm:ss' : '+0700' }} WIB
@@ -190,7 +205,7 @@
 
       <footer class="receipt-footer">
         <p class="simulation-disclaimer">
-          <svg lucideShieldCheck size="16"></svg>
+          <svg iconShieldCheck size="16"></svg>
           <span>{{ currentReceipt.disclaimer }}</span>
         </p>
         <p class="document-verification">
@@ -201,7 +216,7 @@
     </article>
   } @else {
     <section class="receipt-state error-state">
-      <svg lucideReceiptText size="28"></svg>
+      <svg iconBill size="28"></svg>
       <h1>Bukti transaksi belum tersedia</h1>
       <p>{{ error() || 'Pembayaran untuk pesanan ini belum berhasil.' }}</p>
       <a [routerLink]="backRoute()">Kembali ke detail pesanan</a>

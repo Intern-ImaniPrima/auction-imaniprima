@@ -1,0 +1,650 @@
+:host {
+  width: min(100%, var(--content-max));
+  margin: 0 auto;
+  display: grid;
+  gap: var(--space-12);
+}
+
+// Pill buttons of the storefront: light on brand colour, dark on amber, ghost outline
+.pill-button {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-5);
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+// Sits on the brand panel; a plain white pill in both themes so it never matches the panel.
+.pill-button.light {
+  background: var(--color-text-inverse);
+  color: var(--color-brand-strong);
+}
+
+.pill-button.dark {
+  background: var(--color-text);
+  color: var(--color-surface);
+}
+
+.pill-button.ghost {
+  box-shadow: inset 0 0 0 1px var(--color-text-inverse-muted);
+  color: var(--color-text-inverse);
+}
+
+.pill-button:hover {
+  filter: brightness(0.95);
+}
+
+.pill-button:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+.hero .pill-button:focus-visible {
+  outline: var(--focus-outline-on-brand);
+}
+
+// Two promotional panels, the larger one in brand teal and the smaller one in amber
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: var(--space-5);
+}
+
+.hero-main,
+.hero-side {
+  min-height: 340px;
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+}
+
+.hero-main {
+  display: flex;
+  align-items: center;
+  background: var(--color-brand-panel);
+  color: var(--color-text-inverse);
+}
+
+.hero-copy {
+  max-width: 54%;
+  position: relative;
+  z-index: 1;
+  padding: var(--space-10);
+}
+
+.hero h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+
+.hero-main p {
+  margin: 0 0 var(--space-6);
+  color: var(--color-text-inverse-muted);
+  font-size: var(--text-base);
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.hero-main img {
+  width: 52%;
+  height: 100%;
+  position: absolute;
+  top: 0;
+  right: 0;
+  object-fit: cover;
+  mask-image: linear-gradient(to right, transparent, #000 35%);
+}
+
+.hero-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: var(--space-8);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.hero-side h2 {
+  font-size: var(--text-2xl);
+}
+
+.hero-side p {
+  max-width: 260px;
+  margin: 0 0 var(--space-5);
+  font-size: var(--text-md);
+}
+
+.hero-side h2,
+.hero-side p,
+.hero-side .pill-button {
+  position: relative;
+  z-index: 1;
+}
+
+.hero-side img {
+  width: 56%;
+  aspect-ratio: 4 / 3;
+  position: absolute;
+  right: -6%;
+  bottom: -12%;
+  border-radius: var(--radius-lg);
+  object-fit: cover;
+  transform: rotate(-6deg);
+  box-shadow: var(--shadow-overlay);
+}
+
+.home-section {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.section-head h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+}
+
+.section-head a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-brand-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.section-head a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+// Category tiles: name and count over a photo of a listing in that category
+.category-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.category-tile {
+  min-height: 150px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44%;
+  grid-template-rows: auto 1fr;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  color: var(--color-text);
+  text-decoration: none;
+  transition: box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.category-tile:hover {
+  box-shadow: var(--shadow-overlay);
+}
+
+.category-tile:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+.tile-name {
+  padding-top: var(--space-1);
+  font-size: var(--text-base);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+  overflow-wrap: anywhere;
+}
+
+.tile-count {
+  grid-column: 1;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.tile-media {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--color-media);
+}
+
+.tile-media img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+// Category pills of the popular shelf
+.shelf-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.shelf-pills button {
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  color: var(--color-text);
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+
+.shelf-pills button:hover {
+  background: var(--color-surface-muted);
+}
+
+.shelf-pills button[aria-pressed='true'] {
+  background: var(--color-text);
+  box-shadow: none;
+  color: var(--color-surface);
+}
+
+.shelf-pills button:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+.listing-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+
+.seller-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.seller-card {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.seller-card:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.seller-card:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+.seller-avatar {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-brand-soft);
+  color: var(--color-brand-text);
+  font-weight: var(--weight-bold);
+}
+
+.seller-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.seller-copy strong {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-md);
+}
+
+.seller-copy strong svg {
+  flex: 0 0 auto;
+  color: var(--color-brand-text);
+}
+
+.seller-copy span {
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.seller-copy .seller-categories {
+  font-size: var(--text-xs);
+}
+
+// Dark band inviting to the map, like a store's promotional strip
+.map-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-xl);
+  background: var(--color-sidebar);
+  color: var(--color-text-inverse);
+}
+
+.map-banner h2 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+}
+
+.map-banner p {
+  margin: 0;
+  color: var(--color-text-inverse-muted);
+  font-size: var(--text-md);
+}
+
+.home-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
+}
+
+.home-error p {
+  margin: 0;
+}
+
+@media (max-width: 1100px) {
+  .listing-grid,
+  .category-tiles,
+  .seller-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  :host {
+    gap: var(--space-8);
+  }
+
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero-copy {
+    max-width: none;
+    padding: var(--space-6);
+  }
+
+  .hero-main {
+    min-height: 0;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hero-main img {
+    width: 100%;
+    height: 180px;
+    position: static;
+    mask-image: none;
+  }
+
+  .hero-side {
+    min-height: 220px;
+    padding: var(--space-6);
+  }
+
+  .hero-side img {
+    width: 42%;
+  }
+
+  .hero h2 {
+    font-size: var(--text-2xl);
+  }
+
+  .listing-grid,
+  .category-tiles,
+  .seller-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .listing-grid {
+    gap: var(--space-3);
+  }
+
+  .shelf-pills {
+    flex-wrap: nowrap;
+    margin: 0 calc(var(--space-4) * -1);
+    padding: 0 var(--space-4);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .shelf-pills button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .category-tile {
+    min-height: 120px;
+  }
+
+  .map-banner {
+    padding: var(--space-6);
+  }
+}
+
+// Phones: an app home screen on white. Categories come first as a sliding row of photos, the
+// request offer shrinks to a dark strip, listings sit in two flat columns.
+@media (max-width: 760px) {
+  :host {
+    width: auto;
+    // Cancel the workspace padding so the white screen reaches the tab bar
+    margin: -22px -16px calc(-98px - env(safe-area-inset-bottom, 0px));
+    padding: var(--space-2) var(--space-4) calc(98px + env(safe-area-inset-bottom, 0px));
+    gap: var(--space-6);
+    background: var(--color-surface);
+  }
+
+  .categories {
+    order: 1;
+  }
+
+  .hero {
+    order: 2;
+  }
+
+  .popular {
+    order: 3;
+  }
+
+  .sellers {
+    order: 4;
+  }
+
+  .map-banner {
+    order: 5;
+  }
+
+  .page-loading,
+  .home-error {
+    order: 1;
+  }
+
+  .hero {
+    display: block;
+  }
+
+  .hero-main {
+    display: none;
+  }
+
+  .hero-side {
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-4) var(--space-5);
+    border-radius: var(--radius-lg);
+    background: var(--color-sidebar);
+    color: var(--color-text-inverse);
+  }
+
+  .hero-side h2 {
+    grid-column: 1;
+    margin: 0;
+    font-size: var(--text-base);
+    line-height: var(--leading-snug);
+  }
+
+  .hero-side p {
+    display: none;
+  }
+
+  .hero-side .pill-button {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 40px;
+    padding: 0 var(--space-4);
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+
+  .hero-side img {
+    display: none;
+  }
+
+  .home-section {
+    gap: var(--space-3);
+  }
+
+  .section-head h2 {
+    font-size: var(--text-lg);
+  }
+
+  .section-head a {
+    font-size: var(--text-sm);
+  }
+
+  .category-tiles {
+    display: flex;
+    gap: var(--space-3);
+    margin: 0 calc(var(--space-4) * -1);
+    padding: 0 var(--space-4);
+    overflow-x: auto;
+    scroll-padding-inline: var(--space-4);
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+
+  .category-tile {
+    width: 112px;
+    min-height: 0;
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    scroll-snap-align: start;
+  }
+
+  .category-tile:hover {
+    box-shadow: none;
+  }
+
+  .tile-media {
+    width: 112px;
+    height: 112px;
+    order: -1;
+    border-radius: var(--radius-md);
+  }
+
+  .tile-name {
+    padding: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    text-align: center;
+  }
+
+  .tile-count {
+    display: none;
+  }
+
+  .shelf-pills button {
+    min-height: 36px;
+    padding: 0 var(--space-3);
+    font-size: var(--text-sm);
+  }
+
+  .listing-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-5) var(--space-3);
+  }
+
+  .seller-grid {
+    display: flex;
+    gap: var(--space-3);
+    margin: 0 calc(var(--space-4) * -1);
+    padding: 0 var(--space-4) var(--space-1);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .seller-card {
+    width: 260px;
+    flex: 0 0 auto;
+    background: var(--color-surface-muted);
+    box-shadow: none;
+  }
+
+  .map-banner {
+    padding: var(--space-5);
+    border-radius: var(--radius-lg);
+  }
+
+  .map-banner h2 {
+    font-size: var(--text-lg);
+  }
+}

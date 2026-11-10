@@ -46,7 +46,7 @@ async function loginBuyer(page: Page, account: 'buyer1' | 'buyer2'): Promise<Aut
   );
   await form.getByRole('button', { name: 'Masuk', exact: true }).click();
   const session = (await (await response).json()).data as AuthData;
-  await expect(page).toHaveURL(/\/rentals$/);
+  await expect(page).toHaveURL(/\/beranda$/);
   return session;
 }
 
@@ -151,7 +151,7 @@ test('buyer completes a real direct booking and wallet payment', async ({ page }
   const rentalResponse = page.waitForResponse(
     (candidate) => candidate.url() === `${API}/rentals` && candidate.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: 'Lanjutkan pemesanan' }).click();
+  await page.locator('form button.submit-button').click();
   const rental = (await (await rentalResponse).json()).data as RentalOrder;
   expect(rental.status).toBe('PENDING_PAYMENT');
   expect(rental.availabilityId).toBe(availability.id);

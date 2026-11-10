@@ -24,7 +24,7 @@
               profile.member.role === 'VENDOR' ? 'Seller' : 'Buyer'
             }}</span>
             @if (profile.member.verified) {
-              <span class="verified"><svg lucideBadgeCheck size="16"></svg>Terverifikasi</span>
+              <span class="verified"><svg iconVerifiedBadge size="16"></svg>Terverifikasi</span>
             } @else {
               <span class="unverified">Belum terverifikasi</span>
             }
@@ -65,34 +65,34 @@
                 <span class="menu-icon">
                   @switch (item.icon) {
                     @case ('orders') {
-                      <svg lucideClipboardList size="20"></svg>
+                      <svg iconFileList3 size="20"></svg>
                     }
                     @case ('requests') {
-                      <svg lucideGavel size="20"></svg>
+                      <svg iconAuction size="20"></svg>
                     }
                     @case ('listings') {
-                      <svg lucideBoxes size="20"></svg>
+                      <svg iconBox3 size="20"></svg>
                     }
                     @case ('dashboard') {
-                      <svg lucideLayoutGrid size="20"></svg>
+                      <svg iconApps2 size="20"></svg>
                     }
                     @case ('wallet') {
-                      <svg lucideWalletCards size="20"></svg>
+                      <svg iconWallet3 size="20"></svg>
                     }
                     @case ('chat') {
-                      <svg lucideMessageCircle size="20"></svg>
+                      <svg iconChat3 size="20"></svg>
                     }
                     @case ('notifications') {
-                      <svg lucideBell size="20"></svg>
+                      <svg iconNotification3 size="20"></svg>
                     }
                     @case ('verification') {
-                      <svg lucideShieldCheck size="20"></svg>
+                      <svg iconShieldCheck size="20"></svg>
                     }
                     @case ('email') {
-                      <svg lucideMailCheck size="20"></svg>
+                      <svg iconMailOpen size="20"></svg>
                     }
                     @default {
-                      <svg lucideLock size="20"></svg>
+                      <svg iconLock size="20"></svg>
                     }
                   }
                 </span>
@@ -100,7 +100,7 @@
                   <strong>{{ item.label }}</strong>
                   <small>{{ item.hint }}</small>
                 </span>
-                <svg class="menu-chevron" lucideChevronRight size="18"></svg>
+                <svg class="menu-chevron" iconArrowRightS size="18"></svg>
               </a>
             </li>
           }
@@ -122,12 +122,14 @@
               [value]="query()"
               (input)="setQuery($event)"
               maxlength="120"
-            /><button aria-label="Cari" title="Cari"><svg lucideSearch size="18"></svg></button>
+            /><button aria-label="Cari" title="Cari">
+              <svg iconSearch size="18"></svg>
+            </button>
           </form>
         </div>
         @if (!loading() && !profile.listings.items.length) {
           <div class="empty">
-            <svg lucideStore size="32"></svg>
+            <svg iconStore2 size="32"></svg>
             <h3>Belum ada listing yang ditampilkan</h3>
           </div>
         }
@@ -148,7 +150,7 @@
                   @if (listing.image) {
                     <img [src]="listing.image" [alt]="listing.name" loading="lazy" />
                   } @else {
-                    <svg lucideBoxes size="32"></svg>
+                    <svg iconBox3 size="32"></svg>
                   }
                 </div>
                 <div class="listing-copy">
@@ -176,7 +178,7 @@
               (click)="turnPage(page() - 1)"
               [disabled]="page() <= 1 || loading()"
             >
-              <svg lucideChevronLeft size="18"></svg></button
+              <svg iconArrowLeftS size="18"></svg></button
             ><span>{{ page() }} / {{ profile.listings.meta.totalPages }}</span
             ><button
               type="button"
@@ -184,7 +186,7 @@
               (click)="turnPage(page() + 1)"
               [disabled]="page() >= profile.listings.meta.totalPages || loading()"
             >
-              <svg lucideChevronRight size="18"></svg>
+              <svg iconArrowRightS size="18"></svg>
             </button>
           </nav>
         }
@@ -194,7 +196,7 @@
         <h2 id="about-title">Tentang buyer</h2>
         <ul>
           <li>
-            <svg lucideBadgeCheck size="18"></svg>
+            <svg iconVerifiedBadge size="18"></svg>
             {{
               profile.member.verified
                 ? 'Identitas sudah diverifikasi oleh admin marketplace.'
@@ -202,11 +204,11 @@
             }}
           </li>
           <li>
-            <svg lucideCalendarDays size="18"></svg>
+            <svg iconCalendar size="18"></svg>
             Bergabung sejak {{ profile.member.joinedAt | date: 'd MMMM y' }}.
           </li>
           <li>
-            <svg lucideMessageCircle size="18"></svg>
+            <svg iconChat3 size="18"></svg>
             Gunakan chat untuk menanyakan detail kebutuhan sebelum menawar.
           </li>
         </ul>

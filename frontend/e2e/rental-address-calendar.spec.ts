@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { fillDateTime } from './helpers/date-time';
+import { emptyCatalog } from './helpers/catalog-fixture';
 
 const category = {
   id: 'category-fixture',
@@ -75,6 +76,7 @@ async function fixtures(page: Page, role: 'BUYER' | 'VENDOR', listing = asset, o
       data = regions[path.split('/').pop()!];
     } else if (['/notifications/me', '/orders/me', '/rentals/me', '/payments/me'].includes(path))
       data = paged([]);
+    else if (path === '/rentals/catalog') data = emptyCatalog();
     else throw new Error(`Unexpected fixture request: ${path}`);
     await route.fulfill({ json: { success: true, message: 'Fixture', data } });
   });
@@ -272,7 +274,7 @@ test('buyer sees an expired period explanation and cannot submit a booking', asy
   await page.goto('/rentals/' + asset.id);
   await expect(page.locator('.booking-unavailable')).toContainText('telah berakhir');
   await expect(page.locator('.booking-range-fields')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Lanjutkan pemesanan' })).toBeDisabled();
+  await expect(page.locator('form button.submit-button')).toBeDisabled();
   await page.screenshot({ path: info.outputPath('expired-period-explained.png'), fullPage: true });
 });
 
@@ -290,7 +292,7 @@ test('buyer can select a five-minute window but not hours or minutes outside it'
   await expect(minutes.locator('option[value="09"]')).toHaveJSProperty('disabled', true);
   await expect(minutes.locator('option[value="15"]')).toHaveJSProperty('disabled', true);
   await minutes.selectOption('12');
-  await expect(page.getByRole('button', { name: 'Lanjutkan pemesanan' })).toBeEnabled();
+  await expect(page.locator('form button.submit-button')).toBeEnabled();
   await page.locator('.booking-range-fields').scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath('five-minute-availability.png'), fullPage: true });
 });
@@ -329,7 +331,7 @@ test('buyer distinguishes booked days and is limited to seller operating hours',
   await calendar.getByRole('button', { name: /15 Oktober 2099, tersedia/ }).click();
   await expect(calendar.getByRole('button', { name: /15 Oktober 2099, tersedia/ })).toHaveCSS(
     'background-color',
-    'rgb(49, 93, 100)',
+    'rgb(48, 94, 99)',
   );
   await expect(page.getByLabel('Jam Mulai sewa', { exact: true })).toHaveValue('09');
   await expect(
@@ -430,6 +432,7 @@ test('seller acknowledges readiness and buyer sees the persisted confirmation af
     createdAt: '2026-10-14T01:00:00Z',
     sellerAcknowledgedAt: null as string | null,
     sellerAcknowledgementNote: null as string | null,
+    trackingMode: 'NONE' as const,
     asset,
     buyer: { id: 'buyer-fixture', name: 'Buyer QA' },
     vendor: { id: asset.ownerId, name: 'Seller QA' },
@@ -453,6 +456,10 @@ test('seller acknowledges readiness and buyer sees the persisted confirmation af
       });
     });
     await page.route(`**/api/v1/rentals/${rentalId}**`, async (route) => {
+      if (route.request().url().endsWith('/change-requests')) {
+        await route.fulfill({ json: { success: true, data: { rental: current, items: [] } } });
+        return;
+      }
       if (route.request().url().endsWith('/acknowledge')) {
         if (failuresRemaining-- > 0) {
           await route.fulfill({

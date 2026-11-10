@@ -2,7 +2,6 @@
   <header class="notifications-header">
     <div>
       <h1>Pusat Notifikasi</h1>
-      <p>Pembaruan penting tentang pesanan, pembayaran, dan aktivitas marketplace.</p>
     </div>
     <div class="header-actions">
       <button
@@ -11,7 +10,7 @@
         [disabled]="unreadCount() === 0 || actionBusy()"
         (click)="markAllRead()"
       >
-        <svg lucideCheckCheck size="17"></svg>
+        <svg iconCheckDouble size="17"></svg>
         Tandai semua dibaca
       </button>
     </div>
@@ -67,11 +66,11 @@
       </div>
     } @else if (loadFailed()) {
       <div class="inbox-recovery" role="status">
-        <span><svg lucideBellRing size="27"></svg></span>
+        <span><svg iconNotification4 size="27"></svg></span>
         <h3>Notifikasi belum dapat dimuat</h3>
         <p>Periksa koneksi sistem, lalu coba ambil kembali aktivitas akun Anda.</p>
         <button type="button" (click)="load()">
-          <svg lucideRefreshCw size="16"></svg>
+          <svg iconRefresh size="16"></svg>
           Coba lagi
         </button>
       </div>
@@ -86,19 +85,19 @@
             <span class="notification-icon">
               @switch (notificationKind(notification)) {
                 @case ('wallet') {
-                  <svg lucideWalletCards size="21"></svg>
+                  <svg iconWallet3 size="21"></svg>
                 }
                 @case ('rental') {
-                  <svg lucideCalendarCheck2 size="21"></svg>
+                  <svg iconCalendarCheck size="21"></svg>
                 }
                 @case ('auction') {
-                  <svg lucideGavel size="21"></svg>
+                  <svg iconAuction size="21"></svg>
                 }
                 @case ('verification') {
-                  <svg lucideShieldCheck size="21"></svg>
+                  <svg iconShieldCheck size="21"></svg>
                 }
                 @default {
-                  <svg lucideBellRing size="21"></svg>
+                  <svg iconNotification4 size="21"></svg>
                 }
               }
             </span>
@@ -129,7 +128,7 @@
                   (click)="openNotification(notification)"
                 >
                   Buka detail
-                  <svg lucideArrowRight size="17"></svg>
+                  <svg iconArrowRight size="17"></svg>
                 </button>
                 @if (!notification.readAt) {
                   <button
@@ -140,7 +139,7 @@
                     [disabled]="actionBusy()"
                     (click)="markRead(notification)"
                   >
-                    <svg lucideCheck size="17"></svg>
+                    <svg iconCheck size="17"></svg>
                   </button>
                 }
               </footer>
@@ -150,7 +149,7 @@
 
         @if (filteredNotifications().length === 0) {
           <div class="empty-inbox">
-            <span><svg lucideBellRing size="27"></svg></span>
+            <span><svg iconNotification4 size="27"></svg></span>
             <h3>Tidak ada notifikasi di sini</h3>
             <p>Pilih filter lain atau kembali lagi saat ada aktivitas baru.</p>
           </div>
@@ -167,7 +166,7 @@
         [disabled]="page() <= 1 || loading()"
         (click)="turnPage(page() - 1)"
       >
-        <svg lucideChevronLeft size="18"></svg>
+        <svg iconArrowLeftS size="18"></svg>
       </button>
       <span>{{ page() }} / {{ totalPages() }}</span>
       <button
@@ -177,7 +176,7 @@
         [disabled]="page() >= totalPages() || loading()"
         (click)="turnPage(page() + 1)"
       >
-        <svg lucideChevronRight size="18"></svg>
+        <svg iconArrowRightS size="18"></svg>
       </button>
     </nav>
   }

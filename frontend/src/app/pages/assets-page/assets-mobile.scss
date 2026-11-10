@@ -42,8 +42,6 @@
     border: 1px solid var(--ui-border);
     border-radius: var(--radius-sm);
   }
-  .listing-row[data-status] {
-  }
   .listing-identity {
     display: contents;
   }
@@ -115,9 +113,9 @@
     border-top: 1px solid var(--ui-border);
     padding-top: 8px;
   }
-  .listing-actions .icon-action {
-    min-width: 44px;
-    min-height: 44px;
+  .listing-actions .row-action {
+    width: 44px;
+    height: 44px;
   }
   .asset-selector {
     display: flex;
@@ -201,9 +199,8 @@
     padding-top: var(--space-2);
   }
 
-  .listing-actions .icon-action,
+  .listing-actions .row-action,
   .listing-actions .submit-action {
-    min-width: 40px;
-    min-height: 40px;
+    min-height: 44px;
   }
 }

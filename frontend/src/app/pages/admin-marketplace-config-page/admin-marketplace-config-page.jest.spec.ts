@@ -253,9 +253,31 @@ describe('AdminMarketplaceConfigPage', () => {
       slug: 'venue-rental',
       description: 'Kategori penyewaan venue.',
       durationUnit: 'day',
+      trackingEnabled: false,
     });
     expect(component.selectedCategory()?.id).toBe('category-venue');
     expect(component.activeCategoryCount()).toBe(2);
+  });
+
+  it('lets the admin allow simulated tracking for a category', () => {
+    marketplaceApi.updateCategory.mockReturnValue(of(category({ trackingEnabled: true })));
+    component.setSection('CATEGORIES');
+    component.openEditCategory();
+    fixture.detectChanges();
+
+    const toggle = Array.from<HTMLLabelElement>(
+      fixture.nativeElement.querySelectorAll('label.toggle-row'),
+    ).find((row) => row.textContent?.includes('Unit dapat dilacak'));
+    const checkbox = toggle?.querySelector('input') as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new Event('change'));
+    component.saveCategory();
+
+    expect(marketplaceApi.updateCategory).toHaveBeenCalledWith(
+      'category-1',
+      expect.objectContaining({ trackingEnabled: true }),
+    );
   });
 
   it('validates and creates a single-select category attribute', () => {

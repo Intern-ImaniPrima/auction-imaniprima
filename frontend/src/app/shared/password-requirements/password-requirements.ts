@@ -1,9 +1,9 @@
 import { Component, computed, input } from '@angular/core';
-import { LucideCircle, LucideCircleCheck } from '@lucide/angular';
+import { AppIcon } from '../icon/icon';
 
 @Component({
   selector: 'app-password-requirements',
-  imports: [LucideCircle, LucideCircleCheck],
+  imports: [AppIcon],
   templateUrl: './password-requirements.html',
   styleUrl: './password-requirements.scss',
 })

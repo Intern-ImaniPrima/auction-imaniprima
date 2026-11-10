@@ -626,4 +626,24 @@ describe('SellerListingDetailPage', () => {
     expect(component.showSubmitConfirmation()).toBe(false);
     expect(component.notice()).toBe('Listing berhasil dikirim untuk ditinjau Administrator.');
   });
+
+  it('keeps an archive refusal inside the confirmation the Seller is looking at', async () => {
+    const { fixture, api } = await render();
+    const component = fixture.componentInstance;
+    component.asset.set({ ...ASSET, status: 'ACTIVE' });
+    api.archiveListing.mockReturnValue(
+      throwError(() => ({ error: { message: 'Listing masih punya 1 pesanan yang berjalan.' } })),
+    );
+
+    component.toggleArchiveConfirmation(true);
+    component.archiveListing();
+    fixture.detectChanges();
+
+    const box = fixture.nativeElement.querySelector('.archive-confirmation');
+    expect(box?.querySelector('[role="alert"]')?.textContent).toContain('1 pesanan yang berjalan');
+    expect(component.error()).toBeNull();
+
+    component.toggleArchiveConfirmation(false);
+    expect(component.archiveError()).toBeNull();
+  });
 });

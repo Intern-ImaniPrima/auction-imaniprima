@@ -12,9 +12,10 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
-import { LucideChevronDown, LucideSearch, LucideX } from '@lucide/angular';
+import { AppIcon } from '../icon/icon';
 import { environment } from '../../../environments/environment';
 import { RegionAddress } from '../../core/region-address';
+import { Spinner } from '../spinner/spinner';
 
 interface Region {
   code: string;
@@ -24,7 +25,7 @@ const LEVELS = ['provinces', 'regencies', 'districts', 'villages'];
 
 @Component({
   selector: 'app-address-picker',
-  imports: [LucideChevronDown, LucideSearch, LucideX],
+  imports: [Spinner, AppIcon],
   templateUrl: './address-picker.html',
   styleUrl: './address-picker.scss',
 })

@@ -1,18 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import {
-  LucideActivity,
-  LucideArrowRight,
-  LucideBoxes,
-  LucideCalendarDays,
-  LucideClipboardList,
-  LucideGavel,
-  LucideHandshake,
-  LucideImage,
-  LucideShieldCheck,
-  LucideWalletCards,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { catchError, finalize, forkJoin, map, of, switchMap } from 'rxjs';
 
 import { AdminApiService } from '../../core/admin-api.service';
@@ -50,27 +39,14 @@ interface BuyerActivity {
 
 @Component({
   selector: 'app-dashboard-page',
-  imports: [
-    MoneyPipe,
-    DatePipe,
-    RouterLink,
-    LucideActivity,
-    LucideArrowRight,
-    LucideBoxes,
-    LucideCalendarDays,
-    LucideClipboardList,
-    LucideGavel,
-    LucideHandshake,
-    LucideImage,
-    LucideShieldCheck,
-    LucideWalletCards,
-  ],
+  imports: [MoneyPipe, DatePipe, RouterLink, AppIcon],
   templateUrl: './dashboard-page.html',
   styleUrls: [
     './dashboard-page.scss',
     './dashboard-buyer.scss',
     './dashboard-mobile.scss',
     './dashboard-seller-listings.scss',
+    './dashboard-seller.scss',
   ],
 })
 export class DashboardPage implements OnInit {
@@ -147,7 +123,7 @@ export class DashboardPage implements OnInit {
   readonly recentAssets = computed(() =>
     [...this.sellerAssets()]
       .sort((left, right) => Date.parse(right.createdAt || '') - Date.parse(left.createdAt || ''))
-      .slice(0, 3),
+      .slice(0, 7),
   );
   readonly sellerMetrics = computed(() => {
     const now = new Date();
@@ -287,6 +263,30 @@ export class DashboardPage implements OnInit {
       )
       .slice(0, 3),
   );
+  readonly initials = computed(() =>
+    this.session
+      .user()
+      .name.replace(/\(.*?\)/g, '')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0].toUpperCase())
+      .join(''),
+  );
+  // Greeting by the hour in Jakarta time.
+  readonly greeting = computed(() => {
+    const hour = Number(
+      new Intl.DateTimeFormat('en-GB', {
+        hour: 'numeric',
+        hour12: false,
+        timeZone: 'Asia/Jakarta',
+      }).format(new Date()),
+    );
+    if (hour < 11) return 'Selamat pagi';
+    if (hour < 15) return 'Selamat siang';
+    if (hour < 18) return 'Selamat sore';
+    return 'Selamat malam';
+  });
   readonly firstName = computed(
     () => this.session.user().name.trim().split(/\s+/)[0] || 'Pengguna',
   );

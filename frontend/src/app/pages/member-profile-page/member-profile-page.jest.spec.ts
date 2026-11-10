@@ -45,7 +45,9 @@ async function render(viewerId: string, profile: MemberProfile = BUYER_PROFILE) 
 }
 
 describe('MemberProfilePage', () => {
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
 
   it('shows the account menu on the member own profile', async () => {
     const fixture = await render('buyer-1');

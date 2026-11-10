@@ -129,6 +129,13 @@ export const routes: Routes = [
       import('./pages/seller-requests-page/seller-requests-page').then((m) => m.SellerRequestsPage),
   },
   {
+    path: 'tracking',
+    canActivate: [roleGuard],
+    data: { roles: ['VENDOR'] },
+    loadComponent: () =>
+      import('./pages/seller-tracking-page/seller-tracking-page').then((m) => m.SellerTrackingPage),
+  },
+  {
     path: 'seller/requests',
     canActivate: [roleGuard],
     data: { roles: ['VENDOR'], pageMode: 'LIST' },
@@ -147,6 +154,20 @@ export const routes: Routes = [
     canActivate: [roleGuard, auctionIndexGuard],
     data: { roles: ['BUYER', 'VENDOR'] },
     loadComponent: () => import('./pages/auctions-page/auctions-page').then((m) => m.AuctionsPage),
+  },
+  {
+    path: 'beranda',
+    canActivate: [roleGuard],
+    data: { roles: ['BUYER'] },
+    loadComponent: () =>
+      import('./pages/buyer-home-page/buyer-home-page').then((m) => m.BuyerHomePage),
+  },
+  {
+    path: 'peta',
+    canActivate: [roleGuard],
+    data: { roles: ['BUYER'] },
+    loadComponent: () =>
+      import('./pages/listing-map-page/listing-map-page').then((m) => m.ListingMapPage),
   },
   {
     path: 'rentals/:assetId',
@@ -194,6 +215,13 @@ export const routes: Routes = [
       import('./pages/transaction-receipt-page/transaction-receipt-page').then(
         (m) => m.TransactionReceiptPage,
       ),
+  },
+  {
+    path: 'orders/groups/:id',
+    canActivate: [roleGuard],
+    data: { roles: ['BUYER', 'ADMIN'] },
+    loadComponent: () =>
+      import('./pages/order-group-page/order-group-page').then((m) => m.OrderGroupPage),
   },
   {
     path: 'orders/:id',

@@ -23,7 +23,7 @@ button {
 
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.58;
+  opacity: var(--opacity-disabled);
 }
 
 .verification-header,
@@ -67,7 +67,7 @@ button:disabled {
 
 .verification-header h1 {
   margin: 7px 0 5px;
-  font-size: clamp(28px, 3vw, 38px);
+  font-size: var(--text-4xl);
   line-height: 1.15;
   letter-spacing: 0;
 }
@@ -136,7 +136,6 @@ button:disabled {
 .status-overview {
   overflow: hidden;
   margin-bottom: 30px;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
@@ -314,7 +313,6 @@ button:disabled {
 .submission-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(250px, 0.65fr);
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
@@ -639,7 +637,6 @@ button:disabled {
   justify-content: space-between;
   gap: 16px;
   padding: 16px 18px;
-  border-bottom: 1px solid var(--color-border);
 }
 
 .request-title {
@@ -757,7 +754,6 @@ button:disabled {
   justify-content: space-between;
   gap: 16px;
   padding: 12px 18px;
-  border-top: 1px solid var(--color-border);
   background: var(--color-surface);
 }
 
@@ -770,8 +766,6 @@ button:disabled {
 .download-action {
   min-height: 36px;
 }
-
-.loading-state,
 .empty-state,
 .history-recovery {
   min-height: 132px;
@@ -785,16 +779,6 @@ button:disabled {
   color: var(--color-text-secondary);
 }
 
-.loading-state span {
-  width: 20px;
-  height: 20px;
-  border: 2px solid var(--color-border-strong);
-  border-top-color: var(--color-success-text);
-  border-radius: 50%;
-  animation: spin 700ms linear infinite;
-}
-
-.loading-state p,
 .empty-state p {
   margin: 0;
   font-size: var(--text-md);

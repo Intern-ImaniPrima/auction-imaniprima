@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
+import { TrackingApiService } from '../../core/tracking-api.service';
 
 import { Notification, RentalOrder, User } from '../../core/models';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
@@ -79,12 +80,14 @@ async function render(user: User, rental: RentalOrder) {
   const rentalApi = {
     getRental: jest.fn<RentalApiService['getRental']>(),
     acknowledge: jest.fn<RentalApiService['acknowledge']>(),
+    listChanges: jest.fn<RentalApiService['listChanges']>(),
   };
   const operationsApi = {
     cancelRental: jest.fn<OperationsApiService['cancelRental']>(),
     completeRental: jest.fn<OperationsApiService['completeRental']>(),
   };
   rentalApi.getRental.mockReturnValue(of(rental));
+  rentalApi.listChanges.mockReturnValue(of({ rental, items: [] }));
   rentalApi.acknowledge.mockReturnValue(
     of({
       ...rental,
@@ -126,6 +129,22 @@ async function render(user: User, rental: RentalOrder) {
       },
       { provide: RentalApiService, useValue: rentalApi },
       { provide: NotificationRealtimeService, useValue: realtime },
+      {
+        provide: TrackingApiService,
+        useValue: {
+          forOrder: () =>
+            of({
+              ...{
+                items: [],
+                meta: { page: 1, limit: 50, total: 0, totalPages: 0 },
+                pollAfterSeconds: 5,
+                source: 'SIMULATED',
+                isLiveGps: false,
+              },
+              state: 'NOT_CONFIGURED',
+            }),
+        },
+      },
       { provide: OperationsApiService, useValue: operationsApi },
       { provide: SessionService, useValue: session },
       { provide: WorkspaceStoreService, useValue: {} },
@@ -414,5 +433,26 @@ describe('RentalOrderDetailPage', () => {
 
     expect(component.loadFailed()).toBe(false);
     expect(fixture.nativeElement.textContent).toContain('Status pesanan');
+  });
+
+  it('does not mount tracking for a fixed rental and enables it for a moving rental', async () => {
+    const asset = {
+      id: 'asset',
+      ownerId: SELLER.id,
+      name: 'Aset tetap',
+      assetType: 'VEHICLE' as const,
+      status: 'ACTIVE' as const,
+      baseLocation: 'Jakarta',
+      locationMode: 'FIXED' as const,
+      trackingEnabled: false,
+    };
+    const { fixture } = await render(BUYER, { ...CONFIRMED_RENTAL, asset });
+    expect(fixture.nativeElement.querySelector('app-order-tracking')).toBeNull();
+    fixture.componentInstance.rental.set({
+      ...CONFIRMED_RENTAL,
+      asset: { ...asset, locationMode: 'MOVING', trackingEnabled: true },
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-order-tracking')).not.toBeNull();
   });
 });

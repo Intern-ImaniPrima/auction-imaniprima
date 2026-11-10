@@ -661,6 +661,7 @@ export class WorkspaceStoreService {
     slug?: string;
     description?: string | null;
     durationUnit: string;
+    trackingEnabled?: boolean;
   }): Category {
     const slug =
       payload.slug ||
@@ -675,6 +676,7 @@ export class WorkspaceStoreService {
       slug,
       description: payload.description || null,
       durationUnit: payload.durationUnit,
+      trackingEnabled: Boolean(payload.trackingEnabled),
       status: 'ACTIVE',
       attributes: [],
       createdAt: nowIso(),
@@ -687,7 +689,12 @@ export class WorkspaceStoreService {
 
   updateCategory(
     categoryId: string,
-    payload: Partial<Pick<Category, 'name' | 'slug' | 'description' | 'durationUnit' | 'status'>>,
+    payload: Partial<
+      Pick<
+        Category,
+        'name' | 'slug' | 'description' | 'durationUnit' | 'trackingEnabled' | 'status'
+      >
+    >,
   ): Category | null {
     const category = this.categories().find((item) => item.id === categoryId);
 

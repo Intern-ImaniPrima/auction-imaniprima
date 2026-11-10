@@ -6,6 +6,7 @@ import type { io, Socket } from 'socket.io-client';
 import { environment } from '../../environments/environment';
 import { ApiClientService } from './api-client.service';
 import { ChatApiService } from './chat-api.service';
+import { FinanceApiService } from './finance-api.service';
 import { Notification, PageResult, User } from './models';
 import { NotificationApiService } from './notification-api.service';
 import {
@@ -330,6 +331,30 @@ describe('NotificationRealtimeService lazy connection lifecycle', () => {
     expect(service.connected()).toBe(false);
     expect(service.latestNotification()).toBeNull();
     expect(service.unreadCount()).toBe(0);
+  });
+
+  it('invalidates wallet on a live amendment answer but ignores events from a logged-out session', async () => {
+    const finance = TestBed.inject(FinanceApiService);
+    activate();
+    await loaded();
+    const oldNew = socket.handlers.get('notifications:new')!;
+    socket.emit('notifications:new', { ...notification(), type: 'RENTAL_CHANGE_ANSWERED' });
+    expect(finance.walletRevision()).toBe(1);
+    mode.set('guest');
+    token.set(null);
+    TestBed.tick();
+    oldNew({ ...notification(), type: 'RENTAL_CHANGE_ANSWERED' });
+    expect(finance.walletRevision()).toBe(1);
+  });
+
+  it('rereads the balance when a Reverse order completes and may have returned a deposit', async () => {
+    const finance = TestBed.inject(FinanceApiService);
+    activate();
+    await loaded();
+    socket.emit('notifications:new', { ...notification(), type: 'ORDER_COMPLETED' });
+    expect(finance.walletRevision()).toBe(1);
+    socket.emit('notifications:new', { ...notification(), type: 'ORDER_ACKNOWLEDGED' });
+    expect(finance.walletRevision()).toBe(1);
   });
 
   it('ignores unread responses and errors from another session', () => {

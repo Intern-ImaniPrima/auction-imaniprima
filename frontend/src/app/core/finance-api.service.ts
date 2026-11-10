@@ -3,6 +3,7 @@ import { Observable, tap } from 'rxjs';
 
 import {
   Order,
+  OrderGroup,
   PageResult,
   Payment,
   PaymentReceipt,
@@ -20,6 +21,11 @@ export class FinanceApiService {
   private readonly api = inject(ApiClientService);
   readonly currentWallet = signal<Wallet | null>(null);
   readonly walletRevision = signal(0);
+
+  invalidateWallet(): void {
+    this.currentWallet.set(null);
+    this.walletRevision.update((revision) => revision + 1);
+  }
 
   getWallet(): Observable<Wallet> {
     const revision = this.walletRevision();
@@ -81,10 +87,26 @@ export class FinanceApiService {
       )
       .pipe(
         tap(() => {
-          this.currentWallet.set(null);
-          this.walletRevision.update((revision) => revision + 1);
+          this.invalidateWallet();
         }),
       );
+  }
+
+  /** One wallet debit for every Seller in a multi-Seller allocation. */
+  payOrderGroup(id: string, idempotencyKey: string = crypto.randomUUID()): Observable<OrderGroup> {
+    return this.api
+      .post<OrderGroup>(`/order-groups/${id}/payments`, {}, { idempotencyKey })
+      .pipe(tap(() => this.invalidateWallet()));
+  }
+
+  markOrderGroupPaid(
+    id: string,
+    note?: string,
+    idempotencyKey: string = crypto.randomUUID(),
+  ): Observable<OrderGroup> {
+    return this.api.post<OrderGroup>(`/order-groups/${id}/mark-as-paid`, note ? { note } : {}, {
+      idempotencyKey,
+    });
   }
 
   getReceipt(targetType: PaymentTargetType, targetId: string): Observable<PaymentReceipt> {

@@ -6,6 +6,7 @@ import { of, throwError } from 'rxjs';
 import { MarketApiService } from '../../core/market-api.service';
 import { Auction, Category, PageResult } from '../../core/models';
 import { BuyerRequestsPage } from './buyer-requests-page';
+import { CatalogIndexService } from '../../core/catalog-index.service';
 
 function emptyPage<T>(): PageResult<T> {
   return { items: [], meta: { page: 1, limit: 50, total: 0, totalPages: 0 } };
@@ -42,6 +43,10 @@ describe('BuyerRequestsPage', () => {
     await TestBed.configureTestingModule({
       imports: [BuyerRequestsPage],
       providers: [
+        {
+          provide: CatalogIndexService,
+          useValue: { all: () => of([]), categoryPhotos: () => of(new Map()) },
+        },
         provideRouter([]),
         {
           provide: ActivatedRoute,

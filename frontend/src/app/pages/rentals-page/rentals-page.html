@@ -3,11 +3,10 @@
     <header class="catalog-intro">
       <div class="intro-copy">
         <h1>Sewa langsung</h1>
-        <p>Pilih listing, tentukan jadwal Anda, lalu pesan dengan tarif per satuan yang jelas.</p>
       </div>
 
       <label class="search-control">
-        <svg lucideSearch size="20"></svg>
+        <svg iconSearch size="20"></svg>
         <span class="visually-hidden">Cari listing</span>
         <input
           type="search"
@@ -17,6 +16,36 @@
       </label>
     </header>
 
+    @if (showcaseSlides().length > 0) {
+      <app-showcase [slides]="showcaseSlides()" [side]="showcaseSide()" />
+    }
+
+    @if (visibleCategories().length > 0) {
+      <nav class="category-strip" aria-label="Kategori">
+        <button
+          type="button"
+          class="category-card"
+          [class.active]="selectedCategoryId() === ''"
+          [attr.aria-pressed]="selectedCategoryId() === ''"
+          (click)="selectCategory('')"
+        >
+          Semua kategori
+        </button>
+        @for (category of visibleCategories(); track category.id) {
+          <button
+            type="button"
+            class="category-card"
+            [class.active]="selectedCategoryId() === category.id"
+            [attr.aria-pressed]="selectedCategoryId() === category.id"
+            (click)="selectCategory(category.id)"
+          >
+            {{ category.name }}
+            <span class="category-count">{{ listingCountForCategory(category.id) }}</span>
+          </button>
+        }
+      </nav>
+    }
+
     <div class="catalog-main">
       <button
         type="button"
@@ -25,7 +54,7 @@
         aria-controls="catalog-filters"
         (click)="mobileFiltersOpen.set(!mobileFiltersOpen())"
       >
-        <svg lucideListFilter size="18"></svg>
+        <svg iconFilter3 size="18"></svg>
         Filter{{ activeFilterCount() ? ' (' + activeFilterCount() + ')' : '' }}
         <span>{{ mobileFiltersOpen() ? 'Tutup' : 'Jadwal, harga & spesifikasi' }}</span>
       </button>
@@ -35,38 +64,74 @@
         [class.mobile-open]="mobileFiltersOpen()"
         aria-label="Filter pencarian"
       >
-        <header class="filter-head">
-          <h2>Filter pencarian</h2>
-          <button type="button" (click)="clearFilters()">Reset</button>
-        </header>
-
-        <section class="filter-group">
-          <h3>Jadwal</h3>
-          <label class="rail-field date-control">
-            <span>Mulai setelah</span>
-            <input type="datetime-local" formControlName="startFrom" />
-          </label>
+        <section class="filter-card">
+          <app-price-range
+            [prices]="facetPrices()"
+            [value]="priceValue()"
+            (changed)="applyPrice($event)"
+          />
         </section>
 
-        <section class="filter-group">
-          <h3>Budget maksimum</h3>
-          <label class="rail-field price-control">
-            <span>Nilai maksimum</span>
-            <span class="currency-input">
-              <span>Rp</span>
-              <input type="number" min="0" formControlName="maxPrice" placeholder="15.000.000" />
-            </span>
+        @if (provinceFacets().length > 1) {
+          <section class="filter-card" aria-labelledby="province-filter-title">
+            <header class="card-head">
+              <h3 id="province-filter-title">Lokasi</h3>
+              @if (provinceCodes().size > 0) {
+                <button type="button" (click)="clearProvinces()">Reset</button>
+              }
+            </header>
+            <ul class="check-list">
+              @for (
+                province of showAllProvinces() ? provinceFacets() : provinceFacets().slice(0, 6);
+                track province.key
+              ) {
+                <li>
+                  <label>
+                    <span class="check-name">{{ province.label }}</span>
+                    <span class="check-count">{{ province.count }}</span>
+                    <input
+                      type="checkbox"
+                      [checked]="provinceCodes().has(province.key)"
+                      (change)="toggleProvince(province.key)"
+                    />
+                  </label>
+                </li>
+              }
+            </ul>
+            @if (provinceFacets().length > 6) {
+              <button
+                type="button"
+                class="more-link"
+                (click)="showAllProvinces.set(!showAllProvinces())"
+              >
+                {{
+                  showAllProvinces()
+                    ? 'Lebih sedikit'
+                    : 'Provinsi lainnya (' + (provinceFacets().length - 6) + ')'
+                }}
+              </button>
+            }
+          </section>
+        }
+
+        <section class="filter-card">
+          <header class="card-head">
+            <h3>Jadwal</h3>
+          </header>
+          <label class="rail-field date-control">
+            <span>Tersedia mulai</span>
+            <input type="datetime-local" formControlName="startFrom" />
           </label>
         </section>
 
         @if (selectedCategory(); as category) {
           @if (filterableAttributes().length > 0) {
             <section
-              class="filter-group attribute-filter-panel"
+              class="filter-card attribute-filter-panel"
               [attr.aria-label]="'Spesifikasi ' + category.name"
             >
               <header>
-                <svg lucideListFilter size="17"></svg>
+                <svg iconFilter3 size="17"></svg>
                 <div>
                   <h3>Spesifikasi {{ category.name }}</h3>
                   <small>{{ filterableAttributes().length }} filter tersedia</small>
@@ -122,7 +187,11 @@
                         >
                           <option value="">Semua pilihan</option>
                           @for (option of attributeOptions(attribute); track option) {
-                            <option [value]="option">
+                            <!-- [selected] too: the select's value binding runs before @for adds options. -->
+                            <option
+                              [value]="option"
+                              [selected]="option === attributeFilterValue(attribute.id, 'value')"
+                            >
                               {{ attributeOptionLabel(option, attribute.options) }}
                             </option>
                           }
@@ -147,7 +216,7 @@
 
         <div class="filter-actions">
           <button type="submit" class="filter-button">
-            <svg lucideSearch size="17"></svg>
+            <svg iconSearch size="17"></svg>
             Terapkan
           </button>
           @if (activeFilterCount() > 0) {
@@ -157,58 +226,18 @@
               title="Hapus filter"
               (click)="clearFilters()"
             >
-              <svg lucideX size="17"></svg>
+              <svg iconClose size="17"></svg>
             </button>
           }
         </div>
-
-        <section class="rail-guide" aria-labelledby="rail-guide-title">
-          <h3 id="rail-guide-title">Cara menyewa</h3>
-          <ol>
-            <li>Pilih listing dan buka jadwalnya.</li>
-            <li>Tentukan tanggal dan jam; total dihitung otomatis.</li>
-            <li>Bayar dengan wallet, jadwal langsung dikunci.</li>
-          </ol>
-          <p>Tidak ada yang cocok?</p>
-          <a routerLink="/buyer/requests/new">
-            Buat permintaan
-            <svg lucideArrowRight size="15"></svg>
-          </a>
-        </section>
       </aside>
 
-      <main class="catalog-results">
-        @if (visibleCategories().length > 0) {
-          <nav class="category-strip" aria-label="Kategori">
-            <button
-              type="button"
-              class="category-card"
-              [class.active]="selectedCategoryId() === ''"
-              [attr.aria-pressed]="selectedCategoryId() === ''"
-              (click)="selectCategory('')"
-            >
-              Semua
-            </button>
-            @for (category of visibleCategories(); track category.id) {
-              <button
-                type="button"
-                class="category-card"
-                [class.active]="selectedCategoryId() === category.id"
-                [attr.aria-pressed]="selectedCategoryId() === category.id"
-                (click)="selectCategory(category.id)"
-              >
-                {{ category.name }}
-                <span class="category-count">{{ listingCountForCategory(category.id) }}</span>
-              </button>
-            }
-          </nav>
-        }
-
+      <section class="catalog-results" aria-label="Hasil listing">
         <header class="results-heading">
           <p class="result-count">
             <strong>{{ resultTotal() }} listing</strong>
             @if (activeFilterCount() > 0) {
-              <span>dengan {{ activeFilterCount() }} filter aktif</span>
+              &ngsp;<span>dengan {{ activeFilterCount() }} filter aktif</span>
             }
           </p>
           <label class="sort-control">
@@ -239,7 +268,7 @@
             </section>
           } @else if (loadFailed()) {
             <section class="empty-state load-failure" role="alert">
-              <span class="empty-icon"><svg lucideRefreshCw size="28"></svg></span>
+              <span class="empty-icon"><svg iconRefresh size="28"></svg></span>
               <h2>Katalog belum dapat dimuat</h2>
               <p>{{ error() }}</p>
               <button type="button" (click)="load()">Coba lagi</button>
@@ -252,80 +281,13 @@
                   track listing.asset.id;
                   let i = $index, last = $last
                 ) {
-                  <article class="listing-card">
-                    <a
-                      class="listing-visual"
-                      [routerLink]="['/rentals', listing.asset.id]"
-                      tabindex="-1"
-                      aria-hidden="true"
-                    >
-                      @if (listingImageUrl(listing.asset); as imageUrl) {
-                        <img [src]="imageUrl" alt="" loading="lazy" />
-                      } @else {
-                        <span class="visual-placeholder">
-                          <svg lucideImage size="28"></svg>
-                          <span>Belum ada foto</span>
-                        </span>
-                      }
-                    </a>
-
-                    <div class="listing-content">
-                      <p class="listing-meta">
-                        <span>{{ categoryLabel(listing.asset) }}</span>
-                        <span class="meta-location" [title]="listing.asset.baseLocation">
-                          <svg lucideMapPin size="14"></svg>
-                          <span>{{ listing.asset.baseLocation }}</span>
-                        </span>
-                      </p>
-
-                      <h2>
-                        <a [routerLink]="['/rentals', listing.asset.id]">{{
-                          listing.asset.name
-                        }}</a>
-                      </h2>
-
-                      <p class="seller-copy">
-                        <span>{{ listing.asset.owner?.name || 'Seller marketplace' }}</span>
-                        @if (listing.asset.owner?.verificationStatus === 'VERIFIED') {
-                          <span class="verified-mark">
-                            <svg lucideBadgeCheck size="15"></svg>
-                            Terverifikasi
-                          </span>
-                        }
-                      </p>
-
-                      @if (listingHighlights(listing.asset); as highlights) {
-                        @if (highlights.length > 0) {
-                          <dl class="listing-specs">
-                            @for (highlight of highlights; track highlight.label) {
-                              <div>
-                                <dt>{{ highlight.label }}</dt>
-                                <dd>{{ highlight.value }}</dd>
-                              </div>
-                            }
-                          </dl>
-                        }
-                      }
-
-                      <div class="listing-footer">
-                        <p class="price">
-                          <strong>
-                            {{ listing.minimumPrice | money: listing.nextSlot.currency }}
-                          </strong>
-                          <span>per {{ durationUnitLabel(listing.asset) }}</span>
-                        </p>
-                        <p class="availability-summary">
-                          <svg lucideCalendarCheck size="15"></svg>
-                          Tersedia {{ availabilityDayLabel(listing.nextSlot.startAt) }}
-                        </p>
-                      </div>
-
-                      <a [routerLink]="['/rentals', listing.asset.id]" class="detail-link">
-                        Lihat jadwal
-                        <svg lucideArrowRight size="16"></svg>
-                      </a>
-                    </div>
-                  </article>
+                  <app-rental-listing-card
+                    [categories]="categories()"
+                    [asset]="listing.asset"
+                    [price]="listing.minimumPrice"
+                    [currency]="listing.nextSlot.currency"
+                    [availableFrom]="listing.nextSlot.startAt"
+                  />
                   @if (i === pageSize - 1 || (last && i < pageSize - 1)) {
                     <ng-container [ngTemplateOutlet]="requestCta" />
                   }
@@ -342,40 +304,17 @@
                 }
               </section>
 
-              <div class="catalog-pagination">
-                <p role="status">
-                  @if (loadingMore()) {
-                    Memuat listing berikutnya...
-                  } @else if (remainingListingCount() > 0) {
-                    Menampilkan {{ visibleListings().length }} dari {{ resultTotal() }} listing
-                  } @else {
-                    Semua {{ resultTotal() }} listing sudah ditampilkan
-                  }
-                </p>
-                @if (remainingListingCount() > 0 && !loadingMore()) {
-                  @if (loadMoreFailed() || !infiniteScrollSupported) {
-                    <button type="button" class="load-more-button" (click)="showMoreListings()">
-                      {{
-                        loadMoreFailed()
-                          ? 'Coba lagi'
-                          : 'Muat ' + nextListingBatchSize() + ' listing lagi'
-                      }}
-                    </button>
-                  }
-                }
-              </div>
               @if (remainingListingCount() > 0) {
-                <div
-                  class="scroll-sentinel"
-                  appInfiniteScroll
-                  [paused]="loadingMore() || loadMoreFailed()"
-                  (reached)="showMoreListings()"
-                ></div>
+                <app-load-more
+                  [loading]="loadingMore()"
+                  [failed]="loadMoreFailed()"
+                  (more)="showMoreListings()"
+                />
               }
             </div>
           } @else {
             <section class="empty-state">
-              <span class="empty-icon"><svg lucideSearch size="28"></svg></span>
+              <span class="empty-icon"><svg iconSearch size="28"></svg></span>
               <h2>Belum ada listing yang cocok</h2>
               <p>Ubah kategori, jadwal, atau budget pencarian.</p>
               <button type="button" (click)="clearFilters()">Hapus filter</button>
@@ -386,7 +325,6 @@
 
         <ng-template #requestCta>
           <aside class="request-cta" aria-labelledby="request-cta-title">
-            <span class="request-cta-icon"><svg lucideMegaphone size="24"></svg></span>
             <div>
               <h2 id="request-cta-title">Tidak menemukan yang pas?</h2>
               <p>
@@ -396,11 +334,11 @@
             </div>
             <a routerLink="/buyer/requests/new">
               Buat permintaan
-              <svg lucideArrowRight size="18"></svg>
+              <svg iconArrowRight size="18"></svg>
             </a>
           </aside>
         </ng-template>
-      </main>
+      </section>
     </div>
   </form>
 </div>

@@ -21,7 +21,7 @@
 
       <dl class="requirement-facts">
         <div class="schedule-fact">
-          <dt><svg lucideCalendarDays size="15" aria-hidden="true"></svg><span>Jadwal</span></dt>
+          <dt><svg iconCalendar size="15" aria-hidden="true"></svg><span>Jadwal</span></dt>
           <dd>
             <span class="schedule-date">{{
               request().startAt | date: 'dd MMM yyyy' : '+0700'
@@ -39,7 +39,7 @@
           </dd>
         </div>
         <div class="location-fact">
-          <dt><svg lucideMapPin size="15" aria-hidden="true"></svg><span>Lokasi</span></dt>
+          <dt><svg iconMapPin size="15" aria-hidden="true"></svg><span>Lokasi</span></dt>
           <dd>{{ request().originLocation || 'Lokasi fleksibel' }}</dd>
         </div>
         <div class="budget-fact">
@@ -59,7 +59,7 @@
         <div class="seller-summary">
           <small>Seller terpilih</small>
           <strong
-            ><svg lucideCheck size="15"></svg
+            ><svg iconCheck size="15"></svg
             >{{ selectedBid()?.bidder?.name || 'Seller terpilih' }}</strong
           >
           <span>{{ selectedBid()?.asset?.name || 'Listing layanan terpilih' }}</span>
@@ -98,7 +98,7 @@
         [attr.aria-label]="actionAriaLabel()"
       >
         {{ actionLabel() }}
-        <svg lucideArrowRight size="16"></svg>
+        <svg iconArrowRight size="16"></svg>
       </a>
     </div>
   </div>

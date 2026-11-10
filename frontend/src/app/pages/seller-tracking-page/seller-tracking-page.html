@@ -1,0 +1,376 @@
+<section class="tracking-page">
+  <header class="page-head">
+    <div>
+      <h1>Pelacakan armada</h1>
+      <p class="simulation-note">
+        Posisi di halaman ini adalah <strong>simulasi</strong> yang bergerak di rute contoh. Belum
+        ada perangkat GPS atau AIS yang tersambung.
+      </p>
+    </div>
+    @if (!formOpen() && !loading() && !loadError()) {
+      <button
+        type="button"
+        class="primary-action"
+        [disabled]="trackableListings().length === 0"
+        (click)="openForm()"
+      >
+        <svg iconAdd size="17"></svg> Daftarkan unit
+      </button>
+    }
+  </header>
+
+  @if (notice(); as message) {
+    <p class="page-notice" role="status">
+      {{ message }}
+      <button type="button" aria-label="Tutup pesan" (click)="notice.set(null)">×</button>
+    </p>
+  }
+
+  @if (loading()) {
+    <div class="page-state" role="status"><app-spinner /></div>
+  } @else if (loadError(); as message) {
+    <div class="page-state" role="alert">
+      <p>{{ message }}</p>
+      <button type="button" class="secondary-action" (click)="load()">Coba lagi</button>
+    </div>
+  } @else {
+    <div class="tracking-layout">
+      <section class="map-panel" aria-label="Peta unit">
+        <app-tracking-map
+          [points]="formOpen() ? [] : mapPoints()"
+          [routes]="mapRoutes()"
+          [selectedId]="selectedUnitId()"
+          [drawing]="drawing()"
+          [ariaLabel]="
+            drawing() ? 'Peta: klik untuk menambah titik rute' : 'Peta simulasi posisi unit Anda'
+          "
+          (pointSelected)="selectedUnitId.set($event)"
+          (mapClicked)="addRoutePoint($event)"
+        />
+        @if (pollFailed()) {
+          <p class="map-warning" role="alert">
+            Pembaruan posisi gagal; peta menampilkan posisi terakhir.
+          </p>
+        }
+
+        <section class="queue-panel" aria-labelledby="queue-title">
+          <h2 id="queue-title">Antrean penugasan</h2>
+          @if (queue().length === 0) {
+            <p class="queue-empty">
+              Belum ada unit yang ditugaskan ke pesanan berbayar. Pilih kendaraan saat mengonfirmasi
+              kesiapan di detail pesanan.
+            </p>
+          } @else {
+            @for (group of queue(); track group.day) {
+              <div class="queue-day">
+                <h3>
+                  @if (group.entries[0].startAt; as start) {
+                    {{ start | date: 'EEEE, d MMM y' : '+0700' }}
+                  } @else {
+                    Jadwal belum tersedia
+                  }
+                </h3>
+                <ul>
+                  @for (entry of group.entries; track entry.key) {
+                    <li>
+                      <span class="queue-time">
+                        @if (entry.startAt && entry.endAt) {
+                          {{ entry.startAt | date: 'HH.mm' : '+0700' }}–{{
+                            entry.endAt | date: 'd MMM, HH.mm' : '+0700'
+                          }}
+                          WIB
+                        }
+                      </span>
+                      <span class="queue-unit">{{ entry.unitLabel }}</span>
+                      <a class="queue-order" [routerLink]="entry.link">{{ entry.title }}</a>
+                      <span class="queue-state" [class.running]="entry.running">{{
+                        entry.running ? 'Berjalan' : 'Terjadwal'
+                      }}</span>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+          }
+        </section>
+      </section>
+
+      @if (formOpen()) {
+        <form class="unit-form" (ngSubmit)="submit()" aria-labelledby="unit-form-title">
+          @if (editingUnit(); as unit) {
+            <h2 id="unit-form-title">Ubah rute {{ unit.label }}</h2>
+            <p class="form-note">
+              Unit mulai lagi dari titik awal rute baru, juga bila sedang dipakai pesanan. Buyer
+              pesanan itu langsung melihat rute baru.
+            </p>
+          } @else {
+            <h2 id="unit-form-title">Daftarkan unit pelacakan</h2>
+          }
+
+          @if (!editingUnit()) {
+            <label class="field">
+              <span>Listing</span>
+              <select
+                name="assetId"
+                [ngModel]="draft().assetId"
+                (ngModelChange)="updateDraft({ assetId: $event, route: [] })"
+              >
+                @for (listing of trackableListings(); track listing.id) {
+                  <option [value]="listing.id">
+                    {{ listing.name }} ({{ registeredFor(listing.id) }}/{{
+                      listing.totalQuantity ?? 1
+                    }}
+                    unit terdaftar)
+                  </option>
+                }
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Nama unit</span>
+              <input
+                name="label"
+                maxlength="120"
+                placeholder="Contoh: Truk CDD 01"
+                [ngModel]="draft().label"
+                (ngModelChange)="updateDraft({ label: $event })"
+              />
+              <small>Terlihat oleh Buyer pesanan yang Anda tugaskan, tidak di katalog.</small>
+            </label>
+          }
+
+          <fieldset class="field">
+            <legend>Rute contoh</legend>
+            <div class="route-actions">
+              <button type="button" [disabled]="!draftArea()" (click)="useCityRoute()">
+                Dalam kota (±3 km)
+              </button>
+              <button type="button" [disabled]="!draftTownRoute()" (click)="useTownRoute()">
+                Ke kota terdekat
+              </button>
+              <button type="button" [class.active]="drawing()" (click)="startDrawing()">
+                <svg iconRoute size="15"></svg> Gambar di peta
+              </button>
+            </div>
+            <small>
+              @if (drawing()) {
+                Klik peta untuk menambah titik ({{ draft().route.length }} titik).
+              } @else if (draftArea(); as area) {
+                Rute contoh di sekitar {{ area.name }} berupa garis lurus, bukan navigasi jalan atau
+                laut. Periksa di peta; bila melintasi laut atau tempat yang tidak dilalui unit,
+                gambar rute sendiri.
+              } @else {
+                Alamat listing belum lengkap; gambar rute langsung di peta.
+              }
+              @if (draft().route.length >= 2) {
+                Panjang {{ draftRouteKm().toFixed(1) }} km.
+              }
+            </small>
+          </fieldset>
+
+          <label class="field">
+            <span>Waktu tempuh satu arah</span>
+            <select
+              name="duration"
+              [ngModel]="draft().durationSeconds"
+              (ngModelChange)="updateDraft({ durationSeconds: +$event })"
+            >
+              @for (option of durationOptions; track option.seconds) {
+                <option [value]="option.seconds">{{ option.label }}</option>
+              }
+            </select>
+            <small>Unit bergerak bolak-balik di rute ini.</small>
+          </label>
+
+          @if (!editingUnit()) {
+            <label class="check-field">
+              <input
+                type="checkbox"
+                name="catalogVisible"
+                [ngModel]="draft().catalogVisible"
+                (ngModelChange)="updateDraft({ catalogVisible: $event })"
+              />
+              <span>
+                Tampilkan posisi perkiraan di peta katalog
+                <small>
+                  Buyer melihat titik kasar (±2 km) tanpa nama unit. Titik disembunyikan selama unit
+                  sedang disewa.
+                </small>
+              </span>
+            </label>
+          }
+
+          @if (formError(); as message) {
+            <p class="form-error" role="alert">{{ message }}</p>
+          }
+
+          <div class="form-actions">
+            <button type="button" class="secondary-action" (click)="closeForm()">Batal</button>
+            <button
+              type="submit"
+              class="primary-action"
+              [disabled]="!!draftProblem() || creating()"
+              [attr.aria-describedby]="draftProblem() ? 'draft-problem' : null"
+            >
+              @if (editingUnit()) {
+                {{ creating() ? 'Menyimpan...' : 'Simpan rute' }}
+              } @else {
+                {{ creating() ? 'Mendaftarkan...' : 'Daftarkan unit' }}
+              }
+            </button>
+          </div>
+          @if (draftProblem(); as problem) {
+            <small id="draft-problem" class="draft-problem">{{ problem }}</small>
+          }
+        </form>
+      } @else {
+        <section class="unit-panel" aria-labelledby="unit-list-title">
+          <h2 id="unit-list-title">Unit terdaftar ({{ units().length }})</h2>
+          @if (units().length === 0) {
+            <div class="page-state">
+              @if (listings().length === 0) {
+                <p>Buat listing terlebih dahulu, lalu daftarkan unitnya di sini.</p>
+                <a class="secondary-action" routerLink="/assets">Kelola listing</a>
+              } @else if (trackableListings().length === 0 && fixedInTrackedCategory().length) {
+                <p>
+                  Listing Anda di kategori yang mendukung pelacakan masih berjenis Lokasi tetap.
+                  Ubah jenis lokasinya menjadi Aset bergerak di halaman edit listing, lalu daftarkan
+                  unitnya di sini.
+                </p>
+                <a
+                  class="secondary-action"
+                  [routerLink]="['/assets', fixedInTrackedCategory()[0].id]"
+                  >Ubah {{ fixedInTrackedCategory()[0].name }}</a
+                >
+              } @else if (trackableListings().length === 0) {
+                <p>
+                  Belum ada listing di kategori yang mendukung pelacakan. Admin mengizinkan
+                  pelacakan per kategori, misalnya untuk armada atau alat yang berpindah tempat.
+                </p>
+              } @else {
+                <p>
+                  Belum ada unit. Daftarkan unit untuk menampilkan posisinya kepada Buyer pesanan
+                  yang sedang berjalan.
+                </p>
+              }
+            </div>
+          }
+          <ul class="unit-cards">
+            @for (unit of units(); track unit.id) {
+              <li class="unit-card" [class.selected]="selectedUnitId() === unit.id">
+                <button
+                  type="button"
+                  class="unit-head"
+                  [attr.aria-pressed]="selectedUnitId() === unit.id"
+                  (click)="selectedUnitId.set(unit.id)"
+                >
+                  <span class="unit-name">
+                    <strong>{{ unit.label }}</strong>
+                    <span>{{ unit.asset.name }}</span>
+                  </span>
+                  <span class="state" [class.paused]="unit.simulationState === 'PAUSED'">
+                    {{ unit.simulationState === 'PAUSED' ? 'Dijeda' : 'Bergerak' }}
+                  </span>
+                </button>
+
+                <div class="unit-schedule">
+                  <p class="schedule-title">Jadwal penugasan</p>
+                  @if (scheduleFor(unit).length === 0) {
+                    <p class="assignment">Belum ditugaskan ke pesanan.</p>
+                  } @else {
+                    <ul>
+                      @for (item of scheduleFor(unit); track targetKey(item)) {
+                        <li>
+                          <a [routerLink]="orderLink(item)">{{ orderTitle(item) }}</a>
+                          @if (item.startAt && item.endAt) {
+                            <span
+                              >{{ item.startAt | date: 'd MMM, HH.mm' : '+0700' }} –
+                              {{ item.endAt | date: 'd MMM, HH.mm' : '+0700' }} WIB</span
+                            >
+                          }
+                          @if (isRunning(item)) {
+                            <span class="queue-state running">Berjalan</span>
+                          }
+                        </li>
+                      }
+                    </ul>
+                  }
+                </div>
+
+                <label class="field compact">
+                  <span>Tambahkan ke pesanan</span>
+                  <select
+                    [disabled]="busy()[unit.id] || addableOrders(unit).length === 0"
+                    [name]="'assignment-' + unit.id"
+                    (change)="addAssignment(unit, $any($event.target))"
+                  >
+                    <option value="" selected>
+                      {{ addableOrders(unit).length ? 'Pilih pesanan' : 'Tidak ada pesanan lain' }}
+                    </option>
+                    @for (order of addableOrders(unit); track order.target.targetId) {
+                      <option [value]="targetKey(order.target)">
+                        {{ order.title }} · {{ order.startAt | date: 'd MMM' : '+0700' }}–{{
+                          order.endAt | date: 'd MMM' : '+0700'
+                        }}
+                        · {{ order.quantity }} unit
+                      </option>
+                    }
+                  </select>
+                  <small>Untuk mengganti kendaraan sebuah pesanan, buka detail pesanannya.</small>
+                </label>
+
+                <label class="check-field compact">
+                  <input
+                    type="checkbox"
+                    [checked]="unit.catalogVisible"
+                    [disabled]="busy()[unit.id]"
+                    (change)="toggleCatalog(unit)"
+                  />
+                  <span>Tampil di peta katalog (perkiraan)</span>
+                </label>
+
+                @if (unitErrors()[unit.id]; as message) {
+                  <p class="form-error" role="alert">{{ message }}</p>
+                }
+
+                <div class="unit-actions">
+                  <button
+                    type="button"
+                    [disabled]="busy()[unit.id]"
+                    (click)="openRouteEditor(unit)"
+                  >
+                    <svg iconRoute size="15"></svg> Ubah rute
+                  </button>
+                  <button type="button" [disabled]="busy()[unit.id]" (click)="togglePaused(unit)">
+                    {{ unit.simulationState === 'PAUSED' ? 'Lanjutkan' : 'Jeda' }}
+                  </button>
+                  @if (retireConfirmationId() === unit.id) {
+                    <span class="confirm">Pensiunkan unit?</span>
+                    <button type="button" (click)="retireConfirmationId.set(null)">Batal</button>
+                    <button
+                      type="button"
+                      class="danger"
+                      [disabled]="busy()[unit.id]"
+                      (click)="retire(unit)"
+                    >
+                      Ya
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      class="danger"
+                      [disabled]="busy()[unit.id]"
+                      (click)="retireConfirmationId.set(unit.id)"
+                    >
+                      Pensiunkan
+                    </button>
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    </div>
+  }
+</section>

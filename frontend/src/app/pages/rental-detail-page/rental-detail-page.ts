@@ -7,20 +7,20 @@ import {
   operatingRangeAllowed,
   operatingSession,
 } from '../../core/operating-hours';
-import { Component, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  OnInit,
+  ViewChild,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import {
-  LucideArrowRight,
-  LucideCalendarDays,
-  LucideChevronLeft,
-  LucideChevronRight,
-  LucideClock,
-  LucideImage,
-  LucideMapPin,
-  LucideRefreshCw,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { forkJoin, interval, map } from 'rxjs';
 
 import {
@@ -41,6 +41,7 @@ import {
   rentalDurationUnitMilliseconds,
 } from '../../core/rental-booking';
 import { parseWibDateTime, wibDateTime as toDatetimeLocalValue } from '../../core/wib-date-time';
+import { addMoney } from '../../core/money';
 import { serviceDurationLabel } from '../../core/service-pricing';
 import { availableQuantity, poolSize } from '../../core/rental-capacity';
 import type { RentalBookingEstimateError } from '../../core/rental-booking';
@@ -69,20 +70,27 @@ type ListingInformationTab = 'summary' | 'specification' | 'terms';
     DecimalPipe,
     ReactiveFormsModule,
     RouterLink,
-    LucideArrowRight,
-    LucideCalendarDays,
-    LucideChevronLeft,
-    LucideChevronRight,
-    LucideClock,
-    LucideImage,
-    LucideMapPin,
-    LucideRefreshCw,
+    AppIcon,
   ],
   templateUrl: './rental-detail-page.html',
   styleUrl: './rental-detail-page.scss',
 })
 export class RentalDetailPage implements OnInit {
   @ViewChild(AvailabilityCalendar) private calendar?: AvailabilityCalendar;
+  // On desktop the booking bar appears only while the main button is off screen.
+  readonly submitInView = signal(true);
+  private submitObserver?: IntersectionObserver;
+  @ViewChild('submitButton') set submitButton(ref: ElementRef<HTMLElement> | undefined) {
+    this.submitObserver?.disconnect();
+    if (!ref || typeof IntersectionObserver === 'undefined') return;
+    this.submitObserver = new IntersectionObserver(([entry]) =>
+      this.submitInView.set(entry.isIntersecting),
+    );
+    this.submitObserver.observe(ref.nativeElement);
+  }
+  private readonly stopObserving = inject(DestroyRef).onDestroy(() =>
+    this.submitObserver?.disconnect(),
+  );
   private readonly now = toSignal(interval(30_000).pipe(map(() => Date.now())), {
     initialValue: Date.now(),
   });
@@ -208,6 +216,17 @@ export class RentalDetailPage implements OnInit {
     );
   });
   readonly bookingEstimate = computed(() => this.bookingEstimateResult().estimate);
+  // The listing's simulated deposit per unit for the chosen quantity; paid with the rent and
+  // returned in full when the rental completes.
+  readonly depositDue = computed(() => {
+    const estimate = this.bookingEstimate();
+    const deposit = this.asset()?.depositAmount || 0;
+    return estimate && deposit > 0 ? deposit * (estimate.quantity || 1) : 0;
+  });
+  readonly amountDue = computed(() => {
+    const estimate = this.bookingEstimate();
+    return estimate ? addMoney(estimate.totalPriceAmount, this.depositDue()) : 0;
+  });
   readonly bookingRangeError = computed(() => {
     const error = this.bookingEstimateResult().error;
     if (!this.selectedSlot() || !error) return null;
@@ -528,7 +547,7 @@ export class RentalDetailPage implements OnInit {
   }
 
   private applySlotRange(slot: Availability | null): void {
-    const start = slot ? this.earliestBookableStart(slot) : null;
+    const start = slot ? this.suggestedStart(slot) : null;
     const unit = rentalDurationUnitMilliseconds(this.asset()?.category?.durationUnit);
     const end =
       slot && start
@@ -561,6 +580,20 @@ export class RentalDetailPage implements OnInit {
       after = session.end.getTime();
     }
     return new Date(slot.endAt);
+  }
+
+  // Without operating hours the form still opens at a working hour instead of the current
+  // minute: the next whole hour during the day, otherwise 08.00 WIB.
+  private suggestedStart(slot: Availability): Date {
+    const earliest = this.earliestBookableStart(slot);
+    if (slot.operatingHours) return earliest;
+    const local = toDatetimeLocalValue(earliest);
+    const hour = Number(local.slice(11, 13));
+    const nextHour = new Date(Math.ceil(earliest.getTime() / 3_600_000) * 3_600_000);
+    let suggestion = parseWibDateTime(`${local.slice(0, 10)}T08:00`);
+    if (hour >= 8 && hour < 19) suggestion = nextHour;
+    else if (hour >= 19) suggestion = new Date(suggestion.getTime() + 86_400_000);
+    return suggestion < this.latestBookableEnd(slot) ? suggestion : earliest;
   }
 
   private latestBookableEnd(slot: Availability): Date {

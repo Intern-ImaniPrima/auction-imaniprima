@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { LucideArrowLeft, LucideShieldAlert, LucideUserRound } from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 
 import { RoleName } from '../../core/models';
 import { reportNavigationFailure } from '../../core/navigation-result';
@@ -8,7 +8,7 @@ import { SessionService } from '../../core/session.service';
 
 @Component({
   selector: 'app-access-denied-page',
-  imports: [RouterLink, LucideArrowLeft, LucideShieldAlert, LucideUserRound],
+  imports: [RouterLink, AppIcon],
   templateUrl: './access-denied-page.html',
   styleUrl: './access-denied-page.scss',
 })
@@ -25,7 +25,7 @@ export class AccessDeniedPage {
     if (!this.session.isActiveSession()) return '/auth';
     if (this.session.hasRole('ADMIN')) return '/admin';
     if (this.session.hasRole('VENDOR')) return '/dashboard';
-    if (this.session.hasRole('BUYER')) return '/rentals';
+    if (this.session.hasRole('BUYER')) return '/beranda';
     return '/auth';
   });
 
@@ -33,7 +33,7 @@ export class AccessDeniedPage {
     if (!this.session.isActiveSession()) return 'halaman masuk';
     if (this.session.hasRole('ADMIN')) return 'Operasional Admin';
     if (this.session.hasRole('VENDOR')) return 'Ringkasan Seller';
-    if (this.session.hasRole('BUYER')) return 'Sewa Langsung';
+    if (this.session.hasRole('BUYER')) return 'Beranda';
     return 'halaman masuk';
   });
 

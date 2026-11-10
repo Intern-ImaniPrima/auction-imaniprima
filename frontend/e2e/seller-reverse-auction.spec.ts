@@ -40,6 +40,10 @@ async function loginAsSeller(page: Page, email = 'vendor1@imaniprima.local'): Pr
 }
 
 async function mockSellerOpportunity(page: Page): Promise<void> {
+  // Seeded ids differ per database, so the bid belongs to whoever is signed in.
+  const sellerId = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('auction_session_user') || '{}').id as string,
+  );
   const now = Date.now();
   const auctionStart = new Date(now - 3_600_000).toISOString();
   const auctionEnd = new Date(now + 48 * 3_600_000).toISOString();
@@ -122,7 +126,7 @@ async function mockSellerOpportunity(page: Page): Promise<void> {
   };
   const asset = {
     id: assetId,
-    ownerId: '324e6037-fc41-4260-8d79-701b73f521ef',
+    ownerId: sellerId,
     categoryId,
     name: 'Secure Document Courier Fleet',
     description: 'Kurir dokumen sensitif area Jabodetabek.',
@@ -233,21 +237,19 @@ test('seeded seller can paginate and filter matched opportunities', async ({ pag
   await page.goto('/seller/requests');
 
   await expect(page.getByRole('heading', { name: 'Permintaan buyer' })).toBeVisible();
-  await expect(page.locator('article.opportunity-card')).toHaveCount(6);
-  await expect(page.getByText('Menampilkan 6 dari 7 peluang layanan')).toBeVisible();
-  await page.getByRole('button', { name: 'Muat 1 peluang lagi' }).click();
+  // The next batch loads by itself once the end of the list scrolls into view.
+  await page.locator('article.opportunity-card').nth(5).scrollIntoViewIfNeeded();
   await expect(page.locator('article.opportunity-card')).toHaveCount(7);
 
-  await page.getByRole('button', { name: /Cocok untuk saya/ }).click();
-  await expect(page.locator('article.opportunity-card')).toHaveCount(1);
-  await expect(page.getByText('1 listing siap')).toBeVisible();
+  await page.getByRole('button', { name: /Kategori saya/ }).click();
+  // BR-19: "Kategori saya" matches by category relevance, so every remaining card has a listing.
+  await expect(page.locator('article.opportunity-card')).toHaveCount(6);
+  await expect(page.locator('article.opportunity-card .card-readiness.ready')).toHaveCount(6);
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-opportunities-matched.png'));
 
   await page.getByRole('tab', { name: /Penawaran saya/ }).click();
-  await expect(page.locator('article.bid-row')).toHaveCount(5);
-  await expect(page.getByText('Menampilkan 5 dari 6 penawaran')).toBeVisible();
-  await page.getByRole('button', { name: 'Muat 1 penawaran lagi' }).click();
+  await page.locator('article.bid-row').nth(4).scrollIntoViewIfNeeded();
   await expect(page.locator('article.bid-row')).toHaveCount(6);
   await page.getByRole('searchbox', { name: 'Cari riwayat penawaran' }).fill('sertifikat');
   await expect(page.locator('article.bid-row')).toHaveCount(1);
@@ -277,7 +279,7 @@ test('seller can browse a matched request and prepare a reverse-auction bid', as
   await page.getByRole('link', { name: 'Tinjau kebutuhan' }).click();
   await expect(page).toHaveURL(new RegExp(`/seller/requests/${auctionId}$`));
   await expect(page.getByText('Daily Document Capacity')).toBeVisible();
-  await expect(page.getByText('1 relevan', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 bisa dipakai', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ajukan penawaran' })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-request-detail.png'));
@@ -288,7 +290,7 @@ test('seller can browse a matched request and prepare a reverse-auction bid', as
   const composer = page.getByRole('dialog', { name: 'Ajukan penawaran' });
   await expect(composer.getByLabel('Listing yang ditawarkan')).toHaveValue(assetId);
   await expect(composer.getByLabel('Harga total penawaran')).toHaveValue('430000');
-  await expect(composer.getByText('Total penawaran', { exact: true })).toBeVisible();
+  await expect(composer.locator('.offer-price-basis')).toContainText('Total untuk 1 unit');
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-bid-composer.png'));
 

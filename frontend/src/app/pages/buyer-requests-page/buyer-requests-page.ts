@@ -1,22 +1,12 @@
 import { DatePipe } from '@angular/common';
+import { requestReferenceImages } from '../../core/request-reference-images';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { CatalogIndexService } from '../../core/catalog-index.service';
+import { Showcase, ShowcaseSide, ShowcaseSlide } from '../../shared/showcase/showcase';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import {
-  LucideCircleX,
-  LucideAlertCircle,
-  LucideArrowRight,
-  LucideCheck,
-  LucideCheckCircle2,
-  LucideChevronLeft,
-  LucideFileText,
-  LucidePlus,
-  LucideRefreshCw,
-  LucideSearch,
-  LucideSlidersHorizontal,
-  LucideX,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { Observable, finalize, forkJoin, map, of, switchMap } from 'rxjs';
 
 import {
@@ -33,6 +23,7 @@ import {
   CategoryAttribute,
   OrderStatus,
   RequestedAttributeValue,
+  ReverseFulfillmentMode,
   ServiceRequest,
   ServiceRequestStatus,
 } from '../../core/models';
@@ -58,6 +49,8 @@ import {
 
 import { MoneyPipe } from '../../shared/money.pipe';
 import { MoneyInputDirective } from '../../shared/money-input.directive';
+import { LoadMore } from '../../shared/load-more/load-more';
+import { Spinner } from '../../shared/spinner/spinner';
 
 type RequestFilter = 'ALL' | 'ACTIVE' | 'HISTORY' | 'BIDDING' | 'SELECTED' | ServiceRequestStatus;
 
@@ -75,7 +68,10 @@ function localDateTime(daysFromNow: number, hour: number): string {
 @Component({
   selector: 'app-buyer-requests-page',
   imports: [
-    LucideCircleX,
+    Showcase,
+    Spinner,
+    LoadMore,
+    AppIcon,
     MoneyPipe,
     MoneyInputDirective,
     AddressPicker,
@@ -86,18 +82,6 @@ function localDateTime(daysFromNow: number, hour: number): string {
     ReactiveFormsModule,
     RouterLink,
     BuyerRequestCard,
-    LucideAlertCircle,
-    LucideArrowRight,
-    LucideCheck,
-    LucideCheckCircle2,
-    LucideChevronLeft,
-
-    LucideFileText,
-    LucidePlus,
-    LucideRefreshCw,
-    LucideSearch,
-    LucideSlidersHorizontal,
-    LucideX,
   ],
   templateUrl: './buyer-requests-page.html',
   styleUrls: [
@@ -157,6 +141,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   readonly requestPage = signal(1);
   readonly requestTotal = signal(0);
   readonly loadingMore = signal(false);
+  readonly loadMoreFailed = signal(false);
   readonly requestFacets = signal<BuyerRequestWorkspaceFacets>({
     all: 0,
     active: 0,
@@ -166,6 +151,8 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     completed: 0,
   });
   readonly createStep = signal<1 | 2 | 3>(1);
+  // The schedule fields start with a suggestion; the summary shows it only after step 2.
+  readonly scheduleSeen = signal(false);
   readonly routeRequestId = toSignal(
     this.route.paramMap.pipe(map((params) => params.get('requestId'))),
     { initialValue: this.route.snapshot.paramMap.get('requestId') },
@@ -209,6 +196,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
       Validators.max(10000),
       Validators.pattern(/^\d+$/),
     ]),
+    fulfillmentMode: this.fb.nonNullable.control<ReverseFulfillmentMode>('SINGLE_SELLER'),
     currency: ['IDR', [Validators.required, Validators.minLength(3), Validators.maxLength(3)]],
   });
 
@@ -252,11 +240,40 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   );
   readonly filteredRequests = computed(() => this.requests());
   readonly summary = computed(() => this.requestFacets());
+
+  // Showcase: the requests that are collecting offers, pictured by a listing of their category.
+  private readonly categoryPhotos = toSignal(inject(CatalogIndexService).categoryPhotos(), {
+    initialValue: new Map<string, string>(),
+  });
+  readonly showcaseSlides = computed<ShowcaseSlide[]>(() =>
+    this.requests()
+      .filter((request) => this.auctionForRequest(request.id)?.status === 'OPEN')
+      .slice(0, 5)
+      .map((request) => {
+        const offers = this.bidsForRequest(request.id).length;
+        return {
+          image:
+            requestReferenceImages(request.metadata)[0]?.url ??
+            this.categoryPhotos().get(request.categoryId ?? '') ??
+            null,
+          chip: [request.category?.name, request.originLocation?.split(',').slice(-1)[0]?.trim()]
+            .filter(Boolean)
+            .join(' · '),
+          title: request.title,
+          subtitle: offers > 0 ? `${offers} penawaran masuk` : 'Menunggu penawaran seller',
+          link: ['/buyer/requests', request.id],
+        };
+      }),
+  );
+  readonly showcaseSide = computed<ShowcaseSide>(() => ({
+    image: [...this.categoryPhotos().values()][0] ?? null,
+    title: 'Butuh unit dengan jadwal Anda sendiri?',
+    subtitle: 'Seller terverifikasi menawar, Anda yang memilih pemenangnya.',
+    action: 'Buat permintaan',
+    link: ['/buyer/requests/new'],
+  }));
   readonly remainingRequestCount = computed(() =>
     Math.max(0, this.requestTotal() - this.requests().length),
-  );
-  readonly nextRequestBatchSize = computed(() =>
-    Math.min(this.pageSize, this.remainingRequestCount()),
   );
 
   ngOnInit(): void {
@@ -347,6 +364,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   }
 
   openRequestForm(): void {
+    this.scheduleSeen.set(false);
     this.address.set(null);
     this.addressEdited.set(false);
     this.hasDestination.set(false);
@@ -361,6 +379,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
       maxBudget: 0,
       quantity: 1,
       maxQuantity: null,
+      fulfillmentMode: 'SINGLE_SELLER',
       currency: 'IDR',
     });
     this.selectedCategoryId.set('');
@@ -425,6 +444,8 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     if (step === 2 && !this.serviceDetailsValid()) return;
     if (step === 3 && (!this.serviceDetailsValid() || !this.scheduleBudgetValid())) return;
 
+    // The schedule is only the Buyer's once they have seen step 2.
+    this.scheduleSeen.set(true);
     this.createStep.set(step);
   }
 
@@ -493,6 +514,8 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
         quantity: value.quantity,
         maxQuantity:
           value.maxQuantity && value.maxQuantity > value.quantity ? value.maxQuantity : null,
+        // One unit cannot be split, so a single-unit need always goes to one Seller.
+        fulfillmentMode: value.quantity > 1 ? value.fulfillmentMode : 'SINGLE_SELLER',
         currency: value.currency.toUpperCase(),
         status: 'DRAFT',
         requestedAttributeValues,
@@ -788,12 +811,25 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     return labels[status];
   }
 
+  // Shown in the comparison list so the Buyer sees deviations before opening a bid.
+  specDifferences(bid: Bid): string[] {
+    return (bid.offerSnapshot?.attributes ?? [])
+      .filter((attribute) => attribute.needsReview)
+      .map((attribute) => attribute.label);
+  }
+
+  offeredValue(value: unknown, options?: unknown): string {
+    if (value === null || value === undefined) return 'Belum dicantumkan';
+    if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
+    return attributeOptionLabel(String(value), options);
+  }
+
   requestStatusLabel(status: ServiceRequestStatus): string {
     const labels: Record<ServiceRequestStatus, string> = {
       DRAFT: 'Draft',
       OPEN: 'Terbuka',
       ON_AUCTION: 'Dalam lelang',
-      CLOSED: 'Selesai',
+      CLOSED: 'Penawaran ditutup',
       CANCELLED: 'Dibatalkan',
     };
     return labels[status];
@@ -879,6 +915,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   private loadRequestPage(page: number, append = false): void {
     if (append) this.loadingMore.set(true);
     else this.loading.set(true);
+    this.loadMoreFailed.set(false);
     this.error.set(null);
 
     this.api
@@ -892,6 +929,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
       .subscribe({
         next: (result) => this.applyRequestPage(result, append),
         error: (error) => {
+          if (append) this.loadMoreFailed.set(true);
           this.error.set(this.errorMessage(error, 'Daftar kebutuhan belum dapat diperbarui.'));
         },
       });
@@ -927,8 +965,11 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     ).pipe(map((entries) => Object.fromEntries(entries)));
   }
 
-  private dynamicAttributesValid(category: Category): boolean {
-    return this.activeCategoryAttributes(category).every((attribute) => {
+  private dynamicAttributesValid(
+    category: Category,
+    attributes = this.activeCategoryAttributes(category),
+  ): boolean {
+    return attributes.every((attribute) => {
       if (!attribute.isRequired) return true;
       const value = this.attributeValue(attribute.id);
       return value !== undefined && value !== null && value !== '';
@@ -942,6 +983,23 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     controls.categoryId.markAsTouched();
     controls.title.markAsTouched();
     controls.description.markAsTouched();
+    controls.quantity.markAsTouched();
+    controls.maxQuantity.markAsTouched();
+    return Boolean(
+      category &&
+      controls.categoryId.valid &&
+      controls.title.valid &&
+      controls.description.valid &&
+      this.quantityRangeValid() &&
+      // The primary location attribute is answered by the address in step 2.
+      this.dynamicAttributesValid(category, this.requestInputAttributes(category)),
+    );
+  }
+
+  // Step 2 holds the place as well as the time: location, schedule and budget.
+  private scheduleBudgetValid(): boolean {
+    this.requestFormSubmitted.set(true);
+    const category = this.selectedCategory();
     if (
       category &&
       this.activeCategoryAttributes(category).some(
@@ -952,21 +1010,6 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
       this.error.set('Lengkapi lokasi pelaksanaan dari provinsi hingga alamat jalan.');
       return false;
     }
-
-    controls.quantity.markAsTouched();
-    controls.maxQuantity.markAsTouched();
-    return Boolean(
-      category &&
-      controls.categoryId.valid &&
-      controls.title.valid &&
-      controls.description.valid &&
-      this.quantityRangeValid() &&
-      this.dynamicAttributesValid(category),
-    );
-  }
-
-  private scheduleBudgetValid(): boolean {
-    this.requestFormSubmitted.set(true);
     const controls = this.requestForm.controls;
     controls.startAt.markAsTouched();
     controls.endAt.markAsTouched();

@@ -13,24 +13,6 @@
     .workspace-header .header-copy {
       display: none;
     }
-    .seller-requests-page .request-tabs {
-      border: 0;
-      border-bottom: 1px solid var(--ui-border);
-      border-radius: 0;
-      padding: 0;
-      background: transparent;
-      gap: 0;
-    }
-    .seller-requests-page .request-tabs button {
-      padding: 10px 12px;
-      border-bottom: 2px solid transparent;
-      border-radius: 0;
-      font-size: var(--text-md);
-    }
-    .seller-requests-page .request-tabs button.active {
-      border-bottom-color: var(--ui-brand);
-      background: transparent;
-    }
     .seller-requests-page .opportunity-tools {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
@@ -233,16 +215,18 @@
 }
 
 // Content never sits directly on the page background.
-.request-facts {
-  padding: var(--space-4) var(--space-5);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
+@media (max-width: 760px) {
+  .request-summary {
+    padding: var(--space-4);
+  }
+
+  .decision-note {
+    align-items: flex-start;
+  }
 }
 
 .match-panel,
 .own-bid-panel {
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }

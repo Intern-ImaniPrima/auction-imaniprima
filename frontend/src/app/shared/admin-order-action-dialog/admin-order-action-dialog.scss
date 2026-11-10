@@ -11,7 +11,7 @@
   place-items: center;
   padding: 24px;
   overflow-y: auto;
-  background: rgba(20, 30, 43, 0.58);
+  background: var(--color-scrim);
 }
 
 .action-dialog {
@@ -148,7 +148,7 @@
 
 .note-field textarea:focus {
   border-color: var(--color-success-text);
-  box-shadow: 0 0 0 3px rgba(23, 104, 93, 0.13);
+  box-shadow: var(--focus-ring);
 }
 
 .note-field textarea[aria-invalid='true'] {
@@ -213,7 +213,7 @@
 
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.6;
+  opacity: var(--opacity-disabled);
 }
 
 @media (max-width: 560px) {

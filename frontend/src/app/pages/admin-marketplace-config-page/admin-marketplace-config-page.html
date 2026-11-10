@@ -2,22 +2,19 @@
   <header class="workspace-header">
     <div>
       <h1>Konfigurasi marketplace</h1>
-      <p>
-        Kebijakan transaksi, struktur kategori, dan atribut yang digunakan oleh seluruh vertikal.
-      </p>
     </div>
   </header>
 
   @if (notice()) {
     <div class="feedback success" role="status">
-      <svg lucideCheck size="19"></svg>
+      <svg iconCheck size="19"></svg>
       <span>{{ notice() }}</span>
     </div>
   }
 
   @if (error() && !loadFailed()) {
     <div class="feedback error" role="alert">
-      <svg lucideAlertTriangle size="19"></svg>
+      <svg iconAlert size="19"></svg>
       <span>{{ error() }}</span>
     </div>
   }
@@ -30,7 +27,7 @@
       [attr.aria-selected]="activeSection() === 'POLICIES'"
       (click)="setSection('POLICIES')"
     >
-      <svg lucideShieldCheck size="19"></svg>
+      <svg iconShieldCheck size="19"></svg>
       <span>Kebijakan</span>
     </button>
     <button
@@ -40,7 +37,7 @@
       [attr.aria-selected]="activeSection() === 'CATEGORIES'"
       (click)="setSection('CATEGORIES')"
     >
-      <svg lucideTags size="19"></svg>
+      <svg iconPriceTag3 size="19"></svg>
       <span>Kategori & atribut</span>
     </button>
     <button
@@ -50,24 +47,23 @@
       [attr.aria-selected]="activeSection() === 'ATTRIBUTE_TYPES'"
       (click)="setSection('ATTRIBUTE_TYPES')"
     >
-      <svg lucideListFilter size="19"></svg>
+      <svg iconFilter3 size="19"></svg>
       <span>Pustaka tipe</span>
     </button>
   </nav>
 
   @if (loading()) {
-    <div class="loading-state" role="status">
-      <svg lucideRefreshCw class="spin" size="22"></svg>
-      <span>Memuat konfigurasi marketplace...</span>
+    <div class="page-loading">
+      <app-spinner size="large" label="Memuat konfigurasi marketplace" />
     </div>
   } @else if (loadFailed()) {
     <div class="loading-state load-failure" role="alert">
       <div>
-        <span class="failure-icon"><svg lucideAlertTriangle size="24"></svg></span>
+        <span class="failure-icon"><svg iconAlert size="24"></svg></span>
         <h2>Konfigurasi belum dapat dimuat</h2>
         <p>{{ error() }}</p>
         <button type="button" class="secondary-button" (click)="load()">
-          <svg lucideRefreshCw size="18"></svg>
+          <svg iconRefresh size="18"></svg>
           Coba lagi
         </button>
       </div>
@@ -86,7 +82,7 @@
 
         <div class="policy-section">
           <div class="policy-section-title">
-            <svg lucideStore size="21"></svg>
+            <svg iconStore2 size="21"></svg>
             <div>
               <h3>Model operasional</h3>
               <p>Struktur seller dan cara pembayaran yang berlaku pada instalasi ini.</p>
@@ -151,7 +147,7 @@
 
         <div class="policy-section">
           <div class="policy-section-title">
-            <svg lucideShieldCheck size="21"></svg>
+            <svg iconShieldCheck size="21"></svg>
             <div>
               <h3>Persetujuan dan verifikasi</h3>
               <p>Gerbang kelayakan sebelum pengguna atau listing bertransaksi.</p>
@@ -202,7 +198,7 @@
 
             <div class="threshold-field">
               <div class="threshold-icon">
-                <svg lucideCircleDollarSign size="22"></svg>
+                <svg iconMoneyDollarCircle size="22"></svg>
               </div>
               <label>
                 <span>Batas nominal KYC buyer</span>
@@ -239,7 +235,7 @@
             [disabled]="!configDirty() || !!actionBusy()"
             (click)="resetConfigDraft()"
           >
-            <svg lucideRotateCcw size="18"></svg>
+            <svg iconResetLeft size="18"></svg>
             Batalkan perubahan
           </button>
           <button
@@ -248,7 +244,7 @@
             [disabled]="!configDirty() || !!actionBusy()"
             (click)="saveConfig()"
           >
-            <svg lucideSave size="18"></svg>
+            <svg iconSave3 size="18"></svg>
             {{ actionBusy() === 'config' ? 'Menyimpan...' : 'Simpan kebijakan' }}
           </button>
         </footer>
@@ -261,7 +257,7 @@
           <h2 id="category-heading">Kategori & atribut</h2>
         </div>
         <button class="primary-button" type="button" (click)="openCreateCategory()">
-          <svg lucidePlus size="18"></svg>
+          <svg iconAdd size="18"></svg>
           Kategori baru
         </button>
       </div>
@@ -294,7 +290,7 @@
         <label class="search-field">
           <span>Cari kategori</span>
           <div>
-            <svg lucideSearch size="18"></svg>
+            <svg iconSearch size="18"></svg>
             <input
               type="search"
               placeholder="Nama, slug, atau deskripsi"
@@ -324,7 +320,7 @@
         <aside class="category-index" aria-label="Daftar kategori">
           @if (filteredCategories().length === 0) {
             <div class="empty-state">
-              <svg lucideTags size="24"></svg>
+              <svg iconPriceTag3 size="24"></svg>
               <strong>Kategori tidak ditemukan</strong>
               <span>Ubah pencarian atau filter status.</span>
             </div>
@@ -346,7 +342,7 @@
                   </i>
                   <small>{{ activeAttributeCount(category) }} atribut aktif</small>
                 </span>
-                <svg lucideChevronRight size="18"></svg>
+                <svg iconArrowRightS size="18"></svg>
               </button>
             }
           }
@@ -372,7 +368,7 @@
                   aria-label="Edit kategori"
                   (click)="openEditCategory()"
                 >
-                  <svg lucidePencil size="18"></svg>
+                  <svg iconPencil size="18"></svg>
                 </button>
                 @if (category.status === 'ACTIVE') {
                   <button
@@ -382,7 +378,7 @@
                     aria-label="Arsipkan kategori"
                     (click)="requestCategoryStatus('ARCHIVED')"
                   >
-                    <svg lucideArchive size="18"></svg>
+                    <svg iconArchive size="18"></svg>
                   </button>
                 } @else {
                   <button
@@ -391,7 +387,7 @@
                     aria-label="Aktifkan kategori"
                     (click)="requestCategoryStatus('ACTIVE')"
                   >
-                    <svg lucideRotateCcw size="18"></svg>
+                    <svg iconResetLeft size="18"></svg>
                   </button>
                 }
               </div>
@@ -405,6 +401,10 @@
               <div>
                 <dt>Satuan durasi</dt>
                 <dd>{{ durationUnitLabel(category.durationUnit) }}</dd>
+              </div>
+              <div>
+                <dt>Pelacakan simulasi</dt>
+                <dd>{{ category.trackingEnabled ? 'Diizinkan' : 'Tidak' }}</dd>
               </div>
               <div>
                 <dt>Jumlah atribut</dt>
@@ -427,14 +427,14 @@
                   [disabled]="category.status === 'ARCHIVED'"
                   (click)="openCreateAttribute()"
                 >
-                  <svg lucidePlus size="18"></svg>
+                  <svg iconAdd size="18"></svg>
                   Tambah atribut
                 </button>
               </div>
 
               @if (sortedSelectedAttributes().length === 0) {
                 <div class="empty-state attribute-empty">
-                  <svg lucideListFilter size="24"></svg>
+                  <svg iconFilter3 size="24"></svg>
                   <strong>Belum ada atribut</strong>
                   <span>Kategori ini belum memiliki slot atribut khusus.</span>
                 </div>
@@ -486,7 +486,7 @@
                               [attr.aria-label]="'Edit atribut ' + attribute.label"
                               (click)="openEditAttribute(attribute)"
                             >
-                              <svg lucidePencil size="17"></svg>
+                              <svg iconPencil size="17"></svg>
                             </button>
                             <button
                               class="warning"
@@ -495,7 +495,7 @@
                               [attr.aria-label]="'Nonaktifkan atribut ' + attribute.label"
                               (click)="requestAttributeStatus(attribute, false)"
                             >
-                              <svg lucideArchive size="17"></svg>
+                              <svg iconArchive size="17"></svg>
                             </button>
                           } @else {
                             <button
@@ -504,7 +504,7 @@
                               [attr.aria-label]="'Aktifkan atribut ' + attribute.label"
                               (click)="requestAttributeStatus(attribute, true)"
                             >
-                              <svg lucideRotateCcw size="17"></svg>
+                              <svg iconResetLeft size="17"></svg>
                             </button>
                           }
                         </div>
@@ -516,7 +516,7 @@
             </section>
           } @else {
             <div class="empty-state detail-empty">
-              <svg lucideTags size="26"></svg>
+              <svg iconPriceTag3 size="26"></svg>
               <strong>Pilih kategori</strong>
               <span>Detail kategori akan tampil di area ini.</span>
             </div>
@@ -534,7 +534,7 @@
       </div>
 
       <div class="library-intro">
-        <svg lucideSettings2 size="22"></svg>
+        <svg iconEqualizer3 size="22"></svg>
         <p>
           Gunakan registry ini saat menyusun slot kategori. Definisi teknis tetap dikendalikan dari
           codebase agar format dan validasi data konsisten di seluruh vertikal.
@@ -582,7 +582,7 @@
           </h2>
         </div>
         <button type="button" aria-label="Tutup form kategori" (click)="closeCategoryEditor()">
-          <svg lucideX size="20"></svg>
+          <svg iconClose size="20"></svg>
         </button>
       </header>
 
@@ -636,6 +636,22 @@
           </select>
         </label>
 
+        <label class="toggle-row">
+          <span>
+            <strong>Unit dapat dilacak (simulasi)</strong>
+            <small
+              >Seller boleh memasang unit pelacakan pada listing kategori ini, misalnya armada atau
+              alat yang berpindah tempat. Posisi tetap simulasi, bukan GPS.</small
+            >
+          </span>
+          <input
+            type="checkbox"
+            [checked]="categoryDraft().trackingEnabled"
+            (change)="setCategoryTracking($event)"
+          />
+          <i aria-hidden="true"></i>
+        </label>
+
         @if (categoryFormError()) {
           <p class="form-error" role="alert">{{ categoryFormError() }}</p>
         }
@@ -651,7 +667,7 @@
           [disabled]="!!actionBusy()"
           (click)="saveCategory()"
         >
-          <svg lucideSave size="18"></svg>
+          <svg iconSave3 size="18"></svg>
           {{ actionBusy() === 'category' ? 'Menyimpan...' : 'Simpan kategori' }}
         </button>
       </footer>
@@ -675,7 +691,7 @@
           </h2>
         </div>
         <button type="button" aria-label="Tutup form atribut" (click)="closeAttributeEditor()">
-          <svg lucideX size="20"></svg>
+          <svg iconClose size="20"></svg>
         </button>
       </header>
 
@@ -689,7 +705,7 @@
               (change)="updateAttributeText('attributeTypeId', $event)"
             >
               @for (type of attributeTypes(); track type.id) {
-                <option [value]="type.id">
+                <option [value]="type.id" [selected]="type.id === attributeDraft().attributeTypeId">
                   {{ type.name }} · {{ valueTypeLabel(type.valueType) }}
                 </option>
               }
@@ -819,7 +835,7 @@
           [disabled]="!!actionBusy()"
           (click)="saveAttribute()"
         >
-          <svg lucideSave size="18"></svg>
+          <svg iconSave3 size="18"></svg>
           {{ actionBusy() === 'attribute' ? 'Menyimpan...' : 'Simpan atribut' }}
         </button>
       </footer>
@@ -837,9 +853,9 @@
     >
       <div class="confirmation-icon warning">
         @if (targetStatus === 'ARCHIVED') {
-          <svg lucideArchive size="24"></svg>
+          <svg iconArchive size="24"></svg>
         } @else {
-          <svg lucideRotateCcw size="24"></svg>
+          <svg iconResetLeft size="24"></svg>
         }
       </div>
       <h2 id="category-status-title">
@@ -882,9 +898,9 @@
       >
         <div class="confirmation-icon warning">
           @if (pendingStatus.targetActive) {
-            <svg lucideRotateCcw size="24"></svg>
+            <svg iconResetLeft size="24"></svg>
           } @else {
-            <svg lucideArchive size="24"></svg>
+            <svg iconArchive size="24"></svg>
           }
         </div>
         <h2 id="attribute-status-title">

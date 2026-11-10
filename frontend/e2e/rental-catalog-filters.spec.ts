@@ -241,15 +241,32 @@ function catalogResult(url: URL) {
 }
 
 async function mockMarketplaceApi(page: Page): Promise<void> {
+  let signedIn = false;
   await page.route('**/api/v1/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
 
     if (url.pathname.endsWith('/auth/login')) {
+      signedIn = true;
       await route.fulfill({
         json: apiResponse({
           user: buyer,
           tokens: { accessToken: 'catalog-access-token', refreshToken: 'catalog-refresh-token' },
+        }),
+      });
+      return;
+    }
+
+    // A full navigation restores the session from the cookie-backed endpoint.
+    if (url.pathname.endsWith('/auth/session')) {
+      if (!signedIn) {
+        await route.fulfill({ status: 401, json: { success: false, message: 'Guest fixture' } });
+        return;
+      }
+      await route.fulfill({
+        json: apiResponse({
+          user: buyer,
+          tokens: { accessToken: 'catalog-access-token', tokenType: 'Bearer' },
         }),
       });
       return;
@@ -298,18 +315,24 @@ test('buyer filters the rental catalog using category-defined attributes', async
   await loginForm.getByLabel('Password').fill('ImaniPrima@2026');
   await loginForm.getByRole('button', { name: 'Masuk', exact: true }).click();
 
-  await expect(page).toHaveURL(/\/rentals$/);
+  await expect(page).toHaveURL(/\/beranda$/);
+  await page.goto('/rentals');
   await expect(page.locator('.category-card')).toHaveCount(categories.length + 1);
-  await expect(page.getByRole('button', { name: /Semua/ })).toHaveClass(/active/);
+  await expect(page.getByLabel('Kategori').getByRole('button', { name: /Semua/ })).toHaveClass(
+    /active/,
+  );
   await expect(page.locator('article.listing-card')).toHaveCount(2);
   await expect(
     page.locator('article.listing-card').filter({ hasText: 'Ruang Pertemuan Arunika' }),
   ).toBeVisible();
+  // The category is picked from the strip above the catalogue, not a filter select.
+  await page
+    .getByLabel('Kategori')
+    .getByRole('button', { name: /Layanan Kurir/ })
+    .click();
   if (testInfo.project.name.includes('mobile')) {
     await page.getByRole('button', { name: /^Filter/ }).click();
   }
-
-  await page.locator('select[formcontrolname="categoryId"]').selectOption(CATEGORY_ID);
   await expect(page.getByText('Spesifikasi Layanan Kurir')).toBeVisible();
   await page.getByLabel('Kapasitas Dokumen Harian minimum').fill('20');
   await page.getByLabel('Tingkat Penanganan').selectOption('SECURE');

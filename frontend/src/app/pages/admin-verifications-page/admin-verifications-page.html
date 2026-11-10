@@ -6,30 +6,29 @@
   <header class="workspace-header">
     <div>
       <h1>Review verifikasi</h1>
-      <p>Periksa identitas buyer dan legalitas seller sebelum mengaktifkan status terverifikasi.</p>
     </div>
   </header>
 
   @if (notice()) {
     <div class="feedback success" role="status">
-      <svg lucideCheckCircle2 size="19"></svg>
+      <svg iconCheckboxCircle size="19"></svg>
       <span>{{ notice() }}</span>
     </div>
   }
   @if (error() && !loadFailed()) {
     <div class="feedback error" role="alert">
-      <svg lucideXCircle size="19"></svg>
+      <svg iconCloseCircle size="19"></svg>
       <span>{{ error() }}</span>
     </div>
   }
 
   @if (loadFailed()) {
     <section class="admin-load-failure queue-empty" role="alert">
-      <span><svg lucideXCircle size="24"></svg></span>
+      <span><svg iconCloseCircle size="24"></svg></span>
       <strong>Antrean verifikasi belum dapat dimuat</strong>
       <p>{{ error() }}</p>
       <button type="button" class="refresh-button" (click)="load()">
-        <svg lucideRefreshCw size="18"></svg>
+        <svg iconRefresh size="18"></svg>
         <span>Coba lagi</span>
       </button>
     </section>
@@ -39,7 +38,7 @@
     <label class="search-field">
       <span>Cari pengajuan</span>
       <div>
-        <svg lucideSearch size="18"></svg>
+        <svg iconSearch size="18"></svg>
         <input
           type="search"
           placeholder="Nama, email, perusahaan, atau nomor dokumen"
@@ -77,18 +76,15 @@
         </div>
         @if (activeFilter() === 'PENDING' && counts().PENDING > 0) {
           <span class="queue-priority">
-            <svg lucideClock3 size="15"></svg>
+            <svg iconTime size="15"></svg>
             Paling baru
           </span>
         }
       </header>
 
       @if (loading()) {
-        <div class="queue-loading" role="status">
-          <span></span>
-          <span></span>
-          <span></span>
-          <p>Memuat antrean verifikasi...</p>
+        <div class="page-loading">
+          <app-spinner size="large" label="Memuat antrean verifikasi" />
         </div>
       } @else if (filteredRequests().length > 0) {
         <div class="queue-items">
@@ -105,9 +101,9 @@
                 [class.business]="verificationKind(request) === 'KYB'"
               >
                 @if (verificationKind(request) === 'KYB') {
-                  <svg lucideBuilding2 size="19"></svg>
+                  <svg iconBuilding size="19"></svg>
                 } @else {
-                  <svg lucideUserRound size="19"></svg>
+                  <svg iconUser3 size="19"></svg>
                 }
               </span>
               <span class="queue-copy">
@@ -143,7 +139,7 @@
         </div>
       } @else {
         <div class="queue-empty">
-          <span><svg lucideShieldCheck size="25"></svg></span>
+          <span><svg iconShieldCheck size="25"></svg></span>
           <strong>Tidak ada pengajuan</strong>
           <p>
             {{
@@ -164,7 +160,7 @@
         (click)="closeMobileReview()"
         [disabled]="reviewBusy()"
       >
-        <svg lucideChevronLeft size="18"></svg>Kembali ke antrean
+        <svg iconArrowLeftS size="18"></svg>Kembali ke antrean
       </button>
       @if (selectedRequest(); as request) {
         <header class="detail-header">
@@ -198,9 +194,9 @@
             <div [class.complete]="accountReviewReady(request)">
               <span class="check-marker">
                 @if (accountReviewReady(request)) {
-                  <svg lucideCheckCircle2 size="18"></svg>
+                  <svg iconCheckboxCircle size="18"></svg>
                 } @else {
-                  <svg lucideClock3 size="18"></svg>
+                  <svg iconTime size="18"></svg>
                 }
               </span>
               <div>
@@ -213,9 +209,9 @@
             <div [class.complete]="applicantReviewReady(request)">
               <span class="check-marker">
                 @if (applicantReviewReady(request)) {
-                  <svg lucideCheckCircle2 size="18"></svg>
+                  <svg iconCheckboxCircle size="18"></svg>
                 } @else {
-                  <svg lucideClock3 size="18"></svg>
+                  <svg iconTime size="18"></svg>
                 }
               </span>
               <div>
@@ -230,9 +226,9 @@
             <div [class.complete]="documentIdentityReady(request)">
               <span class="check-marker">
                 @if (documentIdentityReady(request)) {
-                  <svg lucideCheckCircle2 size="18"></svg>
+                  <svg iconCheckboxCircle size="18"></svg>
                 } @else {
-                  <svg lucideClock3 size="18"></svg>
+                  <svg iconTime size="18"></svg>
                 }
               </span>
               <div>
@@ -245,9 +241,9 @@
             <div [class.complete]="documentFileReady(request)">
               <span class="check-marker">
                 @if (documentFileReady(request)) {
-                  <svg lucideCheckCircle2 size="18"></svg>
+                  <svg iconCheckboxCircle size="18"></svg>
                 } @else {
-                  <svg lucideClock3 size="18"></svg>
+                  <svg iconTime size="18"></svg>
                 }
               </span>
               <div>
@@ -302,7 +298,7 @@
                   [disabled]="previewBusyId() !== null"
                   (click)="previewDocument(request)"
                 >
-                  <svg lucideEye size="17"></svg>
+                  <svg iconEye size="17"></svg>
                   <span>{{
                     previewBusyId() === request.id ? 'Membuka' : 'Pratinjau dokumen'
                   }}</span>
@@ -313,14 +309,14 @@
                   [disabled]="downloadBusyId() !== null"
                   (click)="downloadDocument(request)"
                 >
-                  <svg lucideDownload size="17"></svg>
+                  <svg iconDownload2 size="17"></svg>
                   <span>{{ downloadBusyId() === request.id ? 'Mengunduh' : 'Unduh dokumen' }}</span>
                 </button>
               </div>
             </div>
 
             <div class="document-file">
-              <span><svg lucideFileText size="23"></svg></span>
+              <span><svg iconFileText size="23"></svg></span>
               <div>
                 <strong>{{ request.documentOriginalName || 'Dokumen verifikasi' }}</strong>
                 <p>
@@ -356,7 +352,7 @@
 
               <div class="decision-readiness" [class.ready]="verificationIssueCount(request) === 0">
                 @if (verificationIssueCount(request) === 0) {
-                  <svg lucideCheckCircle2 size="20"></svg>
+                  <svg iconCheckboxCircle size="20"></svg>
                   <div>
                     <strong>Seluruh kontrol awal sudah tersedia</strong>
                     <p>
@@ -364,7 +360,7 @@
                     </p>
                   </div>
                 } @else {
-                  <svg lucideClock3 size="20"></svg>
+                  <svg iconTime size="20"></svg>
                   <div>
                     <strong>{{ verificationIssueCount(request) }} kontrol perlu perhatian</strong>
                     <p>
@@ -398,7 +394,7 @@
                     [disabled]="reviewBusy()"
                     (click)="beginDecision('REJECT')"
                   >
-                    <svg lucideXCircle size="18"></svg>
+                    <svg iconCloseCircle size="18"></svg>
                     Tolak
                   </button>
                   <button
@@ -407,7 +403,7 @@
                     [disabled]="reviewBusy()"
                     (click)="beginDecision('APPROVE')"
                   >
-                    <svg lucideCheckCircle2 size="18"></svg>
+                    <svg iconCheckboxCircle size="18"></svg>
                     Setujui
                   </button>
                 </div>
@@ -460,9 +456,9 @@
             <section class="review-result">
               <div class="result-heading">
                 @if (request.status === 'APPROVED') {
-                  <span class="result-icon approved"><svg lucideCheckCircle2 size="20"></svg></span>
+                  <span class="result-icon approved"><svg iconCheckboxCircle size="20"></svg></span>
                 } @else {
-                  <span class="result-icon rejected"><svg lucideXCircle size="20"></svg></span>
+                  <span class="result-icon rejected"><svg iconCloseCircle size="20"></svg></span>
                 }
                 <div>
                   <h3>Hasil review</h3>
@@ -480,7 +476,7 @@
         </div>
       } @else {
         <div class="detail-empty">
-          <span><svg lucideFileText size="29"></svg></span>
+          <span><svg iconFileText size="29"></svg></span>
           <h2>Pilih pengajuan</h2>
           <p>Detail pemohon, dokumen, dan keputusan review akan tampil di area ini.</p>
         </div>
@@ -509,7 +505,7 @@
             aria-label="Tutup pratinjau dokumen"
             (click)="closeDocumentPreview()"
           >
-            <svg lucideX size="20"></svg>
+            <svg iconClose size="20"></svg>
           </button>
         </header>
 
@@ -518,7 +514,7 @@
             <img [src]="preview.objectUrl" [alt]="'Pratinjau ' + preview.name" />
           } @else {
             <div class="detail-empty">
-              <span><svg lucideFileText size="29"></svg></span>
+              <span><svg iconFileText size="29"></svg></span>
               <h3>Dokumen siap diunduh</h3>
               <a [href]="preview.objectUrl" [download]="preview.name">Unduh {{ preview.name }}</a>
             </div>

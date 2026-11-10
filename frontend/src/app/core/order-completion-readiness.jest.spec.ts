@@ -41,6 +41,21 @@ describe('orderCompletionReadiness', () => {
     ).toBe(true);
   });
 
+  it('blocks admin before the start, but allows the exact start boundary', () => {
+    const admin = {
+      ...baseInput,
+      isAdmin: true,
+      currentUserId: 'admin-1',
+      scheduledEndAt: '2099-08-11T08:00:00Z',
+    };
+    expect(
+      orderCompletionReadiness({ ...admin, scheduledStartAt: '2026-08-11T09:00:00Z' }),
+    ).toMatchObject({ allowed: false, blockReason: 'SCHEDULE' });
+    expect(
+      orderCompletionReadiness({ ...admin, scheduledStartAt: '2026-08-11T08:00:00Z' }).allowed,
+    ).toBe(true);
+  });
+
   it('blocks unrelated users and non-confirmed orders', () => {
     expect(orderCompletionReadiness({ ...baseInput, currentUserId: 'buyer-1' }).blockReason).toBe(
       'ROLE',

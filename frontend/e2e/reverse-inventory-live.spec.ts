@@ -141,7 +141,7 @@ test('live internal asset registration, alternative WIB offer, Buyer award, paym
   const asset = await data<Asset>(await createdResponse);
   expect(asset.status).toBe('INVENTORY');
   offer = page.getByRole('dialog', { name: 'Ajukan penawaran' });
-  await expect(offer.getByLabel('Aset yang ditawarkan')).toHaveValue(asset.id);
+  await expect(offer.getByLabel('Listing yang ditawarkan')).toHaveValue(asset.id);
   await expect(offer.getByLabel('Harga total penawaran')).toHaveValue('40000');
   await expect(offer.getByLabel('Catatan penawaran')).toHaveValue(
     'Data QA sintetis. Harga total termasuk kesiapan aset, bukan seluruh kalender.',

@@ -1,0 +1,103 @@
+<section class="order-tracking" aria-labelledby="order-tracking-title">
+  <header>
+    <h2 id="order-tracking-title">
+      <svg iconMapPin size="18"></svg>
+      Posisi unit
+    </h2>
+    <span class="simulation-badge">Simulasi, bukan GPS</span>
+  </header>
+
+  @if (!tracking() && !failed()) {
+    <div class="tracking-message" role="status"><app-spinner /></div>
+  } @else if (!tracking() && failed()) {
+    <div class="tracking-message" role="alert">
+      <p>Posisi unit belum dapat dimuat.</p>
+      <button type="button" (click)="retry()"><svg iconRefresh size="15"></svg> Coba lagi</button>
+    </div>
+  } @else {
+    @switch (state()) {
+      @case ('ACTIVE') {
+        @if ((tracking()?.meta?.total ?? 0) < (tracking()?.requiredQuantity ?? 1)) {
+          <p class="tracking-warning" role="status">Sebagian unit belum ditugaskan oleh Seller.</p>
+        }
+        <app-tracking-map
+          [points]="points()"
+          [selectedId]="selectedId()"
+          ariaLabel="Peta simulasi posisi unit pesanan ini"
+          (pointSelected)="selectedId.set($event)"
+        />
+        <ul class="unit-list">
+          @for (unit of tracking()?.items ?? []; track unit.id) {
+            <li [class.selected]="selectedId() === unit.id">
+              <button type="button" (click)="selectedId.set(unit.id)">
+                <strong>{{ unit.label }}</strong>
+                <span>
+                  {{
+                    unit.simulationState === 'PAUSED'
+                      ? 'Dijeda oleh seller'
+                      : 'Bergerak di rute contoh'
+                  }}
+                </span>
+              </button>
+            </li>
+          }
+        </ul>
+        @if (hiddenCount() > 0) {
+          <p class="tracking-note">{{ hiddenCount() }} unit lain tidak ditampilkan.</p>
+        }
+        @if (failed()) {
+          <p class="tracking-warning" role="alert">
+            Pembaruan posisi gagal; peta menampilkan posisi terakhir.
+            <button type="button" (click)="retry()">Coba lagi</button>
+          </p>
+        }
+        @if (lastGeneratedAt(); as generatedAt) {
+          <p class="tracking-note">
+            Posisi simulasi dihitung server pukul
+            {{ generatedAt | date: 'HH.mm.ss' : '+0700' }} WIB dari rute contoh, bukan sinyal
+            perangkat.
+          </p>
+        }
+      }
+      @case ('NOT_CONFIGURED') {
+        <div class="tracking-message">
+          @if (sellerView()) {
+            <p>Belum ada unit pelacakan untuk pesanan yang sedang berjalan ini.</p>
+            <a routerLink="/tracking">Tugaskan unit</a>
+          } @else {
+            <p>Seller belum menugaskan unit pelacakan untuk pesanan ini.</p>
+          }
+        </div>
+      }
+      @case ('SCHEDULED') {
+        <div class="tracking-message">
+          <p>
+            Posisi unit tampil selama masa sewa, mulai
+            {{ bookingStartAt() | date: 'd MMM y, HH.mm' : '+0700' }} WIB.
+          </p>
+          @if (sellerView()) {
+            <a routerLink="/tracking">Atur unit pelacakan</a>
+          }
+        </div>
+      }
+      @case ('AWAITING_PAYMENT') {
+        <div class="tracking-message">
+          <p>Posisi unit tampil setelah pesanan dibayar, selama masa sewa berlangsung.</p>
+        </div>
+      }
+      @case ('ENDED') {
+        <div class="tracking-message">
+          <p>Masa sewa sudah berakhir, jadi posisi unit tidak lagi ditampilkan.</p>
+        </div>
+      }
+      @case ('CANCELLED') {
+        <div class="tracking-message">
+          <p>Pesanan dibatalkan; tidak ada posisi unit.</p>
+        </div>
+      }
+      @case ('NOT_OFFERED') {
+        <div class="tracking-message"><p>Pesanan ini dibuat tanpa layanan pelacakan.</p></div>
+      }
+    }
+  }
+</section>

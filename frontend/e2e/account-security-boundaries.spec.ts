@@ -28,8 +28,14 @@ async function accountFixture(
     else if (path === '/health') data = { status: 'ok' };
     else if (path === '/wallet/me')
       data = { id: 'fixture-wallet', userId: user.id, balance: 100000, currency: 'IDR' };
-    else if (path === '/notifications/me')
+    else if (path === '/notifications/me' || path === '/categories')
       data = { items: [], meta: { page: 1, limit: 50, total: 0, totalPages: 0 } };
+    else if (path === '/rentals/catalog')
+      data = {
+        items: [],
+        meta: { page: 1, limit: 1, total: 0, totalPages: 0 },
+        facets: { categoryCounts: {} },
+      };
     else throw new Error(`Unexpected account fixture request: ${path}`);
     await route.fulfill({ json: dataResponse(data) });
   });
@@ -203,7 +209,10 @@ test.describe('Account security browser boundaries', () => {
       await expect(
         page.getByRole('heading', { name: 'Pusat Notifikasi', exact: true }),
       ).toBeVisible();
-      await expect(page.locator('.marketplace-header')).toBeVisible();
+      const header = page.locator(
+        (page.viewportSize()?.width ?? 1280) <= 760 ? '.mobile-app-bar' : '.marketplace-header',
+      );
+      await expect(header).toBeVisible();
       // Keep the authenticated in-memory session while exercising a public recovery route.
       await page.evaluate((path) => {
         history.pushState(null, '', path);
@@ -233,6 +242,7 @@ test.describe('Account security browser boundaries', () => {
       await page.getByRole('link', { name: 'Masuk dengan password baru' }).click();
       await expect(page).toHaveURL(/\/auth$/);
       await expect(page.locator('#login-email')).toBeVisible();
+      await expect(page.locator('.buyer-shell')).toHaveCount(0);
       expect(resets).toBe(1);
       expect(logouts).toBe(1);
       expect(errors).toEqual([]);

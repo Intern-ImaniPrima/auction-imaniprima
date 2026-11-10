@@ -16,7 +16,9 @@ describe('ThemeService', () => {
       }),
     });
   });
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
 
   it('follows the system preference by default without saving a choice', () => {
     systemDark = true;

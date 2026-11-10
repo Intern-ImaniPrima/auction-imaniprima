@@ -1,16 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
-import {
-  LucideCheck,
-  LucideDownload,
-  LucideFileText,
-  LucideImage,
-  LucidePaperclip,
-  LucideTrash2,
-  LucideUpload,
-  LucideX,
-} from '@lucide/angular';
+import { AppIcon } from '../icon/icon';
 
 import { FulfillmentEvidence, PaymentTargetType } from '../../core/models';
 import { OperationsApiService } from '../../core/operations-api.service';
@@ -26,18 +17,7 @@ let evidencePanelSequence = 0;
 
 @Component({
   selector: 'app-fulfillment-evidence-panel',
-  imports: [
-    DatePipe,
-    ReactiveFormsModule,
-    LucideCheck,
-    LucideDownload,
-    LucideFileText,
-    LucideImage,
-    LucidePaperclip,
-    LucideTrash2,
-    LucideUpload,
-    LucideX,
-  ],
+  imports: [DatePipe, ReactiveFormsModule, AppIcon],
   templateUrl: './fulfillment-evidence-panel.html',
   styleUrl: './fulfillment-evidence-panel.scss',
 })

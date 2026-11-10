@@ -161,7 +161,7 @@
   border-radius: var(--radius-lg);
   padding: 28px;
   overflow: hidden;
-  background: var(--ui-brand-deep);
+  background: var(--color-brand-panel);
   color: var(--color-text-inverse);
 }
 
@@ -200,7 +200,7 @@
   gap: 8px;
   color: var(--color-text-inverse);
   font-family: var(--font-figure);
-  font-size: clamp(32px, 5vw, 50px);
+  font-size: var(--text-display);
   font-weight: var(--weight-semibold);
   line-height: 1.08;
   overflow-wrap: anywhere;
@@ -357,7 +357,7 @@
 .currency-field input:focus,
 .description-field input:focus {
   border-color: var(--color-success-text);
-  box-shadow: 0 0 0 3px rgb(23 104 93 / 9%);
+  box-shadow: var(--focus-ring);
 }
 
 .top-up-button,
@@ -387,7 +387,7 @@
 .pay-button:disabled,
 .review-button:disabled {
   cursor: not-allowed;
-  opacity: 0.58;
+  opacity: var(--opacity-disabled);
 }
 
 .bills-section,
@@ -408,7 +408,6 @@
 .history-header {
   align-items: center;
   padding: 16px 18px;
-  border-bottom: 1px solid var(--color-border);
 }
 
 .section-heading h2,
@@ -702,7 +701,7 @@
   z-index: 40;
   display: flex;
   justify-content: flex-end;
-  background: rgb(15 23 42 / 36%);
+  background: var(--color-scrim);
 }
 
 .payment-drawer {

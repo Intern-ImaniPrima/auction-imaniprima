@@ -1,0 +1,94 @@
+<article class="listing-card" [class.row]="layout() === 'row'">
+  <div class="listing-visual">
+    @if (photos().length > 0) {
+      <div class="photo-track" #track (scroll)="onTrackScroll(track)">
+        @for (url of photos(); track url; let i = $index) {
+          <img [src]="url" alt="" [attr.loading]="i === 0 ? null : 'lazy'" />
+        }
+      </div>
+      @if (photos().length > 1 && layout() === 'grid') {
+        <button
+          type="button"
+          class="photo-step previous"
+          aria-label="Foto sebelumnya"
+          [disabled]="photoIndex() === 0"
+          (click)="showPhoto(track, -1, $event)"
+        >
+          <svg iconArrowLeftS size="18"></svg>
+        </button>
+        <button
+          type="button"
+          class="photo-step next"
+          aria-label="Foto berikutnya"
+          [disabled]="photoIndex() === photos().length - 1"
+          (click)="showPhoto(track, 1, $event)"
+        >
+          <svg iconArrowRightS size="18"></svg>
+        </button>
+        <span class="photo-dots" aria-hidden="true">
+          @for (url of photos(); track url; let i = $index) {
+            <span [class.current]="i === photoIndex()"></span>
+          }
+        </span>
+      }
+    } @else {
+      <span class="visual-placeholder" aria-hidden="true">
+        <svg iconImage size="26"></svg>
+        <span>Belum ada foto</span>
+      </span>
+    }
+  </div>
+
+  <div class="listing-content">
+    <p class="listing-meta">
+      <span class="meta-category">{{ categoryLabel() }}</span>
+      <span class="meta-location" [title]="asset().baseLocation">
+        <svg iconMapPin size="13" aria-hidden="true"></svg>
+        <span>{{ asset().baseLocation }}</span>
+      </span>
+    </p>
+
+    <div class="listing-title" role="heading" [attr.aria-level]="headingLevel()">
+      <a [routerLink]="['/rentals', asset().id]">{{ asset().name }}</a>
+    </div>
+
+    <p class="seller-copy">
+      <span class="seller-name">{{ asset().owner?.name || 'Seller marketplace' }}</span>
+      @if (verified()) {
+        <span class="verified-mark">
+          <svg iconVerifiedBadge size="15" aria-hidden="true"></svg>
+          Terverifikasi
+        </span>
+      }
+    </p>
+
+    @if (layout() === 'grid' && highlights().length > 0) {
+      <dl class="listing-specs">
+        @for (item of highlights(); track item.label) {
+          <div>
+            <dt>{{ item.label }}</dt>
+            <dd>{{ item.value }}</dd>
+          </div>
+        }
+      </dl>
+    }
+
+    <div class="listing-footer">
+      <p class="price">
+        <strong>{{ price() | money: currency() }}</strong>
+        <span>per {{ unitLabel() }}</span>
+      </p>
+      <p class="availability-summary">
+        <svg iconCalendarCheck size="15" aria-hidden="true"></svg>
+        Tersedia {{ availabilityLabel() }}
+      </p>
+    </div>
+
+    @if (layout() === 'grid') {
+      <span class="schedule-action" aria-hidden="true">
+        Lihat jadwal
+        <svg iconArrowRight size="16"></svg>
+      </span>
+    }
+  </div>
+</article>

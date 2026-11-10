@@ -3,19 +3,7 @@ import { Component, OnInit, computed, effect, inject, signal } from '@angular/co
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink, UrlTree } from '@angular/router';
-import {
-  LucideArrowLeft,
-  LucideArrowRight,
-  LucideCircleCheck,
-  LucideEye,
-  LucideEyeOff,
-  LucideKeyRound,
-  LucideLockKeyhole,
-  LucideMail,
-  LucideMailCheck,
-  LucideServer,
-  LucideShieldCheck,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { map } from 'rxjs';
 
 import { ApiClientService } from '../../core/api-client.service';
@@ -32,23 +20,7 @@ type AccountAccessOperation = 'forgot-password' | 'reset-password' | 'email-veri
 
 @Component({
   selector: 'app-account-access-page',
-  imports: [
-    DatePipe,
-    ReactiveFormsModule,
-    PasswordRequirements,
-    RouterLink,
-    LucideArrowLeft,
-    LucideArrowRight,
-    LucideCircleCheck,
-    LucideEye,
-    LucideEyeOff,
-    LucideKeyRound,
-    LucideLockKeyhole,
-    LucideMail,
-    LucideMailCheck,
-    LucideServer,
-    LucideShieldCheck,
-  ],
+  imports: [DatePipe, ReactiveFormsModule, PasswordRequirements, RouterLink, AppIcon],
   templateUrl: './account-access-page.html',
   styleUrls: ['./account-access-page.scss', './account-access-seller-clean.scss'],
 })

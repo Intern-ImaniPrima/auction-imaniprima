@@ -121,7 +121,7 @@
   align-items: center;
   border-radius: var(--radius-md);
   padding: 24px 26px;
-  background: var(--color-brand-strong);
+  background: var(--color-brand-panel);
   color: var(--color-text-inverse);
 }
 
@@ -216,7 +216,6 @@
   grid-template-columns: minmax(280px, 1.4fr) minmax(170px, 0.7fr) minmax(190px, 0.7fr) auto;
   gap: 14px;
   align-items: end;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: 16px;
   background: var(--color-surface);
@@ -251,7 +250,7 @@
 
 .market-search-control:focus-within {
   border-color: var(--color-success-text);
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14);
+  box-shadow: var(--focus-ring);
 }
 
 .market-search-control input,
@@ -276,7 +275,7 @@
 
 .market-filter-field select:focus {
   border-color: var(--color-success-text);
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14);
+  box-shadow: var(--focus-ring);
 }
 
 .market-filter-actions {
@@ -313,21 +312,8 @@
   margin-left: auto;
 }
 
-.market-loading {
-  min-height: 72px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: 14px 16px;
-  background: var(--color-surface);
-  color: var(--color-text-secondary);
-}
-
 .market-results.is-loading {
-  opacity: 0.62;
+  opacity: var(--opacity-disabled);
   pointer-events: none;
 }
 
@@ -423,7 +409,6 @@
   display: grid;
   grid-template-columns: 1.15fr repeat(3, minmax(0, 1fr));
   overflow: hidden;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
@@ -462,7 +447,7 @@
 
 .finance-summary .finance-summary-primary {
   border-right-color: var(--color-brand);
-  background: var(--color-brand-strong);
+  background: var(--color-brand-panel);
 }
 
 .finance-summary-primary span,
@@ -641,7 +626,7 @@
   gap: 28px;
   border-radius: var(--radius-md);
   padding: 22px 24px;
-  background: var(--color-brand-strong);
+  background: var(--color-brand-panel);
   color: var(--color-text-inverse);
 }
 
@@ -814,9 +799,6 @@
 
 .audit-table {
   min-width: 1120px;
-}
-
-.audit-table tr.audit-row-issue td:first-child {
 }
 
 .audit-table td strong,

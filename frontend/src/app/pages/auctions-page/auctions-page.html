@@ -36,7 +36,7 @@
       <article class="panel">
         <div class="panel-header">
           <h2 class="panel-title">Create Forward Auction</h2>
-          <svg lucideGavel size="18"></svg>
+          <svg iconAuction size="18"></svg>
         </div>
         <form
           class="panel-body form-grid"
@@ -94,7 +94,7 @@
               (session.mode() === 'demo' && availableSlots().length === 0)
             "
           >
-            <svg lucidePlus size="17"></svg>
+            <svg iconAdd size="17"></svg>
             Create Forward
           </button>
         </form>
@@ -103,7 +103,7 @@
       <article class="panel">
         <div class="panel-header">
           <h2 class="panel-title">Forward Auction</h2>
-          <svg lucideGavel size="18"></svg>
+          <svg iconAuction size="18"></svg>
         </div>
         <div class="panel-body">
           <span class="status wait">VENDOR ACCESS</span>
@@ -118,7 +118,7 @@
       <article class="panel">
         <div class="panel-header">
           <h2 class="panel-title">Create Service Request</h2>
-          <svg lucidePlus size="18"></svg>
+          <svg iconAdd size="18"></svg>
         </div>
         <form
           class="panel-body form-grid"
@@ -175,7 +175,7 @@
             class="btn primary"
             [disabled]="serviceRequestForm.invalid || actionBusy()"
           >
-            <svg lucidePlus size="17"></svg>
+            <svg iconAdd size="17"></svg>
             Open Request
           </button>
         </form>
@@ -184,7 +184,7 @@
       <article class="panel">
         <div class="panel-header">
           <h2 class="panel-title">Service Request</h2>
-          <svg lucidePlus size="18"></svg>
+          <svg iconAdd size="18"></svg>
         </div>
         <div class="panel-body">
           <span class="status wait">BUYER ACCESS</span>
@@ -201,7 +201,7 @@
       <article class="panel">
         <div class="panel-header">
           <h2 class="panel-title">Create Reverse Auction</h2>
-          <svg lucideGavel size="18"></svg>
+          <svg iconAuction size="18"></svg>
         </div>
         <form
           class="panel-body form-grid"
@@ -256,7 +256,7 @@
               reverseAuctionForm.invalid || actionBusy() || openServiceRequests().length === 0
             "
           >
-            <svg lucidePlus size="17"></svg>
+            <svg iconAdd size="17"></svg>
             Create Reverse
           </button>
         </form>
@@ -265,7 +265,7 @@
       <article class="panel">
         <div class="panel-header">
           <h2 class="panel-title">Reverse Auction</h2>
-          <svg lucideGavel size="18"></svg>
+          <svg iconAuction size="18"></svg>
         </div>
         <div class="panel-body">
           <span class="status wait">BUYER ACCESS</span>
@@ -280,7 +280,7 @@
       <article class="panel">
         <div class="panel-header">
           <h2 class="panel-title">Submit Bid</h2>
-          <svg lucideSend size="18"></svg>
+          <svg iconSendPlane size="18"></svg>
         </div>
         <form class="panel-body form-grid" [formGroup]="bidForm" (ngSubmit)="createBid()">
           <div class="field">
@@ -315,7 +315,7 @@
             class="btn primary"
             [disabled]="bidForm.invalid || actionBusy() || openBidAuctions().length === 0"
           >
-            <svg lucideSend size="17"></svg>
+            <svg iconSendPlane size="17"></svg>
             Submit Bid
           </button>
         </form>
@@ -324,7 +324,7 @@
       <article class="panel">
         <div class="panel-header">
           <h2 class="panel-title">Submit Bid</h2>
-          <svg lucideSend size="18"></svg>
+          <svg iconSendPlane size="18"></svg>
         </div>
         <div class="panel-body">
           <span class="status wait">BUYER / VENDOR ACCESS</span>
@@ -449,7 +449,7 @@
                     "
                     (click)="publishAuction(auction)"
                   >
-                    <svg lucidePlay size="16"></svg>
+                    <svg iconPlay size="16"></svg>
                     Publish
                   </button>
                   <button
@@ -462,7 +462,7 @@
                     "
                     (click)="closeAuction(auction)"
                   >
-                    <svg lucideCircleStop size="16"></svg>
+                    <svg iconStopCircle size="16"></svg>
                     Close
                   </button>
                   <button
@@ -476,7 +476,7 @@
                     "
                     (click)="cancelAuction(auction)"
                   >
-                    <svg lucideX size="16"></svg>
+                    <svg iconClose size="16"></svg>
                     Cancel
                   </button>
                 </div>
@@ -536,7 +536,7 @@
                   "
                   (click)="withdrawBid(bid)"
                 >
-                  <svg lucideX size="16"></svg>
+                  <svg iconClose size="16"></svg>
                   Withdraw
                 </button>
               </td>

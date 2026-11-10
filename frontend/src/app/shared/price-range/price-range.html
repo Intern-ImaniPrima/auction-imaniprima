@@ -1,0 +1,43 @@
+<header class="range-head">
+  <div>
+    <h3>Rentang harga</h3>
+    @if (prices().length > 0) {
+      <p>Tarif per satuan sewa: jam, hari, atau unit</p>
+    }
+  </div>
+  <button type="button" (click)="reset()">Reset</button>
+</header>
+
+@if (prices().length > 1 && bounds().max > bounds().min) {
+  <div class="range-chart" aria-hidden="true">
+    @for (height of bars(); track $index) {
+      <span [style.height.%]="height" [class.in-range]="inRange($index)"></span>
+    }
+  </div>
+  <div class="range-sliders" #track (pointerdown)="pressTrack($event, track)">
+    <input
+      type="range"
+      min="0"
+      [max]="steps"
+      [value]="low()"
+      aria-label="Harga minimum"
+      [attr.aria-valuetext]="lowPrice() | money"
+      (input)="moveLow($event)"
+      (change)="commit()"
+    />
+    <input
+      type="range"
+      min="0"
+      [max]="steps"
+      [value]="high()"
+      aria-label="Harga maksimum"
+      [attr.aria-valuetext]="highPrice() | money"
+      (input)="moveHigh($event)"
+      (change)="commit()"
+    />
+  </div>
+  <p class="range-values">
+    <span>{{ lowPrice() | money }}</span>
+    <span>{{ highPrice() | money }}</span>
+  </p>
+}

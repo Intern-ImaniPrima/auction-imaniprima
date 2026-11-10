@@ -26,7 +26,7 @@ const RAW_AMOUNT = /\b(?:IDR|Rp)\s?(\d+(?:\.\d+)?)\b(?![.,]\d)/g;
 
 /** Makes stored notification copy read consistently: short IDs, Rp amounts, Indonesian terms. */
 export function readableNotificationText(text: string | null | undefined): string {
-  let value = (text || '').replace(UUID, (id) => `#${id.slice(0, 8).toUpperCase()}`);
+  let value = (text || '').replace(UUID, (id) => `#${id.slice(-8).toUpperCase()}`);
   value = value.replace(RAW_AMOUNT, (_, amount: string) => formatMoney(Number(amount), 'IDR'));
   for (const [pattern, replacement] of PHRASES) value = value.replace(pattern, replacement);
   return value;

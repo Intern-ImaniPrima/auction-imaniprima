@@ -204,7 +204,7 @@ export class SessionService {
 
   homeRoute(): string {
     if (this.user().mfaEnrollmentRequired) return '/account/security';
-    if (this.hasRole('BUYER')) return '/rentals';
+    if (this.hasRole('BUYER')) return '/beranda';
     if (this.hasRole('VENDOR')) return '/assets';
     if (this.hasRole('ADMIN')) return '/admin';
     return '/dashboard';

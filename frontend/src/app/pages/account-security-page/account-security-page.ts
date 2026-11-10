@@ -2,21 +2,15 @@ import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { LucideShieldCheck, LucideDownload, LucideArrowRight } from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { MfaApiService, MfaSetup, MfaStatus, MfaChange } from '../../core/mfa-api.service';
 import { SessionService } from '../../core/session.service';
 import { passwordByteLimit } from '../../core/password-validation';
+import { Spinner } from '../../shared/spinner/spinner';
 
 @Component({
   selector: 'app-account-security-page',
-  imports: [
-    DatePipe,
-    ReactiveFormsModule,
-    RouterLink,
-    LucideShieldCheck,
-    LucideDownload,
-    LucideArrowRight,
-  ],
+  imports: [Spinner, DatePipe, ReactiveFormsModule, RouterLink, AppIcon],
   templateUrl: './account-security-page.html',
   styleUrl: './account-security-page.scss',
 })

@@ -11,12 +11,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { interval, map } from 'rxjs';
-import {
-  LucideChevronLeft,
-  LucideChevronRight,
-  LucideLockKeyhole,
-  LucideCheck,
-} from '@lucide/angular';
+import { AppIcon } from '../icon/icon';
 import { Availability } from '../../core/models';
 import { availableQuantity } from '../../core/rental-capacity';
 import { rentalDurationUnitMilliseconds } from '../../core/rental-booking';
@@ -50,7 +45,7 @@ const DAY = 86_400_000;
 
 @Component({
   selector: 'app-availability-calendar',
-  imports: [DatePipe, LucideChevronLeft, LucideChevronRight, LucideLockKeyhole, LucideCheck],
+  imports: [DatePipe, AppIcon],
   templateUrl: './availability-calendar.html',
   styleUrl: './availability-calendar.scss',
 })

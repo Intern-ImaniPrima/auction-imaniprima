@@ -1,22 +1,11 @@
 import { DatePipe } from '@angular/common';
+import { OrderUnitPicker } from '../../shared/order-unit-picker/order-unit-picker';
+import { OrderVehicles } from '../../shared/order-vehicles/order-vehicles';
 import { MemberActions } from '../../shared/member-actions/member-actions';
 import { FormsModule } from '@angular/forms';
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import {
-  LucideBadgeCheck,
-  LucideBan,
-  LucideCalendarDays,
-  LucideCheck,
-  LucideCheckCircle2,
-  LucideChevronLeft,
-  LucideClock3,
-  LucideCreditCard,
-  LucideFileText,
-  LucideReceiptText,
-  LucideRefreshCw,
-  LucideShieldCheck,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 
 import {
   FulfillmentEvidence,
@@ -41,10 +30,15 @@ import {
   AdminOrderActionDialog,
 } from '../../shared/admin-order-action-dialog/admin-order-action-dialog';
 import { FulfillmentEvidencePanel } from '../../shared/fulfillment-evidence-panel/fulfillment-evidence-panel';
+import { OrderTrackingPanel } from '../../shared/order-tracking/order-tracking';
+import { RentalChangePanel } from '../../shared/rental-change-panel/rental-change-panel';
 import { OrderSpecificationSnapshotPanel } from '../../shared/order-specification-snapshot/order-specification-snapshot';
 
 import { MoneyPipe } from '../../shared/money.pipe';
+import { rentalAmountDue } from '../../core/money';
+import { showOrderTracking } from '../../core/order-tracking-visibility';
 import { NotificationTextPipe } from '../../shared/notification-text.pipe';
+import { Spinner } from '../../shared/spinner/spinner';
 
 type RentalStep = 'BOOKED' | 'PAID' | 'FULFILLMENT' | 'DONE';
 type StepState = 'complete' | 'active' | 'upcoming';
@@ -52,6 +46,9 @@ type StepState = 'complete' | 'active' | 'upcoming';
 @Component({
   selector: 'app-rental-order-detail-page',
   imports: [
+    OrderUnitPicker,
+    OrderVehicles,
+    Spinner,
     NotificationTextPipe,
     MoneyPipe,
     MemberActions,
@@ -59,26 +56,20 @@ type StepState = 'complete' | 'active' | 'upcoming';
     DatePipe,
 
     RouterLink,
-    LucideBadgeCheck,
-    LucideBan,
-    LucideCalendarDays,
-    LucideCheck,
-    LucideCheckCircle2,
-    LucideChevronLeft,
-    LucideClock3,
-    LucideCreditCard,
-    LucideFileText,
-    LucideReceiptText,
-    LucideRefreshCw,
-    LucideShieldCheck,
+    AppIcon,
     AdminOrderActionDialog,
     FulfillmentEvidencePanel,
+    OrderTrackingPanel,
     OrderSpecificationSnapshotPanel,
+    RentalChangePanel,
   ],
   templateUrl: './rental-order-detail-page.html',
   styleUrl: './rental-order-detail-page.scss',
 })
 export class RentalOrderDetailPage implements OnInit {
+  // Rent plus the simulated deposit, as charged at payment.
+  readonly amountDue = rentalAmountDue;
+
   readonly transactionAddress = transactionAddress;
   private readonly route = inject(ActivatedRoute);
   private readonly notificationRealtime = inject(NotificationRealtimeService);
@@ -88,12 +79,28 @@ export class RentalOrderDetailPage implements OnInit {
   private readonly store = inject(WorkspaceStoreService);
 
   readonly rental = signal<RentalOrder | null>(null);
+  readonly showTracking = computed(() => showOrderTracking(this.rental()));
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
   readonly actionBusy = signal<AdminOrderAction | null>(null);
   readonly confirmation = signal<AdminOrderAction | null>(null);
   readonly acknowledgementBusy = signal(false);
   acknowledgementNote = '';
+  readonly trackingUnitIds = signal<string[] | null>(null);
+  readonly vehiclesBusy = signal(false);
+  readonly vehiclesVersion = signal(0);
+  // A paid order with tracking can get another set of vehicles until its schedule starts.
+  readonly canChangeVehicles = computed(() => {
+    const rental = this.rental();
+    return (
+      !!rental &&
+      this.isSeller() &&
+      rental.status === 'CONFIRMED' &&
+      rental.trackingMode === 'SIMULATED' &&
+      !!rental.bookingStartAt &&
+      new Date(rental.bookingStartAt).getTime() > this.completionClock().getTime()
+    );
+  });
   readonly notice = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   private readonly brokenListingImageUrl = signal<string | null>(null);
@@ -122,6 +129,7 @@ export class RentalOrderDetailPage implements OnInit {
       vendorId: rental.vendorId,
       currentUserId: this.session.user().id,
       isAdmin: this.isAdmin(),
+      scheduledStartAt: rental.bookingStartAt,
       scheduledEndAt: rental.bookingEndAt,
       now: this.completionClock(),
     });
@@ -133,7 +141,7 @@ export class RentalOrderDetailPage implements OnInit {
 
   constructor() {
     effect((onCleanup) => {
-      const intervalId = window.setInterval(() => this.completionClock.set(new Date()), 30_000);
+      const intervalId = window.setInterval(() => this.completionClock.set(new Date()), 1_000);
       onCleanup(() => window.clearInterval(intervalId));
     });
 
@@ -247,6 +255,10 @@ export class RentalOrderDetailPage implements OnInit {
 
   acknowledgeReadiness(): void {
     const rental = this.rental();
+    if (rental?.trackingMode === 'SIMULATED' && !this.trackingUnitIds()) {
+      this.error.set('Pilih kendaraan sesuai jumlah pesanan terlebih dahulu.');
+      return;
+    }
     if (
       !rental ||
       !this.isSeller() ||
@@ -275,7 +287,15 @@ export class RentalOrderDetailPage implements OnInit {
       this.acknowledgementBusy.set(false);
       return;
     }
-    this.rentalApi.acknowledge(rental.id, this.acknowledgementNote.trim()).subscribe({
+    const request =
+      rental.trackingMode === 'SIMULATED'
+        ? this.rentalApi.acknowledge(
+            rental.id,
+            this.acknowledgementNote.trim(),
+            this.trackingUnitIds()!,
+          )
+        : this.rentalApi.acknowledge(rental.id, this.acknowledgementNote.trim());
+    request.subscribe({
       next: (updated) => {
         this.rental.set(updated);
         this.notice.set('Kesiapan dikonfirmasi. Buyer telah diberi tahu.');
@@ -284,6 +304,35 @@ export class RentalOrderDetailPage implements OnInit {
       error: (error) => {
         this.error.set(error?.error?.message || 'Kesiapan belum tersimpan. Silakan coba lagi.');
         this.acknowledgementBusy.set(false);
+      },
+    });
+  }
+
+  // Readiness again with the new set: the server swaps this order's vehicles atomically and keeps
+  // every other order in the units' queues.
+  changeVehicles(trackingUnitIds: string[]): void {
+    const rental = this.rental();
+    if (
+      !rental ||
+      !this.canChangeVehicles() ||
+      this.vehiclesBusy() ||
+      !rental.bookingStartAt ||
+      Date.parse(rental.bookingStartAt) <= Date.now()
+    )
+      return;
+    this.clearFeedback();
+    this.vehiclesBusy.set(true);
+    this.rentalApi.acknowledge(rental.id, '', trackingUnitIds).subscribe({
+      next: () => {
+        this.vehiclesBusy.set(false);
+        this.vehiclesVersion.update((version) => version + 1);
+        this.notice.set('Kendaraan pesanan diperbarui.');
+      },
+      error: (error) => {
+        this.vehiclesBusy.set(false);
+        this.error.set(
+          error?.error?.message || 'Kendaraan belum dapat diganti. Silakan coba lagi.',
+        );
       },
     });
   }

@@ -657,7 +657,7 @@ async function capture(page: Page, path: string): Promise<void> {
 }
 
 test('buyer can scan and filter orders that require payment', async ({ page }, testInfo) => {
-  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/rentals$/);
+  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/beranda$/);
   await mockOrders(page, buyerId, 'seller-orders-fixture');
   await page.goto('/orders');
 
@@ -686,7 +686,7 @@ test('buyer can scan and filter orders that require payment', async ({ page }, t
 test('buyer can review the frozen specifications of an auction order', async ({
   page,
 }, testInfo) => {
-  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/rentals$/);
+  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/beranda$/);
   await mockOrders(page, buyerId, 'seller-orders-fixture');
   await page.goto(`/orders/${AUCTION_ORDER_ID}`);
 
@@ -740,7 +740,7 @@ test('reverse order connectors never cross labels on desktop or mobile', async (
 test('buyer reviews reverse payment before any debit request and can cancel safely', async ({
   page,
 }, testInfo) => {
-  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/rentals$/);
+  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/beranda$/);
   await mockOrders(page, buyerId, 'seller-orders-fixture');
   let paymentRequests = 0;
   await page.route('**/api/v1/payments', (route) => {
@@ -847,11 +847,12 @@ test('seller can review and complete confirmed rental fulfillment', async ({ pag
   const rental = page.locator('article.order-card').filter({ hasText: 'Ruang Rapat Nusantara' });
   await expect(rental).toBeVisible();
   await expect(rental.getByRole('button', { name: 'Tandai selesai' })).toHaveCount(0);
-  await expect(rental.getByRole('link', { name: 'Tinjau pemenuhan' })).toBeVisible();
+  // Paid but not yet acknowledged: the list leads with readiness; completion stays on the detail page.
+  await expect(rental.getByRole('link', { name: 'Konfirmasi kesiapan' })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-action-required.png'));
 
-  await rental.getByRole('link', { name: 'Tinjau pemenuhan' }).click();
+  await rental.getByRole('link', { name: 'Konfirmasi kesiapan' }).click();
   await expect(page).toHaveURL(`/orders/rentals/${RENTAL_ORDER_ID}`);
   await expect(page.getByRole('heading', { name: 'Detail pemenuhan sewa' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Riwayat pesanan' })).toBeVisible();
@@ -928,7 +929,7 @@ test('seller can upload, download, and remove rental fulfillment evidence', asyn
 test('buyer can open and print an immutable rental transaction receipt', async ({
   page,
 }, testInfo) => {
-  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/rentals$/);
+  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/beranda$/);
   await mockOrders(page, buyerId, 'seller-orders-fixture');
   await page.goto(`/orders/rentals/${RENTAL_ORDER_ID}`);
 
@@ -941,7 +942,7 @@ test('buyer can open and print an immutable rental transaction receipt', async (
   await expect(page.getByText('Buyer Operasional')).toBeVisible();
   await expect(page.getByText('PT Kurir Prioritas')).toBeVisible();
   await expect(page.getByText('Ruang Rapat Nusantara').first()).toBeVisible();
-  await expect(page.getByText(/Rp\s+650\.000/)).toBeVisible();
+  await expect(page.getByText(/Rp\s*650\.000/)).toBeVisible();
   await expect(page.getByText('Proyektor, Wi-Fi')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('rental-transaction-receipt.png'));

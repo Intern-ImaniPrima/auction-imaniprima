@@ -1,17 +1,17 @@
 <div class="order-page" [class.seller-view]="isSeller()">
   @if (isAdmin()) {
     <a routerLink="/admin" [queryParams]="{ section: 'orders' }" class="back-link">
-      <svg lucideChevronLeft size="17"></svg>
+      <svg iconArrowLeftS size="17"></svg>
       Kembali ke operasional
     </a>
   } @else if (buyerRequestId(); as requestId) {
     <a [routerLink]="['/buyer/requests', requestId]" class="back-link">
-      <svg lucideChevronLeft size="17"></svg>
+      <svg iconArrowLeftS size="17"></svg>
       Kembali ke kebutuhan
     </a>
   } @else {
     <a routerLink="/orders" class="back-link">
-      <svg lucideChevronLeft size="17"></svg>
+      <svg iconArrowLeftS size="17"></svg>
       Kembali ke daftar pesanan
     </a>
   }
@@ -20,44 +20,46 @@
     <div class="order-state">Menyiapkan detail pesanan...</div>
   } @else if (loadFailed()) {
     <section class="order-state error-state load-failure" role="alert">
-      <svg lucideRefreshCw size="28"></svg>
+      <svg iconRefresh size="28"></svg>
       <h1>Detail pesanan belum dapat dimuat</h1>
       <p>{{ error() }}</p>
       <button type="button" (click)="retryLoad()">Coba lagi</button>
       <a routerLink="/orders">Kembali ke daftar pesanan</a>
     </section>
   } @else if (order(); as currentOrder) {
-    <header class="order-header">
-      <div>
-        <p class="eyebrow">
-          {{ isAdmin() ? 'Pengawasan Admin' : orderTypeLabel(currentOrder) }} | Pesanan
-        </p>
-        <h1>{{ pageHeading() }}</h1>
-        <p>
-          {{
-            currentOrder.auction?.title || currentOrder.serviceRequest?.title || 'Pesanan lelang'
-          }}
-        </p>
-      </div>
-      <span class="order-status" [attr.data-status]="currentOrder.status">
-        {{ statusLabel(currentOrder.status) }}
-      </span>
-    </header>
+    <div class="order-intro">
+      <header class="order-header">
+        <div>
+          <p class="eyebrow">
+            {{ isAdmin() ? 'Pengawasan Admin' : orderTypeLabel(currentOrder) }} | Pesanan
+          </p>
+          <h1>{{ pageHeading() }}</h1>
+          <p>
+            {{
+              currentOrder.auction?.title || currentOrder.serviceRequest?.title || 'Pesanan lelang'
+            }}
+          </p>
+        </div>
+        <span class="order-status" [attr.data-status]="currentOrder.status">
+          {{ statusLabel(currentOrder.status) }}
+        </span>
+      </header>
 
-    @if (!isAdmin()) {
-      <app-member-actions
-        [memberId]="isBuyer() ? currentOrder.vendorId : currentOrder.buyerId"
-        [name]="isBuyer() ? currentOrder.vendor?.name : currentOrder.buyer?.name"
-        [verified]="
-          (isBuyer()
-            ? currentOrder.vendor?.verificationStatus
-            : currentOrder.buyer?.verificationStatus) === 'VERIFIED'
-        "
-      />
-    }
+      @if (!isAdmin()) {
+        <app-member-actions
+          [memberId]="isBuyer() ? currentOrder.vendorId : currentOrder.buyerId"
+          [name]="isBuyer() ? currentOrder.vendor?.name : currentOrder.buyer?.name"
+          [verified]="
+            (isBuyer()
+              ? currentOrder.vendor?.verificationStatus
+              : currentOrder.buyer?.verificationStatus) === 'VERIFIED'
+          "
+        />
+      }
+    </div>
     @if (currentOrder.orderType === 'REVERSE_AUCTION' && isPaid()) {
       <section class="readiness-status" role="status">
-        <svg lucideShieldCheck size="22"></svg>
+        <svg iconShieldCheck size="22"></svg>
         <div>
           <strong>{{
             currentOrder.sellerAcknowledgedAt
@@ -86,7 +88,7 @@
           }
         </div>
         <a class="readiness-receipt" [routerLink]="['/orders', currentOrder.id, 'receipt']"
-          ><svg lucideReceiptText size="17"></svg>Lihat bukti transaksi</a
+          ><svg iconBill size="17"></svg>Lihat bukti transaksi</a
         >
       </section>
     }
@@ -98,7 +100,7 @@
       >
         <span>
           @if (stepState('REQUEST') === 'complete') {
-            <svg lucideCheck size="15"></svg>
+            <svg iconCheck size="15"></svg>
           } @else {
             1
           }
@@ -111,7 +113,7 @@
       >
         <span>
           @if (stepState('AUCTION') === 'complete') {
-            <svg lucideCheck size="15"></svg>
+            <svg iconCheck size="15"></svg>
           } @else {
             2
           }
@@ -124,7 +126,7 @@
       >
         <span>
           @if (stepState('SELECTED') === 'complete') {
-            <svg lucideCheck size="15"></svg>
+            <svg iconCheck size="15"></svg>
           } @else {
             3
           }
@@ -137,7 +139,7 @@
       >
         <span>
           @if (stepState('PAYMENT') === 'complete') {
-            <svg lucideCheck size="15"></svg>
+            <svg iconCheck size="15"></svg>
           } @else {
             4
           }
@@ -153,7 +155,7 @@
       >
         <span>
           @if (stepState('FULFILLMENT') === 'complete') {
-            <svg lucideCheck size="15"></svg>
+            <svg iconCheck size="15"></svg>
           } @else {
             5
           }
@@ -176,19 +178,19 @@
 
     @if (currentOrder.status === 'COMPLETED') {
       <section class="confirmation-banner">
-        <span><svg lucideCheckCircle2 size="25"></svg></span>
+        <span><svg iconCheckboxCircle size="25"></svg></span>
         <div>
           <strong>Pesanan reverse auction telah selesai</strong>
           <p>Catatan pemenuhan dan riwayat transaksi tetap tersedia untuk pemeriksaan.</p>
         </div>
         <a [routerLink]="['/orders', currentOrder.id, 'receipt']">
           Lihat bukti transaksi
-          <svg lucideArrowRight size="16"></svg>
+          <svg iconArrowRight size="16"></svg>
         </a>
       </section>
     } @else if (isPaid() && currentOrder.orderType !== 'REVERSE_AUCTION') {
       <section class="confirmation-banner">
-        <span><svg lucideCheckCircle2 size="25"></svg></span>
+        <span><svg iconCheckboxCircle size="25"></svg></span>
         <div>
           <strong>Pembayaran tercatat dan pesanan aktif</strong>
           <p>
@@ -201,7 +203,7 @@
         </div>
         <a [routerLink]="['/orders', currentOrder.id, 'receipt']">
           Lihat bukti transaksi
-          <svg lucideArrowRight size="16"></svg>
+          <svg iconArrowRight size="16"></svg>
         </a>
       </section>
     } @else if (currentOrder.status === 'CANCELLED') {
@@ -212,10 +214,10 @@
     }
 
     <div class="order-layout">
-      <main class="order-content">
+      <section class="order-content">
         <section class="order-summary">
           <div class="section-heading">
-            <span><svg lucideReceiptText size="18"></svg></span>
+            <span><svg iconBill size="18"></svg></span>
             <div>
               <p>Ringkasan transaksi</p>
               <h2>{{ currentOrder.serviceRequest?.title || currentOrder.auction?.title }}</h2>
@@ -224,12 +226,12 @@
 
           <dl class="detail-list">
             <div>
-              <dt><svg lucideGavel size="16"></svg>Lelang</dt>
+              <dt><svg iconAuction size="16"></svg>Lelang</dt>
               <dd>{{ currentOrder.auction?.title || currentOrder.auctionId }}</dd>
             </div>
             @if (isAdmin() || isBuyer()) {
               <div>
-                <dt><svg lucideUserRound size="16"></svg>Seller terpilih</dt>
+                <dt><svg iconUser3 size="16"></svg>Seller terpilih</dt>
                 <dd>
                   <strong>{{ currentOrder.vendor?.name || currentOrder.vendorId }}</strong>
                   @if (currentOrder.vendor?.email) {
@@ -237,7 +239,7 @@
                   }
                   @if (currentOrder.vendor?.verificationStatus === 'VERIFIED') {
                     <span class="verified"
-                      ><svg lucideBadgeCheck size="15"></svg>Terverifikasi</span
+                      ><svg iconVerifiedBadge size="15"></svg>Terverifikasi</span
                     >
                   }
                 </dd>
@@ -245,13 +247,13 @@
             }
             @if (isAdmin() || isSeller()) {
               <div>
-                <dt><svg lucideUserRound size="16"></svg>Buyer</dt>
+                <dt><svg iconUser3 size="16"></svg>Buyer</dt>
                 <dd>
                   <strong>{{ currentOrder.buyer?.name || currentOrder.buyerId }}</strong>
                   <span class="party-email">{{ currentOrder.buyer?.email || '-' }}</span>
                   @if (currentOrder.buyer?.verificationStatus === 'VERIFIED') {
                     <span class="verified"
-                      ><svg lucideBadgeCheck size="15"></svg>Terverifikasi</span
+                      ><svg iconVerifiedBadge size="15"></svg>Terverifikasi</span
                     >
                   }
                 </dd>
@@ -259,7 +261,7 @@
             }
             @if (fulfillmentStartAt(); as startAt) {
               <div>
-                <dt><svg lucideCalendarClock size="16"></svg>Jadwal layanan</dt>
+                <dt><svg iconCalendarEvent size="16"></svg>Jadwal layanan</dt>
                 <dd>
                   {{ startAt | bookingRange: fulfillmentEndAt() }}
                   <span class="price-basis"
@@ -269,7 +271,7 @@
               </div>
             }
             <div>
-              <dt><svg lucideCreditCard size="16"></svg>Total penawaran pemenang</dt>
+              <dt><svg iconBankCard size="16"></svg>Total penawaran pemenang</dt>
               <dd class="winning-amount">
                 {{ currentOrder.amount | money: currentOrder.currency }}
                 <span class="price-basis"
@@ -278,9 +280,22 @@
                 >
               </dd>
             </div>
+            @if (currentOrder.depositAmount) {
+              <div>
+                <dt><svg iconBankCard size="16"></svg>Deposit simulasi</dt>
+                <dd>
+                  {{ currentOrder.depositAmount | money: currentOrder.currency }}
+                  <span class="price-basis">{{
+                    currentOrder.depositRefundedAt
+                      ? 'Sudah dikembalikan penuh'
+                      : 'Dikembalikan penuh saat pesanan selesai'
+                  }}</span>
+                </dd>
+              </div>
+            }
             @if (currentOrder.notes) {
               <div>
-                <dt><svg lucideFileText size="16"></svg>Catatan</dt>
+                <dt><svg iconFileText size="16"></svg>Catatan</dt>
                 <dd>{{ currentOrder.notes }}</dd>
               </div>
             }
@@ -294,7 +309,7 @@
         <app-order-specification-snapshot
           [snapshot]="currentOrder.specificationSnapshot"
           [fixedOffer]="true"
-          [contractAmount]="currentOrder.amount"
+          [contractAmount]="originalContractAmount()"
           [contractCurrency]="currentOrder.currency"
         />
 
@@ -307,9 +322,29 @@
           (evidenceChanged)="updateFulfillmentEvidence($event)"
         />
 
+        @if (showTracking()) {
+          <app-order-tracking
+            class="tracking-section"
+            targetType="AUCTION_ORDER"
+            [targetId]="currentOrder.id"
+            [bookingStartAt]="currentOrder.bookingStartAt"
+            [bookingEndAt]="currentOrder.bookingEndAt"
+            [sellerView]="isSeller()"
+          />
+        }
+
+        @if (session.mode() === 'api' && (isBuyer() || isSeller())) {
+          <app-order-change-panel
+            class="change-section"
+            [order]="currentOrder"
+            [viewerId]="session.user().id"
+            (orderChanged)="order.set($event)"
+          />
+        }
+
         <section class="timeline-section">
           <div class="section-heading">
-            <span><svg lucideClock3 size="18"></svg></span>
+            <span><svg iconTime size="18"></svg></span>
             <div>
               <h2>Riwayat pesanan</h2>
             </div>
@@ -346,12 +381,12 @@
             </div>
           }
         </section>
-      </main>
+      </section>
 
       <aside class="payment-panel">
         @if (isAdmin()) {
           <div class="seller-status admin-status">
-            <span><svg lucideShieldCheck size="22"></svg></span>
+            <span><svg iconShieldCheck size="22"></svg></span>
             <p>Pengawasan Admin</p>
             @if (currentOrder.status === 'PENDING_PAYMENT') {
               <h2>Menunggu pembayaran buyer</h2>
@@ -372,7 +407,7 @@
 
           @if (isPaid()) {
             <a class="admin-receipt-action" [routerLink]="['/orders', currentOrder.id, 'receipt']">
-              <svg lucideReceiptText size="18"></svg>
+              <svg iconBill size="18"></svg>
               Lihat bukti transaksi
             </a>
           }
@@ -384,7 +419,7 @@
               [disabled]="orderActionBusy() !== null"
               (click)="requestOrderAction('COMPLETE')"
             >
-              <svg lucideCheckCircle2 size="18"></svg>
+              <svg iconCheckboxCircle size="18"></svg>
               {{ orderActionBusy() === 'COMPLETE' ? 'Memproses...' : 'Tandai selesai' }}
             </button>
           }
@@ -395,14 +430,32 @@
               [disabled]="orderActionBusy() !== null"
               (click)="requestOrderAction('CANCEL')"
             >
-              <svg lucideBan size="18"></svg>
+              <svg iconProhibited size="18"></svg>
               {{ orderActionBusy() === 'CANCEL' ? 'Memproses...' : 'Batalkan pesanan' }}
             </button>
           }
+        } @else if (
+          isBuyer() && currentOrder.orderGroupId && currentOrder.status === 'PENDING_PAYMENT'
+        ) {
+          <div class="section-heading compact">
+            <span><svg iconWallet3 size="18"></svg></span>
+            <div>
+              <p>Pembayaran</p>
+              <h2>Bagian dari alokasi</h2>
+            </div>
+          </div>
+          <p class="group-payment-note">
+            Pesanan ini satu bagian dari alokasi beberapa Seller. Bayar semua bagian sekaligus agar
+            tidak ada Seller yang aktif tanpa yang lain.
+          </p>
+          <a class="pay-button" [routerLink]="['/orders/groups', currentOrder.orderGroupId]">
+            <svg iconBankCard size="18"></svg>
+            Buka pembayaran alokasi
+          </a>
         } @else if (isBuyer()) {
           @if (!isPaid()) {
             <div class="section-heading compact">
-              <span><svg lucideWalletCards size="18"></svg></span>
+              <span><svg iconWallet3 size="18"></svg></span>
               <div>
                 <p>Pembayaran</p>
                 <h2>Wallet</h2>
@@ -445,20 +498,20 @@
                   class="top-up-button"
                   [disabled]="topUpForm.invalid || action() !== null"
                 >
-                  <svg lucidePlus size="17"></svg>
+                  <svg iconAdd size="17"></svg>
                   {{ action() === 'TOP_UP' ? 'Memproses...' : 'Top up saldo' }}
                 </button>
               </form>
             } @else {
               <div class="balance-ready">
-                <svg lucideCheckCircle2 size="17"></svg>
+                <svg iconCheckboxCircle size="17"></svg>
                 Saldo mencukupi
               </div>
             }
 
             @if (currentOrder.paymentExpiresAt) {
               <div class="payment-deadline">
-                <svg lucideClock3 size="16"></svg>
+                <svg iconTime size="16"></svg>
                 <span>
                   Batas pembayaran
                   <strong
@@ -472,9 +525,13 @@
             }
 
             <div class="payment-total">
-              <span>Total pembayaran</span>
+              <span>{{
+                currentOrder.depositAmount
+                  ? 'Total pembayaran termasuk deposit'
+                  : 'Total pembayaran'
+              }}</span>
               <strong>
-                {{ currentOrder.amount | money: currentOrder.currency }}
+                {{ totalDue() | money: currentOrder.currency }}
               </strong>
             </div>
 
@@ -484,7 +541,7 @@
               [disabled]="shortfall() > 0 || action() !== null || paymentExpired()"
               (click)="paymentReviewOpen.set(true)"
             >
-              <svg lucideCreditCard size="18"></svg>
+              <svg iconBankCard size="18"></svg>
               {{ action() === 'PAY' ? 'Memproses pembayaran...' : 'Bayar sekarang' }}
             </button>
             @if (paymentExpired()) {
@@ -495,7 +552,7 @@
             }
           } @else if (isPaid()) {
             <div class="payment-complete">
-              <svg lucideCheckCircle2 size="25"></svg>
+              <svg iconCheckboxCircle size="25"></svg>
               <strong>Pembayaran selesai</strong>
               <span>Pesanan telah dikonfirmasi.</span>
               <strong>{{ currentOrder.amount | money: currentOrder.currency }}</strong>
@@ -514,6 +571,14 @@
             !currentOrder.sellerAcknowledgedAt
           ) {
             <div class="readiness-form">
+              @if (currentOrder.trackingMode === 'SIMULATED') {
+                <app-order-unit-picker
+                  targetType="AUCTION_ORDER"
+                  [targetId]="currentOrder.id"
+                  [requiredQuantity]="currentOrder.quantity ?? 1"
+                  (selectedChange)="trackingUnitIds.set($event)"
+                />
+              }
               <label for="reverse-readiness-note">Catatan kesiapan <small>Opsional</small></label>
               <textarea
                 id="reverse-readiness-note"
@@ -525,16 +590,34 @@
               <button
                 type="button"
                 class="pay-button"
-                [disabled]="acknowledgementBusy() || orderActionBusy() !== null"
+                [disabled]="
+                  acknowledgementBusy() ||
+                  orderActionBusy() !== null ||
+                  (currentOrder.trackingMode === 'SIMULATED' && !trackingUnitIds())
+                "
                 (click)="acknowledgeReadiness()"
               >
-                <svg lucideShieldCheck size="18"></svg
+                <svg iconShieldCheck size="18"></svg
                 >{{ acknowledgementBusy() ? 'Menyimpan...' : 'Konfirmasi kesiapan' }}
               </button>
             </div>
+          } @else if (
+            currentOrder.orderType === 'REVERSE_AUCTION' &&
+            currentOrder.status === 'CONFIRMED' &&
+            currentOrder.trackingMode === 'SIMULATED'
+          ) {
+            <app-order-vehicles
+              targetType="AUCTION_ORDER"
+              [targetId]="currentOrder.id"
+              [requiredQuantity]="currentOrder.quantity ?? 1"
+              [canChange]="canChangeVehicles()"
+              [busy]="vehiclesBusy()"
+              [version]="vehiclesVersion()"
+              (save)="changeVehicles($event)"
+            />
           }
           <div class="seller-status">
-            <span><svg lucideUserRound size="22"></svg></span>
+            <span><svg iconUser3 size="22"></svg></span>
             <p>Tindakan seller</p>
             @if (currentOrder.status === 'PENDING_PAYMENT') {
               <h2>Menunggu pembayaran buyer</h2>
@@ -559,14 +642,14 @@
           @if (isPaid()) {
             <div class="seller-readiness" aria-label="Kesiapan pemenuhan">
               <span>
-                <svg lucideCheckCircle2 size="17"></svg>
+                <svg iconCheckboxCircle size="17"></svg>
                 <span>
                   <small>Pembayaran</small>
                   <strong>Sudah dikonfirmasi</strong>
                 </span>
               </span>
               <span>
-                <svg lucideCalendarClock size="17"></svg>
+                <svg iconCalendarEvent size="17"></svg>
                 <span>
                   <small>Jadwal layanan</small>
                   <strong>
@@ -583,7 +666,7 @@
 
           @if (isPaid()) {
             <a class="admin-receipt-action" [routerLink]="['/orders', currentOrder.id, 'receipt']">
-              <svg lucideReceiptText size="18"></svg>
+              <svg iconBill size="18"></svg>
               Lihat bukti transaksi
             </a>
           }
@@ -596,9 +679,9 @@
               (click)="requestOrderAction('COMPLETE')"
             >
               @if (completionReadiness().blockReason === 'SCHEDULE') {
-                <svg lucideClock3 size="18"></svg>
+                <svg iconTime size="18"></svg>
               } @else {
-                <svg lucideCheckCircle2 size="18"></svg>
+                <svg iconCheckboxCircle size="18"></svg>
               }
               {{ orderActionBusy() === 'COMPLETE' ? 'Memproses...' : 'Tandai layanan selesai' }}
             </button>
@@ -607,7 +690,7 @@
               completionReadiness().blockReason === 'SCHEDULE' && completionReadiness().allowedAt
             ) {
               <div class="completion-window-note">
-                <svg lucideClock3 size="16"></svg>
+                <svg iconTime size="16"></svg>
                 <span>
                   Dapat diselesaikan setelah
                   <strong>
@@ -640,7 +723,8 @@
     [seller]="currentOrder.vendor?.name || 'Seller terpilih'"
     [startAt]="fulfillmentStartAt()"
     [endAt]="fulfillmentEndAt()"
-    [amount]="currentOrder.amount"
+    [amount]="totalDue()"
+    [deposit]="currentOrder.depositAmount ?? 0"
     [quantity]="currentOrder.quantity ?? 1"
     [currency]="currentOrder.currency"
     [busy]="action() === 'PAY'"

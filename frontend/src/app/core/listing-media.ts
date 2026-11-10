@@ -1,5 +1,6 @@
 import { environment } from '../../environments/environment';
 import { AssetMedia, AvailabilityAsset } from './models';
+import { STATIC_THUMBNAILS } from './static-thumbnails';
 
 type ListingMediaSource = Pick<AvailabilityAsset, 'media' | 'metadata'> | null | undefined;
 
@@ -63,6 +64,9 @@ export function listingThumbnailUrl(asset: ListingMediaSource): string | null {
     return uploadedThumbnailUrl;
   }
 
-  const imageUrl = asset?.metadata?.['imageUrl'];
-  return normalizedImageUrl(imageUrl);
+  const imageUrl = normalizedImageUrl(asset?.metadata?.['imageUrl']);
+  // Static catalogue photos are 1,200px or more; thumbnails use their 480px copy.
+  return imageUrl && STATIC_THUMBNAILS.has(imageUrl)
+    ? imageUrl.replace(/\/([^/]+)$/, '/thumbs/$1')
+    : imageUrl;
 }

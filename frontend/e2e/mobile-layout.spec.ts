@@ -19,24 +19,36 @@ async function enterWorkspace(
   requests?: ServiceRequest[],
 ): Promise<void> {
   await page.goto('/auth');
-  const fixtures = await page.evaluate(() => {
-    const app = (
+  // The demo store loads lazily for a demo session only; borrow one in memory to read its data.
+  // Nothing is persisted, and the next navigation reloads the page as a guest.
+  const fixtures = await page.evaluate(async () => {
+    type DemoStore = {
+      assets(): Asset[];
+      categories(): Category[];
+      availabilities(): Availability[];
+      auctions(): Auction[];
+      bids(): Bid[];
+      serviceRequests(): ServiceRequest[];
+      marketplaceConfig(): MarketplaceConfig;
+    };
+    const root = (
       window as unknown as {
         ng: {
           getComponent(element: Element | null): {
-            store: {
-              assets(): Asset[];
-              categories(): Category[];
-              availabilities(): Availability[];
-              auctions(): Auction[];
-              bids(): Bid[];
-              serviceRequests(): ServiceRequest[];
-              marketplaceConfig(): MarketplaceConfig;
-            };
+            session: { useDemo(role: RoleName): void };
+            demoStore(): DemoStore | null;
           };
         };
       }
     ).ng.getComponent(document.querySelector('app-root'));
+    root.session.useDemo('BUYER');
+    let loaded = root.demoStore();
+    for (let attempt = 0; !loaded && attempt < 100; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      loaded = root.demoStore();
+    }
+    if (!loaded) throw new Error('Demo store did not load.');
+    const app = { store: loaded };
     return {
       assets: app.store.assets(),
       categories: app.store.categories(),
@@ -252,10 +264,15 @@ for (const workspace of workspaces) {
       await expect(page).toHaveURL(new RegExp(`${path.replaceAll('/', '\\/')}$`));
       await page.evaluate(() => document.fonts.ready);
       await noOverflow(page);
-      await expect(nav).toBeVisible();
+      // Buyer detail pages trade the tab bar for their own action bar (see mobileBar in app.ts).
+      const buyerRoots = ['/rentals', '/peta', '/buyer/requests', '/orders', '/finance', '/chat'];
+      const buyerDetail =
+        workspace.role === 'BUYER' && ![...buyerRoots, '/notifications'].includes(path);
+      if (buyerDetail) await expect(nav).toBeHidden();
+      else await expect(nav).toBeVisible();
       await expect(
         page.locator(
-          'header button:has(svg[lucideRefreshCw]), .system-status, .marketplace-status-strip',
+          'header button:has(svg[iconRefresh]), .system-status, .marketplace-status-strip',
         ),
       ).toHaveCount(0);
       if (path === '/buyer/requests') {
@@ -279,7 +296,7 @@ for (const workspace of workspaces) {
         await expect(page.locator('.opportunity-card')).toHaveCount(1);
       }
       if (path === '/dashboard' && workspace.role === 'VENDOR') {
-        const workList = await page.locator('.work-list').boundingBox();
+        const workList = await page.locator('.seller-home .task-list').boundingBox();
         expect(workList!.height).toBeGreaterThan(0);
       }
       if (path === '/admin/configuration') {
@@ -416,7 +433,8 @@ test('buyer request card hierarchy and order summary stay balanced', async ({ pa
     const offer = await card
       .locator('.offer-summary.is-empty strong')
       .evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
-    expect(budget).toBeGreaterThan(offer);
+    // The 2026-11-03 type scale gives both 16px; the budget must not drop below the empty offer.
+    expect(budget).toBeGreaterThanOrEqual(offer);
     const action = card.locator('.request-detail-link');
     expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
@@ -456,9 +474,12 @@ test('seller recent listings show real photos and compact clickable rows', async
   page,
 }, info) => {
   await enterWorkspace(page, 'VENDOR', '/dashboard');
-  const section = page.locator('.seller-home .latest-section');
-  const rows = section.locator('.recent-listing');
-  await expect(rows).toHaveCount(3);
+  // Since the 2026-10-30 Seller summary, recent listings are photo tiles followed by an add tile.
+  const section = page.locator('.seller-home .seller-listings');
+  const rows = section.locator('.listing-tile:not(.add-tile)');
+  await expect(rows.first()).toBeVisible();
+  expect(await rows.count()).toBeLessThanOrEqual(7);
+  await expect(section.locator('.add-tile')).toHaveAttribute('href', '/assets');
   const image = rows.first().locator('img');
   await expect(image).toBeVisible();
   await expect
@@ -468,12 +489,8 @@ test('seller recent listings show real photos and compact clickable rows', async
   if (info.project.name.startsWith('mobile')) {
     const heading = await section.locator('header').boundingBox();
     const row = await rows.first().boundingBox();
-    expect(row!.y - heading!.y - heading!.height).toBeLessThanOrEqual(16);
+    expect(row!.y - heading!.y - heading!.height).toBeLessThanOrEqual(24);
     expect(row!.height).toBeGreaterThanOrEqual(100);
-    await expect(rows.first().locator('.item-status')).toHaveCSS(
-      'background-color',
-      'rgba(0, 0, 0, 0)',
-    );
   }
   await noOverflow(page);
   await section.screenshot({ path: info.outputPath('seller-recent-listings.png'), scale: 'css' });
@@ -524,7 +541,7 @@ for (const role of ['BUYER', 'VENDOR', 'ADMIN'] as const) {
     const readButton = first.getByRole('button', { name: 'Tandai dibaca: Booking kedaluwarsa' });
     await expect(readButton).toBeVisible();
     await expect(first).toHaveCSS('box-shadow', 'none');
-    await expect(first).toHaveCSS('background-color', 'rgb(234, 243, 240)');
+    await expect(first).toHaveCSS('background-color', 'rgb(228, 239, 236)');
     await expect(rows.nth(1)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await page.evaluate(() => document.fonts.ready);
     await noOverflow(page);

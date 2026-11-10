@@ -193,7 +193,7 @@ for (const vertical of verticals) {
         await page.request.get(`${API}/wallet/me`, { headers: headers(buyer) }),
       );
     }
-    await expect(page).toHaveURL(/\/rentals$/);
+    await expect(page).toHaveURL(/\/beranda$/);
     const catalog = await data<RentalCatalogPage>(
       await page.request.get(`${API}/rentals/catalog?q=${encodeURIComponent(listing.name)}`, {
         headers: headers(buyer),
@@ -220,7 +220,7 @@ for (const vertical of verticals) {
     const bookingResponse = page.waitForResponse(
       (response) => response.url() === `${API}/rentals` && response.request().method() === 'POST',
     );
-    await page.getByRole('button', { name: 'Lanjutkan pemesanan' }).click();
+    await page.locator('form button.submit-button').click();
     const rental = await data<RentalOrder>(await bookingResponse);
     expect(rental.durationUnit).toBe(vertical.durationUnit);
     expect(rental.priceAmount).toBe(vertical.total);

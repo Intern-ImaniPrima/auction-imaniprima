@@ -51,7 +51,7 @@
   place-items: center;
   overflow-y: auto;
   padding: 24px;
-  background: rgb(8 31 28 / 74%);
+  background: var(--color-scrim);
   backdrop-filter: blur(3px);
 }
 

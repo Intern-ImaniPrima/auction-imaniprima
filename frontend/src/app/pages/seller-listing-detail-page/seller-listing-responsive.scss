@@ -81,7 +81,7 @@
   .listing-profile {
     grid-template-columns: 96px minmax(0, 1fr);
     gap: 14px;
-    padding-top: 18px;
+    padding: 16px;
   }
 
   .listing-media {
@@ -196,7 +196,6 @@
 /* Seller inventory visual alignment */
 .listing-profile {
   min-height: 196px;
-  border-bottom-color: var(--color-border-strong);
 }
 
 .listing-media {

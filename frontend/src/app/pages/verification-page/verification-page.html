@@ -8,20 +8,20 @@
 
   @if (notice()) {
     <div class="feedback success" role="status">
-      <svg lucideCheckCircle2 size="19"></svg>
+      <svg iconCheckboxCircle size="19"></svg>
       <span>{{ notice() }}</span>
       <button type="button" title="Tutup pesan" (click)="notice.set(null)">
-        <svg lucideX size="17"></svg>
+        <svg iconClose size="17"></svg>
       </button>
     </div>
   }
 
   @if (error()) {
     <div class="feedback error" role="alert">
-      <svg lucideAlertCircle size="19"></svg>
+      <svg iconErrorWarning size="19"></svg>
       <span>{{ error() }}</span>
       <button type="button" title="Tutup pesan" (click)="error.set(null)">
-        <svg lucideX size="17"></svg>
+        <svg iconClose size="17"></svg>
       </button>
     </div>
   }
@@ -31,16 +31,16 @@
       <span class="status-icon">
         @switch (effectiveStatus()) {
           @case ('VERIFIED') {
-            <svg lucideCheckCircle2 size="27"></svg>
+            <svg iconCheckboxCircle size="27"></svg>
           }
           @case ('PENDING') {
-            <svg lucideClock3 size="27"></svg>
+            <svg iconTime size="27"></svg>
           }
           @case ('REJECTED') {
-            <svg lucideXCircle size="27"></svg>
+            <svg iconCloseCircle size="27"></svg>
           }
           @default {
-            <svg lucideIdCard size="27"></svg>
+            <svg iconIdCard size="27"></svg>
           }
         }
       </span>
@@ -55,7 +55,7 @@
       <li [class.active]="progressStep() >= 1" [class.current]="progressStep() === 1">
         <span>
           @if (progressStep() > 1) {
-            <svg lucideCheck size="16"></svg>
+            <svg iconCheck size="16"></svg>
           } @else {
             1
           }
@@ -65,7 +65,7 @@
       <li [class.active]="progressStep() >= 2" [class.current]="progressStep() === 2">
         <span>
           @if (progressStep() > 2) {
-            <svg lucideCheck size="16"></svg>
+            <svg iconCheck size="16"></svg>
           } @else {
             2
           }
@@ -147,15 +147,18 @@
             (dragleave)="onDragLeave($event)"
             (drop)="onDrop($event)"
           >
+            <!-- The visible "pilih" button opens this; keep the hidden input out of the tab order. -->
             <input
               #documentInput
+              tabindex="-1"
+              aria-hidden="true"
               type="file"
               accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
               (change)="onFileInput($event)"
             />
 
             @if (selectedFile(); as file) {
-              <span class="file-icon"><svg lucideFileCheck2 size="24"></svg></span>
+              <span class="file-icon"><svg iconFileText size="24"></svg></span>
               <div class="file-copy">
                 <strong>{{ file.name }}</strong>
                 <small>{{ formatBytes(file.size) }} · Siap diunggah</small>
@@ -166,10 +169,10 @@
                 title="Hapus dokumen terpilih"
                 (click)="clearSelectedFile()"
               >
-                <svg lucideX size="18"></svg>
+                <svg iconClose size="18"></svg>
               </button>
             } @else {
-              <span class="upload-icon"><svg lucideUploadCloud size="28"></svg></span>
+              <span class="upload-icon"><svg iconUploadCloud2 size="28"></svg></span>
               <div class="file-copy">
                 <strong>Tarik dokumen ke area ini</strong>
                 <small>atau pilih dari perangkat</small>
@@ -182,11 +185,11 @@
 
           <div class="form-actions">
             <span>
-              <svg lucideShieldCheck size="17"></svg>
+              <svg iconShieldCheck size="17"></svg>
               Dokumen hanya dapat diakses pemilik akun dan Admin.
             </span>
             <button type="submit" class="primary-action" [disabled]="submitting()">
-              <svg lucideSend size="17"></svg>
+              <svg iconSendPlane size="17"></svg>
               {{ submitting() ? 'Mengirim...' : 'Kirim pengajuan' }}
             </button>
           </div>
@@ -195,11 +198,11 @@
         <aside class="document-checklist">
           <h3>Pastikan data terbaca jelas</h3>
           <ul>
-            <li><svg lucideCheck size="16"></svg><span>Nama dan nomor sesuai data akun</span></li>
-            <li><svg lucideCheck size="16"></svg><span>Dokumen masih berlaku</span></li>
-            <li><svg lucideCheck size="16"></svg><span>Tidak terpotong atau buram</span></li>
+            <li><svg iconCheck size="16"></svg><span>Nama dan nomor sesuai data akun</span></li>
+            <li><svg iconCheck size="16"></svg><span>Dokumen masih berlaku</span></li>
+            <li><svg iconCheck size="16"></svg><span>Tidak terpotong atau buram</span></li>
             @if (isSeller()) {
-              <li><svg lucideCheck size="16"></svg><span>Nama badan usaha konsisten</span></li>
+              <li><svg iconCheck size="16"></svg><span>Nama badan usaha konsisten</span></li>
             }
           </ul>
         </aside>
@@ -207,7 +210,7 @@
     </section>
   } @else if (effectiveStatus() === 'PENDING') {
     <section class="state-message pending">
-      <span><svg lucideClock3 size="25"></svg></span>
+      <span><svg iconTime size="25"></svg></span>
       <div>
         <h2>Dokumen sedang diperiksa</h2>
         <p>Keputusan dan catatan reviewer akan muncul pada riwayat verifikasi.</p>
@@ -226,25 +229,22 @@
     </div>
 
     @if (loading()) {
-      <div class="loading-state">
-        <span></span>
-        <p>Memuat riwayat verifikasi...</p>
-      </div>
+      <div class="page-loading"><app-spinner size="large" label="Memuat riwayat verifikasi" /></div>
     } @else if (historyLoadFailed()) {
       <div class="history-recovery" role="status">
-        <svg lucideAlertCircle size="27"></svg>
+        <svg iconErrorWarning size="27"></svg>
         <div>
           <h3>Riwayat belum dapat dimuat</h3>
           <p>Periksa koneksi sistem, lalu coba memuat ulang riwayat pengajuan.</p>
         </div>
         <button type="button" (click)="load()">
-          <svg lucideRefreshCw size="16"></svg>
+          <svg iconRefresh size="16"></svg>
           Coba lagi
         </button>
       </div>
     } @else if (requests().length === 0) {
       <div class="empty-state">
-        <svg lucideFileText size="27"></svg>
+        <svg iconFileText size="27"></svg>
         <div>
           <h3>Belum ada pengajuan</h3>
           <p>Riwayat dokumen dan keputusan reviewer akan tersimpan di sini.</p>
@@ -256,7 +256,7 @@
           <article class="request-item" [attr.data-status]="request.status">
             <header>
               <div class="request-title">
-                <span><svg lucideFileText size="20"></svg></span>
+                <span><svg iconFileText size="20"></svg></span>
                 <div>
                   <strong>{{ documentTypeLabel(request.documentType) }}</strong>
                   <small>{{ request.createdAt | date: 'dd MMMM yyyy, HH:mm' }}</small>
@@ -317,7 +317,7 @@
                 [disabled]="downloadBusyId() === request.id"
                 (click)="downloadDocument(request)"
               >
-                <svg lucideDownload size="16"></svg>
+                <svg iconDownload2 size="16"></svg>
                 {{ downloadBusyId() === request.id ? 'Menyiapkan...' : 'Unduh dokumen' }}
               </button>
             </footer>

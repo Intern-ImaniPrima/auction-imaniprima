@@ -1,11 +1,11 @@
 import { Component, Input, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { LucideBadgeCheck, LucideMessageCircle } from '@lucide/angular';
+import { AppIcon } from '../icon/icon';
 import { SessionService } from '../../core/session.service';
 
 @Component({
   selector: 'app-member-actions',
-  imports: [RouterLink, LucideBadgeCheck, LucideMessageCircle],
+  imports: [RouterLink, AppIcon],
   template: `
     @if (memberId) {
       <div class="member-actions" [class.compact]="compact">
@@ -19,7 +19,7 @@ import { SessionService } from '../../core/session.service';
               <small>
                 Lihat profil
                 @if (verified) {
-                  <span class="verified"><svg lucideBadgeCheck size="13"></svg>Terverifikasi</span>
+                  <span class="verified"><svg iconVerifiedBadge size="13"></svg>Terverifikasi</span>
                 }
               </small>
             </span>
@@ -30,7 +30,7 @@ import { SessionService } from '../../core/session.service';
             class="chat-link"
             routerLink="/chat"
             [queryParams]="{ member: memberId, listing: listingId }"
-            ><svg lucideMessageCircle size="16"></svg>Chat</a
+            ><svg iconChat3 size="16"></svg>Chat</a
           >
         }
       </div>

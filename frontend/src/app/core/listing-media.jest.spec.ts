@@ -104,6 +104,18 @@ describe('listingImageUrl', () => {
     );
   });
 
+  it('uses the 480px copy of a static catalogue photo only where one was generated', () => {
+    expect(
+      listingThumbnailUrl({ metadata: { imageUrl: '/images/marketplace/courier-service.jpg' } }),
+    ).toBe('/images/marketplace/thumbs/courier-service.jpg');
+    expect(
+      listingImageUrl({ metadata: { imageUrl: '/images/marketplace/courier-service.jpg' } }),
+    ).toBe('/images/marketplace/courier-service.jpg');
+    expect(
+      listingThumbnailUrl({ metadata: { imageUrl: '/images/marketplace/not-generated.jpg' } }),
+    ).toBe('/images/marketplace/not-generated.jpg');
+  });
+
   it('rejects unsafe, malformed, and missing image URLs', () => {
     expect(listingImageUrl({ metadata: { imageUrl: 'javascript:alert(1)' } })).toBeNull();
     expect(

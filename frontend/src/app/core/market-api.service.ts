@@ -2,14 +2,19 @@ import { Injectable, inject } from '@angular/core';
 import { EMPTY, Observable, expand, reduce, throwError } from 'rxjs';
 
 import {
+  AllocationPreview,
+  AllocationSelection,
   AssetType,
   Auction,
   AuctionStatus,
   AuctionType,
   Bid,
+  BidPriceBasis,
   BidStatus,
   Category,
+  OrderGroup,
   PageResult,
+  ReverseFulfillmentMode,
   ServiceRequest,
   ServiceRequestStatus,
 } from './models';
@@ -29,6 +34,7 @@ export interface CreateServiceRequestPayload {
   maxBudget?: number | null;
   quantity?: number;
   maxQuantity?: number | null;
+  fulfillmentMode?: ReverseFulfillmentMode;
   currency: string;
   status?: ServiceRequestStatus;
   requestedAttributeValues?: RequestedAttributePayload[];
@@ -56,7 +62,11 @@ export interface CreateAuctionPayload {
 export interface CreateBidPayload {
   auctionId: string;
   assetId?: string;
-  amount: number;
+  /** Package total; leave out for a PER_UNIT quote. */
+  amount?: number;
+  priceBasis?: BidPriceBasis;
+  /** Price of one unit for the whole schedule, only for PER_UNIT. */
+  unitOfferAmount?: number;
   quantity?: number;
   currency: string;
   notes?: string | null;
@@ -284,6 +294,27 @@ export class MarketApiService {
     if (filters.status && filters.status !== 'ALL') params.set('status', filters.status);
 
     return this.api.get<SellerBidHistoryPage>(`/bids/me?${params.toString()}`);
+  }
+
+  previewAllocation(
+    auctionId: string,
+    allocations: AllocationSelection[],
+  ): Observable<AllocationPreview> {
+    return this.api.post<AllocationPreview>(`/auctions/${auctionId}/allocation-preview`, {
+      allocations,
+    });
+  }
+
+  confirmAllocation(auctionId: string, allocations: AllocationSelection[]): Observable<OrderGroup> {
+    return this.api.post<OrderGroup>(`/auctions/${auctionId}/allocations`, { allocations });
+  }
+
+  getOrderGroup(id: string): Observable<OrderGroup> {
+    return this.api.get<OrderGroup>(`/order-groups/${id}`);
+  }
+
+  cancelOrderGroup(id: string, reason?: string): Observable<OrderGroup> {
+    return this.api.patch<OrderGroup>(`/order-groups/${id}/cancel`, reason ? { reason } : {});
   }
 
   createBid(payload: CreateBidPayload): Observable<Bid> {

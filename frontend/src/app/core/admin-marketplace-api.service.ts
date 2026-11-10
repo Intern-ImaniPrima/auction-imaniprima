@@ -28,6 +28,7 @@ export interface CategoryCreatePayload {
   slug?: string;
   description?: string | null;
   durationUnit: string;
+  trackingEnabled?: boolean;
 }
 
 export interface CategoryUpdatePayload {
@@ -35,6 +36,7 @@ export interface CategoryUpdatePayload {
   slug?: string;
   description?: string | null;
   durationUnit?: string;
+  trackingEnabled?: boolean;
   status?: CategoryStatus;
 }
 

@@ -205,7 +205,7 @@ async function mockListingWorkspace(page: Page): Promise<{
     await route.fulfill({ json: apiData(listing) });
   });
 
-  await page.route('**/api/v1/categories?*', (route) =>
+  await page.route(/\/api\/v1\/categories(\?.*)?$/, (route) =>
     route.fulfill({
       json: apiData({
         items: [categoryFixture()],
@@ -302,7 +302,7 @@ async function mockRejectedListingReview(page: Page): Promise<{ submissions: () 
   await page.route(`**/api/v1/assets/${LISTING_ID}`, (route) =>
     route.fulfill({ json: apiData(listing) }),
   );
-  await page.route('**/api/v1/categories?*', (route) =>
+  await page.route(/\/api\/v1\/categories(\?.*)?$/, (route) =>
     route.fulfill({
       json: apiData({
         items: [categoryFixture()],
@@ -356,7 +356,7 @@ test('seller edits a listing and manages its availability calendar', async ({ pa
   await expect(page.locator('.listing-media img')).toBeVisible();
   await expect(page.getByText('Kapasitas Dokumen Harian')).toBeVisible();
   await expect(page.getByText('40', { exact: true })).toBeVisible();
-  await expect(page.getByText('5/5')).toBeVisible();
+  await expect(page.getByText('5 dari 5 syarat terpenuhi')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-listing-overview.png'));
 
@@ -378,7 +378,7 @@ test('seller edits a listing and manages its availability calendar', async ({ pa
       'Foto ditambahkan. Listing kembali menjadi draft dan perlu dikirim untuk ditinjau.',
     ),
   ).toBeVisible();
-  await expect(page.getByText('2/8 unggahan')).toBeVisible();
+  await expect(page.getByText('2 dari 8 foto', { exact: false })).toBeVisible();
   expect(requests.mediaUploads).toEqual(['POST']);
 
   const secondPhoto = page.locator('figure.media-item').filter({ hasText: 'Foto 2' });
@@ -390,17 +390,22 @@ test('seller edits a listing and manages its availability calendar', async ({ pa
   await page.locator('figure.media-item').first().getByTitle('Hapus foto').click();
   await page.locator('figure.media-item').first().getByTitle('Konfirmasi hapus foto').click();
   await expect(page.getByText('Foto listing berhasil dihapus.')).toBeVisible();
-  await expect(page.getByText('1/8 unggahan')).toBeVisible();
+  await expect(page.getByText('1 dari 8 foto', { exact: false })).toBeVisible();
 
   await page.getByTitle('Hapus foto').click();
   await page.getByTitle('Konfirmasi hapus foto').click();
-  await expect(page.getByText('Belum ada foto unggahan')).toBeVisible();
+  await expect(page.locator('.media-empty')).toContainText('Belum ada foto');
   expect(requests.mediaRemovals).toEqual(['DELETE', 'DELETE']);
 
   await page.getByRole('button', { name: 'Edit listing' }).click();
   await page.getByLabel('Nama listing').fill('Kurir Dokumen Eksekutif Plus');
   await page.getByLabel('Area layanan', { exact: true }).fill('Jabodetabek dan Bandung');
   await expect(page.getByLabel('Kapasitas Dokumen Harian')).toHaveValue('40');
+  // An older listing has no base rate; saving must say why instead of failing silently.
+  await page.getByRole('button', { name: 'Simpan perubahan' }).click();
+  await expect(page.getByText('Isi tarif dasar minimal Rp1.')).toBeVisible();
+  expect(requests.listingUpdates).toHaveLength(0);
+  await page.getByLabel('Tarif dasar').fill('500000');
   await page.getByRole('button', { name: 'Simpan perubahan' }).click();
 
   await expect(
@@ -412,6 +417,7 @@ test('seller edits a listing and manages its availability calendar', async ({ pa
       name: 'Kurir Dokumen Eksekutif Plus',
       serviceArea: 'Jabodetabek dan Bandung',
       categoryId: CATEGORY_ID,
+      defaultPriceAmount: 500000,
     }),
   );
 
@@ -456,7 +462,7 @@ test('seller edits a listing and manages its availability calendar', async ({ pa
   await dialog.getByLabel('Tarif per hari').fill('525000');
   await dialog.getByLabel('Catatan').fill('Armada pagi dan petugas cadangan tersedia.');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
-  await expect(dialog.getByText('Rp525.000', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Rp525.000 / hari', { exact: true })).toBeVisible();
   await expect(saveButton).toBeEnabled();
   await saveButton.click();
 
@@ -486,7 +492,7 @@ test('seller completes draft setup and resumes saved progress', async ({ page },
   await page.route(`**/api/v1/assets/${LISTING_ID}`, (route) =>
     route.fulfill({ json: apiData(listing) }),
   );
-  await page.route('**/api/v1/categories?*', (route) =>
+  await page.route(/\/api\/v1\/categories(\?.*)?$/, (route) =>
     route.fulfill({
       json: apiData({
         items: [categoryFixture()],

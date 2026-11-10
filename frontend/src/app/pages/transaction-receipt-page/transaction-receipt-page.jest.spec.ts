@@ -182,4 +182,39 @@ describe('TransactionReceiptPage', () => {
     });
     expect(fixture.componentInstance.serviceSchedule()?.duration).toBe('3 jam 30 menit');
   });
+  it.each(['DIRECT_RENTAL', 'REVERSE_AUCTION'] as const)(
+    'separates frozen rent and deposit from total paid for %s',
+    (orderType) => {
+      const frozen: PaymentReceipt = {
+        ...receipt,
+        payment: { ...receipt.payment, amount: 300000 },
+        transaction: {
+          ...receipt.transaction,
+          orderType,
+          pricing: {
+            basis: orderType === 'DIRECT_RENTAL' ? 'DURATION_RATE' : 'FIXED_OFFER',
+            totalAmount: 300000,
+            rentAmount: 250000,
+            depositAmount: 50000,
+            bookingStartAt: '2026-10-20T02:00:00Z',
+            bookingEndAt: '2026-10-20T05:00:00Z',
+            unitPriceAmount: null,
+            durationUnit: null,
+            billableUnits: null,
+          },
+        },
+      };
+      const before = JSON.stringify(frozen);
+      fixture.componentInstance.receipt.set(frozen);
+      fixture.detectChanges();
+      const text = fixture.nativeElement.textContent;
+      expect(text).toContain('Rp250.000');
+      expect(text).toContain('Deposit simulasi');
+      expect(text).toContain('Rp50.000');
+      expect(text).toContain('Total dibayar');
+      expect(text).toContain('Rp300.000');
+      expect(text).not.toContain('Total penawaran disepakati');
+      expect(JSON.stringify(frozen)).toBe(before);
+    },
+  );
 });

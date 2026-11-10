@@ -1,8 +1,9 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, tap } from 'rxjs';
 
-import { FulfillmentEvidence, Order, PageResult, RentalOrder } from './models';
+import { FulfillmentEvidence, Order, OrderChangeRequest, PageResult, RentalOrder } from './models';
 import { ApiClientService } from './api-client.service';
+import { FinanceApiService } from './finance-api.service';
 
 export type OrderWorkspaceStatus =
   'ALL' | 'ACTION_REQUIRED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
@@ -39,6 +40,7 @@ export interface OrderWorkspacePage extends PageResult<OrderWorkspaceItem> {
 })
 export class OperationsApiService {
   private readonly api = inject(ApiClientService);
+  private readonly finance = inject(FinanceApiService);
 
   listMyOrders(): Observable<PageResult<Order>> {
     return this.api.get<PageResult<Order>>('/orders/me?limit=50');
@@ -62,12 +64,48 @@ export class OperationsApiService {
     return this.api.get<OrderWorkspacePage>(`/orders/me/workspace?${params.toString()}`);
   }
 
+  listOrderChanges(id: string): Observable<{ order: Order; items: OrderChangeRequest[] }> {
+    return this.api.get<{ order: Order; items: OrderChangeRequest[] }>(
+      `/orders/${id}/change-requests`,
+    );
+  }
+
+  proposeOrderChange(
+    id: string,
+    payload: { startAt: string; endAt: string; amount?: number; note?: string },
+  ): Observable<OrderChangeRequest> {
+    return this.api.post<OrderChangeRequest>(`/orders/${id}/change-requests`, payload);
+  }
+
+  answerOrderChange(
+    id: string,
+    requestId: string,
+    action: 'accept' | 'reject' | 'withdraw',
+    note?: string,
+  ): Observable<OrderChangeRequest> {
+    return this.api
+      .patch<OrderChangeRequest>(
+        `/orders/${id}/change-requests/${requestId}/${action}`,
+        note ? { note } : {},
+      )
+      .pipe(
+        // The Buyer may be the one accepting a dearer or cheaper package; the answer notice goes
+        // to the proposer, so refresh the balance here as the rental change does.
+        tap(() => {
+          if (action === 'accept') this.finance.invalidateWallet();
+        }),
+      );
+  }
+
   getOrder(id: string): Observable<Order> {
     return this.api.get<Order>(`/orders/${id}`);
   }
 
-  acknowledgeOrder(id: string, note = ''): Observable<Order> {
-    return this.api.patch<Order>(`/orders/${id}/acknowledge`, { note });
+  acknowledgeOrder(id: string, note = '', trackingUnitIds?: string[]): Observable<Order> {
+    return this.api.patch<Order>(`/orders/${id}/acknowledge`, {
+      note,
+      ...(trackingUnitIds ? { trackingUnitIds } : {}),
+    });
   }
 
   cancelOrder(id: string, reason?: string): Observable<Order> {

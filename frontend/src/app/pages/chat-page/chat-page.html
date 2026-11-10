@@ -13,7 +13,7 @@
   <div class="chat-workspace">
     <aside class="inbox" aria-label="Percakapan">
       <form class="search" (submit)="search($event)">
-        <svg lucideSearch size="18" aria-hidden="true"></svg>
+        <svg iconSearch size="18" aria-hidden="true"></svg>
         <input
           type="search"
           aria-label="Cari percakapan"
@@ -59,16 +59,16 @@
               <div class="conversation-name">
                 <strong>{{ item.member.name }}</strong>
                 @if (item.member.verified) {
-                  <svg lucideBadgeCheck size="14" aria-label="Terverifikasi"></svg>
+                  <svg iconVerifiedBadge size="14" aria-label="Terverifikasi"></svg>
                 }
                 <small class="role">{{ item.member.role === 'VENDOR' ? 'Seller' : 'Buyer' }}</small>
               </div>
               <p>
                 @if (isMine(item.lastMessage)) {
                   @if (item.lastMessage?.readAt) {
-                    <svg lucideCheckCheck size="14" class="tick read" aria-label="Dibaca"></svg>
+                    <svg iconCheckDouble size="14" class="tick read" aria-label="Dibaca"></svg>
                   } @else {
-                    <svg lucideCheck size="14" class="tick" aria-label="Terkirim"></svg>
+                    <svg iconCheck size="14" class="tick" aria-label="Terkirim"></svg>
                   }
                   <span class="you">Anda:</span>
                 }
@@ -89,7 +89,7 @@
           </a>
         } @empty {
           <div class="empty-inbox">
-            <svg lucideMessageCircle size="30"></svg>
+            <svg iconChat3 size="30"></svg>
             <p>
               {{ inboxFilter() === 'UNREAD' ? 'Semua pesan sudah dibaca' : 'Belum ada percakapan' }}
             </p>
@@ -109,14 +109,14 @@
             (click)="page(listPage() - 1)"
             [disabled]="listPage() <= 1"
           >
-            <svg lucideArrowLeft size="16"></svg></button
+            <svg iconArrowLeft size="16"></svg></button
           ><span>{{ listPage() }} / {{ listPages() }}</span
           ><button
             aria-label="Selanjutnya"
             (click)="page(listPage() + 1)"
             [disabled]="listPage() >= listPages()"
           >
-            <svg lucideChevronRight size="16"></svg>
+            <svg iconArrowRightS size="16"></svg>
           </button>
         </nav>
       }
@@ -125,7 +125,7 @@
       @if (conversation(); as conversation) {
         <header class="thread-heading">
           <a routerLink="/chat" class="back" aria-label="Kembali ke daftar chat"
-            ><svg lucideArrowLeft size="20"></svg></a
+            ><svg iconArrowLeft size="20"></svg></a
           ><span class="avatar" [attr.data-role]="conversation.member.role">{{
             initials(conversation.member.name)
           }}</span
@@ -133,7 +133,7 @@
             ><strong
               >{{ conversation.member.name }}
               @if (conversation.member.verified) {
-                <svg lucideBadgeCheck size="15" aria-label="Terverifikasi"></svg>
+                <svg iconVerifiedBadge size="15" aria-label="Terverifikasi"></svg>
               }</strong
             ><small
               >{{ conversation.member.role === 'VENDOR' ? 'Seller' : 'Buyer' }} · Bergabung
@@ -147,7 +147,7 @@
             [title]="conversation.blockedByMe ? 'Buka blokir' : 'Blokir percakapan'"
             [attr.aria-label]="conversation.blockedByMe ? 'Buka blokir' : 'Blokir percakapan'"
           >
-            <svg lucideShieldBan size="18"></svg>
+            <svg iconShieldCross size="18"></svg>
             <span>{{ conversation.blockedByMe ? 'Buka blokir' : 'Blokir' }}</span>
           </button>
         </header>
@@ -159,9 +159,22 @@
           (scroll)="feedScrolled()"
         >
           @if (nextBefore()) {
-            <button class="older" (click)="older()" [disabled]="olderLoading()">
-              {{ olderLoading() ? 'Memuat...' : 'Muat pesan sebelumnya' }}
-            </button>
+            <div class="older">
+              @if (olderLoading()) {
+                <app-spinner label="Memuat pesan sebelumnya" />
+              } @else if (olderFailed() || !infiniteScrollSupported) {
+                <button type="button" (click)="older()">
+                  {{ olderFailed() ? 'Coba lagi' : 'Muat pesan sebelumnya' }}
+                </button>
+              }
+              <span
+                class="older-sentinel"
+                appInfiniteScroll
+                rootMargin="0px"
+                [paused]="olderLoading() || olderFailed()"
+                (reached)="older()"
+              ></span>
+            </div>
           }
           @for (item of timeline(); track item.key) {
             @switch (item.kind) {
@@ -188,7 +201,7 @@
                             <img [src]="image" alt="" (load)="keepLatestInView()" />
                           } @else {
                             <span class="listing-thumb"
-                              ><svg lucideImageOff size="18" aria-hidden="true"></svg
+                              ><svg iconImageCircle size="18" aria-hidden="true"></svg
                             ></span>
                           }
                           <span class="listing-copy">
@@ -203,7 +216,7 @@
                               >
                             }
                           </span>
-                          <svg lucideChevronRight size="16" aria-hidden="true"></svg>
+                          <svg iconArrowRightS size="16" aria-hidden="true"></svg>
                         </a>
                       }
                       <p>{{ item.message.body }}</p>
@@ -214,13 +227,13 @@
                         @if (item.mine) {
                           @if (item.message.readAt) {
                             <svg
-                              lucideCheckCheck
+                              iconCheckDouble
                               size="15"
                               class="tick read"
                               aria-label="Dibaca"
                             ></svg>
                           } @else {
-                            <svg lucideCheck size="15" class="tick" aria-label="Terkirim"></svg>
+                            <svg iconCheck size="15" class="tick" aria-label="Terkirim"></svg>
                           }
                         }
                       </span>
@@ -241,7 +254,7 @@
         </div>
         @if (newBelow()) {
           <button type="button" class="new-below" (click)="jumpToLatest()">
-            Pesan baru <svg lucideArrowDown size="16"></svg>
+            Pesan baru <svg iconArrowDown size="16"></svg>
           </button>
         }
         @if (conversation.blocked || !conversation.available) {
@@ -260,7 +273,7 @@
                   <img [src]="image" alt="" />
                 } @else {
                   <span class="listing-thumb"
-                    ><svg lucideImageOff size="16" aria-hidden="true"></svg
+                    ><svg iconImageCircle size="16" aria-hidden="true"></svg
                   ></span>
                 }
                 <span class="listing-copy">
@@ -279,7 +292,7 @@
                   title="Lepas listing"
                   (click)="listingId.set(null)"
                 >
-                  <svg lucideX size="16"></svg>
+                  <svg iconClose size="16"></svg>
                 </button>
               </div>
             }
@@ -306,7 +319,7 @@
                 aria-label="Kirim pesan"
                 title="Kirim pesan"
               >
-                <svg lucideSend size="19"></svg>
+                <svg iconSendPlane size="19"></svg>
               </button>
             </div>
             <small class="compose-hint">
@@ -319,8 +332,12 @@
         }
       } @else {
         <div class="empty-thread" role="status">
-          <svg lucideMessageCircle size="44"></svg>
-          <h2>{{ loading() ? 'Memuat percakapan...' : 'Pilih percakapan' }}</h2>
+          <svg iconChat3 size="44"></svg>
+          @if (loading()) {
+            <app-spinner size="large" label="Memuat percakapan" />
+          } @else {
+            <h2>Pilih percakapan</h2>
+          }
           @if (!loading()) {
             <p>
               Tanyakan jadwal, jumlah unit, atau detail layanan langsung ke

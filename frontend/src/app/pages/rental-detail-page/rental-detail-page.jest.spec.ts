@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { signal } from '@angular/core';
+import { ElementRef, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
@@ -133,6 +133,36 @@ describe('RentalDetailPage', () => {
 
   afterEach(() => {
     TestBed.resetTestingModule();
+  });
+
+  it('shows the booking bar on desktop only while the main button is off screen', () => {
+    let report: (entries: { isIntersecting: boolean }[]) => void = () => undefined;
+    const original = (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
+      constructor(callback: typeof report) {
+        report = callback;
+      }
+      observe(): void {}
+      disconnect(): void {}
+    };
+    try {
+      const button = fixture.nativeElement.querySelector('.submit-button') as HTMLElement;
+      component.submitButton = new ElementRef(button);
+      const bar = () => fixture.nativeElement.querySelector('.mobile-booking-bar') as HTMLElement;
+      fixture.detectChanges();
+      expect(component.bookingEstimate()).not.toBeNull();
+      expect(bar().classList).not.toContain('desktop-visible');
+
+      report([{ isIntersecting: false }]);
+      fixture.detectChanges();
+      expect(bar().classList).toContain('desktop-visible');
+
+      report([{ isIntersecting: true }]);
+      fixture.detectChanges();
+      expect(bar().classList).not.toContain('desktop-visible');
+    } finally {
+      (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = original;
+    }
   });
 
   it('sorts uploaded media and opens the selected gallery image', () => {
@@ -336,9 +366,9 @@ describe('RentalDetailPage', () => {
       expect(component.error()).toContain('Pesanan sudah dibuat');
       expect(component.error()).not.toContain('private-route-details');
       fixture.detectChanges();
-      expect(
-        fixture.nativeElement.querySelector('[aria-label="Lanjutkan pemesanan"]').textContent,
-      ).toContain('Lanjutkan ke checkout');
+      expect(fixture.nativeElement.querySelector('button.submit-button').textContent).toContain(
+        'Lanjutkan ke checkout',
+      );
       (router.navigate as jest.MockedFunction<typeof router.navigate>).mockResolvedValue(true);
       component.createBooking();
       await Promise.resolve();
@@ -359,13 +389,31 @@ describe('RentalDetailPage', () => {
 
     component.selectSlot(preciseSlot.id);
 
+    expect(component.bookingMin()).toBe(toDatetimeLocalValue('2099-08-10T02:08:00.000Z'));
+    // The form opens at the next whole hour rather than the first free minute.
     expect(component.form.controls.startAt.value).toBe(
-      toDatetimeLocalValue('2099-08-10T02:08:00.000Z'),
+      toDatetimeLocalValue('2099-08-10T03:00:00.000Z'),
     );
     expect(component.form.controls.endAt.value).toBe(
-      toDatetimeLocalValue('2099-08-10T03:08:00.000Z'),
+      toDatetimeLocalValue('2099-08-10T04:00:00.000Z'),
     );
     expect(component.bookingEstimate()).not.toBeNull();
+  });
+
+  it('suggests 08.00 WIB instead of a night-time start for a window without operating hours', () => {
+    const overnight: Availability = {
+      ...SLOT,
+      id: 'slot-from-night',
+      startAt: '2099-08-09T18:13:00.000Z',
+      endAt: '2099-08-12T18:13:00.000Z',
+      operatingHours: null,
+    };
+    component.slots.set([overnight]);
+
+    component.selectSlot(overnight.id);
+
+    expect(component.bookingMin()).toBe(toDatetimeLocalValue('2099-08-09T18:13:00.000Z'));
+    expect(component.form.controls.startAt.value).toBe('2099-08-10T08:00');
   });
 
   it('keeps a short future window bookable and restricts hour/minute choices to its real boundaries', () => {
@@ -393,9 +441,7 @@ describe('RentalDetailPage', () => {
       'telah berakhir',
     );
     expect(fixture.nativeElement.querySelector('app-date-time-field')).toBeNull();
-    expect(fixture.nativeElement.querySelector('[aria-label="Lanjutkan pemesanan"]').disabled).toBe(
-      true,
-    );
+    expect(fixture.nativeElement.querySelector('button.submit-button').disabled).toBe(true);
     component.createBooking();
     expect(rentalApi.create).not.toHaveBeenCalled();
   });

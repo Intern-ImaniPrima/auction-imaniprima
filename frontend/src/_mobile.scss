@@ -31,7 +31,7 @@
     .buyer-shell
       .buyer-content
       :is(.page-title, .requests-header h1, .orders-header h1, .order-header h1) {
-      font-size: var(--text-2xl);
+      font-size: var(--text-3xl);
       line-height: 1.3;
     }
     .app-shell .content :is(.page-kicker, .eyebrow),

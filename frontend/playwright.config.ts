@@ -4,7 +4,10 @@ export default defineConfig({
   testDir: './e2e',
   // Live-write scenarios require their dedicated database and storage configurations.
   testIgnore: [
+    '**/pre-handover-live.spec.ts',
+    '**/rental-amendment-live.spec.ts',
     '**/demo-catalog-live.spec.ts',
+    '**/curated-*.spec.ts',
     '**/exploratory-readonly-live.spec.ts',
     '**/reverse-receipt-live.spec.ts',
     '**/reverse-inventory-live.spec.ts',

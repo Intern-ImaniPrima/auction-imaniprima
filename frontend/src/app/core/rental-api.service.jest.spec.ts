@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { firstValueFrom, of, throwError } from 'rxjs';
 
 import { ApiClientService } from './api-client.service';
+import { FinanceApiService } from './finance-api.service';
+import { RentalChangeRequest } from './models';
 import {
   CatalogAttributeFilter,
   CreateRentalPayload,
@@ -110,6 +112,20 @@ describe('RentalApiService', () => {
     expect(api.patch).toHaveBeenCalledWith('/rentals/rental-1/acknowledge', {
       note: 'Alat siap di lokasi.',
     });
+  });
+
+  it('invalidates wallet state only after an accepted schedule change succeeds', async () => {
+    const finance = TestBed.inject(FinanceApiService);
+    api.patch.mockReturnValue(of({ id: 'change-1' } as RentalChangeRequest));
+    await firstValueFrom(service.answerChange('rental-1', 'change-1', 'reject'));
+    expect(finance.walletRevision()).toBe(0);
+    await firstValueFrom(service.answerChange('rental-1', 'change-1', 'accept'));
+    expect(finance.walletRevision()).toBe(1);
+    api.patch.mockReturnValue(throwError(() => new Error('Insufficient balance')));
+    await expect(
+      firstValueFrom(service.answerChange('rental-1', 'change-1', 'accept')),
+    ).rejects.toThrow();
+    expect(finance.walletRevision()).toBe(1);
   });
 
   it('serializes category and dynamic attribute filters for the rental catalog', () => {

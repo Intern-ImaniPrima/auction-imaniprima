@@ -401,7 +401,7 @@ h2 {
 .pay-button:disabled,
 .modal-actions button:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  opacity: var(--opacity-disabled);
 }
 
 .checkout-help {
@@ -427,7 +427,7 @@ h2 {
   place-items: center;
   overflow-y: auto;
   padding: var(--space-6);
-  background: rgb(10 20 18 / 46%);
+  background: var(--color-scrim);
 }
 
 .wallet-modal,

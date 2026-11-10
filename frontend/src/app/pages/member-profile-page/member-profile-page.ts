@@ -2,24 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import {
-  LucideBadgeCheck,
-  LucideBell,
-  LucideBoxes,
-  LucideCalendarDays,
-  LucideChevronLeft,
-  LucideChevronRight,
-  LucideClipboardList,
-  LucideGavel,
-  LucideLayoutGrid,
-  LucideLock,
-  LucideMailCheck,
-  LucideMessageCircle,
-  LucideSearch,
-  LucideShieldCheck,
-  LucideStore,
-  LucideWalletCards,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { Subject, catchError, map, of, switchMap } from 'rxjs';
 import { MemberApiService, MemberProfile } from '../../core/member-api.service';
 import { SessionService } from '../../core/session.service';
@@ -100,28 +83,7 @@ const SHARED_MENU: AccountMenuItem[] = [
 
 @Component({
   selector: 'app-member-profile-page',
-  imports: [
-    MoneyPipe,
-    DatePipe,
-    RouterLink,
-    MemberActions,
-    LucideBadgeCheck,
-    LucideBell,
-    LucideBoxes,
-    LucideCalendarDays,
-    LucideChevronLeft,
-    LucideChevronRight,
-    LucideClipboardList,
-    LucideGavel,
-    LucideLayoutGrid,
-    LucideLock,
-    LucideMailCheck,
-    LucideMessageCircle,
-    LucideSearch,
-    LucideShieldCheck,
-    LucideStore,
-    LucideWalletCards,
-  ],
+  imports: [MoneyPipe, DatePipe, RouterLink, MemberActions, AppIcon],
   templateUrl: './member-profile-page.html',
   styleUrl: './member-profile-page.scss',
 })

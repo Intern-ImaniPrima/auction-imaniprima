@@ -10,6 +10,8 @@ import {
   Availability,
   AvailabilityStatus,
   Category,
+  ListingLocationMode,
+  MapPoint,
   PageResult,
   OperatingHours,
 } from './models';
@@ -34,7 +36,14 @@ export interface CreateListingPayload {
   assetType: AssetType;
   baseLocation: string;
   address?: RegionAddress;
+  /** Omitted on create means FIXED; omitted on update keeps the current mode. */
+  locationMode?: ListingLocationMode;
+  trackingMode?: import('./models').ListingTrackingMode;
+  /** null removes the pin; omitted on update keeps it. */
+  mapPoint?: MapPoint | null;
   defaultPriceAmount?: number;
+  // Simulated deposit per unit; 0 removes it.
+  depositAmount?: number;
   serviceArea?: string;
   capacityValue?: number;
   capacityUnit?: string;

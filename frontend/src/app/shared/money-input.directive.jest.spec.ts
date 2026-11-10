@@ -21,7 +21,9 @@ describe('MoneyInputDirective', () => {
     host = fixture.componentInstance;
     input = fixture.nativeElement.querySelector('input');
   });
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
 
   it('shows the stored amount with thousand separators in a text field', () => {
     expect(input.type).toBe('text');

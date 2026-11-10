@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { emptyCatalog } from './helpers/catalog-fixture';
 
 for (const role of ['BUYER', 'VENDOR', 'ADMIN']) {
   test(`${role}: reaches all 61 notifications, filters old unread items and marks them read`, async ({
@@ -61,7 +62,10 @@ for (const role of ['BUYER', 'VENDOR', 'ADMIN']) {
         const updatedCount = notifications.filter((item) => !item.readAt).length;
         notifications.forEach((item) => (item.readAt ||= '2026-10-19T04:00:00Z'));
         data = { updatedCount, readAt: '2026-10-19T04:00:00Z' };
-      } else {
+      } else if (path === '/categories')
+        data = { items: [], meta: { page: 1, limit: 50, total: 0, totalPages: 0 } };
+      else if (path === '/rentals/catalog') data = emptyCatalog();
+      else {
         throw new Error(`Unexpected notification fixture request ${path}`);
       }
       await route.fulfill({ json: { success: true, message: 'Fixture', data } });

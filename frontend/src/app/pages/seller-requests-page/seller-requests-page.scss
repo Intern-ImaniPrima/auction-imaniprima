@@ -42,7 +42,7 @@
 .primary-action:disabled,
 .bid-actions button:disabled {
   cursor: wait;
-  opacity: 0.58;
+  opacity: var(--opacity-disabled);
 }
 
 .back-link {
@@ -97,13 +97,9 @@
 }
 
 .request-tabs {
-  min-height: 56px;
   display: flex;
-  gap: 4px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: 6px;
-  background: var(--color-surface);
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .request-tabs button {
@@ -112,19 +108,24 @@
   align-items: center;
   gap: 9px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   padding: 0 18px;
-  color: var(--color-text-secondary);
-  background: transparent;
+  color: var(--color-text);
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   cursor: pointer;
 }
 
 .request-tabs button.active {
-  border-bottom-color: transparent;
-  color: var(--color-brand-text);
-  background: var(--color-brand-soft);
+  color: var(--color-surface);
+  background: var(--color-text);
+  box-shadow: none;
+}
+
+.request-tabs button.active > span {
+  color: var(--color-text);
 }
 
 .request-tabs button > span,
@@ -206,7 +207,7 @@
 
 .request-search:focus-within {
   border-color: var(--color-brand);
-  box-shadow: 0 0 0 3px rgb(255 168 9 / 18%);
+  box-shadow: var(--focus-ring);
 }
 
 .request-search input {
@@ -226,13 +227,12 @@
   padding: 0 36px 0 13px;
   color: var(--color-text-secondary);
   background: var(--color-surface);
-  font-size: var(--text-xs);
+  font-size: var(--text-base);
   font-weight: var(--weight-semibold);
 }
 
 .opportunity-filters {
   display: inline-flex;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   overflow: hidden;
   background: var(--color-surface);
@@ -261,8 +261,28 @@
   color: var(--color-brand-text);
   background: var(--color-brand-soft);
 }
+.empty-action {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  margin-top: var(--space-2);
+  border-radius: var(--radius-md);
+  padding: 0 var(--space-4);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-text);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
 
-.workspace-loading,
+.empty-action:hover {
+  background: var(--color-highlight);
+}
+
+.empty-action:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
 .empty-state {
   min-height: 240px;
   display: grid;
@@ -274,16 +294,6 @@
   color: var(--color-text-secondary);
   background: var(--color-page);
   text-align: center;
-}
-
-.loading-line {
-  width: min(340px, 80%);
-  height: 12px;
-  background: var(--color-brand-soft);
-}
-
-.loading-line.short {
-  width: min(220px, 55%);
 }
 
 .empty-icon {
@@ -385,42 +395,6 @@
   gap: 14px;
 }
 
-.opportunity-pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding-top: 18px;
-  border-top: 1px solid var(--color-border);
-}
-
-.opportunity-pagination p {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-}
-
-.opportunity-pagination button {
-  min-height: 44px;
-  border: 1px solid var(--color-brand);
-  border-radius: var(--radius-sm);
-  padding: 0 18px;
-  color: var(--color-brand-text);
-  background: var(--color-surface);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-}
-
-.opportunity-pagination button:hover:not(:disabled) {
-  background: var(--color-brand-soft);
-}
-
-.opportunity-pagination button:disabled {
-  cursor: wait;
-  opacity: 0.58;
-}
-
 .opportunity-card {
   min-width: 0;
   min-height: 204px;
@@ -432,7 +406,6 @@
     minmax(205px, 0.62fr)
     minmax(220px, 0.65fr);
   grid-template-rows: auto auto auto minmax(44px, 1fr);
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   overflow: hidden;
   background: var(--color-surface);
@@ -718,13 +691,23 @@
   gap: var(--space-2);
 }
 
+// Heading, facts and the decision rule share one card, like the content below them.
+.request-summary {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
 .request-facts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-4) var(--space-6);
   margin: 0;
-  border-block: 1px solid var(--color-border);
-  padding: var(--space-5) 0;
+  border-top: 1px solid var(--color-border);
+  padding: var(--space-5) 0 0;
 }
 
 .request-facts > div {
@@ -753,9 +736,20 @@
 }
 
 .decision-note {
-  margin: calc(var(--space-2) * -1) 0 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
   color: var(--color-text-secondary);
+  background: var(--color-surface-muted);
   font-size: var(--text-sm);
+}
+
+.decision-note svg {
+  flex: 0 0 auto;
+  color: var(--color-brand-text);
 }
 
 .detail-layout {
@@ -769,7 +763,6 @@
 .match-panel,
 .own-bid-panel {
   min-width: 0;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
 }
@@ -987,7 +980,6 @@
   min-height: 76px;
   align-items: center;
   padding: 16px 20px;
-  border-bottom: 1px solid var(--color-border);
 }
 
 .bid-history h2 {
@@ -998,43 +990,6 @@
   color: var(--color-brand-text);
   font-size: var(--text-md);
   font-weight: var(--weight-bold);
-}
-
-.bid-pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  border-top: 1px solid var(--color-border);
-  padding: 16px 20px;
-  background: var(--color-page);
-}
-
-.bid-pagination p {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-}
-
-.bid-pagination button {
-  min-height: 40px;
-  border: 1px solid var(--color-brand);
-  border-radius: var(--radius-sm);
-  padding: 0 16px;
-  color: var(--color-brand-text);
-  background: var(--color-surface);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-}
-
-.bid-pagination button:hover:not(:disabled) {
-  background: var(--color-brand-soft);
-}
-
-.bid-pagination button:disabled {
-  cursor: wait;
-  opacity: 0.58;
 }
 
 .bid-list {
@@ -1166,7 +1121,6 @@
     align-items: center;
     justify-content: space-between;
     flex-direction: row;
-    border-top: 1px solid var(--color-border);
     border-left: 0;
   }
 
@@ -1221,24 +1175,6 @@
   }
 
   .opportunity-filters {
-    width: 100%;
-  }
-
-  .opportunity-pagination {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .bid-pagination {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .bid-pagination button {
-    width: 100%;
-  }
-
-  .opportunity-pagination button {
     width: 100%;
   }
 
@@ -1351,5 +1287,12 @@
 
   .bid-actions {
     flex-wrap: wrap;
+  }
+}
+
+// Store layout: opportunity cards in two columns on wide screens
+@media (min-width: 1100px) {
+  .opportunity-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

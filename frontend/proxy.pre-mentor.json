@@ -1,0 +1,5 @@
+{
+  "^/api(?:/|$)": { "target": "http://127.0.0.1:3018", "changeOrigin": false },
+  "^/socket\\.io(?:/|$)": { "target": "http://127.0.0.1:3018", "changeOrigin": false, "ws": true },
+  "^/uploads/listings(?:/|$)": { "target": "http://127.0.0.1:3018", "changeOrigin": false }
+}

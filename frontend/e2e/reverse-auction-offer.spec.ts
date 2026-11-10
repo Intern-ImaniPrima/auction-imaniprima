@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { fillDateTime } from './helpers/date-time';
+import { emptyCatalog } from './helpers/catalog-fixture';
 
 const category = { id: 'category', name: 'Venue Rental', durationUnit: 'hour', status: 'ACTIVE' };
 const attribute = { id: 'capacity', label: 'Kapasitas', attributeType: { valueType: 'NUMBER' } };
@@ -199,6 +200,7 @@ for (const role of ['VENDOR', 'BUYER'] as const) {
       amount: 800000,
       currency: 'IDR',
       status: role === 'VENDOR' ? 'CONFIRMED' : 'PENDING_PAYMENT',
+      trackingMode: 'NONE',
       createdAt: '2026-10-19T08:00:00Z',
       paymentExpiresAt: '2099-10-01T00:00:00Z',
       bookingStartAt: '2099-10-20T02:00:00Z',
@@ -215,7 +217,9 @@ for (const role of ['VENDOR', 'BUYER'] as const) {
     );
     await page.goto('/orders/order-price');
     await expect(page.locator('.order-summary')).toContainText('3 jam layanan');
-    await expect(page.locator('.order-summary')).toContainText('1 paket untuk seluruh jadwal');
+    await expect(page.locator('.order-summary')).toContainText(
+      '1 paket untuk 1 unit dan seluruh jadwal',
+    );
     const panel = page.locator('.payment-panel');
     await expect(panel).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     if (role === 'VENDOR') {
@@ -223,7 +227,7 @@ for (const role of ['VENDOR', 'BUYER'] as const) {
         panel.getByRole('button', { name: 'Konfirmasi kesiapan', exact: true }),
       ).toBeEnabled();
       await expect(panel.getByRole('button', { name: 'Tandai layanan selesai' })).toBeDisabled();
-      await expect(panel.locator('.seller-status h2')).toHaveCSS('color', 'rgb(23, 45, 44)');
+      await expect(panel.locator('.seller-status h2')).toHaveCSS('color', 'rgb(20, 36, 33)');
     } else {
       await panel.getByRole('button', { name: 'Bayar sekarang' }).click();
       const review = page.getByRole('dialog', { name: 'Konfirmasi pembayaran' });
@@ -280,6 +284,9 @@ async function setup(
     else if (path === '/assets/me') data = paged([listing]);
     else if (path.endsWith('/availabilities')) data = paged([]);
     else if (path === '/categories') data = paged([category]);
+    else if (path === '/rentals/catalog') data = emptyCatalog();
+    else if (path === '/orders/order-price/change-requests')
+      data = { order: { id: 'order-price' }, items: [] };
     else if (['/notifications/me', '/orders/me', '/rentals/me', '/payments/me'].includes(path))
       data = paged([]);
     else throw new Error(`Unexpected reverse fixture request: ${path}`);
@@ -464,7 +471,7 @@ test('seller creates internal inventory through the existing creator and returns
   await creator.getByRole('button', { name: 'Simpan aset', exact: true }).click();
   dialog = page.getByRole('dialog', { name: 'Ajukan penawaran' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel('Aset yang ditawarkan')).toHaveValue(created.id);
+  await expect(dialog.getByLabel('Listing yang ditawarkan')).toHaveValue(created.id);
   await expect(dialog.getByLabel('Harga total penawaran')).toHaveValue('425000');
   await expect(dialog.getByRole('checkbox', { name: /^Saya memastikan/ })).not.toBeChecked();
   expect(posted).toBeUndefined();
@@ -609,9 +616,10 @@ test('Buyer service dates remain WIB when preparing and submitting a new request
   });
   await page.goto('/buyer/requests/new');
   const editor = page.locator('form.request-editor');
-  await editor.getByLabel('Kategori marketplace').selectOption(category.id);
+  await editor.getByLabel('Jenis layanan').selectOption(category.id);
   await editor.getByLabel('Judul kebutuhan').fill('Rapat QA zona waktu WIB');
   await editor.getByLabel('Ruang lingkup').fill('Rapat internal untuk pengujian waktu layanan.');
+  await editor.getByRole('button', { name: 'Lanjut ke lokasi & jadwal' }).click();
   await editor.getByRole('button', { name: 'Provinsi', exact: true }).click();
   for (const name of ['DKI Jakarta', 'Jakarta Pusat', 'Menteng', 'Gondangdia']) {
     await page
@@ -620,7 +628,6 @@ test('Buyer service dates remain WIB when preparing and submitting a new request
       .click();
   }
   await editor.getByLabel('Alamat lengkap').fill('Jalan QA Nomor 19');
-  await editor.getByRole('button', { name: 'Lanjut ke jadwal' }).click();
   await fillDateTime(editor, 'Mulai layanan', '2099-10-20T09:17');
   await fillDateTime(editor, 'Selesai layanan', '2099-10-20T17:30');
   await editor.getByLabel('Anggaran maksimum').fill('500000');

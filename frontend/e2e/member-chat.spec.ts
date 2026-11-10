@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { emptyCatalog } from './helpers/catalog-fixture';
 
 const sellerId = '11111111-1111-4111-8111-111111111111';
 const buyerId = '22222222-2222-4222-8222-222222222222';
@@ -155,6 +156,14 @@ async function fixtures(page: Page, role: 'BUYER' | 'VENDOR', failFirstSend = fa
       conversation.blockedByMe = conversation.blocked;
       data = conversation;
     } else if (path === '/categories') data = paged([category]);
+    else if (path === '/rentals/catalog') data = emptyCatalog();
+    else if (path === `/assets/${listingId}`)
+      data = {
+        id: listingId,
+        name: 'Ruang Pertemuan Melati',
+        defaultPriceAmount: 150000,
+        category,
+      };
     else if (path === '/service-requests/me/workspace')
       data = {
         ...paged([]),
@@ -185,9 +194,9 @@ async function noOverflow(page: Page) {
   ).toBe(true);
   const brandLocator = page.locator('.marketplace-brand:visible, .mobile-workspace-brand:visible');
   const brand = (await brandLocator.count()) ? await brandLocator.boundingBox() : null;
-  const actions = await page
-    .locator('.marketplace-actions:visible, .topbar-actions:visible')
-    .boundingBox();
+  // Phones use the app bar, which has neither the desktop brand nor the action group.
+  const actionsLocator = page.locator('.marketplace-actions:visible, .topbar-actions:visible');
+  const actions = (await actionsLocator.count()) ? await actionsLocator.boundingBox() : null;
   if (brand && actions) expect(brand.x + brand.width).toBeLessThanOrEqual(actions.x + 1);
 }
 
@@ -240,8 +249,8 @@ test('Buyer sends a listing-context message and retries without changing the del
     'Halo, saya ingin menyewa ruang selama 3 jam.',
   );
   await page.getByRole('button', { name: 'Kirim pesan', exact: true }).click();
-  await expect(page.locator('.message p')).toContainText('3 jam');
-  await expect(page.locator('.listing-context')).toContainText('Ruang Pertemuan Melati');
+  await expect(page.locator('.bubble p')).toContainText('3 jam');
+  await expect(page.locator('.bubble .listing-card')).toContainText('Ruang Pertemuan Melati');
   expect(state.sendIds).toHaveLength(2);
   expect(state.sendIds[0]).toBe(state.sendIds[1]);
   await noOverflow(page);
@@ -256,12 +265,14 @@ test('Seller reads, replies and can block/unblock the private conversation', asy
   page.on('pageerror', (error) => errors.push(error.message));
   await fixtures(page, 'VENDOR');
   await page.goto(`/chat/${roomId}`);
-  await expect(page.locator('.message p')).toContainText('ruang tersedia');
+  await expect(page.locator('.bubble p')).toContainText('ruang tersedia');
   await page.getByLabel('Tulis pesan').fill('Tersedia. Silakan pilih tanggal di halaman sewa.');
   await page.getByRole('button', { name: 'Kirim pesan', exact: true }).click();
-  await expect(page.locator('.message p')).toHaveCount(2);
+  await expect(page.locator('.bubble p')).toHaveCount(2);
   await page.getByRole('button', { name: 'Blokir percakapan', exact: true }).click();
-  await expect(page.getByLabel('Tulis pesan')).toBeDisabled();
+  // A blocked conversation replaces the composer with a status line.
+  await expect(page.getByRole('status').filter({ hasText: 'Percakapan diblokir.' })).toBeVisible();
+  await expect(page.getByLabel('Tulis pesan')).toHaveCount(0);
   await page.getByRole('button', { name: 'Buka blokir', exact: true }).click();
   await expect(page.getByLabel('Tulis pesan')).toBeEnabled();
   await noOverflow(page);
@@ -276,9 +287,14 @@ test('Seller reads, replies and can block/unblock the private conversation', asy
 test('Reverse request removes only duplicated primary Location input', async ({ page }, info) => {
   await fixtures(page, 'BUYER');
   await page.goto('/buyer/requests/new');
-  await page.getByLabel('Kategori marketplace').selectOption('venue');
+  await page.getByLabel('Jenis layanan').selectOption('venue');
   await expect(page.getByLabel('Room capacity')).toBeVisible();
   await expect(page.locator('#request-attribute-location')).toHaveCount(0);
+  // The address is asked once, in step 2, instead of a duplicated Location field.
+  await page.getByLabel('Room capacity').fill('12');
+  await page.getByLabel('Judul kebutuhan').fill('Ruang rapat tim');
+  await page.getByLabel('Ruang lingkup').fill('Rapat internal setengah hari.');
+  await page.getByRole('button', { name: 'Lanjut ke lokasi & jadwal' }).click();
   await expect(page.getByRole('button', { name: 'Provinsi', exact: true })).toBeVisible();
   await expect(page.getByLabel('Alamat lengkap')).toBeVisible();
   await noOverflow(page);

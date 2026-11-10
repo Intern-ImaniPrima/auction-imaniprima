@@ -1,5 +1,5 @@
 import { Component, computed, input, output, signal } from '@angular/core';
-import { LucideBan, LucideCheckCircle2, LucideTriangleAlert, LucideX } from '@lucide/angular';
+import { AppIcon } from '../icon/icon';
 
 export type AdminOrderAction = 'CANCEL' | 'COMPLETE';
 
@@ -11,7 +11,7 @@ export interface AdminOrderActionConfirmation {
 
 @Component({
   selector: 'app-admin-order-action-dialog',
-  imports: [LucideBan, LucideCheckCircle2, LucideTriangleAlert, LucideX],
+  imports: [AppIcon],
   templateUrl: './admin-order-action-dialog.html',
   styleUrl: './admin-order-action-dialog.scss',
 })

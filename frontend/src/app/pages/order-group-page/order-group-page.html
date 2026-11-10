@@ -1,0 +1,215 @@
+<div class="group-page">
+  @if (isAdmin()) {
+    <a routerLink="/admin" [queryParams]="{ section: 'orders' }" class="back-link">
+      <svg iconArrowLeftS size="17"></svg>
+      Kembali ke operasional
+    </a>
+  } @else if (group(); as current) {
+    <a [routerLink]="['/buyer/requests', current.serviceRequestId]" class="back-link">
+      <svg iconArrowLeftS size="17"></svg>
+      Kembali ke kebutuhan
+    </a>
+  }
+
+  @if (loading()) {
+    <div class="group-state">Menyiapkan alokasi...</div>
+  } @else if (loadFailed()) {
+    <section class="group-state" role="alert">
+      <svg iconRefresh size="28"></svg>
+      <h1>Alokasi belum dapat dimuat</h1>
+      <p>{{ error() }}</p>
+      <button type="button" class="command" (click)="load()">Coba lagi</button>
+    </section>
+  } @else if (group(); as current) {
+    <section class="group-summary" aria-label="Ringkasan alokasi">
+      <header class="group-header">
+        <div>
+          <p class="group-kicker">Alokasi pesanan</p>
+          <h1>{{ current.title || 'Alokasi beberapa Seller' }}</h1>
+        </div>
+        <span class="group-status" [attr.data-status]="current.status">{{
+          statusLabel(current.status)
+        }}</span>
+      </header>
+
+      <dl class="group-facts">
+        <div>
+          <dt>Seller terpilih</dt>
+          <dd>{{ current.orders.length }} Seller</dd>
+        </div>
+        <div>
+          <dt>Jumlah unit</dt>
+          <dd>{{ totalUnits() }} unit</dd>
+        </div>
+        <div>
+          <dt>Jadwal layanan</dt>
+          <dd>
+            {{ current.bookingStartAt | date: 'd MMM y, HH:mm' : '+0700' }} -
+            {{ current.bookingEndAt | date: 'd MMM y, HH:mm' : '+0700' }} WIB
+          </dd>
+        </div>
+        @if (pending()) {
+          <div>
+            <dt>Bayar sebelum</dt>
+            <dd [class.late]="expired()">
+              {{ current.paymentExpiresAt | date: 'd MMM y, HH:mm' : '+0700' }} WIB
+            </dd>
+          </div>
+        }
+      </dl>
+    </section>
+
+    @if (notice(); as message) {
+      <p class="feedback success" role="status">{{ message }}</p>
+    }
+    @if (error(); as message) {
+      <p class="feedback danger" role="alert">{{ message }}</p>
+    }
+
+    <div class="group-layout">
+      <section class="shares" aria-labelledby="shares-heading">
+        <header class="shares-heading">
+          <h2 id="shares-heading">Rincian setiap Seller</h2>
+          <span>{{ totalUnits() }} unit</span>
+        </header>
+        <ul>
+          @for (order of current.orders; track order.id) {
+            <li>
+              <header class="share-heading">
+                <strong>{{ order.vendor?.name || 'Seller' }}</strong>
+                <span class="group-status" [attr.data-status]="order.status">{{
+                  statusLabel(order.status)
+                }}</span>
+              </header>
+              <div class="share-seller">
+                <h3>{{ order.asset?.name || 'Aset Seller' }}</h3>
+                <span>Pesanan #{{ order.id.slice(-8).toUpperCase() }}</span>
+              </div>
+              <div class="share-pricing">
+                <span class="share-units">{{ order.quantity ?? 1 }} unit</span>
+                <strong class="share-amount">{{ order.amount | money: order.currency }}</strong>
+              </div>
+              @if (order.depositAmount) {
+                <p class="share-deposit">
+                  Deposit {{ order.depositAmount | money: order.currency }}
+                </p>
+              }
+              @if (order.status !== 'PENDING_PAYMENT' && order.status !== 'CANCELLED') {
+                <a class="share-link" [routerLink]="['/orders', order.id]">
+                  Detail pesanan <svg iconArrowRight size="16"></svg>
+                </a>
+              }
+            </li>
+          }
+        </ul>
+      </section>
+
+      <aside class="group-sidebar" aria-label="Ringkasan pembayaran alokasi">
+        <section class="group-total" aria-labelledby="total-heading">
+          <h2 id="total-heading">Ringkasan biaya</h2>
+          <div class="checkout-row">
+            <span>Sewa {{ current.orders.length }} Seller</span>
+            <strong>{{ current.totalAmount | money: current.currency }}</strong>
+          </div>
+          @if (depositTotal() > 0) {
+            <div class="checkout-row">
+              <span>Deposit simulasi</span>
+              <strong>{{ depositTotal() | money: current.currency }}</strong>
+            </div>
+          }
+          <div class="checkout-total">
+            <span>{{ pending() ? 'Total pembayaran' : 'Total alokasi' }}</span>
+            <strong>{{ totalDue() | money: current.currency }}</strong>
+          </div>
+          <p class="checkout-note">
+            @if (current.status === 'CANCELLED') {
+              Alokasi dibatalkan. Jadwal seluruh Seller sudah dilepas.
+            } @else if (pending()) {
+              Dibayar sekali untuk seluruh alokasi, bukan terpisah per Seller.
+            } @else {
+              Pembayaran tercatat. Buka detail pesanan untuk memantau layanan setiap Seller.
+            }
+          </p>
+        </section>
+
+        @if (pending() && isBuyer()) {
+          <section class="checkout" aria-labelledby="checkout-heading">
+            <h2 id="checkout-heading">Pembayaran</h2>
+            <div class="checkout-row">
+              <span>Saldo wallet</span>
+              <strong>{{ wallet()?.balance ?? 0 | money: current.currency }}</strong>
+            </div>
+            @if (depositTotal() > 0) {
+              <p class="checkout-note">Deposit dikembalikan penuh saat tiap pesanan selesai.</p>
+            }
+            @if (expired()) {
+              <p class="checkout-note danger">
+                Batas pembayaran sudah lewat. Sistem akan membatalkan alokasi dan melepas jadwal
+                Seller.
+              </p>
+            } @else if (shortfall() > 0) {
+              <p class="checkout-note">
+                Saldo kurang {{ shortfall() | money: current.currency }}. Isi saldo dulu, lalu
+                kembali ke halaman ini.
+              </p>
+              <a class="command" routerLink="/finance">Isi saldo wallet</a>
+            } @else {
+              <button type="button" class="command" [disabled]="!!action()" (click)="pay()">
+                {{ action() === 'PAY' ? 'Memproses...' : 'Bayar seluruh alokasi' }}
+              </button>
+              <p class="checkout-note">
+                Bila satu bagian gagal, tidak ada yang dibayar dan saldo tidak berubah.
+              </p>
+            }
+          </section>
+        }
+
+        @if (pending() && isAdmin()) {
+          <section class="checkout" aria-labelledby="mark-paid-heading">
+            <h2 id="mark-paid-heading">Tandai lunas</h2>
+            <label class="field">
+              Catatan bukti pembayaran
+              <textarea rows="2" maxlength="1000" [(ngModel)]="markPaidNote"></textarea>
+            </label>
+            <button type="button" class="command" [disabled]="!!action()" (click)="markPaid()">
+              {{
+                action() === 'MARK_PAID'
+                  ? 'Memproses...'
+                  : 'Tandai lunas ' + (totalDue() | money: current.currency)
+              }}
+            </button>
+          </section>
+        }
+
+        @if (pending() && (isBuyer() || isAdmin())) {
+          <section class="danger-zone">
+            @if (cancelOpen()) {
+              <label class="field">
+                Alasan pembatalan{{ isAdmin() ? '' : ' (opsional)' }}
+                <textarea rows="2" maxlength="500" [(ngModel)]="cancelReason"></textarea>
+              </label>
+              <p>Semua Seller dalam alokasi ini dibatalkan dan jadwalnya dilepas.</p>
+              <div class="danger-actions">
+                <button
+                  type="button"
+                  class="command danger"
+                  [disabled]="!!action()"
+                  (click)="cancel()"
+                >
+                  {{ action() === 'CANCEL' ? 'Membatalkan...' : 'Ya, batalkan alokasi' }}
+                </button>
+                <button type="button" class="command quiet" (click)="cancelOpen.set(false)">
+                  Kembali
+                </button>
+              </div>
+            } @else {
+              <button type="button" class="command quiet" (click)="cancelOpen.set(true)">
+                Batalkan seluruh alokasi
+              </button>
+            }
+          </section>
+        }
+      </aside>
+    </div>
+  }
+</div>

@@ -13,7 +13,7 @@ textarea {
 
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.58;
+  opacity: var(--opacity-disabled);
 }
 
 .marketplace-config-page {
@@ -288,7 +288,6 @@ button:disabled {
   display: grid;
   grid-template-columns: minmax(260px, 0.85fr) minmax(0, 1.5fr);
   overflow: hidden;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
 }
@@ -362,7 +361,6 @@ button:disabled {
   gap: 28px;
   margin-bottom: var(--space-4);
   padding: var(--space-5) var(--space-6);
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
@@ -477,7 +475,7 @@ button:disabled {
 .text-field select:focus,
 .text-field textarea:focus {
   border-color: var(--color-success-text);
-  box-shadow: 0 0 0 3px rgb(12 135 105 / 13%);
+  box-shadow: var(--focus-ring);
 }
 
 .text-field input:disabled,
@@ -632,7 +630,7 @@ button:disabled {
 
 .money-input:focus-within {
   border-color: var(--color-success-text);
-  box-shadow: 0 0 0 3px rgb(12 135 105 / 13%);
+  box-shadow: var(--focus-ring);
 }
 
 .money-input span {
@@ -694,7 +692,7 @@ button:disabled {
 
 .search-field > div:focus-within {
   border-color: var(--color-success-text);
-  box-shadow: 0 0 0 3px rgb(12 135 105 / 13%);
+  box-shadow: var(--focus-ring);
 }
 
 .search-field input {
@@ -716,7 +714,6 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 3px;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   padding: 3px;
   background: var(--color-surface);
@@ -761,7 +758,6 @@ button:disabled {
   display: grid;
   grid-template-columns: minmax(250px, 0.34fr) minmax(0, 1fr);
   overflow: hidden;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
 }
@@ -1155,7 +1151,6 @@ button:disabled {
 .type-registry {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
 }
@@ -1171,7 +1166,6 @@ button:disabled {
 
 .type-registry-header {
   min-height: 42px;
-  border-bottom: 1px solid var(--color-border);
   padding: 0 17px;
   background: var(--color-surface-muted);
   color: var(--color-text-secondary);
@@ -1250,7 +1244,7 @@ button:disabled {
   display: grid;
   place-items: center;
   padding: 18px;
-  background: rgba(16, 24, 40, 0.58);
+  background: var(--color-scrim);
   overflow-y: auto;
 }
 

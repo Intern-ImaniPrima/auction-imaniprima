@@ -12,19 +12,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
 import { Router } from '@angular/router';
-import {
-  LucideArrowRight,
-  LucideBellRing,
-  LucideCalendarCheck2,
-  LucideCheck,
-  LucideCheckCheck,
-  LucideGavel,
-  LucideRefreshCw,
-  LucideShieldCheck,
-  LucideWalletCards,
-  LucideChevronLeft,
-  LucideChevronRight,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 
 import { Notification, NotificationReadFilter } from '../../core/models';
 import { NotificationApiService } from '../../core/notification-api.service';
@@ -36,21 +24,7 @@ import { NotificationTextPipe } from '../../shared/notification-text.pipe';
 
 @Component({
   selector: 'app-notifications-page',
-  imports: [
-    NotificationTextPipe,
-    DatePipe,
-    LucideArrowRight,
-    LucideBellRing,
-    LucideCalendarCheck2,
-    LucideCheck,
-    LucideCheckCheck,
-    LucideGavel,
-    LucideRefreshCw,
-    LucideShieldCheck,
-    LucideWalletCards,
-    LucideChevronLeft,
-    LucideChevronRight,
-  ],
+  imports: [NotificationTextPipe, DatePipe, AppIcon],
   templateUrl: './notifications-page.html',
   styleUrls: ['./notifications-page.scss', './notifications-seller-clean.scss'],
 })
@@ -313,6 +287,7 @@ export class NotificationsPage implements OnInit {
       LISTING_APPROVED: 'Listing',
       LISTING_REJECTED: 'Listing',
       FULFILLMENT_EVIDENCE_ADDED: 'Bukti pemenuhan',
+      TRACKING_UNIT_CHANGED: 'Pelacakan',
     };
     return labels[type] || 'Aktivitas akun';
   }

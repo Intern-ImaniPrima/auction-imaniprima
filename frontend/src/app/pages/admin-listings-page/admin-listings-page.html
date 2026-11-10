@@ -6,30 +6,29 @@
   <header class="workspace-header">
     <div>
       <h1>Review listing</h1>
-      <p>Periksa informasi layanan, kategori, atribut, dan media sebelum listing ditayangkan.</p>
     </div>
   </header>
 
   @if (notice()) {
     <div class="feedback success" role="status">
-      <svg lucideCheckCircle2 size="19"></svg>
+      <svg iconCheckboxCircle size="19"></svg>
       <span>{{ notice() }}</span>
     </div>
   }
   @if (error() && !loadFailed()) {
     <div class="feedback error" role="alert">
-      <svg lucideXCircle size="19"></svg>
+      <svg iconCloseCircle size="19"></svg>
       <span>{{ error() }}</span>
     </div>
   }
 
   @if (loadFailed()) {
     <section class="admin-load-failure queue-empty" role="alert">
-      <span><svg lucideXCircle size="24"></svg></span>
+      <span><svg iconCloseCircle size="24"></svg></span>
       <strong>Antrean listing belum dapat dimuat</strong>
       <p>{{ error() }}</p>
       <button type="button" class="refresh-button" (click)="load()">
-        <svg lucideRefreshCw size="18"></svg>
+        <svg iconRefresh size="18"></svg>
         <span>Coba lagi</span>
       </button>
     </section>
@@ -39,7 +38,7 @@
     <label class="search-field">
       <span>Cari listing</span>
       <div>
-        <svg lucideSearch size="18"></svg>
+        <svg iconSearch size="18"></svg>
         <input
           type="search"
           placeholder="Nama listing, seller, kategori, atau lokasi"
@@ -77,19 +76,14 @@
         </div>
         @if (activeFilter() === 'PENDING_APPROVAL' && counts().PENDING_APPROVAL > 0) {
           <span class="queue-priority">
-            <svg lucideClock3 size="15"></svg>
+            <svg iconTime size="15"></svg>
             Paling baru
           </span>
         }
       </header>
 
       @if (loading()) {
-        <div class="queue-loading" role="status">
-          <span></span>
-          <span></span>
-          <span></span>
-          <p>Memuat antrean listing...</p>
-        </div>
+        <div class="page-loading"><app-spinner size="large" label="Memuat antrean listing" /></div>
       } @else if (filteredAssets().length > 0) {
         <div class="queue-items">
           @for (asset of filteredAssets(); track asset.id) {
@@ -100,7 +94,7 @@
               [attr.aria-pressed]="isSelected(asset)"
               (click)="selectAsset(asset)"
             >
-              <span class="listing-icon queue-icon"><svg lucideWarehouse size="19"></svg></span>
+              <span class="listing-icon queue-icon"><svg iconBuilding4 size="19"></svg></span>
               <span class="queue-copy">
                 <span class="queue-name">{{ asset.name }}</span>
                 <span>{{ asset.owner?.name || asset.ownerId }}</span>
@@ -135,7 +129,7 @@
         </div>
       } @else {
         <div class="queue-empty">
-          <span><svg lucideWarehouse size="25"></svg></span>
+          <span><svg iconBuilding4 size="25"></svg></span>
           <strong>Tidak ada listing</strong>
           <p>
             {{
@@ -156,7 +150,7 @@
         (click)="closeMobileReview()"
         [disabled]="reviewBusy()"
       >
-        <svg lucideChevronLeft size="18"></svg>Kembali ke antrean
+        <svg iconArrowLeftS size="18"></svg>Kembali ke antrean
       </button>
       @if (selectedAsset(); as asset) {
         <header class="detail-header">
@@ -195,9 +189,9 @@
             <div [class.complete]="sellerReviewReady(asset)">
               <span class="check-marker">
                 @if (sellerReviewReady(asset)) {
-                  <svg lucideCheckCircle2 size="18"></svg>
+                  <svg iconCheckboxCircle size="18"></svg>
                 } @else {
-                  <svg lucideClock3 size="18"></svg>
+                  <svg iconTime size="18"></svg>
                 }
               </span>
               <div>
@@ -208,9 +202,9 @@
             <div [class.complete]="listingInformationReady(asset)">
               <span class="check-marker">
                 @if (listingInformationReady(asset)) {
-                  <svg lucideCheckCircle2 size="18"></svg>
+                  <svg iconCheckboxCircle size="18"></svg>
                 } @else {
-                  <svg lucideClock3 size="18"></svg>
+                  <svg iconTime size="18"></svg>
                 }
               </span>
               <div>
@@ -223,9 +217,9 @@
             <div [class.complete]="listingAttributesReady(asset)">
               <span class="check-marker">
                 @if (listingAttributesReady(asset)) {
-                  <svg lucideCheckCircle2 size="18"></svg>
+                  <svg iconCheckboxCircle size="18"></svg>
                 } @else {
-                  <svg lucideClock3 size="18"></svg>
+                  <svg iconTime size="18"></svg>
                 }
               </span>
               <div>
@@ -238,9 +232,9 @@
             <div [class.complete]="listingMediaReady(asset)">
               <span class="check-marker">
                 @if (listingMediaReady(asset)) {
-                  <svg lucideCheckCircle2 size="18"></svg>
+                  <svg iconCheckboxCircle size="18"></svg>
                 } @else {
-                  <svg lucideClock3 size="18"></svg>
+                  <svg iconTime size="18"></svg>
                 }
               </span>
               <div>
@@ -265,11 +259,11 @@
                   title="Perbesar foto listing"
                   (click)="openMediaPreview(asset)"
                 >
-                  <svg lucideMaximize2 size="19"></svg>
+                  <svg iconFullscreen size="19"></svg>
                 </button>
               } @else {
                 <div class="media-placeholder">
-                  <span><svg lucideFileText size="28"></svg></span>
+                  <span><svg iconFileText size="28"></svg></span>
                   <strong>Media belum tersedia</strong>
                   <p>Listing ini tidak menyertakan gambar yang dapat ditampilkan.</p>
                 </div>
@@ -283,7 +277,7 @@
                     [disabled]="selectedMediaIndex() === 0"
                     (click)="previousMedia()"
                   >
-                    <svg lucideChevronLeft size="19"></svg>
+                    <svg iconArrowLeftS size="19"></svg>
                   </button>
                   <button
                     type="button"
@@ -291,7 +285,7 @@
                     [disabled]="selectedMediaIndex() === listingMedia(asset).length - 1"
                     (click)="nextMedia()"
                   >
-                    <svg lucideChevronRight size="19"></svg>
+                    <svg iconArrowRightS size="19"></svg>
                   </button>
                 </div>
               }
@@ -324,7 +318,7 @@
                           (error)="markMediaBroken(media)"
                         />
                       } @else {
-                        <svg lucideFileText size="18"></svg>
+                        <svg iconFileText size="18"></svg>
                       }
                       <span>{{ index + 1 }}</span>
                     </button>
@@ -342,14 +336,14 @@
               </div>
               @if (asset.owner?.verificationStatus === 'VERIFIED') {
                 <span class="verified-badge">
-                  <svg lucideBadgeCheck size="16"></svg>
+                  <svg iconVerifiedBadge size="16"></svg>
                   Seller terverifikasi
                 </span>
               }
             </div>
 
             <div class="seller-identity">
-              <span><svg lucideUserRound size="20"></svg></span>
+              <span><svg iconUser3 size="20"></svg></span>
               <div>
                 <strong>{{ asset.owner?.name || asset.ownerId }}</strong>
                 <p>{{ asset.owner?.email || 'Email tidak tersedia' }}</p>
@@ -372,7 +366,7 @@
               <div>
                 <dt>Lokasi utama</dt>
                 <dd>
-                  <svg lucideMapPin size="15"></svg>
+                  <svg iconMapPin size="15"></svg>
                   {{ asset.baseLocation }}
                 </dd>
               </div>
@@ -421,7 +415,7 @@
               </dl>
             } @else {
               <div class="attributes-empty">
-                <svg lucideFileText size="21"></svg>
+                <svg iconFileText size="21"></svg>
                 <span>Listing ini belum memiliki atribut kategori.</span>
               </div>
             }
@@ -447,7 +441,7 @@
               </ol>
             } @else {
               <div class="attributes-empty">
-                <svg lucideFileText size="21"></svg>
+                <svg iconFileText size="21"></svg>
                 <span>Seller tidak menambahkan ketentuan khusus untuk listing ini.</span>
               </div>
             }
@@ -462,13 +456,13 @@
 
               <div class="decision-readiness" [class.ready]="listingReviewIssueCount(asset) === 0">
                 @if (listingReviewIssueCount(asset) === 0) {
-                  <svg lucideCheckCircle2 size="20"></svg>
+                  <svg iconCheckboxCircle size="20"></svg>
                   <div>
                     <strong>Seluruh kontrol awal sudah lolos</strong>
                     <p>Listing siap diputuskan berdasarkan hasil pemeriksaan Admin.</p>
                   </div>
                 } @else {
-                  <svg lucideClock3 size="20"></svg>
+                  <svg iconTime size="20"></svg>
                   <div>
                     <strong>{{ listingReviewIssueCount(asset) }} kontrol perlu perhatian</strong>
                     <p>
@@ -502,7 +496,7 @@
                     [disabled]="reviewBusy()"
                     (click)="beginDecision('REJECT')"
                   >
-                    <svg lucideXCircle size="18"></svg>
+                    <svg iconCloseCircle size="18"></svg>
                     Tolak
                   </button>
                   <button
@@ -511,7 +505,7 @@
                     [disabled]="reviewBusy()"
                     (click)="beginDecision('APPROVE')"
                   >
-                    <svg lucideCheckCircle2 size="18"></svg>
+                    <svg iconCheckboxCircle size="18"></svg>
                     Setujui listing
                   </button>
                 </div>
@@ -564,9 +558,9 @@
             <section class="review-result">
               <div class="result-heading">
                 @if (asset.status === 'ACTIVE') {
-                  <span class="result-icon approved"><svg lucideCheckCircle2 size="20"></svg></span>
+                  <span class="result-icon approved"><svg iconCheckboxCircle size="20"></svg></span>
                 } @else {
-                  <span class="result-icon rejected"><svg lucideXCircle size="20"></svg></span>
+                  <span class="result-icon rejected"><svg iconCloseCircle size="20"></svg></span>
                 }
                 <div>
                   <h3>Hasil review</h3>
@@ -582,7 +576,7 @@
         </div>
       } @else {
         <div class="detail-empty">
-          <span><svg lucideWarehouse size="29"></svg></span>
+          <span><svg iconBuilding4 size="29"></svg></span>
           <h2>Pilih listing</h2>
           <p>Informasi seller, spesifikasi, media, dan keputusan review akan tampil di area ini.</p>
         </div>
@@ -613,7 +607,7 @@
               title="Tutup pratinjau foto"
               (click)="closeMediaPreview()"
             >
-              <svg lucideX size="21"></svg>
+              <svg iconClose size="21"></svg>
             </button>
           </header>
 
@@ -629,7 +623,7 @@
                 [disabled]="selectedMediaIndex() === 0"
                 (click)="previousMedia()"
               >
-                <svg lucideChevronLeft size="24"></svg>
+                <svg iconArrowLeftS size="24"></svg>
               </button>
               <button
                 type="button"
@@ -639,7 +633,7 @@
                 [disabled]="selectedMediaIndex() === listingMedia(asset).length - 1"
                 (click)="nextMedia()"
               >
-                <svg lucideChevronRight size="24"></svg>
+                <svg iconArrowRightS size="24"></svg>
               </button>
             }
           </div>

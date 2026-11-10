@@ -19,10 +19,10 @@ describe('MobileNavigation', () => {
     const session = TestBed.inject(SessionService);
     session.useDemo('BUYER');
     expect(fixture.componentInstance.destinations().map((item) => item.path)).toEqual([
+      '/beranda',
       '/rentals',
       '/buyer/requests',
       '/orders',
-      '/finance',
     ]);
     session.useDemo('VENDOR');
     expect(fixture.componentInstance.destinations().map((item) => item.path)).toEqual([
@@ -45,11 +45,11 @@ describe('MobileNavigation', () => {
     const route = jest.spyOn(TestBed.inject(Router), 'url', 'get');
     session.useDemo('BUYER');
     route.mockReturnValue('/checkout/rentals/rental-id?step=confirm');
-    expect(fixture.componentInstance.isActive(fixture.componentInstance.destinations()[0])).toBe(
+    expect(fixture.componentInstance.isActive(fixture.componentInstance.destinations()[1])).toBe(
       true,
     );
     route.mockReturnValue('/orders/rentals/rental-id');
-    expect(fixture.componentInstance.isActive(fixture.componentInstance.destinations()[2])).toBe(
+    expect(fixture.componentInstance.isActive(fixture.componentInstance.destinations()[3])).toBe(
       true,
     );
     session.useDemo('ADMIN');

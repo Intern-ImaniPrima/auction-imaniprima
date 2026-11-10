@@ -1,0 +1,247 @@
+:host {
+  display: block;
+}
+
+.featured {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+  gap: var(--space-4);
+}
+
+.featured.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.featured-main {
+  min-height: 380px;
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  background: var(--color-media);
+}
+
+.featured-photo {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+}
+
+// Chip and bar sit on the photo in a translucent dark glass, readable on any picture
+.featured-chip,
+.featured-bar {
+  position: absolute;
+  background: rgb(20 36 33 / 80%);
+  color: #ffffff;
+  backdrop-filter: blur(10px);
+}
+
+.featured-chip {
+  top: var(--space-4);
+  left: var(--space-4);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.featured-bar {
+  right: var(--space-4);
+  bottom: var(--space-4);
+  left: var(--space-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+}
+
+.featured-item {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.featured-item img {
+  width: 52px;
+  height: 52px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-md);
+  object-fit: cover;
+}
+
+.featured-item span {
+  min-width: 0;
+  display: grid;
+}
+
+.featured-item strong,
+.featured-item small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.featured-item strong {
+  font-size: var(--text-base);
+}
+
+.featured-item small {
+  color: #ffffff;
+  font-size: var(--text-sm);
+}
+
+.featured-item:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.featured-steps {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.featured-steps button {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 60%);
+  border-radius: 50%;
+  background: transparent;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.featured-steps button:hover {
+  background: rgb(255 255 255 / 16%);
+}
+
+.featured a:focus-visible,
+.featured button:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.featured-side {
+  min-height: 380px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.featured-side img {
+  width: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
+  object-fit: cover;
+}
+
+.side-copy {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+.side-copy h2 {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--color-text);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+}
+
+.side-copy p {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+// The dark pill with the rate inside, like a store's "Add to cart"
+.side-action {
+  min-height: 44px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--color-text);
+  color: var(--color-surface);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.side-action span {
+  opacity: 0.75;
+  font-weight: var(--weight-regular);
+}
+
+.side-action:focus-visible {
+  outline: var(--focus-outline);
+}
+
+@media (max-width: 960px) {
+  .featured {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .featured-side {
+    display: none;
+  }
+
+  .featured-main {
+    min-height: 280px;
+  }
+}
+
+@media (max-width: 559px) {
+  .featured-main {
+    min-height: 240px;
+    border-radius: var(--radius-lg);
+  }
+
+  .featured-bar {
+    right: var(--space-2);
+    bottom: var(--space-2);
+    left: var(--space-2);
+    padding: var(--space-2);
+  }
+
+  .featured-item img {
+    width: 40px;
+    height: 40px;
+  }
+
+  .featured-item strong {
+    font-size: var(--text-sm);
+  }
+
+  .featured-steps span {
+    display: none;
+  }
+}

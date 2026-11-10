@@ -38,7 +38,7 @@
 
 .listing-creator-steps button:disabled {
   cursor: default;
-  opacity: 0.58;
+  opacity: var(--opacity-disabled);
 }
 
 .listing-creator-steps button.active {
@@ -90,14 +90,8 @@
   margin-bottom: 4px;
 }
 
-.wizard-section-heading > span {
-  color: var(--color-success-text);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-bold);
-}
-
 .wizard-section-heading h3 {
-  margin: 4px 0 0;
+  margin: 0;
   color: var(--color-text);
   font-size: var(--text-xl);
 }

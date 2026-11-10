@@ -1,8 +1,16 @@
 import { Injectable, inject } from '@angular/core';
-import { EMPTY, Observable, expand, map, reduce, throwError } from 'rxjs';
+import { EMPTY, Observable, expand, map, reduce, throwError, tap } from 'rxjs';
+import { FinanceApiService } from './finance-api.service';
 
 import { ApiClientService } from './api-client.service';
-import { Asset, AssetType, Availability, PageResult, RentalOrder } from './models';
+import {
+  Asset,
+  AssetType,
+  Availability,
+  PageResult,
+  RentalChangeRequest,
+  RentalOrder,
+} from './models';
 
 export interface CatalogAttributeFilter {
   categoryAttributeId: string;
@@ -30,6 +38,8 @@ export interface RentalCatalogFilters {
   startTo?: string;
   minPrice?: number;
   maxPrice?: number;
+  // Province codes of the listing address, filtered on the server.
+  provinceCodes?: string[];
   sort?: RentalCatalogSort;
   page?: number;
   limit?: number;
@@ -45,6 +55,10 @@ export interface RentalCatalogFacets {
   verifiedListingCount: number;
   locationCount: number;
   categoryCounts: Record<string, number>;
+  // Listings per province with every other filter applied, but not the province choice.
+  provinceCounts?: Record<string, number>;
+  // Cheapest rate per matching listing, ignoring the price choice, for the price histogram.
+  listingPrices?: number[];
 }
 
 export interface RentalCatalogPage extends PageResult<RentalCatalogListing> {
@@ -69,11 +83,23 @@ export interface CreateRentalPayload {
   notes?: string;
 }
 
+export interface ProposeRentalChangePayload {
+  startAt: string;
+  endAt: string;
+  note?: string;
+}
+
+export interface RentalChangeList {
+  rental: RentalOrder;
+  items: RentalChangeRequest[];
+}
+
 @Injectable({
   providedIn: 'root',
 })
 export class RentalApiService {
   private readonly api = inject(ApiClientService);
+  private readonly finance = inject(FinanceApiService);
 
   listMine(): Observable<PageResult<RentalOrder>> {
     return this.api.get<PageResult<RentalOrder>>('/rentals/me?limit=20');
@@ -113,6 +139,7 @@ export class RentalApiService {
     if (filters.startTo) params.set('startTo', filters.startTo);
     if (filters.minPrice !== undefined) params.set('minPrice', String(filters.minPrice));
     if (filters.maxPrice !== undefined) params.set('maxPrice', String(filters.maxPrice));
+    if (filters.provinceCodes?.length) params.set('provinceCodes', filters.provinceCodes.join(','));
 
     return this.api.get<RentalCatalogPage>(`/rentals/catalog?${params.toString()}`);
   }
@@ -170,7 +197,36 @@ export class RentalApiService {
     return this.api.patch<RentalOrder>(`/rentals/${id}/cancel`);
   }
 
-  acknowledge(id: string, note: string): Observable<RentalOrder> {
-    return this.api.patch<RentalOrder>(`/rentals/${id}/acknowledge`, { note });
+  acknowledge(id: string, note: string, trackingUnitIds?: string[]): Observable<RentalOrder> {
+    return this.api.patch<RentalOrder>(`/rentals/${id}/acknowledge`, {
+      note,
+      ...(trackingUnitIds ? { trackingUnitIds } : {}),
+    });
+  }
+
+  listChanges(id: string): Observable<RentalChangeList> {
+    return this.api.get<RentalChangeList>(`/rentals/${id}/change-requests`);
+  }
+
+  proposeChange(id: string, payload: ProposeRentalChangePayload): Observable<RentalChangeRequest> {
+    return this.api.post<RentalChangeRequest>(`/rentals/${id}/change-requests`, payload);
+  }
+
+  answerChange(
+    id: string,
+    requestId: string,
+    action: 'accept' | 'reject' | 'withdraw',
+    note?: string,
+  ): Observable<RentalChangeRequest> {
+    return this.api
+      .patch<RentalChangeRequest>(
+        `/rentals/${id}/change-requests/${requestId}/${action}`,
+        note ? { note } : {},
+      )
+      .pipe(
+        tap(() => {
+          if (action === 'accept') this.finance.invalidateWallet();
+        }),
+      );
   }
 }

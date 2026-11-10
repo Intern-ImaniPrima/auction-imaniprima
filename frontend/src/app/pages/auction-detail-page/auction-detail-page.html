@@ -1,17 +1,14 @@
 <div class="auction-room">
   <a class="back-link" [routerLink]="backRoute()">
-    <svg lucideArrowLeft size="17"></svg>
+    <svg iconArrowLeft size="17"></svg>
     {{ isSeller() ? 'Kembali ke peluang' : 'Kembali ke kebutuhan' }}
   </a>
 
   @if (loading()) {
-    <section class="page-state">
-      <svg lucideGavel size="24"></svg>
-      <strong>Memuat ruang lelang...</strong>
-    </section>
+    <div class="page-loading"><app-spinner size="large" label="Memuat ruang lelang" /></div>
   } @else if (loadFailed()) {
     <section class="page-state error-state load-failure" role="alert">
-      <svg lucideRefreshCw size="25"></svg>
+      <svg iconRefresh size="25"></svg>
       <strong>Ruang lelang belum dapat dimuat</strong>
       <p>{{ error() }}</p>
       <button type="button" class="action-button primary" (click)="load()">Coba lagi</button>
@@ -22,7 +19,7 @@
       <div class="header-copy">
         <div class="header-topline">
           <span class="auction-kind">
-            <svg lucideGavel size="16"></svg>
+            <svg iconAuction size="16"></svg>
             {{
               currentAuction.auctionType === 'REVERSE'
                 ? 'Lelang balik'
@@ -43,17 +40,17 @@
         </p>
         <div class="header-meta">
           <span>
-            <svg lucideUserRound size="16"></svg>
+            <svg iconUser3 size="16"></svg>
             {{ currentAuction.creator?.name || request()?.buyer?.name || 'Buyer' }}
           </span>
           @if (request()?.category?.name; as categoryName) {
             <span>
-              <svg lucideBoxes size="16"></svg>
+              <svg iconBox3 size="16"></svg>
               {{ categoryName }}
             </span>
           }
           <span>
-            <svg lucideShieldCheck size="16"></svg>
+            <svg iconShieldCheck size="16"></svg>
             Anda sebagai {{ isBuyerOwner() ? 'Buyer' : isSeller() ? 'Seller' : 'Pengguna' }}
           </span>
         </div>
@@ -64,7 +61,7 @@
         <strong>{{ clock().value }}</strong>
         <small>
           {{ currentAuction.startAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }}
-          <svg lucideArrowRight size="13"></svg>
+          <svg iconArrowRight size="13"></svg>
           {{ currentAuction.endAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} WIB
         </small>
       </div>
@@ -72,13 +69,13 @@
 
     @if (notice()) {
       <div class="feedback success" role="status">
-        <svg lucideCheckCircle2 size="19"></svg>
+        <svg iconCheckboxCircle size="19"></svg>
         {{ notice() }}
       </div>
     }
     @if (error()) {
       <div class="feedback error" role="alert">
-        <svg lucideAlertCircle size="19"></svg>
+        <svg iconErrorWarning size="19"></svg>
         {{ error() }}
       </div>
     }
@@ -87,7 +84,7 @@
       <li [class.complete]="workflowStage() > 1" [class.active]="workflowStage() === 1">
         <span>
           @if (workflowStage() > 1) {
-            <svg lucideCheck size="15"></svg>
+            <svg iconCheck size="15"></svg>
           } @else {
             1
           }
@@ -100,7 +97,7 @@
       <li [class.complete]="workflowStage() > 2" [class.active]="workflowStage() === 2">
         <span>
           @if (workflowStage() > 2) {
-            <svg lucideCheck size="15"></svg>
+            <svg iconCheck size="15"></svg>
           } @else {
             2
           }
@@ -113,7 +110,7 @@
       <li [class.complete]="workflowStage() > 3" [class.active]="workflowStage() === 3">
         <span>
           @if (workflowStage() > 3) {
-            <svg lucideCheck size="15"></svg>
+            <svg iconCheck size="15"></svg>
           } @else {
             3
           }
@@ -206,10 +203,11 @@
               <p class="request-description">
                 {{ serviceRequest.description || 'Tidak ada deskripsi tambahan.' }}
               </p>
+              <app-request-reference-gallery [metadata]="serviceRequest.metadata" />
 
               <div class="request-route">
                 <span>
-                  <svg lucideMapPin size="18"></svg>
+                  <svg iconMapPin size="18"></svg>
                   <small>Lokasi pelaksanaan</small>
                   <strong>{{ serviceRequest.originLocation || 'Fleksibel' }}</strong>
                 </span>
@@ -217,9 +215,9 @@
                   serviceRequest.destinationLocation &&
                   serviceRequest.destinationLocation !== serviceRequest.originLocation
                 ) {
-                  <svg lucideArrowRight size="19"></svg>
+                  <svg iconArrowRight size="19"></svg>
                   <span>
-                    <svg lucideRoute size="18"></svg>
+                    <svg iconRoute size="18"></svg>
                     <small>Lokasi tujuan</small>
                     <strong>{{ serviceRequest.destinationLocation || 'Fleksibel' }}</strong>
                   </span>
@@ -284,7 +282,7 @@
             }
           } @else {
             <div class="empty-inline">
-              <svg lucideFileText size="21"></svg>
+              <svg iconFileText size="21"></svg>
               Detail kebutuhan tidak tersedia untuk lelang ini.
             </div>
           }
@@ -315,7 +313,7 @@
                 >
                   <div class="bid-rank">
                     @if (bid.status === 'WINNING') {
-                      <svg lucideTrophy size="20"></svg>
+                      <svg iconTrophy size="20"></svg>
                     } @else {
                       <span>{{ rank + 1 }}</span>
                     }
@@ -331,7 +329,7 @@
                       </strong>
                       @if (bid.bidder?.verificationStatus === 'VERIFIED') {
                         <span title="Seller terverifikasi">
-                          <svg lucideBadgeCheck size="16"></svg>
+                          <svg iconVerifiedBadge size="16"></svg>
                           Terverifikasi
                         </span>
                       }
@@ -342,7 +340,7 @@
                       [compact]="true"
                     />
                     <p>
-                      <svg lucideBoxes size="15"></svg>
+                      <svg iconBox3 size="15"></svg>
                       {{
                         bid.offerSnapshot?.listingName ||
                           bid.asset?.name ||
@@ -393,6 +391,15 @@
                         </div>
                       </details>
                     }
+                    @if (bid.offerSnapshot?.trackingMode; as mode) {
+                      <p>
+                        {{
+                          mode === 'SIMULATED'
+                            ? 'Dengan pelacakan simulasi, bukan GPS'
+                            : 'Tanpa pelacakan'
+                        }}
+                      </p>
+                    }
                     @if (bid.notes) {
                       <blockquote>{{ bid.notes }}</blockquote>
                     }
@@ -415,6 +422,19 @@
                     }
                     <strong>{{ bid.amount | money: bid.currency }}</strong>
                     <small>Total {{ bid.quantity ?? 1 }} unit · {{ bidDuration(bid) }}</small>
+                    @if (bid.offerSnapshot?.depositPerUnit; as deposit) {
+                      <small class="bid-basis"
+                        >+ deposit {{ deposit | money: bid.currency }}/unit, kembali penuh</small
+                      >
+                    }
+                    @if (multiSeller()) {
+                      <small class="bid-basis">{{
+                        bid.priceBasis === 'PER_UNIT'
+                          ? (bid.unitOfferAmount ?? 0 | money: bid.currency) +
+                            ' per unit, boleh diambil sebagian'
+                          : 'Paket ' + (bid.quantity ?? 1) + ' unit, diambil utuh'
+                      }}</small>
+                    }
                     @if (savingsFromBudget(bid); as savings) {
                       <small [class.negative]="savings < 0">
                         {{
@@ -431,6 +451,43 @@
 
                   <div class="bid-actions">
                     @if (
+                      multiSeller() &&
+                      isBuyerOwner() &&
+                      bid.status === 'ACTIVE' &&
+                      canSelectWinner() &&
+                      bidScheduleFuture(bid)
+                    ) {
+                      <div class="allocation-control">
+                        <label class="allocation-toggle">
+                          <input
+                            type="checkbox"
+                            [checked]="isAllocated(bid)"
+                            [disabled]="!!action()"
+                            (change)="toggleAllocation(bid, $any($event.target).checked)"
+                          />
+                          Masukkan ke alokasi
+                        </label>
+                        @if (isAllocated(bid) && bid.priceBasis === 'PER_UNIT') {
+                          <label class="allocation-quantity">
+                            Ambil
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              inputmode="numeric"
+                              [max]="bid.quantity ?? 1"
+                              [value]="allocation()[bid.id]"
+                              [disabled]="!!action()"
+                              (change)="setAllocationQuantity(bid, $any($event.target).value)"
+                              [attr.aria-label]="
+                                'Jumlah unit dari ' + (bid.bidder?.name || 'Seller')
+                              "
+                            />
+                            dari {{ bid.quantity ?? 1 }} unit
+                          </label>
+                        }
+                      </div>
+                    } @else if (
                       isBuyerOwner() &&
                       bid.status === 'ACTIVE' &&
                       canSelectWinner() &&
@@ -457,7 +514,7 @@
                             [disabled]="!!action()"
                             (click)="selectWinner(bid)"
                           >
-                            <svg lucideCheck size="16"></svg>
+                            <svg iconCheck size="16"></svg>
                             Ya, pilih
                           </button>
                           <button
@@ -474,7 +531,7 @@
                           class="action-button primary"
                           (click)="requestWinner(bid.id)"
                         >
-                          <svg lucideTrophy size="16"></svg>
+                          <svg iconTrophy size="16"></svg>
                           Pilih seller
                         </button>
                       }
@@ -506,7 +563,7 @@
                           class="action-button quiet"
                           (click)="requestWithdraw(bid.id)"
                         >
-                          <svg lucideUndo2 size="16"></svg>
+                          <svg iconArrowGoBack size="16"></svg>
                           Tarik penawaran
                         </button>
                       }
@@ -517,7 +574,7 @@
             </div>
           } @else {
             <div class="empty-bids">
-              <span><svg lucideBadgeDollarSign size="24"></svg></span>
+              <span><svg iconMoneyDollarCircle size="24"></svg></span>
               <div>
                 <strong>
                   {{ isSeller() ? 'Anda belum mengirim penawaran' : 'Belum ada penawaran seller' }}
@@ -539,15 +596,48 @@
         <section class="action-panel">
           @if (!isReverseAuction()) {
             <div class="action-heading">
-              <span><svg lucideGavel size="20"></svg></span>
+              <span><svg iconAuction size="20"></svg></span>
               <div>
                 <strong>Lelang maju</strong>
                 <p>Kapabilitas eksperimen di luar fokus fase pertama.</p>
               </div>
             </div>
+          } @else if (isBuyerOwner() && currentAuction.orderGroup; as group) {
+            <div class="action-heading success">
+              <span><svg iconCheckboxCircle size="20"></svg></span>
+              <div>
+                <strong>Alokasi sudah dikonfirmasi</strong>
+                <p>{{ orderStatusLabel(group.status) }}</p>
+              </div>
+            </div>
+            <p class="next-step">
+              {{
+                group.status === 'PENDING_PAYMENT'
+                  ? 'Bayar seluruh alokasi sekaligus sebelum batas waktu.'
+                  : 'Pantau setiap Seller melalui halaman alokasi.'
+              }}
+            </p>
+            @if (group.totalAmount !== undefined) {
+              <div class="winner-summary">
+                <span
+                  >Total {{ group.orders?.length ?? 0 }} Seller{{
+                    group.depositAmount ? ' termasuk deposit' : ''
+                  }}</span
+                >
+                <strong>{{
+                  group.totalAmount + (group.depositAmount ?? 0)
+                    | money: group.currency || currentAuction.currency
+                }}</strong>
+              </div>
+            }
+            <a class="primary-command" [routerLink]="['/orders/groups', group.id]">
+              <svg iconFileText size="17"></svg>
+              Buka alokasi
+              <svg iconArrowRight size="16"></svg>
+            </a>
           } @else if (currentAuction.order; as order) {
             <div class="action-heading success">
-              <span><svg lucideCheckCircle2 size="20"></svg></span>
+              <span><svg iconCheckboxCircle size="20"></svg></span>
               <div>
                 <strong>Seller sudah dipilih</strong>
                 <p>{{ orderStatusLabel(order.status) }}</p>
@@ -567,13 +657,13 @@
               <strong>{{ order.amount | money: order.currency }}</strong>
             </div>
             <a class="primary-command" [routerLink]="['/orders', order.id]">
-              <svg lucideFileText size="17"></svg>
+              <svg iconFileText size="17"></svg>
               Buka pesanan
-              <svg lucideArrowRight size="16"></svg>
+              <svg iconArrowRight size="16"></svg>
             </a>
           } @else if (isSeller()) {
             <div class="action-heading">
-              <span><svg lucideSend size="20"></svg></span>
+              <span><svg iconSendPlane size="20"></svg></span>
               <div>
                 <strong>Ajukan penawaran</strong>
                 <p>{{ request()?.category?.name || 'Kategori kebutuhan' }}</p>
@@ -582,15 +672,15 @@
 
             <div class="eligibility-summary" [class.ready]="eligibleMatches().length > 0">
               @if (requestNeedsCategory()) {
-                <svg lucideXCircle size="19"></svg>
+                <svg iconCloseCircle size="19"></svg>
                 <div>
                   <strong>Kebutuhan ini belum memiliki kategori</strong>
                   <span>Buyer perlu memperbaiki kategori sebelum penawaran bisa dikirim.</span>
                 </div>
               } @else if (eligibleMatches().length > 0) {
-                <svg lucideCheckCircle2 size="19"></svg>
+                <svg iconCheckboxCircle size="19"></svg>
                 <div>
-                  <strong>{{ eligibleMatches().length }} aset dalam kategori ini</strong>
+                  <strong>{{ eligibleMatches().length }} listing dalam kategori ini</strong>
                   <span>{{
                     ownActiveBids().length
                       ? 'Penawaran Anda menunggu keputusan Buyer.'
@@ -598,7 +688,7 @@
                   }}</span>
                 </div>
               } @else {
-                <svg lucideXCircle size="19"></svg>
+                <svg iconCloseCircle size="19"></svg>
                 <div>
                   <strong>Belum ada aset pada kategori ini</strong>
                   <span>Tambahkan aset saat menyiapkan penawaran.</span>
@@ -612,16 +702,16 @@
               [disabled]="!canSubmitBid()"
               (click)="openBid()"
             >
-              <svg lucideSend size="17"></svg>
+              <svg iconSendPlane size="17"></svg>
               Kirim penawaran
-              <svg lucideArrowRight size="16"></svg>
+              <svg iconArrowRight size="16"></svg>
             </button>
             @if (eligibleMatches().length === 0 && !requestNeedsCategory()) {
               <span class="next-step">Aset internal tidak harus diterbitkan ke katalog sewa.</span>
             }
           } @else if (isBuyerOwner()) {
             <div class="action-heading">
-              <span><svg lucideTrophy size="20"></svg></span>
+              <span><svg iconTrophy size="20"></svg></span>
               <div>
                 <strong>Keputusan buyer</strong>
                 <p>Bandingkan nilai, listing, dan catatan seller sebelum memilih.</p>
@@ -635,10 +725,59 @@
                 [disabled]="!!action()"
                 (click)="publishAuction()"
               >
-                <svg lucideSend size="17"></svg>
+                <svg iconSendPlane size="17"></svg>
                 {{ action() === 'PUBLISH_AUCTION' ? 'Menerbitkan...' : 'Terbitkan lelang' }}
-                <svg lucideArrowRight size="16"></svg>
+                <svg iconArrowRight size="16"></svg>
               </button>
+            } @else if (multiSeller() && activeBids().length > 0 && canSelectWinner()) {
+              <div class="decision-summary allocation-summary" aria-live="polite">
+                <span>Alokasi Anda</span>
+                <strong
+                  >{{ allocatedUnits() }} dari
+                  {{ quantityRangeLabel(request()?.quantity, request()?.maxQuantity) }}</strong
+                >
+                @if (allocationSelections().length === 0) {
+                  <small>Centang penawaran di daftar untuk menyusun kombinasi Seller.</small>
+                } @else if (allocationChecking()) {
+                  <small>Menghitung total dan memeriksa stok...</small>
+                } @else if (allocationPreview(); as preview) {
+                  @if (preview.depositAmount) {
+                    <div class="allocation-total">
+                      <span>Sewa semua Seller</span>
+                      <span>{{ preview.totalAmount | money: preview.currency }}</span>
+                    </div>
+                    <div class="allocation-total">
+                      <span>Deposit, kembali penuh</span>
+                      <span>{{ preview.depositAmount | money: preview.currency }}</span>
+                    </div>
+                  }
+                  <div class="allocation-total">
+                    <span>Dibayar sekali</span>
+                    <strong>{{
+                      preview.totalAmount + (preview.depositAmount ?? 0) | money: preview.currency
+                    }}</strong>
+                  </div>
+                  @for (issue of allocationIssueText(preview); track issue) {
+                    <small class="field-error">{{ issue }}</small>
+                  }
+                }
+                @if (allocationError(); as message) {
+                  <small class="field-error" role="alert">{{ message }}</small>
+                }
+              </div>
+              <button
+                type="button"
+                class="primary-command"
+                [disabled]="!allocationPreview()?.canConfirm || allocationChecking() || !!action()"
+                (click)="confirmAllocation()"
+              >
+                <svg iconCheck size="17"></svg>
+                {{ action() === 'CONFIRM_ALLOCATION' ? 'Mengonfirmasi...' : 'Konfirmasi alokasi' }}
+                <svg iconArrowRight size="16"></svg>
+              </button>
+              <span class="next-step"
+                >Semua jadwal Seller dikunci bersama. Anda membayar seluruh alokasi sekali.</span
+              >
             } @else if (activeBids().length > 0 && canSelectWinner()) {
               <div class="decision-summary">
                 <span>Siap dibandingkan</span>
@@ -687,7 +826,7 @@
                     class="danger-command"
                     (click)="cancelConfirmation.set(true)"
                   >
-                    <svg lucideXCircle size="16"></svg>
+                    <svg iconCloseCircle size="16"></svg>
                     Batalkan lelang
                   </button>
                 }
@@ -695,7 +834,7 @@
             }
           } @else {
             <div class="action-heading">
-              <span><svg lucideAlertCircle size="20"></svg></span>
+              <span><svg iconErrorWarning size="20"></svg></span>
               <div>
                 <strong>Akses baca saja</strong>
                 <p>Akun ini bukan buyer pemilik atau seller peserta lelang.</p>
@@ -745,7 +884,7 @@
             [disabled]="!!action()"
             (click)="closeBid()"
           >
-            <svg lucideX size="21"></svg>
+            <svg iconClose size="21"></svg>
           </button>
         </header>
         <div class="offer-dialog-body">
@@ -761,7 +900,7 @@
           }
           <div class="offer-fields">
             <div class="form-field">
-              <label for="offer-asset">Aset yang ditawarkan</label>
+              <label for="offer-asset">Listing yang ditawarkan</label>
               <select id="offer-asset" formControlName="assetId" autofocus>
                 <option value="">Pilih aset</option>
                 @for (match of eligibleMatches(); track match.asset.id) {
@@ -788,7 +927,7 @@
                 (click)="createBidAsset()"
                 [disabled]="!canSubmitBid() || !!action()"
               >
-                <svg lucidePlus size="17"></svg>Buat aset baru
+                <svg iconAdd size="17"></svg>Buat aset baru
               </button>
             </div>
             <div class="form-field">
@@ -807,17 +946,49 @@
               } @else {
                 <small
                   >Buyer membutuhkan
-                  {{ quantityRangeLabel(request()?.quantity, request()?.maxQuantity) }}. Semua unit
-                  berasal dari listing yang sama.</small
+                  {{ quantityRangeLabel(request()?.quantity, request()?.maxQuantity)
+                  }}{{
+                    multiSeller()
+                      ? ' dari beberapa Seller. Anda boleh menawarkan sebagian.'
+                      : '. Semua unit berasal dari listing yang sama.'
+                  }}</small
                 >
               }
             </div>
+            @if (multiSeller()) {
+              <fieldset class="price-basis-options">
+                <legend>Cara Buyer mengambil unit Anda</legend>
+                <label [class.selected]="bidDraft().priceBasis === 'PER_UNIT'">
+                  <input type="radio" formControlName="priceBasis" value="PER_UNIT" />
+                  <strong>Harga per unit</strong>
+                  <small>Buyer boleh mengambil sebagian unit.</small>
+                </label>
+                <label [class.selected]="bidDraft().priceBasis === 'FIXED_PACKAGE'">
+                  <input type="radio" formControlName="priceBasis" value="FIXED_PACKAGE" />
+                  <strong>Paket tetap</strong>
+                  <small>Semua unit diambil utuh atau tidak sama sekali.</small>
+                </label>
+              </fieldset>
+            }
             <div class="form-field">
-              <label for="offer-amount">Harga total penawaran</label>
-              <small class="offer-price-basis"
-                >Total untuk {{ bidDraft().quantity || 1 }} unit selama {{ offerDuration() }}. Bukan
-                harga per unit, per jam, atau per hari.</small
-              >
+              <label for="offer-amount">{{
+                perUnitOffer() ? 'Harga per unit' : 'Harga total penawaran'
+              }}</label>
+              <small class="offer-price-basis">{{
+                perUnitOffer()
+                  ? 'Harga satu unit untuk seluruh ' +
+                    offerDuration() +
+                    '. Total ' +
+                    (bidDraft().quantity || 1) +
+                    ' unit: ' +
+                    (offerTotal() | money: currentAuction.currency) +
+                    '.'
+                  : 'Total untuk ' +
+                    (bidDraft().quantity || 1) +
+                    ' unit selama ' +
+                    offerDuration() +
+                    '. Bukan harga per unit, per jam, atau per hari.'
+              }}</small>
               <div class="money-input">
                 <span>{{ currentAuction.currency }}</span
                 ><input
@@ -833,7 +1004,11 @@
                 {{ currentAuction.startingPrice | money: currentAuction.currency }}</small
               >
               @if (bidFormSubmitted() && bidForm.controls.amount.invalid) {
-                <small class="field-error">Masukkan harga total yang valid.</small>
+                <small class="field-error">{{
+                  perUnitOffer()
+                    ? 'Masukkan harga per unit yang valid.'
+                    : 'Masukkan harga total yang valid.'
+                }}</small>
               }
             </div>
           </div>
@@ -871,13 +1046,13 @@
               <h3>Spesifikasi yang ditawarkan</h3>
               @if (needsSpecReview()) {
                 <p class="review-note">
-                  <svg lucideAlertCircle size="17"></svg>Ada perbedaan dengan kebutuhan Buyer.
+                  <svg iconErrorWarning size="17"></svg>Ada perbedaan dengan kebutuhan Buyer.
                   Rincian ini akan terlihat oleh Buyer.
                 </p>
               }
               <div class="comparison-table">
                 <div class="comparison-head">
-                  <span>Spesifikasi</span><span>Kebutuhan Buyer</span><span>Aset Anda</span>
+                  <span>Spesifikasi</span><span>Kebutuhan Buyer</span><span>Listing Anda</span>
                 </div>
                 @for (attribute of request()?.requestedAttributeValues || []; track attribute.id) {
                   <div>
@@ -952,8 +1127,13 @@
           </div>
           <label class="check-field commitment"
             ><input type="checkbox" formControlName="confirmed" />Saya memastikan spesifikasi dan
-            waktu yang ditawarkan benar, harga merupakan total seluruh jadwal, serta siap memenuhi
-            layanan bila dipilih.</label
+            waktu yang ditawarkan benar,
+            {{
+              perUnitOffer()
+                ? 'harga per unit berlaku untuk seluruh jadwal,'
+                : 'harga merupakan total seluruh jadwal,'
+            }}
+            serta siap memenuhi layanan bila dipilih.</label
           >
           @if (bidFormSubmitted() && bidForm.controls.confirmed.invalid) {
             <p class="field-error">Konfirmasikan kesiapan penawaran Anda.</p>
@@ -961,8 +1141,10 @@
         </div>
         <footer class="offer-dialog-footer">
           <div>
-            <span>Total penawaran · {{ offerDuration() }}</span
-            ><strong>{{ bidDraft().amount || 0 | money: currentAuction.currency }}</strong>
+            <span
+              >Total penawaran · {{ perUnitOffer() ? (bidDraft().quantity || 1) + ' unit · ' : ''
+              }}{{ offerDuration() }}</span
+            ><strong>{{ offerTotal() | money: currentAuction.currency }}</strong>
           </div>
           <div class="form-actions">
             <button
@@ -977,7 +1159,7 @@
               class="action-button primary"
               [disabled]="!!action() || !canSubmitBid() || !!scheduleError() || !selectedMatch()"
             >
-              <svg lucideSend size="17"></svg
+              <svg iconSendPlane size="17"></svg
               >{{ action() === 'SUBMIT_BID' ? 'Mengirim...' : 'Kirim penawaran' }}
             </button>
           </div>
@@ -986,7 +1168,7 @@
     </dialog>
   } @else {
     <section class="page-state error-state">
-      <svg lucideAlertCircle size="25"></svg>
+      <svg iconErrorWarning size="25"></svg>
       <strong>Lelang tidak dapat ditampilkan</strong>
       <p>{{ error() || 'Referensi lelang tidak ditemukan atau tidak dapat diakses.' }}</p>
       <a class="action-button primary" routerLink="/auctions">Kembali ke daftar lelang</a>

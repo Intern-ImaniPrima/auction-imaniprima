@@ -1,9 +1,9 @@
 import { Component, input } from '@angular/core';
-import { LucideCheck } from '@lucide/angular';
+import { AppIcon } from '../icon/icon';
 
 @Component({
   selector: 'app-rental-flow-steps',
-  imports: [LucideCheck],
+  imports: [AppIcon],
   templateUrl: './rental-flow-steps.html',
   styleUrl: './rental-flow-steps.scss',
 })

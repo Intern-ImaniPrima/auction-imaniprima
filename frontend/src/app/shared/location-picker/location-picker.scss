@@ -1,0 +1,258 @@
+@use 'ol/ol';
+
+// Global because OpenLayers renders its controls outside Angular templates; every rule is
+// scoped by the element name.
+app-location-picker {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+
+  .location-mode {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+
+  .location-mode legend {
+    grid-column: 1 / -1;
+    margin-bottom: var(--space-1);
+    color: var(--color-text);
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+  }
+
+  .location-mode label {
+    position: relative;
+    display: grid;
+    gap: 2px;
+    padding: var(--space-3);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    cursor: pointer;
+  }
+
+  .location-mode label.selected {
+    border-color: var(--color-brand);
+    background: var(--color-brand-soft);
+  }
+
+  .location-mode label:has(input:focus-visible) {
+    outline: var(--focus-outline);
+    outline-offset: 2px;
+  }
+
+  .location-mode input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .location-mode strong {
+    color: var(--color-text);
+    font-size: var(--text-md);
+  }
+
+  .location-mode small,
+  .mode-note,
+  .pin-hint {
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .mode-note,
+  .pin-hint {
+    margin: 0;
+  }
+
+  .mode-note a {
+    color: var(--color-success-text);
+    font-weight: var(--weight-semibold);
+  }
+
+  .pin-section {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .pin-section h4 {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--text-md);
+  }
+
+  .map-frame {
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-muted);
+  }
+
+  .picker-canvas {
+    width: 100%;
+    height: 300px;
+  }
+
+  .picker-canvas:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: -3px;
+  }
+
+  // Marks the map centre for "Taruh pin di tengah peta".
+  .crosshair {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 18px;
+    height: 18px;
+    margin: -9px 0 0 -9px;
+    border: 2px solid var(--color-text);
+    border-radius: 50%;
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  .map-failed {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    background: var(--color-surface);
+    text-align: center;
+  }
+
+  .map-failed p {
+    margin: 0;
+    color: var(--color-text);
+  }
+
+  .pin-status {
+    margin: 0;
+    color: var(--color-success-text);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+
+  .pin-status.pending {
+    color: var(--color-warning-text);
+  }
+
+  .recheck {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--color-warning-soft, var(--color-surface-muted));
+  }
+
+  .recheck p {
+    margin: 0;
+    color: var(--color-text);
+    font-size: var(--text-sm);
+  }
+
+  .pin-actions,
+  .coordinates {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-2);
+  }
+
+  .coordinates label {
+    display: grid;
+    gap: 4px;
+    flex: 1 1 140px;
+    color: var(--color-text);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+
+  .coordinates input {
+    min-height: 40px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: inherit;
+    font-weight: var(--weight-regular);
+  }
+
+  .primary-button,
+  .quiet-button,
+  .danger-button {
+    min-height: 40px;
+    padding: 0 var(--space-3);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    cursor: pointer;
+  }
+
+  .primary-button {
+    background: var(--color-brand);
+    color: var(--color-text-inverse);
+  }
+
+  .quiet-button {
+    border-color: var(--color-border-strong);
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+
+  .danger-button {
+    border-color: var(--color-danger-border);
+    background: var(--color-danger-soft);
+    color: var(--color-danger-text);
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  button:focus-visible,
+  .coordinates input:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: 2px;
+  }
+
+  .field-error {
+    margin: 0;
+    color: var(--color-danger-text);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+  }
+
+  @media (max-width: 560px) {
+    .location-mode {
+      grid-template-columns: 1fr;
+    }
+
+    .picker-canvas {
+      height: 260px;
+    }
+
+    .pin-actions button {
+      flex: 1 1 100%;
+    }
+  }
+}
+
+:root[data-theme='dark'] app-location-picker .basemap-layer {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) saturate(1.1);
+}

@@ -10,7 +10,7 @@
         (click)="open(index)"
       >
         <span>{{ selected()[index]?.name || 'Pilih ' + label.toLowerCase() }}</span>
-        <svg lucideChevronDown size="17"></svg>
+        <svg iconArrowDownS size="17"></svg>
       </button>
     </div>
   }
@@ -36,11 +36,11 @@
   <header>
     <h3>Pilih {{ labels[stage()].toLowerCase() }}</h3>
     <button type="button" aria-label="Tutup pilihan wilayah" (click)="close()">
-      <svg lucideX size="20"></svg>
+      <svg iconClose size="20"></svg>
     </button>
   </header>
   <label class="search">
-    <svg lucideSearch size="19"></svg>
+    <svg iconSearch size="19"></svg>
     <input
       #regionSearch
       type="search"
@@ -52,7 +52,7 @@
   </label>
   <div class="options" aria-live="polite" [attr.aria-busy]="loading()">
     @if (loading()) {
-      <p>Memuat wilayah...</p>
+      <app-spinner label="Memuat wilayah" />
     } @else if (failed()) {
       <p>Daftar wilayah belum dapat dimuat.</p>
       <button type="button" class="retry" (click)="load()">Coba lagi</button>

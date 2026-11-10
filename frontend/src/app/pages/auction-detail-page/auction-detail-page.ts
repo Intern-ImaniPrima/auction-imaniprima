@@ -1,5 +1,6 @@
 import { DOCUMENT, DatePipe } from '@angular/common';
 import { MemberActions } from '../../shared/member-actions/member-actions';
+import { RequestReferenceGallery } from '../../shared/request-reference-gallery/request-reference-gallery';
 import {
   Component,
   DestroyRef,
@@ -26,29 +27,7 @@ import {
 import { operatingRangeAllowed } from '../../core/operating-hours';
 import { referenceSchedulePrice, serviceDurationLabel } from '../../core/service-pricing';
 import { quantityRangeLabel } from '../../core/rental-capacity';
-import {
-  LucideAlertCircle,
-  LucideArrowLeft,
-  LucideArrowRight,
-  LucideBadgeCheck,
-  LucideBadgeDollarSign,
-  LucideBoxes,
-  LucideCheck,
-  LucideCheckCircle2,
-  LucideFileText,
-  LucideGavel,
-  LucideMapPin,
-  LucidePlus,
-  LucideRefreshCw,
-  LucideRoute,
-  LucideSend,
-  LucideShieldCheck,
-  LucideTrophy,
-  LucideUndo2,
-  LucideUserRound,
-  LucideXCircle,
-  LucideX,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import {
   EMPTY,
   Observable,
@@ -67,10 +46,13 @@ import { attributeOptionLabel } from '../../core/category-attributes';
 
 import { MarketApiService } from '../../core/market-api.service';
 import {
+  AllocationPreview,
+  AllocationSelection,
   Asset,
   Auction,
   Availability,
   Bid,
+  BidPriceBasis,
   Notification,
   RequestedAttributeValue,
 } from '../../core/models';
@@ -84,6 +66,7 @@ import {
 } from '../seller-requests-page/seller-request-match';
 
 import { MoneyPipe } from '../../shared/money.pipe';
+import { Spinner } from '../../shared/spinner/spinner';
 
 interface SellerSupply {
   assets: Asset[];
@@ -98,33 +81,15 @@ interface AuctionRoomData extends SellerSupply {
 @Component({
   selector: 'app-auction-detail-page',
   imports: [
+    RequestReferenceGallery,
+    Spinner,
     MoneyPipe,
     MemberActions,
     DatePipe,
 
     ReactiveFormsModule,
     RouterLink,
-    LucideAlertCircle,
-    LucideArrowLeft,
-    LucideArrowRight,
-    LucideBadgeCheck,
-    LucideBadgeDollarSign,
-    LucideBoxes,
-    LucideCheck,
-    LucideCheckCircle2,
-    LucideFileText,
-    LucideGavel,
-    LucideMapPin,
-    LucidePlus,
-    LucideRefreshCw,
-    LucideRoute,
-    LucideSend,
-    LucideShieldCheck,
-    LucideTrophy,
-    LucideUndo2,
-    LucideUserRound,
-    LucideXCircle,
-    LucideX,
+    AppIcon,
     DateTimeField,
   ],
   templateUrl: './auction-detail-page.html',
@@ -170,6 +135,7 @@ export class AuctionDetailPage implements OnInit {
     assetId: ['', Validators.required],
     amount: [0, [Validators.required, Validators.min(1)]],
     quantity: [1, [Validators.required, Validators.min(1), Validators.pattern(/^\d+$/)]],
+    priceBasis: ['FIXED_PACKAGE' as BidPriceBasis],
     notes: ['', [Validators.maxLength(1000)]],
     alternativeTime: [false],
     offeredStartAt: [''],
@@ -201,11 +167,22 @@ export class AuctionDetailPage implements OnInit {
     serviceDurationLabel(this.offeredSchedule().startAt, this.offeredSchedule().endAt),
   );
   readonly quantityRangeLabel = quantityRangeLabel;
+  /** The Buyer allows the units to be split across Sellers and composes the mix itself. */
+  readonly multiSeller = computed(() => this.request()?.fulfillmentMode === 'MULTI_SELLER');
+  readonly perUnitOffer = computed(
+    () => this.multiSeller() && this.bidDraft().priceBasis === 'PER_UNIT',
+  );
+  readonly offerTotal = computed(() => {
+    const draft = this.bidDraft();
+    const amount = Number(draft.amount) || 0;
+    return this.perUnitOffer() ? amount * Math.max(1, Number(draft.quantity) || 1) : amount;
+  });
   /** Units the offer may cover: the buyer's range, capped by the selected listing's stock. */
   readonly quantityBounds = computed(() => {
     const request = this.request();
-    const minimum = request?.quantity ?? 1;
-    const requestedMax = request?.maxQuantity ?? minimum;
+    // In a multi-Seller request each Seller may cover only part of the need.
+    const minimum = this.multiSeller() ? 1 : (request?.quantity ?? 1);
+    const requestedMax = request?.maxQuantity ?? request?.quantity ?? 1;
     const stock = this.selectedMatch()?.asset.totalQuantity ?? 1;
     return { minimum, maximum: Math.min(requestedMax, stock), stock };
   });
@@ -239,7 +216,9 @@ export class AuctionDetailPage implements OnInit {
   useReferencePrice(): void {
     const price = this.referencePrice();
     if (!price || this.referenceExceedsBudget() || this.scheduleError() || this.action()) return;
-    this.bidForm.controls.amount.setValue(price.amount);
+    this.bidForm.controls.amount.setValue(
+      this.perUnitOffer() ? Math.round(price.amount / price.quantity) : price.amount,
+    );
     this.bidForm.controls.confirmed.setValue(false);
   }
 
@@ -534,7 +513,13 @@ export class AuctionDetailPage implements OnInit {
     this.bidForm.reset({
       assetId: eligible[0]?.asset.id || '',
       amount: referenceAmount,
-      quantity: this.request()?.quantity ?? 1,
+      quantity: this.multiSeller()
+        ? Math.min(
+            eligible[0]?.asset.totalQuantity ?? 1,
+            this.request()?.maxQuantity ?? this.request()?.quantity ?? 1,
+          )
+        : (this.request()?.quantity ?? 1),
+      priceBasis: 'FIXED_PACKAGE',
       notes: '',
       alternativeTime: false,
       offeredStartAt: this.localTime(this.request()?.startAt),
@@ -630,7 +615,9 @@ export class AuctionDetailPage implements OnInit {
       .createBid({
         auctionId: auction.id,
         assetId: selectedMatch.asset.id,
-        amount: value.amount,
+        ...(this.perUnitOffer()
+          ? { priceBasis: 'PER_UNIT' as const, unitOfferAmount: value.amount }
+          : { amount: value.amount }),
         quantity: value.quantity,
         currency: auction.currency,
         notes: value.notes.trim() || undefined,
@@ -652,6 +639,93 @@ export class AuctionDetailPage implements OnInit {
         },
         error: (error) =>
           this.error.set(this.errorMessage(error, 'Penawaran belum berhasil dikirim.')),
+      });
+  }
+
+  /** bidId -> units the Buyer takes from that offer. */
+  readonly allocation = signal<Record<string, number>>({});
+  readonly allocationPreview = signal<AllocationPreview | null>(null);
+  readonly allocationError = signal<string | null>(null);
+  readonly allocationChecking = signal(false);
+  private allocationRevision = 0;
+  readonly allocationSelections = computed<AllocationSelection[]>(() =>
+    Object.entries(this.allocation()).map(([bidId, quantity]) => ({ bidId, quantity })),
+  );
+  readonly allocatedUnits = computed(() =>
+    this.allocationSelections().reduce((sum, entry) => sum + (entry.quantity ?? 0), 0),
+  );
+
+  isAllocated(bid: Bid): boolean {
+    return bid.id in this.allocation();
+  }
+
+  toggleAllocation(bid: Bid, include: boolean): void {
+    const next = { ...this.allocation() };
+    if (include) next[bid.id] = bid.quantity ?? 1;
+    else delete next[bid.id];
+    this.allocation.set(next);
+    this.refreshAllocationPreview();
+  }
+
+  setAllocationQuantity(bid: Bid, value: string | number): void {
+    if (!this.isAllocated(bid) || bid.priceBasis !== 'PER_UNIT') return;
+    const quantity = Math.min(bid.quantity ?? 1, Math.max(1, Math.floor(Number(value)) || 1));
+    this.allocation.update((current) => ({ ...current, [bid.id]: quantity }));
+    this.refreshAllocationPreview();
+  }
+
+  allocationIssueText(preview: AllocationPreview): string[] {
+    return preview.issues.map((issue) => {
+      if (issue.code === 'QUANTITY_SHORTAGE')
+        return `Kurang ${issue.missingQuantity} unit dari kebutuhan minimum.`;
+      if (issue.code === 'QUANTITY_EXCESS')
+        return `Lebih ${issue.excessQuantity} unit dari jumlah maksimum.`;
+      return `Total melebihi anggaran sebesar ${new Intl.NumberFormat('id-ID').format(issue.excessAmount ?? 0)}.`;
+    });
+  }
+
+  /** The server prices the mix, checks stock and KYC; the page never computes a payable total. */
+  private refreshAllocationPreview(): void {
+    const auction = this.auction();
+    const selections = this.allocationSelections();
+    const revision = ++this.allocationRevision;
+    this.allocationError.set(null);
+    if (!auction || selections.length === 0) {
+      this.allocationPreview.set(null);
+      this.allocationChecking.set(false);
+      return;
+    }
+    this.allocationChecking.set(true);
+    this.marketApi.previewAllocation(auction.id, selections).subscribe({
+      next: (preview) => {
+        if (revision !== this.allocationRevision) return;
+        this.allocationPreview.set(preview);
+        this.allocationChecking.set(false);
+      },
+      error: (error) => {
+        if (revision !== this.allocationRevision) return;
+        this.allocationPreview.set(null);
+        this.allocationChecking.set(false);
+        this.allocationError.set(this.errorMessage(error, 'Alokasi belum dapat dihitung.'));
+      },
+    });
+  }
+
+  confirmAllocation(): void {
+    const auction = this.auction();
+    const preview = this.allocationPreview();
+    if (!auction || !preview?.canConfirm || this.allocationChecking() || this.action()) return;
+    this.action.set('CONFIRM_ALLOCATION');
+    this.clearFeedback();
+    this.marketApi
+      .confirmAllocation(auction.id, this.allocationSelections())
+      .pipe(finalize(() => this.action.set(null)))
+      .subscribe({
+        next: (group) => void this.router.navigate(['/orders/groups', group.id]),
+        error: (error) => {
+          this.allocationError.set(this.errorMessage(error, 'Alokasi belum dapat dikonfirmasi.'));
+          this.refreshAllocationPreview();
+        },
       });
   }
 

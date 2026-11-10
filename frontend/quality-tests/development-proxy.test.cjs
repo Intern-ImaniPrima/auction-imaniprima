@@ -82,3 +82,11 @@ test('production reverse-proxy and isolated E2E configuration remain separate', 
   assert.equal(serve.production.proxyConfig, undefined);
   assert.equal(serve.e2e.proxyConfig, undefined);
 });
+
+test('production loads styles without inline event handlers blocked by script CSP', () => {
+  const optimization =
+    workspace.projects.frontend.architect.build.configurations.production.optimization;
+  assert.equal(optimization.styles.inlineCritical, false);
+  assert.equal(optimization.styles.minify, true);
+  assert.equal(optimization.scripts, true);
+});

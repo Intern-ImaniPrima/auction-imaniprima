@@ -1,0 +1,137 @@
+<fieldset class="location-mode" [disabled]="disabled()">
+  <legend>Jenis lokasi</legend>
+  <label [class.selected]="mode() === 'FIXED'">
+    <input
+      type="radio"
+      name="locationMode"
+      value="FIXED"
+      [checked]="mode() === 'FIXED'"
+      (change)="chooseMode('FIXED')"
+    />
+    <strong>Lokasi tetap</strong>
+    <small>Layanan dipakai di satu tempat, misalnya gedung atau gudang.</small>
+  </label>
+  <label [class.selected]="mode() === 'MOVING'">
+    <input
+      type="radio"
+      name="locationMode"
+      value="MOVING"
+      [checked]="mode() === 'MOVING'"
+      (change)="chooseMode('MOVING')"
+    />
+    <strong>Aset bergerak</strong>
+    <small>Unit berpindah saat dipakai, misalnya truk atau kapal.</small>
+  </label>
+</fieldset>
+
+@if (mode() === 'MOVING') {
+  <p class="mode-note">
+    Titik di peta adalah pangkalan atau titik temu, bukan posisi unit saat ini. Posisi saat disewa
+    diatur di <a routerLink="/tracking">Pelacakan armada</a> sebagai simulasi; sampai rute
+    didaftarkan, posisinya belum dikonfigurasi.
+  </p>
+}
+
+<section class="pin-section" aria-labelledby="pin-heading">
+  <h4 id="pin-heading">{{ mode() === 'MOVING' ? 'Titik pangkalan' : 'Titik lokasi' }}</h4>
+  <p class="pin-hint">
+    Klik peta atau geser pin, lalu konfirmasi. Wilayah alamat hanya memusatkan peta; titiknya tetap
+    Anda pilih sendiri. Buyer yang belum memesan hanya melihat perkiraan sekitar 1 km.
+  </p>
+
+  <div class="map-frame">
+    <div
+      #canvas
+      class="picker-canvas"
+      tabindex="0"
+      role="application"
+      aria-label="Peta pemilih titik. Panah untuk menggeser peta, plus dan minus untuk zoom."
+    ></div>
+    <span class="crosshair" aria-hidden="true"></span>
+    @if (tilesFailed()) {
+      <div class="map-failed" role="alert">
+        <p>Peta tidak dapat dimuat. Isi koordinat di bawah, atau coba lagi.</p>
+        <button type="button" class="quiet-button" (click)="retryTiles()">Coba muat peta</button>
+      </div>
+    }
+  </div>
+
+  <p class="pin-status" [class.pending]="unconfirmed()" aria-live="polite">{{ status() }}</p>
+  @if (recheck()) {
+    <div class="recheck" role="status">
+      <p>Wilayah alamat berubah. Periksa apakah titik masih benar.</p>
+      <button type="button" class="quiet-button" (click)="confirmAfterRecheck()">
+        Titik masih benar
+      </button>
+      <button type="button" class="quiet-button" (click)="centerOnRegion()">
+        Lihat wilayah baru
+      </button>
+    </div>
+  }
+
+  <div class="pin-actions">
+    <button
+      type="button"
+      class="primary-button"
+      [disabled]="disabled() || !unconfirmed()"
+      (click)="confirm()"
+    >
+      Konfirmasi titik
+    </button>
+    @if (unconfirmed()) {
+      <button type="button" class="quiet-button" [disabled]="disabled()" (click)="discard()">
+        Batalkan perubahan
+      </button>
+    }
+    <button type="button" class="quiet-button" [disabled]="disabled()" (click)="pinAtCenter()">
+      Taruh pin di tengah peta
+    </button>
+    <button
+      type="button"
+      class="quiet-button"
+      [disabled]="disabled() || locating()"
+      (click)="locateMe()"
+    >
+      {{ locating() ? 'Membaca lokasi...' : 'Gunakan lokasi saya' }}
+    </button>
+    @if (point() || draft()) {
+      <button type="button" class="danger-button" [disabled]="disabled()" (click)="remove()">
+        Hapus titik
+      </button>
+    }
+  </div>
+  @if (locateError(); as message) {
+    <p class="field-error" role="alert">{{ message }}</p>
+  }
+
+  <div class="coordinates">
+    <label>
+      <span>Latitude</span>
+      <input
+        type="text"
+        inputmode="decimal"
+        [value]="latitudeText()"
+        [disabled]="disabled()"
+        (input)="setLatitude($any($event.target).value)"
+        placeholder="-6.175392"
+      />
+    </label>
+    <label>
+      <span>Longitude</span>
+      <input
+        type="text"
+        inputmode="decimal"
+        [value]="longitudeText()"
+        [disabled]="disabled()"
+        (input)="setLongitude($any($event.target).value)"
+        placeholder="106.827153"
+      />
+    </label>
+    <button type="button" class="quiet-button" [disabled]="disabled()" (click)="applyCoordinates()">
+      Tampilkan di peta
+    </button>
+  </div>
+  @if (coordinateError(); as message) {
+    <p class="field-error" role="alert">{{ message }}</p>
+  }
+</section>

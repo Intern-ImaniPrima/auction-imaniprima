@@ -11,22 +11,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import {
-  LucideBadgeCheck,
-  LucideCheckCircle2,
-  LucideChevronLeft,
-  LucideChevronRight,
-  LucideClock3,
-  LucideFileText,
-  LucideMapPin,
-  LucideMaximize2,
-  LucideRefreshCw,
-  LucideSearch,
-  LucideUserRound,
-  LucideWarehouse,
-  LucideX,
-  LucideXCircle,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { finalize } from 'rxjs';
 
 import { AdminApiService } from '../../core/admin-api.service';
@@ -46,6 +31,7 @@ import {
 } from '../../core/listing-media';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { attributeOptionLabel } from '../../core/category-attributes';
+import { Spinner } from '../../shared/spinner/spinner';
 
 type ListingFilter = 'ALL' | 'PENDING_APPROVAL' | 'ACTIVE' | 'REJECTED';
 type ReviewDecision = 'APPROVE' | 'REJECT';
@@ -57,23 +43,7 @@ interface FilterOption {
 
 @Component({
   selector: 'app-admin-listings-page',
-  imports: [
-    DatePipe,
-    LucideBadgeCheck,
-    LucideCheckCircle2,
-    LucideChevronLeft,
-    LucideChevronRight,
-    LucideClock3,
-    LucideFileText,
-    LucideMapPin,
-    LucideMaximize2,
-    LucideRefreshCw,
-    LucideSearch,
-    LucideUserRound,
-    LucideWarehouse,
-    LucideX,
-    LucideXCircle,
-  ],
+  imports: [Spinner, DatePipe, AppIcon],
   templateUrl: './admin-listings-page.html',
   styleUrls: [
     './admin-listings-page.scss',

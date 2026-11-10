@@ -97,7 +97,8 @@ test('seller listing workspace communicates loading, empty, and recovery states'
   ).toBeVisible();
   await capture(page, testInfo.outputPath('seller-listings-empty.png'));
 
-  await page.getByTitle('Muat ulang data').click();
+  // The page has no refresh button; a reload repeats the request, which now fails.
+  await page.reload();
   await expect(page.getByRole('heading', { name: 'Listing belum dapat dimuat' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Coba lagi' })).toBeVisible();
   await expectNoHorizontalOverflow(page);
@@ -127,14 +128,15 @@ test('seller request workspace communicates loading, empty, and recovery states'
   await page.route('**/api/v1/assets/me**', (route) => route.fulfill({ json: pageResult([]) }));
 
   await page.goto('/seller/requests');
-  await expect(page.getByText('Memuat peluang layanan...')).toBeVisible();
+  await expect(page.getByLabel('Memuat peluang layanan')).toBeVisible();
   await capture(page, testInfo.outputPath('seller-requests-loading.png'));
 
   firstResponse.release();
   await expect(page.getByRole('heading', { name: 'Belum ada kebutuhan terbuka' })).toBeVisible();
   await capture(page, testInfo.outputPath('seller-requests-empty.png'));
 
-  await page.getByTitle('Muat ulang permintaan').click();
+  // The page has no refresh button; a reload repeats the request, which now fails.
+  await page.reload();
   await expect(page.getByRole('heading', { name: 'Peluang belum dapat dimuat' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Coba lagi' })).toBeVisible();
   await expectNoHorizontalOverflow(page);
@@ -168,7 +170,8 @@ test('seller order workspace communicates loading, empty, and recovery states', 
   await expect(page.getByRole('heading', { name: 'Belum ada pesanan' })).toBeVisible();
   await capture(page, testInfo.outputPath('seller-orders-empty.png'));
 
-  await page.getByTitle('Muat ulang pesanan').click();
+  // The page has no refresh button; a reload repeats the request, which now fails.
+  await page.reload();
   await expect(page.getByRole('heading', { name: 'Pesanan belum dapat dimuat' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Coba lagi' })).toBeVisible();
   await expectNoHorizontalOverflow(page);

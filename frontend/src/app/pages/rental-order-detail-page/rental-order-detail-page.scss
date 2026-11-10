@@ -88,6 +88,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 24px;
+  padding: 20px 24px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
 }
 
 .eyebrow,
@@ -159,7 +162,6 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: center;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   list-style: none;
@@ -341,6 +343,8 @@ app-fulfillment-evidence-panel {
 
 .order-summary,
 .timeline-section,
+.tracking-section,
+.change-section:not(:empty),
 .action-panel,
 .help-panel {
   min-width: 0;
@@ -351,6 +355,8 @@ app-fulfillment-evidence-panel {
 
 .order-summary,
 .timeline-section,
+.tracking-section,
+.change-section:not(:empty),
 .action-panel,
 .help-panel {
   padding: 20px;
@@ -643,7 +649,7 @@ app-fulfillment-evidence-panel {
 .complete-action:disabled,
 .cancel-action:disabled {
   cursor: not-allowed;
-  opacity: 0.58;
+  opacity: var(--opacity-disabled);
 }
 
 .completion-window-note {
@@ -695,7 +701,6 @@ app-fulfillment-evidence-panel {
   place-content: center;
   justify-items: center;
   margin-top: 20px;
-  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text-secondary);
@@ -772,6 +777,7 @@ app-fulfillment-evidence-panel {
     align-items: flex-start;
     flex-direction: column;
     gap: 12px;
+    padding: 16px;
   }
 
   .order-header h1 {
@@ -861,8 +867,6 @@ app-fulfillment-evidence-panel {
 .seller-view .order-header {
   margin-top: 24px;
   align-items: flex-end;
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--color-border-strong);
 }
 
 .seller-view .eyebrow {
@@ -1014,7 +1018,7 @@ app-fulfillment-evidence-panel {
   padding: 24px;
   border: 0;
   border-radius: var(--radius-sm);
-  background: var(--color-brand);
+  background: var(--color-brand-panel);
   color: var(--color-text-inverse);
 }
 
@@ -1038,7 +1042,7 @@ app-fulfillment-evidence-panel {
 }
 
 .seller-view .fulfillment-facts {
-  background: var(--color-brand-strong);
+  background: var(--color-brand-panel);
 }
 
 .seller-view .fulfillment-facts span,

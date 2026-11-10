@@ -6,29 +6,48 @@
       [attr.aria-current]="isActive(destination) ? 'page' : null"
     >
       @switch (destination.icon) {
+        @case ('map') {
+          <svg iconMap2 size="22" class="nav-icon"></svg
+          ><svg iconMap2Fill size="22" class="nav-icon-active"></svg>
+        }
+        @case ('house') {
+          <svg iconHome5 size="22" class="nav-icon"></svg
+          ><svg iconHome5Fill size="22" class="nav-icon-active"></svg>
+        }
+        @case ('store') {
+          <svg iconStore2 size="22" class="nav-icon"></svg
+          ><svg iconStore2Fill size="22" class="nav-icon-active"></svg>
+        }
         @case ('catalog') {
-          <svg lucideBoxes size="22"></svg>
+          <svg iconBox3 size="22" class="nav-icon"></svg
+          ><svg iconBox3Fill size="22" class="nav-icon-active"></svg>
         }
         @case ('requests') {
-          <svg lucideGavel size="22"></svg>
+          <svg iconAuction size="22" class="nav-icon"></svg
+          ><svg iconAuctionFill size="22" class="nav-icon-active"></svg>
         }
         @case ('orders') {
-          <svg lucideClipboardList size="22"></svg>
+          <svg iconFileList3 size="22" class="nav-icon"></svg
+          ><svg iconFileList3Fill size="22" class="nav-icon-active"></svg>
         }
         @case ('wallet') {
-          <svg lucideWalletCards size="22"></svg>
+          <svg iconWallet3 size="22" class="nav-icon"></svg
+          ><svg iconWallet3Fill size="22" class="nav-icon-active"></svg>
         }
         @case ('home') {
-          <svg lucideLayoutDashboard size="22"></svg>
+          <svg iconDashboard size="22" class="nav-icon"></svg
+          ><svg iconDashboardFill size="22" class="nav-icon-active"></svg>
         }
         @case ('review') {
-          <svg lucideBoxes size="22"></svg>
+          <svg iconBox3 size="22" class="nav-icon"></svg
+          ><svg iconBox3Fill size="22" class="nav-icon-active"></svg>
         }
         @case ('verification') {
-          <svg lucideShieldCheck size="22"></svg>
+          <svg iconShieldCheck size="22" class="nav-icon"></svg
+          ><svg iconShieldCheckFill size="22" class="nav-icon-active"></svg>
         }
       }
-      <span>{{ destination.label }}</span>
+      <span class="tab-label">{{ destination.label }}</span>
     </a>
   }
   <button
@@ -37,8 +56,9 @@
     aria-haspopup="dialog"
     [class.active]="isAccountActive()"
   >
-    <svg lucideUserRound size="22"></svg
-    ><span>{{ session.hasRole('ADMIN') ? 'Menu' : 'Akun' }}</span>
+    <svg iconUser3 size="22" class="nav-icon"></svg
+    ><svg iconUser3Fill size="22" class="nav-icon-active"></svg
+    ><span class="tab-label">{{ session.hasRole('ADMIN') ? 'Menu' : 'Akun' }}</span>
   </button>
 </nav>
 
@@ -69,55 +89,65 @@
         aria-label="Tutup menu akun"
         autofocus
       >
-        <svg lucideX size="22"></svg>
+        <svg iconClose size="22"></svg>
       </button>
     </header>
     <nav aria-label="Menu akun mobile">
       <a routerLink="/account/security"
-        ><svg lucideShieldCheck size="20"></svg>Keamanan akun<svg lucideChevronRight size="18"></svg
+        ><svg iconShieldCheck size="20"></svg>Keamanan akun<svg iconArrowRightS size="18"></svg
       ></a>
       @if (session.hasRole('ADMIN')) {
         <a routerLink="/dashboard"
-          ><svg lucideLayoutDashboard size="20"></svg>Ringkasan<svg
-            lucideChevronRight
-            size="18"
-          ></svg
+          ><svg iconDashboard size="20"></svg>Ringkasan<svg iconArrowRightS size="18"></svg
         ></a>
         <a routerLink="/admin/configuration"
-          ><svg lucideSettings2 size="20"></svg>Konfigurasi marketplace<svg
-            lucideChevronRight
+          ><svg iconEqualizer3 size="20"></svg>Konfigurasi marketplace<svg
+            iconArrowRightS
             size="18"
           ></svg
         ></a>
       } @else {
         <a [routerLink]="['/members', session.user().id]"
-          ><svg lucideUserRound size="20"></svg>Profil saya<svg lucideChevronRight size="18"></svg
+          ><svg iconUser3 size="20"></svg>Profil saya<svg iconArrowRightS size="18"></svg
         ></a>
         <a routerLink="/chat"
-          ><svg lucideMessageCircle size="20"></svg>Chat<svg lucideChevronRight size="18"></svg
+          ><svg iconChat3 size="20"></svg>Chat<svg iconArrowRightS size="18"></svg
         ></a>
+        @if (session.hasRole('BUYER')) {
+          <a routerLink="/peta"
+            ><svg iconMap2 size="20"></svg>Peta listing<svg iconArrowRightS size="18"></svg
+          ></a>
+          <a routerLink="/finance"
+            ><svg iconWallet3 size="20"></svg>Wallet dan pembayaran<svg
+              iconArrowRightS
+              size="18"
+            ></svg
+          ></a>
+        }
+        @if (session.hasRole('VENDOR')) {
+          <a routerLink="/tracking"
+            ><svg iconMap2 size="20"></svg>Pelacakan armada<svg iconArrowRightS size="18"></svg
+          ></a>
+        }
         <a routerLink="/verifications"
-          ><svg lucideShieldCheck size="20"></svg>Status verifikasi akun<svg
-            lucideChevronRight
+          ><svg iconShieldCheck size="20"></svg>Status verifikasi akun<svg
+            iconArrowRightS
             size="18"
           ></svg
         ></a>
       }
       @if (session.mode() === 'api' && !session.user().emailVerifiedAt) {
         <a routerLink="/account/email-verification"
-          ><svg lucideShieldCheck size="20"></svg>Verifikasi email<svg
-            lucideChevronRight
-            size="18"
-          ></svg
+          ><svg iconShieldCheck size="20"></svg>Verifikasi email<svg iconArrowRightS size="18"></svg
         ></a>
       }
       <a routerLink="/notifications"
-        ><svg lucideBell size="20"></svg>Notifikasi<svg lucideChevronRight size="18"></svg
+        ><svg iconNotification3 size="20"></svg>Notifikasi<svg iconArrowRightS size="18"></svg
       ></a>
     </nav>
     <p class="account-email">{{ session.user().email }}</p>
     <button class="account-logout" type="button" (click)="endSession()">
-      <svg lucideLogOut size="20"></svg>Keluar
+      <svg iconLogoutBoxR size="20"></svg>Keluar
     </button>
   </section>
 </dialog>

@@ -1,4 +1,5 @@
 import { DatePipe } from '@angular/common';
+import { TrackingChoice } from '../../shared/tracking-choice/tracking-choice';
 import { DateTimeField } from '../../shared/date-time-field/date-time-field';
 import { OperatingHoursEditor } from '../../shared/operating-hours-editor/operating-hours-editor';
 import {
@@ -12,32 +13,13 @@ import {
   effect,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { LocationPicker, samePoint } from '../../shared/location-picker/location-picker';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import {
-  LucideArchive,
-  LucideArrowLeft,
-  LucideBoxes,
-  LucideCalendarDays,
-  LucideCheckCircle2,
-  LucideChevronLeft,
-  LucideChevronRight,
-  LucideClock3,
-  LucideFileText,
-  LucideImagePlus,
-  LucideMapPin,
-  LucidePencilLine,
-  LucidePlus,
-  LucideSave,
-  LucideSend,
-  LucideStar,
-  LucideTrash2,
-  LucideTriangleAlert,
-  LucideX,
-  LucideXCircle,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { finalize, forkJoin } from 'rxjs';
 
 import { listingImageUrl, listingMediaThumbnailUrl } from '../../core/listing-media';
@@ -57,6 +39,8 @@ import {
   Category,
   CategoryAttribute,
   ListingAttributeValue,
+  ListingLocationMode,
+  MapPoint,
   Notification,
   OperatingHours,
 } from '../../core/models';
@@ -133,6 +117,8 @@ function defaultScheduleRange(date = new Date()): { startAt: string; endAt: stri
 @Component({
   selector: 'app-seller-listing-detail-page',
   imports: [
+    TrackingChoice,
+    LocationPicker,
     MoneyPipe,
     DateTimeField,
     OperatingHoursEditor,
@@ -141,26 +127,7 @@ function defaultScheduleRange(date = new Date()): { startAt: string; endAt: stri
 
     ReactiveFormsModule,
     RouterLink,
-    LucideArchive,
-    LucideArrowLeft,
-    LucideBoxes,
-    LucideCalendarDays,
-    LucideCheckCircle2,
-    LucideChevronLeft,
-    LucideChevronRight,
-    LucideClock3,
-    LucideFileText,
-    LucideImagePlus,
-    LucideMapPin,
-    LucidePencilLine,
-    LucidePlus,
-    LucideSave,
-    LucideSend,
-    LucideStar,
-    LucideTrash2,
-    LucideTriangleAlert,
-    LucideX,
-    LucideXCircle,
+    AppIcon,
   ],
   templateUrl: './seller-listing-detail-page.html',
   styleUrls: [
@@ -174,6 +141,11 @@ export class SellerListingDetailPage implements OnInit {
   readonly attributeOptionLabel = attributeOptionLabel;
   readonly address = signal<RegionAddress | null>(null);
   readonly initialAddress = signal<RegionAddress | null>(null);
+  readonly locationMode = signal<ListingLocationMode>('FIXED');
+  readonly trackingMode = signal<'NONE' | 'SIMULATED' | null>(null);
+  readonly mapPoint = signal<MapPoint | null>(null);
+  readonly locationPicker = viewChild(LocationPicker);
+  readonly pinPending = signal(false);
   setAddress(address: RegionAddress | null): void {
     this.address.set(address);
     this.listingForm.controls.baseLocation.setValue(address ? regionAddressLabel(address) : '');
@@ -210,6 +182,8 @@ export class SellerListingDetailPage implements OnInit {
   readonly scheduleFormSubmitted = signal(false);
   readonly editingAvailabilityId = signal<string | null>(null);
   readonly archiveConfirmation = signal(false);
+  // Shown inside the confirmation, where the Seller is looking, not in the page banner.
+  readonly archiveError = signal<string | null>(null);
   readonly cancelAvailabilityId = signal<string | null>(null);
   readonly mediaRemovalConfirmationId = signal<string | null>(null);
   readonly showSubmitConfirmation = signal(false);
@@ -226,6 +200,7 @@ export class SellerListingDetailPage implements OnInit {
     baseLocation: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(180)]],
     serviceArea: ['', [Validators.maxLength(300)]],
     defaultPriceAmount: [0, [Validators.min(0)]],
+    depositAmount: [0, [Validators.min(0)]],
     totalQuantity: [
       1,
       [Validators.required, Validators.min(1), Validators.max(10000), Validators.pattern(/^\d+$/)],
@@ -668,6 +643,11 @@ export class SellerListingDetailPage implements OnInit {
     if (!asset || !category || this.listingForm.invalid || !this.dynamicAttributesValid(category)) {
       return;
     }
+    // A pin moved but not confirmed would be lost silently; ask for a decision instead.
+    const picker = this.locationPicker();
+    // Compared with the form's own value, which updates at once, not the picker's input.
+    this.pinPending.set(Boolean(picker && !samePoint(picker.draft(), this.mapPoint())));
+    if (this.pinPending()) return;
 
     let attributeValues: CreateListingPayload['attributeValues'];
     try {
@@ -688,6 +668,12 @@ export class SellerListingDetailPage implements OnInit {
 
     this.api
       .updateListing(asset.id, {
+        ...(this.trackingMode() !== null && this.trackingMode() !== asset.trackingMode
+          ? {
+              trackingMode:
+                this.locationMode() === 'MOVING' ? this.trackingMode()! : ('NONE' as const),
+            }
+          : {}),
         name: value.name.trim(),
         description: value.description.trim() || undefined,
         terms: parseListingTerms(value.termsText),
@@ -695,7 +681,16 @@ export class SellerListingDetailPage implements OnInit {
         assetType: asset.assetType,
         baseLocation: value.baseLocation.trim(),
         address: this.address() || undefined,
+        // Only real changes: an omitted field keeps the stored mode and pin.
+        ...(this.locationMode() !== (asset.locationMode ?? 'FIXED')
+          ? { locationMode: this.locationMode() }
+          : {}),
+        ...(!samePoint(this.mapPoint(), asset.mapPoint ?? null)
+          ? { mapPoint: this.mapPoint() }
+          : {}),
         defaultPriceAmount: value.defaultPriceAmount > 0 ? value.defaultPriceAmount : undefined,
+        // 0 is sent so a Seller can remove a deposit.
+        depositAmount: Math.max(0, value.depositAmount || 0),
         serviceArea: value.serviceArea.trim() || undefined,
         // Stock changes are checked against active unit reservations, so only send a real change.
         ...(value.totalQuantity !== (asset.totalQuantity ?? 1)
@@ -872,8 +867,13 @@ export class SellerListingDetailPage implements OnInit {
           this.notice.set('Listing telah diarsipkan.');
         },
         error: (error) =>
-          this.error.set(this.errorMessage(error, 'Listing belum dapat diarsipkan.')),
+          this.archiveError.set(this.errorMessage(error, 'Listing belum dapat diarsipkan.')),
       });
+  }
+
+  toggleArchiveConfirmation(open: boolean): void {
+    this.archiveError.set(null);
+    this.archiveConfirmation.set(open);
   }
 
   openCreateSchedule(day?: CalendarDay): void {
@@ -1123,6 +1123,10 @@ export class SellerListingDetailPage implements OnInit {
     const address = storedAddress(asset.metadata);
     this.address.set(address);
     this.initialAddress.set(address);
+    this.locationMode.set(asset.locationMode ?? 'FIXED');
+    this.trackingMode.set(asset.trackingMode ?? null);
+    this.mapPoint.set(asset.mapPoint ?? null);
+    this.pinPending.set(false);
     this.listingForm.reset({
       name: asset.name,
       description: asset.description || '',
@@ -1131,6 +1135,7 @@ export class SellerListingDetailPage implements OnInit {
       baseLocation: asset.baseLocation,
       serviceArea: asset.serviceArea || '',
       defaultPriceAmount: asset.defaultPriceAmount || 0,
+      depositAmount: asset.depositAmount || 0,
       totalQuantity: asset.totalQuantity ?? 1,
     });
     this.selectedCategoryId.set(asset.categoryId || '');

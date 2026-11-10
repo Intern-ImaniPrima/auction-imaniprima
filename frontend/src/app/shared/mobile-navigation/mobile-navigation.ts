@@ -9,47 +9,28 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
-import {
-  LucideBell,
-  LucideBoxes,
-  LucideChevronRight,
-  LucideClipboardList,
-  LucideGavel,
-  LucideLayoutDashboard,
-  LucideLogOut,
-  LucideMessageCircle,
-  LucideSettings2,
-  LucideShieldCheck,
-  LucideUserRound,
-  LucideWalletCards,
-  LucideX,
-} from '@lucide/angular';
+import { ShellIcon } from '../shell-icon/shell-icon';
 import { SessionService } from '../../core/session.service';
 
 interface MobileDestination {
   label: string;
   path: string;
-  icon: 'catalog' | 'requests' | 'orders' | 'wallet' | 'home' | 'review' | 'verification';
+  icon:
+    | 'map'
+    | 'catalog'
+    | 'requests'
+    | 'orders'
+    | 'wallet'
+    | 'home'
+    | 'house'
+    | 'store'
+    | 'review'
+    | 'verification';
 }
 
 @Component({
   selector: 'app-mobile-navigation',
-  imports: [
-    RouterLink,
-    LucideBell,
-    LucideBoxes,
-    LucideChevronRight,
-    LucideClipboardList,
-    LucideGavel,
-    LucideLayoutDashboard,
-    LucideLogOut,
-    LucideMessageCircle,
-    LucideSettings2,
-    LucideShieldCheck,
-    LucideUserRound,
-    LucideWalletCards,
-    LucideX,
-  ],
+  imports: [ShellIcon, RouterLink],
   templateUrl: './mobile-navigation.html',
   styleUrl: './mobile-navigation.scss',
 })
@@ -76,10 +57,10 @@ export class MobileNavigation {
       ];
     }
     return [
-      { label: 'Sewa', path: '/rentals', icon: 'catalog' },
+      { label: 'Beranda', path: '/beranda', icon: 'house' },
+      { label: 'Sewa', path: '/rentals', icon: 'store' },
       { label: 'Kebutuhan', path: '/buyer/requests', icon: 'requests' },
       { label: 'Pesanan', path: '/orders', icon: 'orders' },
-      { label: 'Wallet', path: '/finance', icon: 'wallet' },
     ];
   });
 

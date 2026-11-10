@@ -294,6 +294,25 @@ describe('OrdersPage', () => {
     expect(component.itemImageUrl(rentalItem)).toBeNull();
   });
 
+  it('shows the amount paid with the deposit, and the rent and deposit apart', async () => {
+    const withDeposit: RentalOrder = { ...RENTAL_ORDER, priceAmount: 250000, depositAmount: 50000 };
+    const { fixture } = await render(BUYER, [], [withDeposit]);
+    const price = (fixture.nativeElement as HTMLElement).querySelector('.order-price')!;
+    const text = price.textContent!.replace(/\s+/g, ' ');
+
+    expect(price.querySelector('span')?.textContent).toBe('Total pembayaran');
+    expect(price.querySelector('strong')?.textContent).toMatch(/Rp\s*300\.000/);
+    expect(text).toMatch(/Sewa Rp\s*250\.000 \+ deposit Rp\s*50\.000/);
+  });
+
+  it('shows no deposit line when the order has none', async () => {
+    const { fixture } = await render(BUYER, [], [RENTAL_ORDER]);
+    const price = (fixture.nativeElement as HTMLElement).querySelector('.order-price')!;
+
+    expect(price.querySelector('strong')?.textContent).toMatch(/Rp\s*650\.000/);
+    expect(price.querySelector('.price-breakdown')).toBeNull();
+  });
+
   it('searches across order types and restores the complete list when filters are cleared', async () => {
     const { fixture } = await render(BUYER, [AUCTION_ORDER], [RENTAL_ORDER]);
     const component = fixture.componentInstance;
@@ -305,7 +324,9 @@ describe('OrdersPage', () => {
     expect(component.hasActiveFilters()).toBe(true);
     expect(component.filteredItems()).toHaveLength(1);
     expect(fixture.nativeElement.querySelectorAll('.order-card')).toHaveLength(1);
-    expect(fixture.nativeElement.textContent).toContain('Menampilkan 1 dari 1 pesanan');
+    expect(fixture.nativeElement.querySelector('.results-summary p').textContent.trim()).toBe(
+      '1 pesanan',
+    );
 
     component.updateKind('AUCTION');
     fixture.detectChanges();

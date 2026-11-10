@@ -2,28 +2,14 @@ import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import {
-  LucideArrowRight,
-  LucideBadgeCheck,
-  LucideCalendarDays,
-  LucideCheck,
-  LucideCheckCircle2,
-  LucideClock3,
-  LucideCreditCard,
-  LucideFileText,
-  LucideReceiptText,
-  LucideRefreshCw,
-  LucideTriangleAlert,
-  LucideWalletCards,
-  LucideX,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { forkJoin } from 'rxjs';
 
 import { FinanceApiService } from '../../core/finance-api.service';
 import { listingThumbnailUrl } from '../../core/listing-media';
 import { Payment, RentalOrder, Wallet } from '../../core/models';
 import { rentalDurationUnitLabel } from '../../core/rental-booking';
-import { subtractMoney } from '../../core/money';
+import { rentalAmountDue, subtractMoney } from '../../core/money';
 import { RentalApiService } from '../../core/rental-api.service';
 import { SessionService } from '../../core/session.service';
 import { WorkspaceStoreService } from '../../core/workspace-store.service';
@@ -33,26 +19,7 @@ import { MoneyPipe } from '../../shared/money.pipe';
 
 @Component({
   selector: 'app-rental-checkout-page',
-  imports: [
-    MoneyPipe,
-    DatePipe,
-    ReactiveFormsModule,
-    RouterLink,
-    LucideArrowRight,
-    LucideBadgeCheck,
-    LucideCalendarDays,
-    LucideCheck,
-    LucideCheckCircle2,
-    LucideClock3,
-    LucideCreditCard,
-    LucideFileText,
-    LucideReceiptText,
-    LucideRefreshCw,
-    LucideTriangleAlert,
-    LucideWalletCards,
-    LucideX,
-    RentalFlowSteps,
-  ],
+  imports: [MoneyPipe, DatePipe, ReactiveFormsModule, RouterLink, AppIcon, RentalFlowSteps],
   templateUrl: './rental-checkout-page.html',
   styleUrl: './rental-checkout-page.scss',
 })
@@ -89,20 +56,24 @@ export class RentalCheckoutPage implements OnInit {
     amount: [100000, [Validators.required, Validators.min(0.01), Validators.max(999999999999.99)]],
   });
 
-  readonly shortfall = computed(() => {
+  // Rent plus the simulated deposit; the wallet must cover both.
+  readonly amountDue = computed(() => {
     const rental = this.rental();
+    return rental ? rentalAmountDue(rental) : 0;
+  });
+
+  readonly shortfall = computed(() => {
     const wallet = this.wallet();
 
-    if (!rental) return 0;
-    return Math.max(0, subtractMoney(rental.priceAmount, wallet?.balance || 0));
+    if (!this.rental()) return 0;
+    return Math.max(0, subtractMoney(this.amountDue(), wallet?.balance || 0));
   });
 
   readonly paid = computed(() => this.paymentCompleted());
 
   readonly remainingBalance = computed(() => {
-    const rental = this.rental();
-    if (!rental) return 0;
-    return Math.max(0, subtractMoney(this.wallet()?.balance || 0, rental.priceAmount));
+    if (!this.rental()) return 0;
+    return Math.max(0, subtractMoney(this.wallet()?.balance || 0, this.amountDue()));
   });
 
   ngOnInit(): void {
@@ -247,7 +218,7 @@ export class RentalCheckoutPage implements OnInit {
   }
 
   balanceAfterTopUpAndPayment(): number {
-    return Math.max(0, subtractMoney(this.balanceAfterTopUp(), this.rental()?.priceAmount || 0));
+    return Math.max(0, subtractMoney(this.balanceAfterTopUp(), this.amountDue()));
   }
 
   openPaymentConfirmation(): void {
@@ -387,7 +358,7 @@ export class RentalCheckoutPage implements OnInit {
         if (rental && wallet) {
           this.wallet.set({
             ...wallet,
-            balance: Math.max(0, subtractMoney(wallet.balance, rental.priceAmount)),
+            balance: Math.max(0, subtractMoney(wallet.balance, rentalAmountDue(rental))),
           });
         }
         this.action.set(null);

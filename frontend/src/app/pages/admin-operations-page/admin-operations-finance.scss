@@ -33,9 +33,6 @@
   font-size: var(--text-md);
 }
 
-.settlement-mode.is-enabled {
-}
-
 .settlement-mode.is-enabled strong {
   color: var(--color-success-text);
 }
@@ -186,7 +183,7 @@
   place-items: center;
   overflow-y: auto;
   padding: 24px;
-  background: rgb(12 34 33 / 68%);
+  background: var(--color-scrim);
 }
 
 .payment-confirmation-dialog {

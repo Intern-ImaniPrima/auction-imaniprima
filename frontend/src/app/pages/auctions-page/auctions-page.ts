@@ -2,14 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import {
-  LucideCircleStop,
-  LucideGavel,
-  LucidePlay,
-  LucidePlus,
-  LucideSend,
-  LucideX,
-} from '@lucide/angular';
+import { AppIcon } from '../../shared/icon/icon';
 import { forkJoin } from 'rxjs';
 
 import { MarketApiService } from '../../core/market-api.service';
@@ -21,19 +14,7 @@ import { MoneyPipe } from '../../shared/money.pipe';
 
 @Component({
   selector: 'app-auctions-page',
-  imports: [
-    MoneyPipe,
-    DatePipe,
-
-    ReactiveFormsModule,
-    RouterLink,
-    LucideCircleStop,
-    LucideGavel,
-    LucidePlay,
-    LucidePlus,
-    LucideSend,
-    LucideX,
-  ],
+  imports: [MoneyPipe, DatePipe, ReactiveFormsModule, RouterLink, AppIcon],
   templateUrl: './auctions-page.html',
   styleUrl: './auctions-page.scss',
 })

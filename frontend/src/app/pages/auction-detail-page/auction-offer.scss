@@ -1,5 +1,12 @@
 .room-header {
+  margin-top: 8px;
   border-top: 0;
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  background: var(--color-surface);
+}
+.room-header .clock-panel {
+  background: var(--color-surface-muted);
 }
 .room-layout {
   background: var(--color-surface);
@@ -294,6 +301,7 @@ summary:focus-visible {
   display: none !important;
 }
 @media (max-width: 760px) {
+  .room-header,
   .room-layout {
     padding: 16px;
   }
@@ -364,5 +372,65 @@ summary:focus-visible {
     gap: 8px;
     padding-inline: 4px;
     font-size: var(--text-xs);
+  }
+}
+
+.price-basis-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.price-basis-options legend {
+  grid-column: 1 / -1;
+  margin-bottom: 6px;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.price-basis-options label {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.price-basis-options label.selected {
+  border-color: var(--color-brand);
+  background: var(--color-brand-soft);
+}
+
+.price-basis-options label:has(input:focus-visible) {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+.price-basis-options input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.price-basis-options strong {
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
+.price-basis-options small {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 520px) {
+  .price-basis-options {
+    grid-template-columns: 1fr;
   }
 }

@@ -7,7 +7,7 @@
     </section>
   } @else if (loadFailed()) {
     <section class="checkout-unavailable load-failure" role="alert">
-      <span class="unavailable-icon"><svg lucideRefreshCw size="28"></svg></span>
+      <span class="unavailable-icon"><svg iconRefresh size="28"></svg></span>
       <h1>Checkout belum dapat dimuat</h1>
       <p>{{ error() }}</p>
       <div class="link-actions">
@@ -21,7 +21,7 @@
         <app-rental-flow-steps [current]="3" [completed]="true" />
 
         <div class="confirmation-hero">
-          <span class="success-icon"><svg lucideCheckCircle2 size="28"></svg></span>
+          <span class="success-icon"><svg iconCheckboxCircle size="28"></svg></span>
           <div class="confirmation-copy">
             <h1>Pesanan sewa berhasil, jadwal sudah dikunci.</h1>
             <p>
@@ -44,7 +44,7 @@
             <div class="link-actions">
               <button type="button" class="primary-link" (click)="openOrder(order.id)">
                 Buka pesanan
-                <svg lucideArrowRight size="16"></svg>
+                <svg iconArrowRight size="16"></svg>
               </button>
               <a routerLink="/rentals" class="secondary-link">Kembali ke katalog</a>
             </div>
@@ -76,7 +76,7 @@
                     (error)="markListingImageBroken(imageUrl)"
                   />
                 } @else {
-                  <svg lucideFileText size="24"></svg>
+                  <svg iconFileText size="24"></svg>
                 }
               </div>
               <div>
@@ -106,7 +106,7 @@
               </div>
               <div class="receipt-total">
                 <dt>Total dibayar</dt>
-                <dd>{{ order.priceAmount | money: order.currency }}</dd>
+                <dd>{{ amountDue() | money: order.currency }}</dd>
               </div>
             </dl>
           </section>
@@ -116,7 +116,7 @@
             <p>Setiap perubahan status dikirim sebagai notifikasi in-app.</p>
             <ol class="confirmation-timeline">
               <li class="done">
-                <span><svg lucideCheck size="14"></svg></span>
+                <span><svg iconCheck size="14"></svg></span>
                 <div>
                   <strong>Pembayaran tercatat</strong>
                   <small>Saldo wallet sudah dipotong</small>
@@ -144,7 +144,7 @@
       </section>
     } @else if (order.status === 'CANCELLED' || paymentExpired()) {
       <section class="checkout-unavailable">
-        <span class="unavailable-icon"><svg lucideTriangleAlert size="28"></svg></span>
+        <span class="unavailable-icon"><svg iconAlert size="28"></svg></span>
         <h1>
           {{
             order.status === 'CANCELLED'
@@ -156,7 +156,7 @@
         <div class="link-actions">
           <a routerLink="/rentals" class="primary-link">
             Cari jadwal lain
-            <svg lucideArrowRight size="16"></svg>
+            <svg iconArrowRight size="16"></svg>
           </a>
           <a routerLink="/orders" class="secondary-link">Lihat pesanan</a>
         </div>
@@ -184,7 +184,7 @@
       }
 
       <section class="reservation-banner">
-        <svg lucideClock3 size="18"></svg>
+        <svg iconTime size="18"></svg>
         <p>
           <strong>Batas pembayaran</strong>
           @if (order.paymentExpiresAt) {
@@ -208,7 +208,7 @@
                   (error)="markListingImageBroken(imageUrl)"
                 />
               } @else {
-                <svg lucideFileText size="28"></svg>
+                <svg iconFileText size="28"></svg>
               }
             </div>
             <div class="snapshot-copy">
@@ -216,11 +216,11 @@
               <p class="snapshot-seller">
                 {{ order.vendor?.name || order.vendorId }}
                 @if (order.vendor?.verificationStatus === 'VERIFIED') {
-                  <span><svg lucideBadgeCheck size="14"></svg>Terverifikasi</span>
+                  <span><svg iconVerifiedBadge size="14"></svg>Terverifikasi</span>
                 }
               </p>
               <p class="snapshot-schedule">
-                <svg lucideCalendarDays size="16"></svg>
+                <svg iconCalendar size="16"></svg>
                 <span>
                   {{ order.bookingStartAt | date: 'dd MMM y, HH.mm' : '+0700' }} -
                   {{ order.bookingEndAt | date: 'dd MMM y, HH.mm' : '+0700' }} WIB
@@ -256,7 +256,7 @@
           <section class="wallet-payment">
             <h2>Pembayaran</h2>
             <div class="wallet-balance" [class.short]="shortfall() > 0">
-              <span class="wallet-icon"><svg lucideWalletCards size="22"></svg></span>
+              <span class="wallet-icon"><svg iconWallet3 size="22"></svg></span>
               <div>
                 <span>Saldo wallet</span>
                 <strong>{{
@@ -302,6 +302,12 @@
                 </dt>
                 <dd>{{ order.priceAmount | money: order.currency }}</dd>
               </div>
+              @if (order.depositAmount) {
+                <div>
+                  <dt>Deposit, kembali penuh saat pesanan selesai</dt>
+                  <dd>{{ order.depositAmount | money: order.currency }}</dd>
+                </div>
+              }
               @if (shortfall() === 0) {
                 <div>
                   <dt>Sisa saldo setelah bayar</dt>
@@ -311,12 +317,12 @@
             </dl>
             <div class="summary-total">
               <span>Total pembayaran</span>
-              <strong>{{ order.priceAmount | money: order.currency }}</strong>
+              <strong>{{ amountDue() | money: order.currency }}</strong>
             </div>
 
             @if (shortfall() > 0) {
               <div class="insufficient-balance" role="status">
-                <svg lucideTriangleAlert size="18"></svg>
+                <svg iconAlert size="18"></svg>
                 <p>
                   <strong>Saldo belum mencukupi</strong>
                   Top up minimum {{ suggestedTopUp() | money }}.
@@ -356,7 +362,7 @@
           >
             @if (topUpCompleted()) {
               <div class="modal-success">
-                <span class="modal-success-icon"><svg lucideCheckCircle2 size="28"></svg></span>
+                <span class="modal-success-icon"><svg iconCheckboxCircle size="28"></svg></span>
                 <h2 id="top-up-title">Top up berhasil</h2>
                 <span>Saldo telah ditambahkan dan pesanan sekarang siap dibayar.</span>
                 <dl>
@@ -380,7 +386,7 @@
                   <span>Tambahkan saldo untuk melanjutkan pembayaran pesanan.</span>
                 </div>
                 <button type="button" aria-label="Tutup" (click)="closeTopUpModal()">
-                  <svg lucideX size="20"></svg>
+                  <svg iconClose size="20"></svg>
                 </button>
               </header>
 
@@ -437,7 +443,7 @@
                   </div>
                   <div>
                     <dt>Total pesanan</dt>
-                    <dd>-{{ order.priceAmount | money }}</dd>
+                    <dd>-{{ amountDue() | money }}</dd>
                   </div>
                   <div class="preview-total">
                     <dt>Sisa setelah pembayaran</dt>
@@ -473,11 +479,11 @@
             aria-labelledby="payment-modal-title"
           >
             @if (action() === 'PAY') {
-              <span class="processing-mark"><svg lucideCreditCard size="28"></svg></span>
+              <span class="processing-mark"><svg iconBankCard size="28"></svg></span>
               <h2 id="payment-modal-title">Pembayaran sedang diproses</h2>
               <span>Sistem sedang memeriksa saldo dan mengunci jadwal pesanan.</span>
             } @else if (error()) {
-              <span class="payment-error-mark"><svg lucideTriangleAlert size="28"></svg></span>
+              <span class="payment-error-mark"><svg iconAlert size="28"></svg></span>
               <h2 id="payment-modal-title">Pembayaran belum berhasil</h2>
               <span>{{ error() }}</span>
               <div class="modal-actions">
@@ -491,13 +497,13 @@
                   <span>Pastikan total dan saldo akhir sudah sesuai.</span>
                 </div>
                 <button type="button" aria-label="Tutup" (click)="closePaymentConfirmation()">
-                  <svg lucideX size="20"></svg>
+                  <svg iconClose size="20"></svg>
                 </button>
               </header>
               <dl class="payment-confirmation-summary">
                 <div>
                   <dt>Total pesanan</dt>
-                  <dd>{{ order.priceAmount | money: order.currency }}</dd>
+                  <dd>{{ amountDue() | money: order.currency }}</dd>
                 </div>
                 <div>
                   <dt>Saldo setelah pembayaran</dt>
@@ -518,7 +524,7 @@
     }
   } @else {
     <section class="checkout-unavailable">
-      <span class="unavailable-icon"><svg lucideReceiptText size="28"></svg></span>
+      <span class="unavailable-icon"><svg iconBill size="28"></svg></span>
       <h1>Checkout tidak ditemukan</h1>
       <p>{{ error() || 'Pesanan mungkin sudah tidak tersedia atau bukan milik akun ini.' }}</p>
       <a routerLink="/orders" class="primary-link">Lihat pesanan</a>
