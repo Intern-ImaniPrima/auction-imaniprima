@@ -8,6 +8,7 @@ const app = require('../src/app');
 const prisma = require('../src/config/prisma');
 const env = require('../src/config/env');
 const auth = require('../src/modules/auth/auth.service');
+const { authenticateRefreshToken } = require('../src/modules/auth/auth-session.service');
 const { cookieOptions } = require('../src/modules/auth/browser-session');
 const { hashToken, signRefreshToken } = require('../src/modules/auth/token.service');
 
@@ -109,6 +110,32 @@ describe('PostgreSQL browser session lifecycle', () => {
   it('never authorizes business endpoints with the cookie alone', async () => {
     const initial = await login();
     await request(app).get('/api/v1/users/me').set('Cookie', cookieOf(initial)).expect(401);
+  });
+  it('binds private-media authentication to the current token hash and database session', async () => {
+    const initial = await login();
+    const raw = decodeURIComponent(cookieOf(initial).split('=')[1]);
+    const session = await record(initial);
+    expect((await authenticateRefreshToken(raw)).user.id).toBe(user.id);
+    await prisma.refreshToken.update({
+      where: { id: session.id },
+      data: { tokenHash: hashToken('retired-fixture-token') }
+    });
+    await expect(authenticateRefreshToken(raw)).rejects.toMatchObject({ statusCode: 401 });
+    await prisma.refreshToken.update({
+      where: { id: session.id },
+      data: { tokenHash: hashToken(raw), revokedAt: new Date() }
+    });
+    await expect(authenticateRefreshToken(raw)).rejects.toMatchObject({ statusCode: 401 });
+  });
+  it('does not bypass MFA for private-media cookie authentication', async () => {
+    const initial = await login();
+    const raw = decodeURIComponent(cookieOf(initial).split('=')[1]);
+    const session = await record(initial);
+    const enabledAt = new Date();
+    await prisma.userMfa.create({ data: { userId: user.id, enabledAt } });
+    await expect(authenticateRefreshToken(raw)).rejects.toMatchObject({ statusCode: 401 });
+    await prisma.refreshToken.update({ where: { id: session.id }, data: { mfaVerifiedAt: enabledAt } });
+    expect((await authenticateRefreshToken(raw)).user.id).toBe(user.id);
   });
   it('rejects CSRF and body injection without changing the stored session', async () => {
     const initial = await login();

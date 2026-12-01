@@ -1,10 +1,13 @@
+import { ButtonDirective } from '../../shared/button/button.directive';
 import { DatePipe } from '@angular/common';
 import { OrderUnitPicker } from '../../shared/order-unit-picker/order-unit-picker';
 import { OrderVehicles } from '../../shared/order-vehicles/order-vehicles';
 import { MemberActions } from '../../shared/member-actions/member-actions';
 import { FormsModule } from '@angular/forms';
-import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Subscription, distinctUntilChanged, map, of } from 'rxjs';
 import { AppIcon } from '../../shared/icon/icon';
 
 import {
@@ -12,7 +15,6 @@ import {
   OrderTimelineEvent,
   RentalOrder,
   RentalOrderStatus,
-  User,
 } from '../../core/models';
 import { listingImageUrl as resolveListingImageUrl } from '../../core/listing-media';
 import { orderCompletionReadiness } from '../../core/order-completion-readiness';
@@ -23,7 +25,6 @@ import { OperationsApiService } from '../../core/operations-api.service';
 import { RealtimeOrderUpdate, realtimeOrderUpdate } from '../../core/order-realtime';
 import { RentalApiService } from '../../core/rental-api.service';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import {
   AdminOrderAction,
   AdminOrderActionConfirmation,
@@ -62,6 +63,7 @@ type StepState = 'complete' | 'active' | 'upcoming';
     OrderTrackingPanel,
     OrderSpecificationSnapshotPanel,
     RentalChangePanel,
+    ButtonDirective,
   ],
   templateUrl: './rental-order-detail-page.html',
   styleUrl: './rental-order-detail-page.scss',
@@ -76,7 +78,6 @@ export class RentalOrderDetailPage implements OnInit {
   private readonly operationsApi = inject(OperationsApiService);
   private readonly rentalApi = inject(RentalApiService);
   readonly session = inject(SessionService);
-  private readonly store = inject(WorkspaceStoreService);
 
   readonly rental = signal<RentalOrder | null>(null);
   readonly showTracking = computed(() => showOrderTracking(this.rental()));
@@ -150,7 +151,6 @@ export class RentalOrderDetailPage implements OnInit {
       const rental = this.rental();
 
       if (
-        this.session.mode() !== 'api' ||
         !update ||
         !rental ||
         update.notificationId === this.lastRealtimeNotificationId ||
@@ -170,27 +170,37 @@ export class RentalOrderDetailPage implements OnInit {
       const reconnected = connected && !this.realtimeWasConnected;
       this.realtimeWasConnected = connected;
 
-      if (reconnected && rental && this.session.mode() === 'api') {
+      if (reconnected && rental) {
         this.refreshFromRealtime(rental.id);
       }
     });
   }
 
+  private readonly destroyRef = inject(DestroyRef);
+  private loadSubscription: Subscription | null = null;
+
   ngOnInit(): void {
-    const rentalId = this.route.snapshot.paramMap.get('id');
+    this.destroyRef.onDestroy(() => this.loadSubscription?.unsubscribe());
     const paymentCompleted = this.route.snapshot.queryParamMap?.get('payment') === 'success';
-
-    if (!rentalId) {
-      this.error.set('Pesanan sewa tidak ditemukan.');
-      this.loading.set(false);
-      return;
-    }
-
     if (paymentCompleted) {
-      this.notice.set('Pembayaran berhasil. Booking Anda sudah dikonfirmasi.');
+      this.notice.set('Pembayaran berhasil. Pesanan Anda sudah dikonfirmasi.');
     }
 
-    this.load(rentalId);
+    const paramMap$ = this.route.paramMap ?? of(this.route.snapshot.paramMap);
+    paramMap$
+      .pipe(
+        map((params) => params.get('id')),
+        distinctUntilChanged(),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((rentalId) => {
+        if (!rentalId) {
+          this.error.set('Pesanan sewa tidak ditemukan.');
+          this.loading.set(false);
+          return;
+        }
+        this.load(rentalId);
+      });
   }
 
   retryLoad(): void {
@@ -274,19 +284,7 @@ export class RentalOrderDetailPage implements OnInit {
     }
     this.clearFeedback();
     this.acknowledgementBusy.set(true);
-    if (this.session.mode() === 'demo') {
-      const successful = this.store.acknowledgeRental(
-        this.session.user(),
-        rental.id,
-        this.acknowledgementNote,
-      );
-      if (successful) {
-        this.rental.set(this.getDemoRental(rental.id));
-        this.notice.set('Kesiapan dikonfirmasi. Buyer telah diberi tahu.');
-      } else this.error.set('Kesiapan belum dapat dikonfirmasi.');
-      this.acknowledgementBusy.set(false);
-      return;
-    }
+
     const request =
       rental.trackingMode === 'SIMULATED'
         ? this.rentalApi.acknowledge(
@@ -371,20 +369,12 @@ export class RentalOrderDetailPage implements OnInit {
   }
 
   private load(rentalId: string): void {
+    this.loadSubscription?.unsubscribe();
     this.loading.set(true);
     this.loadFailed.set(false);
     this.error.set(null);
 
-    if (this.session.mode() === 'demo') {
-      this.rental.set(this.getDemoRental(rentalId));
-      if (!this.rental()) {
-        this.error.set('Pesanan sewa tidak ditemukan atau bukan milik akun ini.');
-      }
-      this.loading.set(false);
-      return;
-    }
-
-    this.rentalApi.getRental(rentalId).subscribe({
+    this.loadSubscription = this.rentalApi.getRental(rentalId).subscribe({
       next: (rental) => {
         this.rental.set(rental);
         this.loading.set(false);
@@ -405,18 +395,6 @@ export class RentalOrderDetailPage implements OnInit {
     this.actionBusy.set('CANCEL');
     this.clearFeedback();
 
-    if (this.session.mode() === 'demo') {
-      const successful = this.store.cancelRental(rental.id);
-      if (successful) {
-        this.rental.set(this.getDemoRental(rental.id));
-        this.notice.set('Pesanan sewa berhasil dibatalkan.');
-      } else {
-        this.error.set('Pesanan sewa tidak dapat dibatalkan pada status saat ini.');
-      }
-      this.actionBusy.set(null);
-      return;
-    }
-
     this.operationsApi.cancelRental(rental.id, reason).subscribe({
       next: (updated) => {
         this.rental.set(updated);
@@ -436,22 +414,6 @@ export class RentalOrderDetailPage implements OnInit {
 
     this.actionBusy.set('COMPLETE');
     this.clearFeedback();
-
-    if (this.session.mode() === 'demo') {
-      const successful = this.store.completeRentalOrder(
-        this.session.user(),
-        rental.id,
-        completionNote,
-      );
-      if (successful) {
-        this.rental.set(this.getDemoRental(rental.id));
-        this.notice.set('Pemenuhan sewa berhasil ditandai selesai.');
-      } else {
-        this.error.set('Pesanan sewa belum dapat diselesaikan.');
-      }
-      this.actionBusy.set(null);
-      return;
-    }
 
     this.operationsApi.completeRental(rental.id, completionNote).subscribe({
       next: (updated) => {
@@ -485,41 +447,6 @@ export class RentalOrderDetailPage implements OnInit {
     });
   }
 
-  private getDemoRental(rentalId: string): RentalOrder | null {
-    const rental = this.store.rentals().find((item) => item.id === rentalId);
-    const userId = this.session.user().id;
-
-    if (!rental || (!this.isAdmin() && rental.buyerId !== userId && rental.vendorId !== userId)) {
-      return null;
-    }
-
-    const asset = this.store.assets().find((item) => item.id === rental.assetId);
-    const availability = this.store
-      .availabilities()
-      .find((item) => item.id === rental.availabilityId);
-
-    return {
-      ...rental,
-      asset: rental.asset || asset || null,
-      availability: rental.availability || availability || null,
-      buyer: rental.buyer || this.demoUser(rental.buyerId, 'BUYER'),
-      vendor: rental.vendor || this.demoUser(rental.vendorId, 'VENDOR'),
-    };
-  }
-
-  private demoUser(id: string, role: 'BUYER' | 'VENDOR'): RentalOrder['buyer'] {
-    const names =
-      role === 'BUYER'
-        ? { name: 'Buyer Demo', email: 'buyer.demo@imaniprima.local' }
-        : { name: 'Seller Demo', email: 'vendor.demo@imaniprima.local' };
-
-    return {
-      id,
-      ...names,
-      verificationStatus: 'VERIFIED',
-    } satisfies Pick<User, 'id' | 'name' | 'email' | 'verificationStatus'>;
-  }
-
   private buildTimeline(rental: RentalOrder | null): OrderTimelineEvent[] {
     if (!rental) return [];
     if (rental.timeline?.length) {
@@ -530,7 +457,7 @@ export class RentalOrderDetailPage implements OnInit {
       this.syntheticEvent(
         rental,
         'created',
-        'Booking dibuat',
+        'Pesanan dibuat',
         'Jadwal sewa berhasil dipesan.',
         rental.createdAt,
       ),
@@ -542,7 +469,7 @@ export class RentalOrderDetailPage implements OnInit {
           rental,
           'confirmed',
           'Pembayaran dikonfirmasi',
-          'Booking aktif dan jadwal telah dikunci untuk buyer.',
+          'Pesanan aktif dan jadwal telah dikunci untuk Buyer.',
           rental.confirmedAt || rental.updatedAt || rental.createdAt,
         ),
       );
@@ -565,7 +492,7 @@ export class RentalOrderDetailPage implements OnInit {
         this.syntheticEvent(
           rental,
           'cancelled',
-          'Booking dibatalkan',
+          'Pesanan dibatalkan',
           'Pesanan dihentikan sebelum proses pemenuhan.',
           rental.cancelledAt || rental.updatedAt || rental.createdAt,
         ),

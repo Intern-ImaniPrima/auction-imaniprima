@@ -188,7 +188,7 @@ describe('Admin dashboard routes', () => {
     const response = await request(app).get('/api/v1/admin/dashboard/operations/storage');
 
     expect(response.status).toBe(403);
-    expect(response.body.message).toBe('Insufficient role permission');
+    expect(response.body.message).toBe('Akun Anda tidak memiliki akses untuk tindakan ini.');
     expect(storageDiagnosticsService.getDiagnostics).not.toHaveBeenCalled();
   });
 
@@ -240,7 +240,9 @@ describe('Admin dashboard routes', () => {
       .send({ namespace: 'VERIFICATIONS' });
 
     expect(missingKeyResponse.status).toBe(400);
-    expect(missingKeyResponse.body.message).toBe('Idempotency-Key header is required');
+    expect(missingKeyResponse.body.message).toBe(
+      'Permintaan belum lengkap. Muat ulang halaman lalu coba lagi.'
+    );
     expect(storageCleanupService.cleanup).not.toHaveBeenCalled();
 
     storageCleanupService.cleanup.mockResolvedValue({
@@ -272,7 +274,7 @@ describe('Admin dashboard routes', () => {
       .send({ namespace: 'LISTINGS', minimumAgeHours: 23, batchSize: 501 });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(storageCleanupService.dryRun).not.toHaveBeenCalled();
   });
 
@@ -293,7 +295,7 @@ describe('Admin dashboard routes', () => {
     );
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(authEmailOutboxAdminService.listEvents).not.toHaveBeenCalled();
   });
 
@@ -363,7 +365,7 @@ describe('Admin dashboard routes', () => {
     const response = await request(app).get('/api/v1/admin/dashboard/reports/timeseries?granularity=quarter');
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(adminDashboardService.getTimeseriesReport).not.toHaveBeenCalled();
   });
 
@@ -426,7 +428,7 @@ describe('Admin dashboard routes', () => {
     );
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(adminDashboardService.getPaymentReport).not.toHaveBeenCalled();
   });
 
@@ -436,7 +438,7 @@ describe('Admin dashboard routes', () => {
     const response = await request(app).get('/api/v1/admin/dashboard/summary');
 
     expect(response.status).toBe(403);
-    expect(response.body.message).toBe('Insufficient role permission');
+    expect(response.body.message).toBe('Akun Anda tidak memiliki akses untuk tindakan ini.');
     expect(adminDashboardService.getSummary).not.toHaveBeenCalled();
   });
 
@@ -446,7 +448,7 @@ describe('Admin dashboard routes', () => {
     );
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(adminDashboardService.getSummary).not.toHaveBeenCalled();
   });
 
@@ -456,7 +458,7 @@ describe('Admin dashboard routes', () => {
     );
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(adminDashboardService.getFinanceTransactionsReport).not.toHaveBeenCalled();
   });
 });

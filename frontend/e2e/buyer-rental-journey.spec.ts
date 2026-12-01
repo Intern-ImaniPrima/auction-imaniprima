@@ -149,7 +149,7 @@ async function login(page: Page, email: string): Promise<string> {
   await form.getByLabel('Email').fill(email);
   await form.getByLabel('Password').fill(PASSWORD);
   await form.getByRole('button', { name: 'Masuk', exact: true }).click();
-  await expect(page).toHaveURL(/\/beranda$/);
+  await expect(page).toHaveURL(/\/peta$/);
 
   const userId = await page.evaluate(() => {
     const storedUser = localStorage.getItem('auction_session_user');
@@ -174,7 +174,7 @@ async function capture(page: Page, path: string): Promise<void> {
 }
 
 test('guest sees authentication before marketplace content', async ({ page }, testInfo) => {
-  await page.goto('/');
+  await page.goto('/auth');
 
   await expect(page).toHaveURL(/\/auth$/);
   await expect(page.getByRole('heading', { name: 'Masuk ke akun' })).toBeVisible();
@@ -183,9 +183,8 @@ test('guest sees authentication before marketplace content', async ({ page }, te
     page.getByRole('img', { name: 'Kapal kontainer bersandar di terminal pelabuhan' }),
   ).toBeVisible();
   await expect(page.locator('.brand-mark')).toHaveCount(0);
-  if (!testInfo.project.name.includes('mobile')) {
-    await expect(page.getByText('Sistem siap digunakan')).toBeVisible();
-  }
+  // A healthy backend is not announced; only an unreachable one is.
+  await expect(page.getByText('Sistem tidak dapat dijangkau')).toHaveCount(0);
   await expect(page.getByRole('tab', { name: 'Masuk', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
@@ -208,7 +207,7 @@ test('guest sees authentication before marketplace content', async ({ page }, te
 });
 
 test.describe('buyer rental journey', () => {
-  test('buyer can browse a listing, inspect its schedule, and log out', async ({
+  test('buyer can browse a produk, inspect its schedule, and log out', async ({
     page,
   }, testInfo) => {
     await login(page, 'buyer2@imaniprima.local');
@@ -253,7 +252,7 @@ test.describe('buyer rental journey', () => {
     await expect(page.locator('article.listing-card')).toHaveCount(12);
     await expect(page.locator('app-load-more')).toHaveCount(0);
     await expect(
-      page.getByLabel('Katalog sewa').getByRole('link', { name: /Buat permintaan/ }),
+      page.getByLabel('Katalog sewa').getByRole('link', { name: /Buat kebutuhan/ }),
     ).toHaveAttribute('href', '/buyer/requests/new');
     const listing = page
       .locator('article.listing-card')
@@ -423,16 +422,11 @@ test.describe('buyer rental journey', () => {
     await listing.getByRole('link', { name: 'Priority Cargo Van Service' }).click();
     // Date, hour and minute are separate controls in WIB.
     const form = page.locator('body');
-    // The calendar field shows a formatted date; its component holds the ISO day.
-    const startDate = await form.getByLabel('Mulai sewa', { exact: true }).evaluate((input) =>
-      (
-        window as unknown as {
-          ng: { getComponent(element: Element | null): { date(): string } };
-        }
-      ).ng
-        .getComponent(input.closest('app-date-time-field'))
-        .date(),
-    );
+    // The calendar field shows the day as DD/MM/YYYY; convert it to an ISO day.
+    const startField = form.getByRole('textbox', { name: 'Mulai sewa', exact: true });
+    await expect(startField).toHaveValue(/^\d{2}\/\d{2}\/\d{4}$/);
+    const shownStart = await startField.inputValue();
+    const startDate = shownStart.split('/').reverse().join('-');
     const startHour = await form.getByLabel('Jam Mulai sewa', { exact: true }).inputValue();
     const startMinute = await form.getByLabel('Menit Mulai sewa', { exact: true }).inputValue();
     const selectedStart = new Date(`${startDate}T${startHour}:${startMinute}:00+07:00`);
@@ -459,7 +453,7 @@ test.describe('buyer rental journey', () => {
     );
     await expect(page.getByRole('heading', { name: 'Status pesanan' })).toBeVisible();
     await expect(
-      page.getByText('Pembayaran berhasil. Booking Anda sudah dikonfirmasi.'),
+      page.getByText('Pembayaran berhasil. Pesanan Anda sudah dikonfirmasi.'),
     ).toBeVisible();
     await expect(page.locator('.order-status')).toHaveText('Dikonfirmasi');
     await expect(page.locator('.order-flow li.active')).toContainText('Pemenuhan');

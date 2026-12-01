@@ -7,7 +7,8 @@ jest.mock('../../../config/prisma', () => ({
 }));
 
 jest.mock('../auction.service', () => ({
-  close: jest.fn()
+  close: jest.fn(),
+  expireUnawardableReverseAuction: jest.fn()
 }));
 
 jest.mock('../../audit-logs/audit-log.service', () => ({
@@ -19,7 +20,11 @@ const prisma = require('../../../config/prisma');
 const { AUCTION_STATUSES, AUCTION_TYPES } = require('../../../constants/auctions');
 const auditLogService = require('../../audit-logs/audit-log.service');
 const auctionService = require('../auction.service');
-const { closeExpiredAuctions, openScheduledReverseAuctions } = require('../auction-scheduler.service');
+const {
+  closeExpiredAuctions,
+  closeExpiredReverseAuctions,
+  openScheduledReverseAuctions
+} = require('../auction-scheduler.service');
 
 describe('Auction scheduler service', () => {
   beforeEach(() => {
@@ -145,5 +150,78 @@ describe('Auction scheduler service', () => {
       closed: 0,
       failed: 1
     });
+  });
+
+  it('reaches later reverse pages when the first page remains awardable', async () => {
+    const now = new Date('2030-01-01T10:00:00Z');
+    const firstEndAt = new Date('2030-01-01T08:00:00Z');
+    const secondEndAt = new Date('2030-01-01T09:00:00Z');
+    prisma.auction.findMany
+      .mockResolvedValueOnce([
+        { id: 'awaiting-buyer-1', endAt: firstEndAt },
+        { id: 'awaiting-buyer-2', endAt: secondEndAt }
+      ])
+      .mockResolvedValueOnce([{ id: 'expired-later', endAt: secondEndAt }]);
+    auctionService.expireUnawardableReverseAuction
+      .mockResolvedValueOnce({ action: 'skipped' })
+      .mockResolvedValueOnce({ action: 'skipped' })
+      .mockResolvedValueOnce({ action: 'expired', rejectedBids: 1 });
+
+    expect(await closeExpiredReverseAuctions({ now, batchSize: 2 })).toEqual({
+      scanned: 3,
+      closedNoBids: 0,
+      expired: 1,
+      skipped: 2,
+      failed: 0
+    });
+    expect(prisma.auction.findMany).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        orderBy: [{ endAt: 'asc' }, { id: 'asc' }],
+        where: expect.objectContaining({
+          AND: [
+            {
+              OR: [{ endAt: { gt: secondEndAt } }, { endAt: secondEndAt, id: { gt: 'awaiting-buyer-2' } }]
+            }
+          ]
+        }),
+        take: 2
+      })
+    );
+    expect(auctionService.expireUnawardableReverseAuction).toHaveBeenCalledWith('expired-later', now);
+    expect(auditLogService.createSafely).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'REVERSE_AUCTION_AUTO_EXPIRE_UNAWARDED', entityId: 'expired-later' })
+    );
+  });
+
+  it('does not skip the next page when the last item on page 1 transitions to CLOSED', async () => {
+    const now = new Date('2030-01-01T10:00:00Z');
+    const endAt = new Date('2030-01-01T09:00:00Z');
+    prisma.auction.findMany
+      .mockResolvedValueOnce([
+        { id: 'auction-1', endAt },
+        { id: 'auction-2', endAt }
+      ])
+      .mockResolvedValueOnce([{ id: 'auction-3', endAt }]);
+    auctionService.expireUnawardableReverseAuction
+      .mockResolvedValueOnce({ action: 'no_bids' })
+      .mockResolvedValueOnce({ action: 'no_bids' })
+      .mockResolvedValueOnce({ action: 'no_bids' });
+    auctionService.close.mockResolvedValue({});
+
+    const result = await closeExpiredReverseAuctions({ now, batchSize: 2 });
+    expect(result).toEqual({
+      scanned: 3,
+      closedNoBids: 3,
+      expired: 0,
+      skipped: 0,
+      failed: 0
+    });
+    const secondCallArgs = prisma.auction.findMany.mock.calls[1][0];
+    expect(secondCallArgs.cursor).toBeUndefined();
+    expect(secondCallArgs.skip).toBeUndefined();
+    expect(secondCallArgs.where.AND).toEqual([
+      { OR: [{ endAt: { gt: endAt } }, { endAt, id: { gt: 'auction-2' } }] }
+    ]);
   });
 });

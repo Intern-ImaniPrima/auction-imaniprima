@@ -21,60 +21,7 @@ function validateDateRange(value, ctx) {
   }
 }
 
-function parseBooleanValue(value) {
-  if (value === undefined || typeof value === 'boolean') {
-    return value;
-  }
-
-  if (value === 'true') {
-    return true;
-  }
-
-  if (value === 'false') {
-    return false;
-  }
-
-  return value;
-}
-
-function parseAttributeFilters(value) {
-  if (value === undefined || Array.isArray(value)) {
-    return value;
-  }
-
-  if (typeof value !== 'string') {
-    return value;
-  }
-
-  try {
-    return JSON.parse(value);
-  } catch {
-    return value;
-  }
-}
-
-const requestedAttributeFilterSchema = z
-  .object({
-    categoryAttributeId: z.string().uuid(),
-    value: z.unknown().optional(),
-    text: z.string().trim().min(1).max(500).optional(),
-    number: z.coerce.number().optional(),
-    min: z.coerce.number().optional(),
-    max: z.coerce.number().optional(),
-    boolean: z.preprocess(parseBooleanValue, z.boolean().optional())
-  })
-  .refine(
-    (filter) =>
-      filter.value !== undefined ||
-      filter.text !== undefined ||
-      filter.number !== undefined ||
-      filter.min !== undefined ||
-      filter.max !== undefined ||
-      filter.boolean !== undefined,
-    {
-      message: 'At least one requested attribute filter value is required'
-    }
-  );
+const { attributeFiltersSchema } = require('../../utils/attribute-filter-schema');
 
 const createAuctionSchema = z
   .object({
@@ -150,9 +97,8 @@ const listAuctionQuerySchema = z.object({
   status: z.enum(auctionStatusValues).optional(),
   auctionType: z.enum(auctionTypeValues).optional(),
   serviceRequestCategoryId: z.string().uuid().optional(),
-  requestedAttributeFilters: z.preprocess(
-    parseAttributeFilters,
-    z.array(requestedAttributeFilterSchema).max(20).optional()
+  requestedAttributeFilters: attributeFiltersSchema(
+    'At least one requested attribute filter value is required'
   ),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20)

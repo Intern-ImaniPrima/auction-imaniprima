@@ -90,9 +90,7 @@ export class AdminStorageState {
     }
     if (!this.canRead()) {
       this.clearUnavailable();
-      this.error.set(
-        'Operasi storage hanya tersedia pada sesi API Admin. Mode demo tidak menjalankan cleanup file.',
-      );
+      this.error.set('Operasi storage hanya tersedia untuk Admin.');
       return;
     }
 

@@ -3,6 +3,7 @@ const { ORDER_STATUSES } = require('../../constants/orders');
 const { ORDER_TIMELINE_EVENT_TYPES } = require('../../constants/order-timeline');
 const { PAYMENT_TARGET_TYPES } = require('../../constants/payments');
 const HttpError = require('../../utils/http-error');
+const { Prisma } = require('@prisma/client');
 const auditLogService = require('../audit-logs/audit-log.service');
 const { releaseAvailability } = require('../availabilities/availability-release.service');
 const notificationService = require('../notifications/notification.service');
@@ -31,6 +32,18 @@ async function cancelOrderGroup(
   const group = await lockOrderGroup(tx, groupId);
   if (group.status !== ORDER_STATUSES.PENDING_PAYMENT) return false;
   if (reason === 'PAYMENT_EXPIRED' && group.paymentExpiresAt > now) return false;
+
+  const availabilityIds = [...new Set(group.orders.map((order) => order.availabilityId).filter(Boolean))];
+  if (availabilityIds.length) {
+    // Match allocation's asset-id ordering before updating any child or releasing any hold.
+    await tx.$queryRaw`
+      SELECT a.id FROM assets a
+      WHERE a.id IN (
+        SELECT v.asset_id FROM asset_availabilities v
+        WHERE v.id IN (${Prisma.join(availabilityIds.map((id) => Prisma.sql`CAST(${id} AS uuid)`))})
+      ) ORDER BY a.id FOR UPDATE
+    `;
+  }
 
   await tx.orderGroup.update({
     where: { id: group.id },

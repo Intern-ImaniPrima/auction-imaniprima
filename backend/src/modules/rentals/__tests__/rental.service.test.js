@@ -1,4 +1,5 @@
 // Coalescing is covered by availability-release and real PostgreSQL regression tests.
+jest.mock('../../regions/region.service', () => ({ validateAddress: jest.fn() }));
 jest.mock('../../availabilities/availability-release.service', () => ({
   releaseAvailability: jest.fn((tx, id) =>
     tx.assetAvailability.updateMany({
@@ -47,6 +48,7 @@ const { RENTAL_ORDER_STATUSES } = require('../../../constants/rentals');
 const ROLES = require('../../../constants/roles');
 const marketplaceConfigService = require('../../marketplace-config/marketplace-config.service');
 const rentalService = require('../rental.service');
+const { validateAddress } = require('../../regions/region.service');
 
 const buyerId = '11111111-1111-4111-8111-111111111111';
 const vendorId = '22222222-2222-4222-8222-222222222222';
@@ -180,6 +182,7 @@ function createTimelineEvent(overrides = {}) {
 describe('Rental service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    validateAddress.mockImplementation(async (address) => ({ ...address }));
     prisma.rentalOrder.findUnique.mockReset();
     prisma.$queryRaw.mockResolvedValue([createAsset()]);
     prisma.user.findMany.mockResolvedValue([
@@ -315,6 +318,56 @@ describe('Rental service', () => {
     expect(result.status).toBe(RENTAL_ORDER_STATUSES.PENDING_PAYMENT);
   });
 
+  it('freezes an optional Buyer usage address separately from the moving asset address', async () => {
+    const usageAddress = {
+      provinceCode: '31',
+      regencyCode: '31.74',
+      districtCode: '31.74.01',
+      villageCode: '31.74.01.1001',
+      street: 'Pintu bongkar gudang Buyer'
+    };
+    prisma.assetAvailability.findUnique.mockResolvedValue(
+      createAvailability({ asset: createAsset({ locationMode: 'MOVING' }) })
+    );
+    prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
+    prisma.rentalOrder.create.mockResolvedValue(createRental());
+    await rentalService.create(buyerAuth, createUser(), { availabilityId, usageAddress });
+    expect(validateAddress).toHaveBeenCalledWith(usageAddress);
+    const snapshot = prisma.rentalOrder.create.mock.calls[0][0].data.specificationSnapshot;
+    expect(snapshot.usageAddress).toEqual(usageAddress);
+    expect(snapshot.listing.baseLocation).toBe('Jakarta');
+    usageAddress.street = 'Alamat berubah sesudah transaksi';
+    expect(snapshot.usageAddress.street).toBe('Pintu bongkar gudang Buyer');
+  });
+
+  it('rejects a usage address for a fixed venue before reserving stock', async () => {
+    prisma.assetAvailability.findUnique.mockResolvedValue(
+      createAvailability({ asset: createAsset({ locationMode: 'FIXED' }) })
+    );
+    await expect(
+      rentalService.create(buyerAuth, createUser(), {
+        availabilityId,
+        usageAddress: { detail: 'Lokasi lain' }
+      })
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(prisma.assetAvailability.updateMany).not.toHaveBeenCalled();
+    expect(prisma.rentalOrder.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects an invalid address hierarchy before opening a reservation transaction', async () => {
+    prisma.assetAvailability.findUnique.mockResolvedValue(createAvailability());
+    validateAddress.mockRejectedValueOnce(
+      Object.assign(new Error('Wilayah tidak cocok'), { statusCode: 400 })
+    );
+    await expect(
+      rentalService.create(buyerAuth, createUser(), {
+        availabilityId,
+        usageAddress: { detail: 'Tidak lengkap' }
+      })
+    ).rejects.toMatchObject({ statusCode: 400 });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it('prices and reserves only the requested subrange', async () => {
     const availability = createAvailability({
       startAt: new Date('2099-07-02T01:00:00.000Z'),
@@ -390,6 +443,45 @@ describe('Rental service', () => {
     expect(Number(createData.priceAmount)).toBe(200000);
   });
 
+  it.each([500000, 499999])(
+    'checks rent plus quantity deposit before holding supply at threshold %s',
+    async (threshold) => {
+      prisma.user.findMany.mockResolvedValue([
+        {
+          ...createUser({ verificationStatus: 'UNVERIFIED' }),
+          status: 'ACTIVE',
+          roles: [{ role: { name: ROLES.BUYER } }]
+        },
+        { ...createUser({ id: vendorId }), status: 'ACTIVE', roles: [{ role: { name: ROLES.VENDOR } }] }
+      ]);
+      marketplaceConfigService.ensureConfig.mockResolvedValue({
+        buyerKycRequired: false,
+        buyerKycThresholdAmount: threshold,
+        defaultCurrency: 'IDR'
+      });
+      prisma.assetAvailability.findUnique.mockResolvedValue(
+        createAvailability({
+          priceAmount: 200000,
+          asset: createAsset({
+            totalQuantity: 2,
+            category: { durationUnit: 'hour' },
+            metadata: { rentalPricing: { depositAmount: 50000 } }
+          })
+        })
+      );
+      await expect(
+        rentalService.create(buyerAuth, createUser({ verificationStatus: 'UNVERIFIED' }), {
+          availabilityId,
+          quantity: 2,
+          startAt: new Date('2099-07-02T01:00:00.000Z'),
+          endAt: new Date('2099-07-02T02:00:00.000Z')
+        })
+      ).rejects.toMatchObject({ statusCode: 403, message: expect.stringContaining('KYC') });
+      expect(prisma.assetAvailability.updateMany).not.toHaveBeenCalled();
+      expect(prisma.rentalOrder.create).not.toHaveBeenCalled();
+    }
+  );
+
   it('rejects an unverified buyer when rental price reaches the KYC threshold', async () => {
     prisma.user.findMany.mockResolvedValue([
       {
@@ -418,7 +510,7 @@ describe('Rental service', () => {
       )
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: 'Buyer account must be verified before continuing this transaction'
+      message: expect.stringContaining('KYC')
     });
 
     expect(prisma.assetAvailability.updateMany).not.toHaveBeenCalled();

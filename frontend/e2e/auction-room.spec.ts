@@ -186,7 +186,7 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 test('buyer compares offers and selects a seller from the auction room', async ({
   page,
 }, testInfo) => {
-  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/beranda$/);
+  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/peta$/);
   const vendorId = '10000000-0000-4000-8000-000000000003';
   const { auction } = roomFixture(buyerId);
   const { bestBid, secondBid } = bidFixtures(vendorId);
@@ -246,9 +246,7 @@ test('buyer compares offers and selects a seller from the auction room', async (
   );
 });
 
-test('seller submits a matching listing offer from the auction room', async ({
-  page,
-}, testInfo) => {
+test('seller submits a matching produk offer from the auction room', async ({ page }, testInfo) => {
   const vendorId = await login(page, 'vendor1@imaniprima.local', /\/assets$/);
   const buyerId = '10000000-0000-4000-8000-000000000001';
   const { auction, request } = roomFixture(buyerId);
@@ -292,13 +290,13 @@ test('seller submits a matching listing offer from the auction room', async ({
   await page.goto(`/auctions/${AUCTION_ID}`);
 
   await expect(page.getByText('Anda sebagai Seller')).toBeVisible();
-  await expect(page.getByText('1 listing dalam kategori ini')).toBeVisible();
+  await expect(page.getByText('1 produk dalam kategori ini')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('seller-auction-room.png'), fullPage: true });
 
   await page.getByRole('button', { name: 'Kirim penawaran' }).click();
   const composer = page.getByRole('dialog', { name: 'Ajukan penawaran' });
-  await composer.getByLabel('Harga total penawaran').fill('430000');
+  await composer.getByLabel('Total harga penawaran').fill('430000');
   await composer.getByLabel('Catatan penawaran').fill('Armada dan jadwal sudah disiapkan.');
   await composer.getByRole('checkbox', { name: /^Saya memastikan/ }).check();
   await composer.getByRole('button', { name: 'Kirim penawaran' }).click();

@@ -1,7 +1,15 @@
 <article class="listing-card" [class.row]="layout() === 'row'">
   <div class="listing-visual">
     @if (photos().length > 0) {
-      <div class="photo-track" #track (scroll)="onTrackScroll(track)">
+      <div
+        class="photo-track"
+        #track
+        (scroll)="onTrackScroll(track)"
+        [attr.tabindex]="photos().length > 1 ? 0 : null"
+        role="region"
+        [attr.aria-label]="'Foto ' + asset().name"
+        (keydown)="onPhotoKey(track, $event)"
+      >
         @for (url of photos(); track url; let i = $index) {
           <img [src]="url" alt="" [attr.loading]="i === 0 ? null : 'lazy'" />
         }
@@ -49,7 +57,12 @@
     </p>
 
     <div class="listing-title" role="heading" [attr.aria-level]="headingLevel()">
-      <a [routerLink]="['/rentals', asset().id]">{{ asset().name }}</a>
+      <a
+        [routerLink]="['/rentals', asset().id]"
+        [queryParams]="bookingQuery()"
+        [attr.aria-label]="layout() === 'grid' ? 'Lihat detail ' + asset().name : asset().name"
+        >{{ asset().name }}</a
+      >
     </div>
 
     <p class="seller-copy">
@@ -66,8 +79,8 @@
       <dl class="listing-specs">
         @for (item of highlights(); track item.label) {
           <div>
-            <dt>{{ item.label }}</dt>
-            <dd>{{ item.value }}</dd>
+            <dt [title]="item.label">{{ item.label }}</dt>
+            <dd [title]="item.value">{{ item.value }}</dd>
           </div>
         }
       </dl>
@@ -76,17 +89,22 @@
     <div class="listing-footer">
       <p class="price">
         <strong>{{ price() | money: currency() }}</strong>
-        <span>per {{ unitLabel() }}</span>
+        <span>per {{ unitLabel() }} per unit</span>
       </p>
-      <p class="availability-summary">
-        <svg iconCalendarCheck size="15" aria-hidden="true"></svg>
-        Tersedia {{ availabilityLabel() }}
+      <p class="availability-summary" [attr.data-capacity]="capacityState().status">
+        @if (capacityState().status === 'full') {
+          <svg iconLock2 size="15" aria-hidden="true"></svg>
+        } @else {
+          <svg iconCalendarCheck size="15" aria-hidden="true"></svg>
+        }
+        <span>{{ capacityState().label }}</span>
       </p>
     </div>
 
     @if (layout() === 'grid') {
-      <span class="schedule-action" aria-hidden="true">
-        Lihat jadwal
+      <!-- Looks like a button; the title link stretched over the whole card is the real target. -->
+      <span class="detail-action" aria-hidden="true">
+        Lihat detail
         <svg iconArrowRight size="16"></svg>
       </span>
     }

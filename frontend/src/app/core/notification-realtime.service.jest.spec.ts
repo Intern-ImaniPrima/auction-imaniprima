@@ -151,9 +151,8 @@ describe('NotificationRealtimeService lazy connection lifecycle', () => {
     };
   }
 
-  it('does not load realtime or request unread counts for guests and demo sessions', () => {
+  it('does not load realtime or request unread counts for guest sessions', () => {
     service.refreshUnreadCount();
-    mode.set('demo');
     token.set('not-an-api-session');
     TestBed.tick();
     service.refreshUnreadCount();
@@ -303,15 +302,19 @@ describe('NotificationRealtimeService lazy connection lifecycle', () => {
     const item = notification();
     socket.emit('notifications:new', item);
     expect(service.latestNotification()).toEqual(item);
+    counts.at(-1)!.next(result(3));
     expect(service.unreadCount()).toBe(3);
     socket.emit('notifications:read', item);
     expect(service.latestReadNotification()).toEqual(item);
+    counts.at(-1)!.next(result(2));
     expect(service.unreadCount()).toBe(2);
     const all = { readAt: '2026-10-12T00:01:00Z', updatedCount: 2 };
     socket.emit('notifications:read-all', all);
     expect(service.latestReadAll()).toEqual(all);
+    counts.at(-1)!.next(result(0));
     expect(service.unreadCount()).toBe(0);
     socket.emit('notifications:read', item);
+    counts.at(-1)!.next(result(0));
     expect(service.unreadCount()).toBe(0);
   });
 
@@ -373,7 +376,7 @@ describe('NotificationRealtimeService lazy connection lifecycle', () => {
     counts[0].next(result(20));
     expect(service.unreadCount()).toBe(6);
     counts[1].error(new Error('current request failed'));
-    expect(service.unreadCount()).toBe(0);
+    expect(service.unreadCount()).toBe(6);
   });
 
   it('does not create a socket after the injector is destroyed during loading', async () => {

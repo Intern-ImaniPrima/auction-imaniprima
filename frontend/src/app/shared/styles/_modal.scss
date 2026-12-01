@@ -1,0 +1,20 @@
+:where(dialog[appModal]) {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+
+dialog[appModal] {
+  max-inline-size: calc(100vw - 32px);
+  max-block-size: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+// The existing overlay provides the scrim; a second one would darken it twice.
+dialog[appModal]::backdrop {
+  background: transparent;
+}

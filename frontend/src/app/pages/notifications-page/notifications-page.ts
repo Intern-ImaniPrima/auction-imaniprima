@@ -19,8 +19,8 @@ import { NotificationApiService } from '../../core/notification-api.service';
 import { notificationDestination } from '../../core/notification-destination';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { NotificationTextPipe } from '../../shared/notification-text.pipe';
+import { ToastService } from '../../shared/feedback/toast.service';
 
 @Component({
   selector: 'app-notifications-page',
@@ -29,13 +29,13 @@ import { NotificationTextPipe } from '../../shared/notification-text.pipe';
   styleUrls: ['./notifications-page.scss', './notifications-seller-clean.scss'],
 })
 export class NotificationsPage implements OnInit {
+  private readonly toast = inject(ToastService);
   private readonly notificationApi = inject(NotificationApiService);
   private readonly notificationRealtime = inject(NotificationRealtimeService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private request: Subscription | null = null;
   readonly session = inject(SessionService);
-  readonly store = inject(WorkspaceStoreService);
 
   readonly apiNotifications = signal<Notification[]>([]);
   readonly readFilter = signal<NotificationReadFilter>('ALL');
@@ -48,25 +48,11 @@ export class NotificationsPage implements OnInit {
   readonly totalPages = signal(1);
   readonly filteredTotal = signal(0);
   readonly counts = signal({ all: 0, unread: 0, read: 0 });
-  readonly totalCount = computed(() =>
-    this.session.mode() === 'demo' ? this.notifications().length : this.counts().all,
-  );
+  readonly totalCount = computed(() => this.counts().all);
 
-  readonly notifications = computed(() =>
-    this.session.mode() === 'demo'
-      ? this.store.notificationsForUser(this.session.user())
-      : this.apiNotifications(),
-  );
-  readonly unreadCount = computed(() =>
-    this.session.mode() === 'demo'
-      ? this.notifications().filter((notification) => !notification.readAt).length
-      : this.counts().unread,
-  );
-  readonly readCount = computed(() =>
-    this.session.mode() === 'demo'
-      ? this.notifications().filter((notification) => notification.readAt).length
-      : this.counts().read,
-  );
+  readonly notifications = computed(() => this.apiNotifications());
+  readonly unreadCount = computed(() => this.counts().unread);
+  readonly readCount = computed(() => this.counts().read);
   readonly filteredNotifications = computed(() => {
     const filter = this.readFilter();
 
@@ -85,7 +71,7 @@ export class NotificationsPage implements OnInit {
     effect(() => {
       const notification = this.notificationRealtime.latestNotification();
 
-      if (!notification || this.session.mode() !== 'api') {
+      if (!notification) {
         return;
       }
 
@@ -95,7 +81,7 @@ export class NotificationsPage implements OnInit {
     effect(() => {
       const notification = this.notificationRealtime.latestReadNotification();
 
-      if (!notification || this.session.mode() !== 'api') {
+      if (!notification) {
         return;
       }
 
@@ -105,7 +91,7 @@ export class NotificationsPage implements OnInit {
     effect(() => {
       const payload = this.notificationRealtime.latestReadAll();
 
-      if (!payload || this.session.mode() !== 'api') {
+      if (!payload) {
         return;
       }
 
@@ -121,10 +107,6 @@ export class NotificationsPage implements OnInit {
     this.notice.set(null);
     this.error.set(null);
     this.loadFailed.set(false);
-
-    if (this.session.mode() === 'demo') {
-      return;
-    }
 
     this.loading.set(true);
     this.page.set(page);
@@ -161,7 +143,7 @@ export class NotificationsPage implements OnInit {
 
   setFilter(filter: NotificationReadFilter): void {
     this.readFilter.set(filter);
-    if (this.session.mode() === 'api') this.load();
+    this.load();
   }
 
   turnPage(page: number): void {
@@ -190,13 +172,6 @@ export class NotificationsPage implements OnInit {
       return;
     }
 
-    if (this.session.mode() === 'demo') {
-      this.store.markNotificationRead(this.session.user(), notification.id);
-      this.notice.set('Notifikasi demo ditandai sudah dibaca.');
-      onSuccess?.();
-      return;
-    }
-
     this.actionBusy.set(true);
     this.notice.set(null);
     this.error.set(null);
@@ -207,7 +182,7 @@ export class NotificationsPage implements OnInit {
         );
         this.notificationRealtime.refreshUnreadCount();
         this.load(this.page());
-        this.notice.set('Notifikasi ditandai sudah dibaca.');
+        this.toast.success('Notifikasi ditandai sudah dibaca.');
         this.actionBusy.set(false);
         onSuccess?.();
       },
@@ -223,12 +198,6 @@ export class NotificationsPage implements OnInit {
       return;
     }
 
-    if (this.session.mode() === 'demo') {
-      const updatedCount = this.store.markAllNotificationsRead(this.session.user());
-      this.notice.set(`${updatedCount} notifikasi demo ditandai sudah dibaca.`);
-      return;
-    }
-
     this.actionBusy.set(true);
     this.notice.set(null);
     this.error.set(null);
@@ -237,7 +206,7 @@ export class NotificationsPage implements OnInit {
         this.actionBusy.set(false);
         this.notificationRealtime.refreshUnreadCount();
         this.load();
-        this.notice.set(`${result.updatedCount} notifikasi ditandai sudah dibaca.`);
+        this.toast.success(`${result.updatedCount} notifikasi ditandai sudah dibaca.`);
       },
       error: () => {
         this.error.set('Notifikasi tidak dapat ditandai sudah dibaca.');
@@ -284,9 +253,9 @@ export class NotificationsPage implements OnInit {
       VERIFICATION_SUBMITTED: 'Verifikasi',
       VERIFICATION_APPROVED: 'Verifikasi',
       VERIFICATION_REJECTED: 'Verifikasi',
-      LISTING_APPROVED: 'Listing',
-      LISTING_REJECTED: 'Listing',
-      FULFILLMENT_EVIDENCE_ADDED: 'Bukti pemenuhan',
+      LISTING_APPROVED: 'Produk',
+      LISTING_REJECTED: 'Produk',
+      FULFILLMENT_EVIDENCE_ADDED: 'Bukti pelaksanaan',
       TRACKING_UNIT_CHANGED: 'Pelacakan',
     };
     return labels[type] || 'Aktivitas akun';

@@ -1,4 +1,6 @@
 const errorMiddleware = require('../error.middleware');
+const HttpError = require('../../utils/http-error');
+const env = require('../../config/env');
 
 function createResponse() {
   const res = {
@@ -11,6 +13,30 @@ function createResponse() {
 }
 
 describe('Error middleware', () => {
+  it('retains safe error codes in production but never arbitrary diagnostic fields', () => {
+    const previous = env.nodeEnv;
+    env.nodeEnv = 'production';
+    try {
+      const res = createResponse();
+      errorMiddleware(
+        new HttpError(409, 'Sudah diajukan', { code: 'VERIFICATION_PENDING', password: 'PRIVATE' }),
+        { id: 'safe', method: 'POST', originalUrl: '/verifications' },
+        res,
+        jest.fn()
+      );
+      expect(res.json.mock.calls[0][0].errors).toEqual({ code: 'VERIFICATION_PENDING' });
+      const unsafe = createResponse();
+      errorMiddleware(
+        new HttpError(400, 'Invalid', { secret: 'PRIVATE' }),
+        { id: 'safe', method: 'POST', originalUrl: '/example' },
+        unsafe,
+        jest.fn()
+      );
+      expect(JSON.stringify(unsafe.json.mock.calls[0][0])).not.toContain('PRIVATE');
+    } finally {
+      env.nodeEnv = previous;
+    }
+  });
   it('returns a stable message for malformed JSON', () => {
     const error = new SyntaxError('Internal parser details');
     error.status = 400;
@@ -27,7 +53,7 @@ describe('Error middleware', () => {
     expect(res.status).toHaveBeenCalledWith(400);
     expect(res.json).toHaveBeenCalledWith({
       success: false,
-      message: 'Invalid JSON payload',
+      message: 'Format data tidak valid. Muat ulang halaman lalu coba lagi.',
       requestId: 'request-123'
     });
   });
@@ -45,7 +71,7 @@ describe('Error middleware', () => {
     expect(res.status).toHaveBeenCalledWith(500);
     expect(res.json).toHaveBeenCalledWith({
       success: false,
-      message: 'Internal server error',
+      message: 'Terjadi gangguan pada sistem. Coba lagi sebentar.',
       requestId: 'request-456'
     });
   });

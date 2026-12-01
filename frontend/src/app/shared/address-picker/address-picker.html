@@ -1,4 +1,13 @@
-<div class="address-fields">
+<div class="address-search">
+  <app-place-search label="Cari alamat atau tempel tautan peta" (selected)="choosePlace($event)" />
+  @if (resolvingAddress()) {
+    <p role="status">Mengisi alamat dari peta...</p>
+  }
+  @if (addressNotice(); as notice) {
+    <p role="status">{{ notice }}</p>
+  }
+</div>
+<div class="address-fields" [attr.aria-busy]="resolvingAddress()">
   @for (label of labels; track label; let index = $index) {
     <div class="region-field">
       <span>{{ label }}</span>

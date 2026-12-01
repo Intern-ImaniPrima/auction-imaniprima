@@ -10,6 +10,7 @@ const levels = {
 const cache = new Map();
 const pending = new Map();
 const TTL = 24 * 60 * 60 * 1000;
+const NEGATIVE_TTL = 60 * 1000;
 const addressSchema = z.object({
   provinceCode: z.string().regex(/^\d{2}$/),
   regencyCode: z.string().regex(/^\d{2}\.\d{2}$/),
@@ -28,7 +29,12 @@ async function listRegions(level, parent = '') {
   }
   const key = `${level}/${parent}`;
   const existing = cache.get(key);
-  if (existing && existing.expires > Date.now()) return existing.data;
+  if (existing && existing.expires > Date.now()) {
+    if (existing.notFound) {
+      throw new HttpError(503, 'Daftar wilayah belum dapat dimuat. Silakan coba lagi.');
+    }
+    return existing.data;
+  }
   if (pending.has(key)) return pending.get(key);
   const request = (async () => {
     try {
@@ -37,6 +43,13 @@ async function listRegions(level, parent = '') {
         signal: AbortSignal.timeout(8000),
         redirect: 'error'
       });
+      if (response.status === 404) {
+        if (!existing || existing.notFound) {
+          if (cache.size >= 1000) cache.delete(cache.keys().next().value);
+          cache.set(key, { notFound: true, expires: Date.now() + NEGATIVE_TTL });
+        }
+        throw new Error('Region source not found');
+      }
       if (!response.ok) throw new Error('Region source unavailable');
       const body = await response.json();
       const parsed = z
@@ -44,12 +57,18 @@ async function listRegions(level, parent = '') {
         .max(2000)
         .parse(body.data);
       const data = parsed.filter((item) => !parent || item.code.startsWith(`${parent}.`));
-      if (!data.length) throw new Error('Empty region response');
+      if (!data.length) {
+        if (!existing || existing.notFound) {
+          if (cache.size >= 1000) cache.delete(cache.keys().next().value);
+          cache.set(key, { notFound: true, expires: Date.now() + NEGATIVE_TTL });
+        }
+        throw new Error('Empty region response');
+      }
       if (cache.size >= 1000) cache.delete(cache.keys().next().value);
       cache.set(key, { data, expires: Date.now() + TTL });
       return data;
     } catch {
-      if (existing) return existing.data;
+      if (existing && !existing.notFound) return existing.data;
       throw new HttpError(503, 'Daftar wilayah belum dapat dimuat. Silakan coba lagi.');
     } finally {
       pending.delete(key);

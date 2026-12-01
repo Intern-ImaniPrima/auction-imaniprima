@@ -146,24 +146,31 @@ describe('Notification service', () => {
   });
 
   it('marks own notification as read', async () => {
-    prisma.notification.findUnique.mockResolvedValue(createNotification());
-    prisma.notification.update.mockResolvedValue(
+    prisma.notification.findUnique.mockResolvedValueOnce(createNotification()).mockResolvedValue(
       createNotification({
         readAt: new Date('2026-07-01T01:00:00.000Z')
       })
     );
+    prisma.notification.updateMany.mockResolvedValue({ count: 1 });
 
     const result = await notificationService.markRead(notificationId, auth);
 
-    expect(prisma.notification.update).toHaveBeenCalledWith({
+    expect(prisma.notification.updateMany).toHaveBeenCalledWith({
       where: {
-        id: notificationId
+        id: notificationId,
+        readAt: null
       },
       data: {
         readAt: expect.any(Date)
       }
     });
     expect(result.readAt).toBeTruthy();
+  });
+
+  it('does not write another read transition for an already-read notification', async () => {
+    prisma.notification.findUnique.mockResolvedValue(createNotification({ readAt: new Date() }));
+    await notificationService.markRead(notificationId, auth);
+    expect(prisma.notification.updateMany).not.toHaveBeenCalled();
   });
 
   it('rejects reading another user notification', async () => {

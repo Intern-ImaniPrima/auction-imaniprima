@@ -6,6 +6,7 @@ const { uploadListingImage } = require('../../middlewares/upload.middleware');
 const { validateBody, validateParams, validateQuery } = require('../../middlewares/validate.middleware');
 const assetController = require('./asset.controller');
 const assetMediaController = require('./asset-media.controller');
+const assetMediaService = require('./asset-media.service');
 const {
   assetIdParamsSchema,
   assetMediaParamsSchema,
@@ -28,10 +29,20 @@ router.get(
   validateQuery(listAssetQuerySchema),
   assetController.listMine
 );
+async function preflightListingMediaUpload(req, res, next) {
+  try {
+    await assetMediaService.preflightUpload(req.params.id, req.auth, req.user);
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
 router.post(
   '/:id/media',
   authorizeRoles(ROLES.VENDOR),
   validateParams(assetIdParamsSchema),
+  preflightListingMediaUpload,
   uploadListingImage,
   assetMediaController.upload
 );

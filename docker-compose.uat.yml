@@ -93,6 +93,8 @@ services:
       - ${BACKEND_ENV_FILE}
     environment:
       NODE_ENV: production
+      # The demo seed refuses every profile except local-uat in production (prisma/seed-guard.js).
+      DEPLOYMENT_PROFILE: local-uat
       DATABASE_URL: "postgresql://auction_uat_runtime:${DB_RUNTIME_PASSWORD}@postgres:5432/auction_imaniprima_uat?schema=public"
       UPLOAD_ROOT: /app/uploads
       STORAGE_PROVIDER: s3

@@ -55,12 +55,24 @@ function generateOpaqueToken() {
   return crypto.randomBytes(32).toString('hex');
 }
 
+function isLoopbackFrontendUrl(rawUrl) {
+  try {
+    return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(rawUrl).hostname);
+  } catch {
+    return false;
+  }
+}
+
 function buildDevDeliveryResponse(token, expiresAt) {
   const response = {
     sent: true
   };
 
-  if (env.authDeliveryPreviewEnabled && env.nodeEnv !== 'production') {
+  if (
+    env.authDeliveryPreviewEnabled &&
+    env.nodeEnv !== 'production' &&
+    isLoopbackFrontendUrl(env.frontendBaseUrl)
+  ) {
     response.expiresAt = expiresAt.toISOString();
     response.devPreview = {
       token,
@@ -177,20 +189,28 @@ async function register(payload) {
 
   const passwordHash = await bcrypt.hash(payload.password, PASSWORD_SALT_ROUNDS);
 
-  const user = await prisma.user.create({
-    data: {
-      name: payload.name,
-      email: payload.email,
-      passwordHash,
-      phone: payload.phone || null,
-      roles: {
-        create: {
-          roleId: role.id
+  let user;
+  try {
+    user = await prisma.user.create({
+      data: {
+        name: payload.name,
+        email: payload.email,
+        passwordHash,
+        phone: payload.phone || null,
+        roles: {
+          create: {
+            roleId: role.id
+          }
         }
-      }
-    },
-    include: userWithRolesInclude
-  });
+      },
+      include: userWithRolesInclude
+    });
+  } catch (error) {
+    if (error?.code === 'P2002') {
+      throw new HttpError(409, 'Email is already registered');
+    }
+    throw error;
+  }
 
   const tokens = await withUserAuthLock(user.id, (tx) => createTokenPair(user, tx));
 
@@ -533,7 +553,61 @@ async function resetPassword(payload) {
   return result;
 }
 
+// Signed-in password change. Under the user lock the calling session is checked again (owner,
+// not revoked, not expired, MFA policy), because the request may have passed the middleware
+// just before a logout or revocation. The current password then goes through the login throttle;
+// every session is revoked, live sockets of those sessions are disconnected after commit, and the
+// caller gets one fresh session that keeps its verified MFA proof.
+async function changePassword(auth, payload) {
+  await passwordPolicy.assertNewPassword(payload.newPassword);
+  const result = await withUserAuthLock(auth.userId, async (tx) => {
+    const user = await tx.user.findUnique({ where: { id: auth.userId }, include: userWithRolesInclude });
+    if (!user || user.status !== 'ACTIVE') throw new HttpError(401, 'Authentication is required');
+    const session = auth.sessionId
+      ? await tx.refreshToken.findUnique({ where: { id: auth.sessionId } })
+      : null;
+    if (!session || session.userId !== user.id || session.revokedAt || session.expiresAt <= new Date()) {
+      throw new HttpError(401, 'Access session is expired or revoked');
+    }
+    assertSessionMfa({ ...session, user });
+
+    const passwordError = await passwordThrottle.verifyPassword(tx, user, payload.currentPassword);
+    if (passwordError) return { error: new HttpError(400, 'Password saat ini tidak sesuai.') };
+
+    const mfaVerifiedAt = session.mfaVerifiedAt;
+    const passwordHash = await bcrypt.hash(payload.newPassword, PASSWORD_SALT_ROUNDS);
+    const now = new Date();
+    await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
+    await tx.passwordResetToken.updateMany({
+      where: { userId: user.id, consumedAt: null },
+      data: { consumedAt: now }
+    });
+    const revoked = await tx.refreshToken.updateMany({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: now }
+    });
+    await tx.auditLog.create({
+      data: {
+        actorId: user.id,
+        action: 'AUTH_PASSWORD_CHANGED',
+        entityType: 'USER',
+        entityId: user.id,
+        statusCode: 200,
+        metadata: { revokedSessions: revoked.count }
+      }
+    });
+    const tokens = await createTokenPair(user, tx, mfaVerifiedAt);
+    return buildAuthResponse(user, tokens);
+  });
+  if (result.error) throw result.error;
+  // Sockets of the revoked sessions stop receiving private events now; the caller reconnects with
+  // the new token it receives in this response.
+  disconnectUser(auth.userId);
+  return result;
+}
+
 module.exports = {
+  changePassword,
   confirmEmailVerification,
   forgotPassword,
   login,

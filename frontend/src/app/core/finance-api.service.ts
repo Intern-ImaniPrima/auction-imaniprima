@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { Observable, tap } from 'rxjs';
 
 import {
+  BookingPolicy,
   Order,
   OrderGroup,
   PageResult,
@@ -13,6 +14,8 @@ import {
   WalletTransaction,
 } from './models';
 import { ApiClientService } from './api-client.service';
+import { collectPages, collectedPage } from './pagination';
+import { map } from 'rxjs';
 
 @Injectable({
   providedIn: 'root',
@@ -25,6 +28,10 @@ export class FinanceApiService {
   invalidateWallet(): void {
     this.currentWallet.set(null);
     this.walletRevision.update((revision) => revision + 1);
+  }
+
+  getBookingPolicy(): Observable<BookingPolicy> {
+    return this.api.get<BookingPolicy>('/meta/booking-policy');
   }
 
   getWallet(): Observable<Wallet> {
@@ -40,7 +47,7 @@ export class FinanceApiService {
     amount: number,
     currency = 'IDR',
     description?: string,
-    idempotencyKey = crypto.randomUUID(),
+    idempotencyKey: string = crypto.randomUUID(),
   ): Observable<Wallet> {
     return this.api
       .post<Wallet>(
@@ -55,20 +62,30 @@ export class FinanceApiService {
       .pipe(tap((wallet) => this.publishWallet(wallet)));
   }
 
-  listWalletTransactions(): Observable<PageResult<WalletTransaction>> {
-    return this.api.get<PageResult<WalletTransaction>>('/wallet/transactions?limit=10');
+  listWalletTransactions(page = 1): Observable<PageResult<WalletTransaction>> {
+    return this.api.get<PageResult<WalletTransaction>>(
+      `/wallet/transactions?limit=10&page=${page}`,
+    );
   }
 
   listMyOrders(): Observable<PageResult<Order>> {
-    return this.api.get<PageResult<Order>>('/orders/me?limit=20');
+    return collectPages((page) =>
+      this.api.get<PageResult<Order>>(`/orders/me?limit=100&status=PENDING_PAYMENT&page=${page}`),
+    ).pipe(map(collectedPage));
   }
 
   listMyRentals(): Observable<PageResult<RentalOrder>> {
-    return this.api.get<PageResult<RentalOrder>>('/rentals/me?limit=20');
+    return collectPages((page) =>
+      this.api.get<PageResult<RentalOrder>>(
+        `/rentals/me?limit=100&status=PENDING_PAYMENT&page=${page}`,
+      ),
+    ).pipe(map(collectedPage));
   }
 
-  listMyPayments(): Observable<PageResult<Payment>> {
-    return this.api.get<PageResult<Payment>>('/payments/me?limit=10');
+  listMyPayments(page = 1, status?: Payment['status']): Observable<PageResult<Payment>> {
+    return this.api.get<PageResult<Payment>>(
+      `/payments/me?limit=10&page=${page}${status ? `&status=${status}` : ''}`,
+    );
   }
 
   pay(

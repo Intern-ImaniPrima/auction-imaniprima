@@ -104,6 +104,13 @@ function validateSecurityConfiguration(config) {
       }
     }
   }
+  if (config.authDeliveryPreviewEnabled) {
+    const frontend = new URL(config.frontendBaseUrl);
+    const loopback = (url) => ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    if (!loopback(frontend) || [...allowedOrigins(config)].some((origin) => !loopback(new URL(origin)))) {
+      throw new Error('Auth token previews must be disabled when non-loopback origins are configured');
+    }
+  }
   if (config.nodeEnv !== 'production') return;
   if (!['public', 'local-uat'].includes(config.deploymentProfile)) {
     throw new Error('Production DEPLOYMENT_PROFILE must be public or local-uat');

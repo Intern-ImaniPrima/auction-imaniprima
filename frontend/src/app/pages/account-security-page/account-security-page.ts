@@ -1,11 +1,21 @@
 import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  AbstractControl,
+  FormBuilder,
+  ReactiveFormsModule,
+  ValidationErrors,
+  Validators,
+} from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AppIcon } from '../../shared/icon/icon';
 import { MfaApiService, MfaSetup, MfaStatus, MfaChange } from '../../core/mfa-api.service';
 import { SessionService } from '../../core/session.service';
-import { passwordByteLimit } from '../../core/password-validation';
+import {
+  newPasswordComposition,
+  newPasswordLength,
+  passwordByteLimit,
+} from '../../core/password-validation';
 import { Spinner } from '../../shared/spinner/spinner';
 
 @Component({
@@ -39,6 +49,18 @@ export class AccountSecurityPage implements OnInit {
       [Validators.required, Validators.pattern(/^(?:\d{6}|[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{8}){3})$/)],
     ],
   });
+
+  readonly newPasswordForm = this.fb.nonNullable.group(
+    {
+      currentPassword: ['', [Validators.required, passwordByteLimit]],
+      newPassword: [
+        '',
+        [Validators.required, newPasswordLength, newPasswordComposition, passwordByteLimit],
+      ],
+      confirmPassword: ['', [Validators.required]],
+    },
+    { validators: [samePassword] },
+  );
 
   ngOnInit(): void {
     if (this.session.mode() !== 'api') return;
@@ -108,6 +130,30 @@ export class AccountSecurityPage implements OnInit {
     });
   }
 
+  changePassword(): void {
+    if (this.busy() || this.newPasswordForm.invalid) {
+      this.newPasswordForm.markAllAsTouched();
+      return;
+    }
+    this.begin();
+    const value = this.newPasswordForm.getRawValue();
+    this.session.changePassword(value.currentPassword, value.newPassword).subscribe({
+      next: () => {
+        this.newPasswordForm.reset();
+        this.busy.set(false);
+        this.message.set('Password berhasil diganti. Sesi di perangkat lain sudah dikeluarkan.');
+      },
+      error: (error: { status?: number; error?: { message?: string } }) => {
+        this.newPasswordForm.controls.currentPassword.reset();
+        this.fail(
+          error.status === 400 && error.error?.message
+            ? error.error.message
+            : 'Password belum dapat diganti. Coba lagi beberapa saat lagi.',
+        );
+      },
+    });
+  }
+
   acknowledgeCodes(): void {
     this.codesSaved.set(true);
     this.recoveryCodes.set([]);
@@ -161,4 +207,10 @@ export class AccountSecurityPage implements OnInit {
     );
     this.busy.set(false);
   }
+}
+
+function samePassword(group: AbstractControl): ValidationErrors | null {
+  const newPassword = group.get('newPassword')?.value;
+  const confirmPassword = group.get('confirmPassword')?.value;
+  return confirmPassword && newPassword !== confirmPassword ? { passwordMismatch: true } : null;
 }

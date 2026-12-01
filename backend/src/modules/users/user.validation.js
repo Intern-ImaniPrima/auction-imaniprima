@@ -51,6 +51,9 @@ const updateUserRolesSchema = z.object({
     .refine((roles) => new Set(roles).size === roles.length, {
       message: 'Roles must be unique'
     })
+    .refine((roles) => !(roles.includes(ROLES.BUYER) && roles.includes(ROLES.VENDOR)), {
+      message: 'Buyer dan Seller harus menggunakan akun terpisah.'
+    })
 });
 
 const userIdParamsSchema = z.object({

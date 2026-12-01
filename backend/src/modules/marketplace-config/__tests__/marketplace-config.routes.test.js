@@ -107,7 +107,7 @@ describe('Marketplace config routes', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(marketplaceConfigService.update).not.toHaveBeenCalled();
   });
 

@@ -9,7 +9,7 @@ function decimalToNumber(value) {
   return Number(value);
 }
 
-function serializeAvailability(availability) {
+function serializeAvailability(availability, { includeNotes = true } = {}) {
   return {
     id: availability.id,
     assetId: availability.assetId,
@@ -24,7 +24,7 @@ function serializeAvailability(availability) {
     endAt: availability.endAt,
     priceAmount: decimalToNumber(availability.priceAmount),
     currency: availability.currency,
-    notes: availability.notes,
+    notes: includeNotes ? availability.notes : null,
     operatingHours: availability.operatingHours || null,
     createdAt: availability.createdAt,
     updatedAt: availability.updatedAt

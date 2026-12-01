@@ -10,6 +10,7 @@ import {
   TrackingTargetType,
 } from '../../core/tracking-api.service';
 import { pollWhileVisible } from '../../core/visible-polling';
+import { resolveTrackingVehicleKind } from '../../core/tracking-marker-icon';
 import { Spinner } from '../spinner/spinner';
 import { TrackingMap, TrackingMapPoint } from '../tracking-map/tracking-map';
 
@@ -47,6 +48,12 @@ export class OrderTrackingPanel {
       latitude: unit.position.latitude,
       label: unit.label,
       paused: unit.simulationState === 'PAUSED',
+      vehicleKind: resolveTrackingVehicleKind({
+        categorySlug: unit.asset?.category?.slug,
+        categoryName: unit.asset?.category?.name,
+        assetName: unit.asset?.name,
+        label: unit.label,
+      }),
     })),
   );
   readonly lastGeneratedAt = computed(() => {

@@ -34,9 +34,6 @@
   color: var(--color-text-secondary);
   font-size: var(--text-md);
 }
-
-.primary-action,
-.secondary-action,
 .submit-action,
 .text-action,
 .empty-state button {
@@ -51,16 +48,7 @@
   font-weight: var(--weight-bold);
   cursor: pointer;
 }
-.primary-action {
-  border: 1px solid var(--ui-cta);
-  background: var(--ui-cta);
-  color: var(--ui-cta-text);
-}
-.secondary-action {
-  border: 1px solid var(--color-border-strong);
-  background: var(--color-surface);
-  color: var(--color-text-secondary);
-}
+
 button:disabled {
   cursor: not-allowed;
   opacity: var(--opacity-disabled);
@@ -251,7 +239,8 @@ button:disabled {
 .list-heading,
 .listing-row {
   display: grid;
-  grid-template-columns: minmax(180px, 2fr) minmax(140px, 1.2fr) 150px 100px 100px 228px;
+  /* Name gets the room; the three icon actions need ~130px, not 228px. */
+  grid-template-columns: minmax(220px, 2.4fr) minmax(150px, 1.3fr) 96px 150px 120px 136px;
   gap: 14px;
   align-items: center;
 }
@@ -766,7 +755,7 @@ button:disabled {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: var(--z-dropdown);
   display: grid;
   place-items: center;
   padding: 24px;
@@ -1171,11 +1160,6 @@ button:disabled {
   margin-top: 11px;
   font-size: var(--text-base);
   line-height: 1.55;
-}
-
-.seller-header .primary-action {
-  min-height: 44px;
-  padding-inline: 17px;
 }
 
 .workspace-tabs {

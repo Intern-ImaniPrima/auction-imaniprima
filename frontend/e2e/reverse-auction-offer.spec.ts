@@ -132,7 +132,7 @@ for (const scenario of [
     );
     await page.goto('/seller/requests/auction/bid');
     const dialog = page.getByRole('dialog', { name: 'Ajukan penawaran' });
-    const amount = dialog.getByLabel('Harga total penawaran');
+    const amount = dialog.getByLabel('Total harga penawaran');
     await amount.fill('123456');
     await expect(dialog.getByRole('region', { name: 'Referensi harga aset' })).toContainText(
       new Intl.NumberFormat('id-ID').format(scenario.expected),
@@ -167,7 +167,7 @@ test('seller explicitly calculates a total for the offered duration without auto
   await expect(dialog.getByRole('region', { name: 'Referensi harga aset' })).toContainText(
     '400.000',
   );
-  const amount = dialog.getByLabel('Harga total penawaran');
+  const amount = dialog.getByLabel('Total harga penawaran');
   await amount.fill('123456');
   await dialog.getByRole('button', { name: 'Gunakan perhitungan ini' }).click();
   await expect(amount).toHaveValue('400000');
@@ -218,7 +218,7 @@ for (const role of ['VENDOR', 'BUYER'] as const) {
     await page.goto('/orders/order-price');
     await expect(page.locator('.order-summary')).toContainText('3 jam layanan');
     await expect(page.locator('.order-summary')).toContainText(
-      '1 paket untuk 1 unit dan seluruh jadwal',
+      'Untuk 1 unit selama seluruh jadwal yang disepakati',
     );
     const panel = page.locator('.payment-panel');
     await expect(panel).toHaveCSS('background-color', 'rgb(255, 255, 255)');
@@ -283,12 +283,23 @@ async function setup(
     else if (path === '/bids') data = paged(currentBids);
     else if (path === '/assets/me') data = paged([listing]);
     else if (path.endsWith('/availabilities')) data = paged([]);
-    else if (path === '/categories') data = paged([category]);
-    else if (path === '/rentals/catalog') data = emptyCatalog();
+    else if (path === '/categories' || path === '/public/categories') data = paged([category]);
+    else if (path === '/rentals/catalog' || path === '/public/catalog') data = emptyCatalog();
+    else if (path === '/meta/maps/config') data = { provider: 'NONE', addressSearchEnabled: false };
     else if (path === '/orders/order-price/change-requests')
       data = { order: { id: 'order-price' }, items: [] };
     else if (['/notifications/me', '/orders/me', '/rentals/me', '/payments/me'].includes(path))
       data = paged([]);
+    else if (path === '/meta/booking-policy')
+      data = {
+        userId: user.id,
+        verificationStatus: 'VERIFIED',
+        sellerKybRequired: false,
+        buyerKycRequired: false,
+        buyerKycThresholdAmount: null,
+        listingApprovalRequired: false,
+        defaultCurrency: 'IDR',
+      };
     else throw new Error(`Unexpected reverse fixture request: ${path}`);
     await route.fulfill({ json: { success: true, data } });
   });
@@ -322,7 +333,7 @@ test('seller can bid despite different catalogue specs and no public availabilit
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('Ada perbedaan');
   await expect(dialog).toContainText('Jadwal belum tercantum');
-  await dialog.getByLabel('Harga total penawaran').fill('450000');
+  await dialog.getByLabel('Total harga penawaran').fill('450000');
   await dialog
     .getByLabel('Catatan penawaran')
     .fill('Ruang alternatif untuk lima peserta, bukan kapasitas 50 orang.');
@@ -437,22 +448,22 @@ test('seller creates internal inventory through the existing creator and returns
   });
   await page.goto('/seller/requests/auction/bid');
   let dialog = page.getByRole('dialog', { name: 'Ajukan penawaran' });
-  await dialog.getByLabel('Harga total penawaran').fill('425000');
+  await dialog.getByLabel('Total harga penawaran').fill('425000');
   await dialog.getByLabel('Catatan penawaran').fill('Catatan tetap utuh setelah membuat aset.');
   await dialog.getByLabel('Tawarkan waktu alternatif').check();
   await fillDateTime(dialog, 'Mulai layanan', '2099-10-21T09:17');
   await fillDateTime(dialog, 'Selesai layanan', '2099-10-21T17:30');
-  await dialog.getByRole('button', { name: 'Buat aset baru' }).click();
-  let creator = page.getByRole('dialog', { name: 'Buat aset baru' });
+  await dialog.getByRole('button', { name: 'Buat produk baru' }).click();
+  let creator = page.getByRole('dialog', { name: 'Buat produk baru' });
   await expect(creator).toBeVisible();
   await creator.getByRole('button', { name: 'Batal', exact: true }).click();
   dialog = page.getByRole('dialog', { name: 'Ajukan penawaran' });
-  await expect(dialog.getByLabel('Harga total penawaran')).toHaveValue('425000');
+  await expect(dialog.getByLabel('Total harga penawaran')).toHaveValue('425000');
   await expect(dialog.getByLabel('Catatan penawaran')).toHaveValue(
     'Catatan tetap utuh setelah membuat aset.',
   );
-  await dialog.getByRole('button', { name: 'Buat aset baru' }).click();
-  creator = page.getByRole('dialog', { name: 'Buat aset baru' });
+  await dialog.getByRole('button', { name: 'Buat produk baru' }).click();
+  creator = page.getByRole('dialog', { name: 'Buat produk baru' });
   await creator.getByRole('button', { name: /^Lanjut$/ }).click();
   await creator.getByLabel('Nama aset', { exact: true }).fill(created.name);
   await creator.getByRole('button', { name: 'Provinsi', exact: true }).click();
@@ -471,8 +482,8 @@ test('seller creates internal inventory through the existing creator and returns
   await creator.getByRole('button', { name: 'Simpan aset', exact: true }).click();
   dialog = page.getByRole('dialog', { name: 'Ajukan penawaran' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel('Listing yang ditawarkan')).toHaveValue(created.id);
-  await expect(dialog.getByLabel('Harga total penawaran')).toHaveValue('425000');
+  await expect(dialog.getByLabel('Produk yang ditawarkan')).toHaveValue(created.id);
+  await expect(dialog.getByLabel('Total harga penawaran')).toHaveValue('425000');
   await expect(dialog.getByRole('checkbox', { name: /^Saya memastikan/ })).not.toBeChecked();
   expect(posted).toBeUndefined();
   expect(saved).toMatchObject({
@@ -529,7 +540,7 @@ test('date boundary disables invalid clock options and conflicts block only the 
   ).toHaveJSProperty('disabled', true);
   await fillDateTime(dialog, 'Selesai layanan', '2099-10-21T17:30');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
-  await expect(dialog).toContainText('21 Okt 2099, 09:17');
+  await expect(dialog).toContainText('21 Okt 2099, 09.17');
   expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('03-effective-schedule.png'), fullPage: false });
 });
@@ -579,11 +590,11 @@ test('returning from asset registration cannot submit a draft after the auction 
   await page.goto('/seller/requests/auction/bid');
   await page
     .getByRole('dialog', { name: 'Ajukan penawaran' })
-    .getByRole('button', { name: 'Buat aset baru' })
+    .getByRole('button', { name: 'Buat produk baru' })
     .click();
   closed = true;
   await page
-    .getByRole('dialog', { name: 'Buat aset baru' })
+    .getByRole('dialog', { name: 'Buat produk baru' })
     .getByRole('button', { name: 'Batal', exact: true })
     .click();
   await expect(page.getByRole('alert')).toContainText('tidak sedang menerima penawaran');
@@ -631,11 +642,11 @@ test('Buyer service dates remain WIB when preparing and submitting a new request
   await fillDateTime(editor, 'Mulai layanan', '2099-10-20T09:17');
   await fillDateTime(editor, 'Selesai layanan', '2099-10-20T17:30');
   await editor.getByLabel('Anggaran maksimum').fill('500000');
-  await editor.getByRole('button', { name: 'Review draft' }).click();
+  await editor.getByRole('button', { name: 'Periksa draf' }).click();
   await expect(editor).toContainText('20 Okt 2099, 09.17');
   await expect(editor).toContainText('20 Okt 2099, 17.30');
   await page.screenshot({ path: info.outputPath('04-buyer-wib-review.png'), fullPage: true });
-  await editor.getByRole('button', { name: 'Simpan draft', exact: true }).click();
+  await editor.getByRole('button', { name: 'Simpan draf', exact: true }).click();
   await expect.poll(() => posted).toBeTruthy();
   expect(posted).toMatchObject({
     startAt: '2099-10-20T02:17:00.000Z',

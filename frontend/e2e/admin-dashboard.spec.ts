@@ -35,10 +35,9 @@ test('admin dashboard presents the live operational queue', async ({ page }, tes
 
   const authorization = summaryResponse.request().headers()['authorization'];
   expect(authorization).toMatch(/^Bearer /);
-  const stableSummaryResponse = await page.request.get(
-    'http://localhost:3200/api/v1/admin/dashboard/summary',
-    { headers: { Authorization: authorization } },
-  );
+  const stableSummaryResponse = await page.request.get(summaryResponse.url(), {
+    headers: { Authorization: authorization },
+  });
   expect(stableSummaryResponse.ok()).toBeTruthy();
   const summaryBody = await stableSummaryResponse.json();
   const expectedDecisionCount =
@@ -56,7 +55,7 @@ test('admin dashboard presents the live operational queue', async ({ page }, tes
     'href',
     '/admin/verifications',
   );
-  await expect(priorityLinks.getByRole('link', { name: /Review listing/ })).toHaveAttribute(
+  await expect(priorityLinks.getByRole('link', { name: /Periksa produk/ })).toHaveAttribute(
     'href',
     '/admin/listings',
   );

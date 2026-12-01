@@ -3,6 +3,10 @@
   min-width: 0;
 }
 
+:host(.hidden-on-map) {
+  display: none;
+}
+
 .site-footer {
   background: var(--color-footer);
   color: var(--color-footer-text);

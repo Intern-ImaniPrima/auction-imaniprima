@@ -1,5 +1,5 @@
-import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Injectable, inject, signal } from '@angular/core';
+import { Observable, tap } from 'rxjs';
 
 import { ApiClientService } from './api-client.service';
 import { User } from './models';
@@ -29,9 +29,12 @@ export interface PasswordResetResult {
 })
 export class AuthApiService {
   private readonly api = inject(ApiClientService);
+  readonly verificationDelivery = signal<{ email: string; delivery: AuthDelivery } | null>(null);
 
   requestEmailVerification(email: string): Observable<AuthDelivery> {
-    return this.api.post<AuthDelivery>('/auth/email-verification/request', { email });
+    return this.api
+      .post<AuthDelivery>('/auth/email-verification/request', { email })
+      .pipe(tap((delivery) => this.verificationDelivery.set({ email, delivery })));
   }
 
   confirmEmailVerification(token: string): Observable<EmailVerificationResult> {

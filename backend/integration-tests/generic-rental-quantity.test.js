@@ -161,6 +161,69 @@ async function buffered(before = 15, after = 30, quantity = 1) {
 }
 
 describe('PostgreSQL generic unit pools, quotes and reservations', () => {
+  it('opens published supply across a pooled Reverse hold without erasing its commitment', async () => {
+    await prisma.assetAvailability.delete({ where: { id: f.slot.id } });
+    const { auction, bid } = await offer(2, 1000000, { quantity: 2, maxQuantity: null });
+    const order = await award(auction, bid);
+    const opened = await availabilityService.create(
+      f.asset,
+      auth(f.seller, 'VENDOR'),
+      user(f.seller, 'VENDOR'),
+      {
+        startAt: new Date(+startAt - 3600000),
+        endAt: new Date(+endAt + 3600000),
+        priceAmount: 200000,
+        currency: 'IDR'
+      }
+    );
+    expect(opened.status).toBe('AVAILABLE');
+    expect(
+      (await prisma.assetAvailability.findUniqueOrThrow({ where: { id: order.availabilityId } })).status
+    ).toBe('RESERVED');
+    const calendar = await availabilityService.list(f.asset, auth(f.buyer), { view: 'calendar', limit: 100 });
+    const supply = calendar.items.find((item) => item.id === opened.id);
+    expect(supply.capacitySegments.some((segment) => segment.availableQuantity === 5)).toBe(true);
+  });
+
+  it('does not revive a cancelled pooled reservation through manual availability editing', async () => {
+    const booking = await book(2);
+    await rentals.cancel(booking.id, auth(f.buyer));
+    await expect(
+      availabilityService.update(
+        f.asset,
+        booking.availabilityId,
+        auth(f.seller, 'VENDOR'),
+        user(f.seller, 'VENDOR'),
+        { status: 'AVAILABLE' }
+      )
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(
+      (await prisma.assetAvailability.findUniqueOrThrow({ where: { id: booking.availabilityId } })).status
+    ).toBe('CANCELLED');
+  });
+
+  it('retains an already-open window when listing availability from a later instant', async () => {
+    const result = await availabilityService.list(f.asset, auth(f.seller, 'VENDOR'), {
+      startFrom: startAt,
+      limit: 100
+    });
+    expect(result.items.some((slot) => slot.id === f.slot.id)).toBe(true);
+  });
+
+  it('keeps unselected price ranges in the histogram when filtering dates and price together', async () => {
+    await sharedPool();
+    await prisma.assetAvailability.update({ where: { id: f.aliasSlot.id }, data: { priceAmount: 400000 } });
+    const result = await catalog.list(auth(f.buyer), {
+      categoryId: f.category,
+      bookingStartAt: startAt,
+      bookingEndAt: endAt,
+      minPrice: 100000,
+      maxPrice: 300000,
+      quantity: 1
+    });
+    expect(result.items.map((row) => row.asset.id)).toEqual([f.asset]);
+    expect(result.facets.listingPrices.sort((a, b) => a - b)).toEqual([200000, 400000]);
+  });
   beforeEach(async () => {
     f = {
       buyer: randomUUID(),
@@ -499,6 +562,28 @@ describe('PostgreSQL generic unit pools, quotes and reservations', () => {
     await book(6);
     await expect(book(1)).rejects.toMatchObject({ statusCode: 409 });
   });
+  it('shows combined Direct and Reverse holds to anonymous Buyers and releases only the cancelled quantities', async () => {
+    const direct = await book(2);
+    const { auction, bid } = await offer(5, 5000000, { quantity: 5, maxQuantity: 5 });
+    const reverse = await award(auction, bid);
+    const remaining = async () => {
+      const response = await http(app).get(`/api/v1/public/listings/${f.asset}/availabilities?limit=100`);
+      expect(response.status).toBe(200);
+      const source = response.body.data.items.find((slot) => slot.status === 'AVAILABLE');
+      const occupied = source.capacitySegments.filter(
+        (segment) => Date.parse(segment.startAt) < +endAt && Date.parse(segment.endAt) > +startAt
+      );
+      expect(JSON.stringify(response.body)).not.toContain('buyerId');
+      expect(JSON.stringify(response.body)).not.toContain('notes');
+      return Math.min(...occupied.map((segment) => segment.availableQuantity));
+    };
+    expect(await remaining()).toBe(0);
+    await expect(book(1, {}, f.buyer2)).rejects.toMatchObject({ statusCode: 409 });
+    await orders.cancel(reverse.id, auth(f.buyer));
+    expect(await remaining()).toBe(5);
+    await rentals.cancel(direct.id, auth(f.buyer));
+    expect(await remaining()).toBe(7);
+  });
   it('accepts and validates quantity through authenticated HTTP and exposes remaining public calendar capacity', async () => {
     const password = 'Synthetic-' + randomUUID() + '!7a';
     const buyer = await prisma.user.update({
@@ -601,7 +686,7 @@ describe('PostgreSQL generic unit pools, quotes and reservations', () => {
         .query(invalid)
         .auth(token, { type: 'bearer' });
       expect(result.status).toBe(400);
-      expect(result.body.message).toBe('Validation failed');
+      expect(result.body.message).toBe('Periksa kembali isian Anda.');
     }
     const output = path.resolve(__dirname, '../test-results/capacity-contract-example.json');
     await mkdir(path.dirname(output), { recursive: true });

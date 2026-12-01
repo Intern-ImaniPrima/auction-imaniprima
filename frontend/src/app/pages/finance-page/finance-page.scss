@@ -266,101 +266,10 @@
   color: var(--color-success-text);
 }
 
-.top-up-panel form {
+app-top-up-form {
   margin-top: 17px;
-  display: grid;
-  gap: 12px;
 }
 
-.quick-amounts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
-}
-
-.quick-amounts button {
-  min-height: 36px;
-  border: 1px solid var(--color-border);
-  border-radius: 1px;
-  background: var(--ui-surface-alt);
-  color: var(--color-text);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-}
-
-.quick-amounts button:hover {
-  border-color: var(--color-success-text);
-  background: var(--color-surface-muted);
-  color: var(--color-success-text);
-}
-
-.amount-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 104px;
-  gap: 9px;
-}
-
-.amount-field,
-.currency-field,
-.description-field {
-  min-width: 0;
-  display: grid;
-  gap: 6px;
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-}
-
-.amount-field > div {
-  height: 42px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 2px;
-  padding: 0 10px;
-  background: var(--ui-surface);
-}
-
-.amount-field > div > span {
-  color: var(--color-success-text);
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-}
-
-.amount-field input,
-.currency-field input,
-.description-field input {
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--color-text);
-  font-size: var(--text-md);
-}
-
-.amount-field input {
-  width: 100%;
-}
-
-.currency-field input,
-.description-field input {
-  width: 100%;
-  height: 42px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 2px;
-  padding: 0 10px;
-}
-
-.amount-field > div:focus-within,
-.currency-field input:focus,
-.description-field input:focus {
-  border-color: var(--color-success-text);
-  box-shadow: var(--focus-ring);
-}
-
-.top-up-button,
 .review-button,
 .pay-button,
 .cancel-button {
@@ -376,14 +285,12 @@
   cursor: pointer;
 }
 
-.top-up-button,
 .pay-button {
   border: 1px solid var(--ui-brand-deep);
   background: var(--ui-brand-deep);
   color: var(--color-text-inverse);
 }
 
-.top-up-button:disabled,
 .pay-button:disabled,
 .review-button:disabled {
   cursor: not-allowed;
@@ -698,13 +605,17 @@
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: var(--z-overlay);
   display: flex;
   justify-content: flex-end;
   background: var(--color-scrim);
 }
 
-.payment-drawer {
+.payment-drawer[appModal] {
+  inset: 0 0 0 auto;
+  margin: 0;
+  max-inline-size: 100vw;
+  max-block-size: 100dvh;
   width: min(520px, 100vw);
   height: 100vh;
   overflow-y: auto;
@@ -940,20 +851,6 @@
     border-left: 0;
   }
 
-  .quick-amounts,
-  .amount-fields {
-    grid-template-columns: 1fr;
-  }
-
-  .quick-amounts {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .quick-amounts button {
-    padding: 5px;
-    font-size: var(--text-xs);
-  }
-
   .section-heading,
   .history-header {
     align-items: flex-start;
@@ -1005,33 +902,53 @@
     display: block;
   }
 
+  // Phone: each entry is a two-line list row (title and amount, then status and date), as banking
+  // apps show it, instead of every column repeated with its label.
   .history-table tr {
-    padding: 9px 15px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding: 12px 15px;
     border-bottom: 1px solid var(--color-border);
   }
 
   .history-table td {
-    display: grid;
-    grid-template-columns: 105px minmax(0, 1fr);
-    gap: 6px 10px;
+    width: auto;
     border: 0;
-    padding: 7px 0;
-    text-align: left !important;
+    padding: 0;
     overflow-wrap: anywhere;
   }
 
-  .history-table td::before {
-    content: attr(data-label);
-    color: var(--color-text-secondary);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
+  .history-table td:nth-child(1) {
+    grid-area: 1 / 1;
+    display: grid;
+    gap: 2px;
   }
 
-  .history-table td > * {
-    grid-column: 2;
+  .history-table td:nth-child(4) {
+    grid-area: 1 / 2;
+    text-align: right !important;
+  }
+
+  .history-table td:nth-child(2) {
+    grid-area: 2 / 1;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+  }
+
+  .history-table td:nth-child(3) {
+    grid-area: 2 / 2;
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    text-align: right !important;
+  }
+
+  .history-table td[data-label='Saldo akhir']::before {
+    content: 'Saldo ';
   }
 
   .history-table td.history-empty {
+    grid-column: 1 / -1;
     display: block;
     height: auto;
     padding: 22px 0;

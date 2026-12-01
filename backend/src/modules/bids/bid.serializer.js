@@ -1,4 +1,5 @@
 const { serializePeriods } = require('../../utils/quantity-periods');
+const { serializeMarketplaceContact } = require('../../utils/marketplace-contact');
 const { serializeQuote } = require('./reverse-quote');
 
 function decimalToNumber(value) {
@@ -7,19 +8,6 @@ function decimalToNumber(value) {
   }
 
   return Number(value);
-}
-
-function serializeUserSummary(user) {
-  if (!user) {
-    return null;
-  }
-
-  return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    verificationStatus: user.verificationStatus
-  };
 }
 
 function serializeAuctionSummary(auction) {
@@ -62,7 +50,7 @@ function serializeAssetSummary(asset) {
   };
 }
 
-function serializeBid(bid) {
+function serializeBid(bid, auth = null) {
   return {
     id: bid.id,
     auctionId: bid.auctionId,
@@ -82,7 +70,7 @@ function serializeBid(bid) {
     withdrawnAt: bid.withdrawnAt,
     createdAt: bid.createdAt,
     updatedAt: bid.updatedAt,
-    bidder: serializeUserSummary(bid.bidder),
+    bidder: serializeMarketplaceContact(bid.bidder, auth),
     auction: serializeAuctionSummary(bid.auction),
     asset: serializeAssetSummary(bid.asset)
   };

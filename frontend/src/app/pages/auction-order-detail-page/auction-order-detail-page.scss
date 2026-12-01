@@ -8,20 +8,6 @@
   margin: 0 auto;
 }
 
-.back-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--color-text-secondary);
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  text-decoration: none;
-}
-
-.back-link:hover {
-  color: var(--color-success-text);
-}
-
 .order-flow {
   margin: 24px 0;
   padding: 0;
@@ -483,61 +469,6 @@
   font-size: var(--text-sm);
 }
 
-.top-up-form {
-  margin-top: 13px;
-  display: grid;
-  gap: 7px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--color-brand-soft);
-}
-
-.top-up-form label {
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-}
-
-.amount-input {
-  height: 42px;
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-}
-
-.amount-input span {
-  align-self: stretch;
-  display: grid;
-  place-items: center;
-  padding: 0 10px;
-  background: var(--color-page);
-  color: var(--color-text-secondary);
-  font-size: var(--text-sm);
-}
-
-.amount-input input {
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  padding: 0 10px;
-  color: var(--color-text);
-  font-size: var(--text-md);
-}
-
-.suggestion {
-  justify-self: start;
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--color-success-text);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-}
-
-.top-up-button,
 .pay-button {
   min-height: 42px;
   display: flex;
@@ -550,10 +481,10 @@
   cursor: pointer;
 }
 
-.top-up-button {
-  border: 1px solid var(--color-border-strong);
-  background: var(--color-surface);
-  color: var(--color-text);
+app-top-up-form {
+  margin-top: 13px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-brand-soft);
 }
 
 .balance-ready {
@@ -613,7 +544,6 @@
   color: var(--color-text-inverse);
 }
 
-.top-up-button:disabled,
 .pay-button:disabled {
   cursor: not-allowed;
   opacity: var(--opacity-disabled);
@@ -883,14 +813,6 @@
 /* Seller fulfillment workspace */
 .order-page.seller-view {
   width: min(100%, 1180px);
-}
-
-.seller-view .back-link {
-  color: var(--color-brand-text);
-}
-
-.seller-view .back-link:hover {
-  color: var(--color-success-text);
 }
 
 .seller-view .order-intro {

@@ -74,16 +74,21 @@
   border-top: 1px solid var(--color-brand-soft);
 }
 
+// Icon and small label on one line, the title underneath at full width (no hanging indent).
 .block-heading {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  align-items: start;
-  gap: 9px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
   color: var(--color-success-text);
 }
 
-.block-heading svg {
-  margin-top: 2px;
+.block-heading > div {
+  display: contents;
+}
+
+.block-heading > div > :not(p) {
+  grid-column: 1 / -1;
 }
 
 .block-heading h3 {
@@ -126,9 +131,10 @@
 .attribute-list > div {
   min-height: 52px;
   display: grid;
-  grid-template-columns: minmax(130px, 0.42fr) minmax(0, 0.58fr);
+  /* Same column line as the two-column facts above it. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
-  gap: 16px;
+  gap: 16px 24px;
   border-bottom: 1px solid var(--color-brand-soft);
 }
 
@@ -176,10 +182,6 @@
 
   .schedule-block {
     grid-template-columns: 1fr;
-  }
-
-  .snapshot-price {
-    padding-left: 31px;
   }
 }
 .schedule-duration {

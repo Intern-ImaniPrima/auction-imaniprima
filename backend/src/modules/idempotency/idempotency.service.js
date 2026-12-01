@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 
 const prisma = require('../../config/prisma');
+const { Prisma } = require('@prisma/client');
 const HttpError = require('../../utils/http-error');
 
 function canonicalize(value) {
@@ -111,39 +112,57 @@ async function complete(recordId, data) {
   return data;
 }
 
+// Only the owner of a failed external operation may release its unfinished claim.
+// Never use this after an ambiguous success or for transaction-backed money movement.
+async function releaseClaim(recordId) {
+  return prisma.idempotencyRecord.deleteMany({
+    where: { id: recordId, responseBody: { equals: Prisma.DbNull } }
+  });
+}
+
 async function execute({ userId, operation, key, payload, handler }) {
   const requestHash = createRequestHash(payload);
 
   try {
-    const data = await prisma.$transaction(async (tx) => {
-      const record = await tx.idempotencyRecord.create({
-        data: {
-          userId,
-          operation,
-          key,
-          requestHash
-        }
-      });
+    const data = await prisma.$transaction(
+      async (tx) => {
+        const record = await tx.idempotencyRecord.create({
+          data: {
+            userId,
+            operation,
+            key,
+            requestHash
+          }
+        });
 
-      const result = await handler(tx);
+        const result = await handler(tx);
 
-      await tx.idempotencyRecord.update({
-        where: {
-          id: record.id
-        },
-        data: {
-          responseBody: toJsonValue(result)
-        }
-      });
+        await tx.idempotencyRecord.update({
+          where: {
+            id: record.id
+          },
+          data: {
+            responseBody: toJsonValue(result)
+          }
+        });
 
-      return result;
-    });
+        return result;
+      },
+      { maxWait: 10000 }
+    );
 
     return {
       data,
       replayed: false
     };
   } catch (error) {
+    // A saturated pool can refuse before a transaction starts; nothing was committed.
+    if (error?.code === 'P2028' && error.meta?.error === 'Unable to start a transaction in the given time.') {
+      throw new HttpError(
+        503,
+        'Transaksi sedang ramai. Tunggu sebentar lalu coba lagi dengan permintaan yang sama.'
+      );
+    }
     if (error?.code !== 'P2002') {
       throw error;
     }
@@ -161,6 +180,7 @@ async function execute({ userId, operation, key, payload, handler }) {
 module.exports = {
   claim,
   complete,
+  releaseClaim,
   createRequestHash,
   execute
 };

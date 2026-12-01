@@ -34,10 +34,13 @@
 
 <section class="pin-section" aria-labelledby="pin-heading">
   <h4 id="pin-heading">{{ mode() === 'MOVING' ? 'Titik pangkalan' : 'Titik lokasi' }}</h4>
-  <p class="pin-hint">
-    Klik peta atau geser pin, lalu konfirmasi. Wilayah alamat hanya memusatkan peta; titiknya tetap
-    Anda pilih sendiri. Buyer yang belum memesan hanya melihat perkiraan sekitar 1 km.
-  </p>
+  @if (showSearch()) {
+    <app-place-search
+      [disabled]="disabled()"
+      label="Cari alamat atau tempat"
+      (selected)="choosePlace($event)"
+    />
+  }
 
   <div class="map-frame">
     <div
@@ -47,7 +50,6 @@
       role="application"
       aria-label="Peta pemilih titik. Panah untuk menggeser peta, plus dan minus untuk zoom."
     ></div>
-    <span class="crosshair" aria-hidden="true"></span>
     @if (tilesFailed()) {
       <div class="map-failed" role="alert">
         <p>Peta tidak dapat dimuat. Isi koordinat di bawah, atau coba lagi.</p>
@@ -55,8 +57,22 @@
       </div>
     }
   </div>
+  @if (maps.error()) {
+    <p class="field-error" role="alert">{{ maps.error() }}</p>
+  }
 
   <p class="pin-status" [class.pending]="unconfirmed()" aria-live="polite">{{ status() }}</p>
+  @if (resolvingAddress()) {
+    <p role="status">Membaca alamat titik peta...</p>
+  }
+  @if (addressNotice()) {
+    <p role="status">{{ addressNotice() }}</p>
+  }
+  @if (draft(); as selectedPoint) {
+    <a [href]="googleMapsLink(selectedPoint)" target="_blank" rel="noopener noreferrer"
+      >Buka titik di Google Maps</a
+    >
+  }
   @if (recheck()) {
     <div class="recheck" role="status">
       <p>Wilayah alamat berubah. Periksa apakah titik masih benar.</p>
@@ -73,6 +89,7 @@
     <button
       type="button"
       class="primary-button"
+      appButton
       [disabled]="disabled() || !unconfirmed()"
       (click)="confirm()"
     >
@@ -83,9 +100,6 @@
         Batalkan perubahan
       </button>
     }
-    <button type="button" class="quiet-button" [disabled]="disabled()" (click)="pinAtCenter()">
-      Taruh pin di tengah peta
-    </button>
     <button
       type="button"
       class="quiet-button"
@@ -104,33 +118,44 @@
     <p class="field-error" role="alert">{{ message }}</p>
   }
 
-  <div class="coordinates">
-    <label>
-      <span>Latitude</span>
-      <input
-        type="text"
-        inputmode="decimal"
-        [value]="latitudeText()"
-        [disabled]="disabled()"
-        (input)="setLatitude($any($event.target).value)"
-        placeholder="-6.175392"
-      />
-    </label>
-    <label>
-      <span>Longitude</span>
-      <input
-        type="text"
-        inputmode="decimal"
-        [value]="longitudeText()"
-        [disabled]="disabled()"
-        (input)="setLongitude($any($event.target).value)"
-        placeholder="106.827153"
-      />
-    </label>
-    <button type="button" class="quiet-button" [disabled]="disabled()" (click)="applyCoordinates()">
-      Tampilkan di peta
+  <details class="manual-point">
+    <summary>Koordinat manual</summary>
+    <button type="button" class="quiet-button" [disabled]="disabled()" (click)="pinAtCenter()">
+      Pilih tengah peta
     </button>
-  </div>
+    <div class="coordinates">
+      <label>
+        <span>Latitude</span>
+        <input
+          type="text"
+          inputmode="decimal"
+          [value]="latitudeText()"
+          [disabled]="disabled()"
+          (input)="setLatitude($any($event.target).value)"
+          placeholder="-6.175392"
+        />
+      </label>
+      <label>
+        <span>Longitude</span>
+        <input
+          type="text"
+          inputmode="decimal"
+          [value]="longitudeText()"
+          [disabled]="disabled()"
+          (input)="setLongitude($any($event.target).value)"
+          placeholder="106.827153"
+        />
+      </label>
+      <button
+        type="button"
+        class="quiet-button"
+        [disabled]="disabled()"
+        (click)="applyCoordinates()"
+      >
+        Tampilkan di peta
+      </button>
+    </div>
+  </details>
   @if (coordinateError(); as message) {
     <p class="field-error" role="alert">{{ message }}</p>
   }

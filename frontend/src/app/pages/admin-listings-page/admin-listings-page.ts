@@ -1,6 +1,9 @@
+import { PageNavigation } from '../../shared/page-navigation/page-navigation';
+import { AppModal } from '../../shared/modal/modal';
 import { DatePipe } from '@angular/common';
 import {
   Component,
+  DestroyRef,
   ElementRef,
   HostListener,
   Injector,
@@ -12,7 +15,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { AppIcon } from '../../shared/icon/icon';
-import { finalize } from 'rxjs';
+import { Subscription, finalize, forkJoin } from 'rxjs';
 
 import { AdminApiService } from '../../core/admin-api.service';
 import {
@@ -29,9 +32,9 @@ import {
   listingMediaThumbnailUrl,
   listingMediaUrl,
 } from '../../core/listing-media';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { attributeOptionLabel } from '../../core/category-attributes';
 import { Spinner } from '../../shared/spinner/spinner';
+import { ToastService } from '../../shared/feedback/toast.service';
 
 type ListingFilter = 'ALL' | 'PENDING_APPROVAL' | 'ACTIVE' | 'REJECTED';
 type ReviewDecision = 'APPROVE' | 'REJECT';
@@ -43,7 +46,7 @@ interface FilterOption {
 
 @Component({
   selector: 'app-admin-listings-page',
-  imports: [Spinner, DatePipe, AppIcon],
+  imports: [PageNavigation, AppModal, Spinner, DatePipe, AppIcon],
   templateUrl: './admin-listings-page.html',
   styleUrls: [
     './admin-listings-page.scss',
@@ -55,12 +58,19 @@ interface FilterOption {
 })
 export class AdminListingsPage implements OnInit {
   private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly toast = inject(ToastService);
   private readonly injector = inject(Injector);
   private readonly mobileReviewBack = viewChild<ElementRef<HTMLButtonElement>>('mobileReviewBack');
   readonly mobileReviewOpen = signal(false);
   private readonly adminApi = inject(AdminApiService);
+  private readonly destroyRef = inject(DestroyRef);
+  private loadRequest: Subscription | null = null;
+  private loadSequence = 0;
+  private searchTimer: ReturnType<typeof setTimeout> | null = null;
+  readonly page = signal(1);
+  readonly totalPages = signal(1);
+  readonly totalItems = signal(0);
   readonly session = inject(SessionService);
-  readonly store = inject(WorkspaceStoreService);
 
   readonly filters: FilterOption[] = [
     { value: 'PENDING_APPROVAL', label: 'Perlu direview' },
@@ -86,15 +96,11 @@ export class AdminListingsPage implements OnInit {
   readonly mediaPreviewOpen = signal(false);
 
   readonly isAdmin = computed(() => this.session.user().roles.includes('ADMIN'));
-  readonly counts = computed(() => {
-    const assets = this.assets();
-
-    return {
-      ALL: assets.length,
-      PENDING_APPROVAL: assets.filter((asset) => asset.status === 'PENDING_APPROVAL').length,
-      ACTIVE: assets.filter((asset) => asset.status === 'ACTIVE').length,
-      REJECTED: assets.filter((asset) => asset.status === 'REJECTED').length,
-    };
+  readonly counts = signal<Record<ListingFilter, number>>({
+    ALL: 0,
+    PENDING_APPROVAL: 0,
+    ACTIVE: 0,
+    REJECTED: 0,
   });
   readonly filteredAssets = computed(() => {
     const filter = this.activeFilter();
@@ -138,6 +144,10 @@ export class AdminListingsPage implements OnInit {
   readonly reviewBusy = computed(() => this.actionBusyId() === this.selectedAsset()?.id);
 
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => {
+      if (this.searchTimer) clearTimeout(this.searchTimer);
+      this.loadRequest?.unsubscribe();
+    });
     this.load();
   }
 
@@ -168,56 +178,96 @@ export class AdminListingsPage implements OnInit {
     this.selectedMediaIndex.set(0);
 
     if (!this.isAdmin()) {
-      this.error.set('Akses Administrator diperlukan untuk membuka antrean review listing.');
+      this.error.set('Akses Administrator diperlukan untuk membuka antrean review produk.');
       return;
     }
 
-    if (this.session.mode() === 'demo') {
-      this.assets.set(this.store.assets());
-      if (showNotice) {
-        this.notice.set('Antrean demo berhasil diperbarui.');
-      }
-      return;
-    }
-
+    const sequence = ++this.loadSequence;
+    this.loadRequest?.unsubscribe();
     this.loading.set(true);
-    this.adminApi
-      .listAssets({ limit: 100 })
-      .pipe(finalize(() => this.loading.set(false)))
+    this.loadRequest = forkJoin({
+      result: this.adminApi.listAssets({
+        page: this.page(),
+        limit: 20,
+        status: this.activeFilter() === 'ALL' ? undefined : (this.activeFilter() as AssetStatus),
+        q: this.searchQuery(),
+      }),
+      counts: forkJoin(
+        this.filters.map((filter) =>
+          this.adminApi.listAssets({
+            limit: 1,
+            status: filter.value === 'ALL' ? undefined : filter.value,
+            q: this.searchQuery(),
+          }),
+        ),
+      ),
+    })
+      .pipe(
+        finalize(() => {
+          if (sequence === this.loadSequence) this.loading.set(false);
+        }),
+      )
       .subscribe({
-        next: (result) => {
+        next: ({ result, counts }) => {
+          if (sequence !== this.loadSequence) return;
+          if (this.page() > Math.max(1, result.meta.totalPages)) {
+            this.page.set(Math.max(1, result.meta.totalPages));
+            this.load();
+            return;
+          }
           this.assets.set(result.items);
+          this.totalItems.set(result.meta.total);
+          this.totalPages.set(Math.max(1, result.meta.totalPages));
+          this.counts.set(
+            Object.fromEntries(
+              this.filters.map((filter, index) => [filter.value, counts[index].meta.total]),
+            ) as Record<ListingFilter, number>,
+          );
           if (showNotice) {
-            this.notice.set('Antrean review listing berhasil diperbarui.');
+            this.toast.success('Antrean review produk berhasil diperbarui.');
           }
         },
         error: (requestError) => {
+          if (sequence !== this.loadSequence) return;
           this.assets.set([]);
           this.selectedAssetId.set(null);
           this.loadFailed.set(true);
           this.error.set(
-            this.apiErrorMessage(requestError, 'Antrean listing belum dapat dimuat dari server.'),
+            this.apiErrorMessage(requestError, 'Antrean produk belum dapat dimuat dari server.'),
           );
         },
       });
+  }
+
+  changePage(delta: number): void {
+    const page = this.page() + delta;
+    if (this.loading() || page < 1 || page > this.totalPages()) return;
+    this.page.set(page);
+    this.selectedAssetId.set(null);
+    this.load();
   }
 
   setFilter(filter: ListingFilter): void {
     this.mobileReviewOpen.set(false);
     this.closeMediaPreview();
     this.activeFilter.set(filter);
+    this.page.set(1);
     this.selectedAssetId.set(null);
     this.selectedMediaIndex.set(0);
     this.resetReviewForm();
+    this.load();
   }
 
   setSearch(event: Event): void {
     this.mobileReviewOpen.set(false);
     this.closeMediaPreview();
     this.searchQuery.set((event.target as HTMLInputElement).value);
+    this.page.set(1);
     this.selectedAssetId.set(null);
     this.selectedMediaIndex.set(0);
     this.resetReviewForm();
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.load(), 250);
   }
 
   selectAsset(asset: Asset): void {
@@ -279,7 +329,7 @@ export class AdminListingsPage implements OnInit {
 
     if (decision === 'REJECT' && note.length < 2) {
       this.reviewError.set(
-        'Tuliskan alasan penolakan agar seller tahu bagian listing yang perlu diperbaiki.',
+        'Tuliskan alasan penolakan agar seller tahu bagian produk yang perlu diperbaiki.',
       );
       return;
     }
@@ -305,24 +355,6 @@ export class AdminListingsPage implements OnInit {
     this.error.set(null);
     this.actionBusyId.set(asset.id);
 
-    if (this.session.mode() === 'demo') {
-      const reviewedAsset = this.store.reviewAsset(
-        asset.id,
-        this.session.user(),
-        decision,
-        note || undefined,
-      );
-      this.actionBusyId.set(null);
-
-      if (!reviewedAsset) {
-        this.error.set('Keputusan demo belum dapat disimpan.');
-        return;
-      }
-
-      this.finishReview(reviewedAsset, decision);
-      return;
-    }
-
     this.adminApi.reviewAsset(asset.id, decision, note || undefined).subscribe({
       next: (reviewedAsset) => {
         this.actionBusyId.set(null);
@@ -331,7 +363,7 @@ export class AdminListingsPage implements OnInit {
       error: (reviewError) => {
         this.actionBusyId.set(null);
         this.error.set(
-          this.apiErrorMessage(reviewError, 'Keputusan review listing belum dapat disimpan.'),
+          this.apiErrorMessage(reviewError, 'Keputusan review produk belum dapat disimpan.'),
         );
       },
     });
@@ -403,7 +435,7 @@ export class AdminListingsPage implements OnInit {
 
     return media.length > 0
       ? `Foto ${this.selectedMediaIndex() + 1} dari ${media.length}`
-      : 'Foto utama listing';
+      : 'Foto utama produk';
   }
 
   selectedMediaName(asset: Asset): string {
@@ -414,7 +446,7 @@ export class AdminListingsPage implements OnInit {
     const media = this.selectedMedia();
 
     if (!media) {
-      return 'Media kompatibilitas listing';
+      return 'Media kompatibilitas produk';
     }
 
     const details = [
@@ -604,10 +636,11 @@ export class AdminListingsPage implements OnInit {
     );
     this.selectedAssetId.set(null);
     this.resetReviewForm();
+    this.load();
     this.notice.set(
       decision === 'APPROVE'
-        ? `Listing ${reviewedAsset.name} telah disetujui dan sekarang aktif.`
-        : `Listing ${reviewedAsset.name} telah ditolak dengan catatan perbaikan.`,
+        ? `Produk ${reviewedAsset.name} telah disetujui dan sekarang aktif.`
+        : `Produk ${reviewedAsset.name} telah ditolak dengan catatan perbaikan.`,
     );
   }
 

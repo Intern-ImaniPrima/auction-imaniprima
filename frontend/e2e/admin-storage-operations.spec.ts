@@ -187,11 +187,13 @@ test('admin previews orphan files before confirmed storage cleanup', async ({ pa
   await loginAsAdmin(page);
   await page.getByRole('tab', { name: 'Penyimpanan', exact: true }).click();
 
-  await expect(page.getByRole('heading', { name: 'Integritas penyimpanan' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pemeriksaan file' })).toBeVisible();
   await expect(page.getByText('Kesehatan storage')).toBeVisible();
   await expect(page.getByText('Perlu perhatian', { exact: true })).toBeVisible();
-  await expect(page.getByText('File tanpa referensi sudah memenuhi syarat cleanup.')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Media listing', exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Ada file yang tidak lagi digunakan dan bisa dibersihkan.'),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Media produk', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Bersihkan file' })).toBeDisabled();
   await expectNoHorizontalOverflow(page);
   if (testInfo.project.name === 'mobile-chrome') {
@@ -208,16 +210,14 @@ test('admin previews orphan files before confirmed storage cleanup', async ({ pa
     fullPage: true,
   });
 
-  await page.getByRole('tab', { name: 'Bukti pemenuhan' }).click();
-  await expect(page.getByRole('heading', { name: 'Bukti pemenuhan', exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Bukti pelaksanaan' }).click();
+  await expect(page.getByRole('heading', { name: 'Bukti pelaksanaan', exact: true })).toBeVisible();
   await expect(page.getByLabel('Umur minimum file')).toHaveValue('24');
   await expectNoHorizontalOverflow(page);
-  await page.getByRole('tab', { name: 'Media listing' }).click();
+  await page.getByRole('tab', { name: 'Media produk' }).click();
 
-  await page.getByRole('button', { name: 'Jalankan dry-run' }).click();
-  await expect(
-    page.getByRole('heading', { name: '2 objek direncanakan untuk dihapus' }),
-  ).toBeVisible();
+  await page.getByRole('button', { name: 'Periksa file' }).click();
+  await expect(page.getByRole('heading', { name: '2 file akan dihapus' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Bersihkan file' })).toBeEnabled();
 
   await page.getByRole('button', { name: 'Bersihkan file' }).click();
@@ -260,7 +260,7 @@ test('admin can recover storage diagnostics after a page reload', async ({ page 
 
   await page.reload();
   await page.getByRole('tab', { name: 'Penyimpanan', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Integritas penyimpanan' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pemeriksaan file' })).toBeVisible();
   await expect(page.getByText('Status storage tidak dapat dimuat dari backend.')).toHaveCount(0);
   expect(attempts).toBe(2);
   await expectNoHorizontalOverflow(page);
@@ -280,7 +280,7 @@ test('admin can recover cleanup history after a page reload', async ({ page }) =
 
   await loginAsAdmin(page);
   await page.getByRole('tab', { name: 'Penyimpanan', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Integritas penyimpanan' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pemeriksaan file' })).toBeVisible();
   await expect(page.locator('.storage-history-table [role="alert"]')).toHaveText(
     'Riwayat cleanup tidak dapat dimuat. Coba perbarui.',
   );
@@ -353,7 +353,7 @@ test('leaving a pending dry-run requires a new preview before cleanup', async ({
 
   await loginAsAdmin(page);
   await page.getByRole('tab', { name: 'Penyimpanan', exact: true }).click();
-  await page.getByRole('button', { name: 'Jalankan dry-run' }).click();
+  await page.getByRole('button', { name: 'Periksa file' }).click();
   await expect.poll(() => Boolean(pendingPreview)).toBe(true);
   await expect(page.getByRole('button', { name: 'Memeriksa...' })).toBeDisabled();
   await page.getByRole('tab', { name: 'Ringkasan', exact: true }).click();
@@ -361,10 +361,10 @@ test('leaving a pending dry-run requires a new preview before cleanup', async ({
   if (!pendingPreview) throw new Error('Expected a pending dry-run request');
   await pendingPreview.abort();
 
-  await expect(page.getByRole('button', { name: 'Jalankan dry-run' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Periksa file' })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Bersihkan file' })).toBeDisabled();
   await expect(page.locator('.preview-result')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Jalankan dry-run' }).click();
+  await page.getByRole('button', { name: 'Periksa file' }).click();
   await expect(page.getByRole('button', { name: 'Bersihkan file' })).toBeEnabled();
   expect(previews).toBe(2);
   expect(cleanupRequests).toBe(0);
@@ -400,7 +400,7 @@ test('manual cleanup retry keeps its payload and idempotency key after a network
 
   await loginAsAdmin(page);
   await page.getByRole('tab', { name: 'Penyimpanan', exact: true }).click();
-  await page.getByRole('button', { name: 'Jalankan dry-run' }).click();
+  await page.getByRole('button', { name: 'Periksa file' }).click();
   await page.getByRole('button', { name: 'Bersihkan file' }).click();
   await page.getByRole('button', { name: 'Ya, hapus file' }).click();
   await expect(
@@ -436,15 +436,13 @@ test('a failed repeated dry-run cannot reuse an earlier cleanup preview', async 
 
   await loginAsAdmin(page);
   await page.getByRole('tab', { name: 'Penyimpanan', exact: true }).click();
-  await page.getByRole('button', { name: 'Jalankan dry-run' }).click();
+  await page.getByRole('button', { name: 'Periksa file' }).click();
   await expect(page.getByRole('button', { name: 'Bersihkan file' })).toBeEnabled();
 
-  await page.getByRole('button', { name: 'Jalankan dry-run' }).click();
+  await page.getByRole('button', { name: 'Periksa file' }).click();
   await expect(page.getByRole('button', { name: 'Bersihkan file' })).toBeDisabled();
-  await expect(page.getByText('Pratinjau cleanup tidak dapat dijalankan.')).toBeVisible();
-  await expect(page.getByRole('heading', { name: /objek direncanakan untuk dihapus/ })).toHaveCount(
-    0,
-  );
+  await expect(page.getByText('File belum bisa diperiksa. Coba lagi.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /file akan dihapus/ })).toHaveCount(0);
   expect(previewAttempts).toBe(2);
 });
 
@@ -481,7 +479,7 @@ test('admin sees a clear result when cleanup only partially succeeds', async ({ 
 
   await loginAsAdmin(page);
   await page.getByRole('tab', { name: 'Penyimpanan', exact: true }).click();
-  await page.getByRole('button', { name: 'Jalankan dry-run' }).click();
+  await page.getByRole('button', { name: 'Periksa file' }).click();
   await page.getByRole('button', { name: 'Bersihkan file' }).click();
   await page.getByRole('button', { name: 'Ya, hapus file' }).click();
 

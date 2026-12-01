@@ -4,9 +4,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 
 import { AdminApiService } from '../../core/admin-api.service';
-import { PageResult, User, VerificationRequest } from '../../core/models';
+import { User, VerificationRequest } from '../../core/models';
 import { SessionMode, SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { AdminVerificationsPage } from './admin-verifications-page';
 
 const admin: User = {
@@ -47,18 +46,6 @@ function verificationRequest(overrides: Partial<VerificationRequest> = {}): Veri
   };
 }
 
-function pageResult(items: VerificationRequest[]): PageResult<VerificationRequest> {
-  return {
-    items,
-    meta: {
-      page: 1,
-      limit: 100,
-      total: items.length,
-      totalPages: items.length ? 1 : 0,
-    },
-  };
-}
-
 describe('AdminVerificationsPage', () => {
   const objectUrlDescriptors = {
     createObjectURL: Object.getOwnPropertyDescriptor(URL, 'createObjectURL'),
@@ -66,6 +53,7 @@ describe('AdminVerificationsPage', () => {
   };
   let fixture: ComponentFixture<AdminVerificationsPage>;
   let component: AdminVerificationsPage;
+  let requests: VerificationRequest[];
   let adminApi: {
     [K in 'downloadVerificationDocument' | 'listVerifications' | 'reviewVerification']: jest.Mock<
       AdminApiService[K]
@@ -73,7 +61,6 @@ describe('AdminVerificationsPage', () => {
   };
   let sessionUser: ReturnType<typeof signal<User>>;
   let sessionMode: ReturnType<typeof signal<SessionMode>>;
-  let demoRequests: ReturnType<typeof signal<VerificationRequest[]>>;
 
   beforeEach(async () => {
     // JSDOM omits these APIs; only this fixture supplies them for the existing spies.
@@ -82,7 +69,7 @@ describe('AdminVerificationsPage', () => {
         Object.defineProperty(URL, method, { configurable: true, value: jest.fn() });
       }
     }
-    const requests = [
+    requests = [
       verificationRequest(),
       verificationRequest({
         id: 'verification-2',
@@ -110,13 +97,30 @@ describe('AdminVerificationsPage', () => {
 
     sessionUser = signal({ ...admin });
     sessionMode = signal<SessionMode>('api');
-    demoRequests = signal<VerificationRequest[]>(requests);
     adminApi = {
       downloadVerificationDocument: jest.fn<AdminApiService['downloadVerificationDocument']>(),
       listVerifications: jest.fn<AdminApiService['listVerifications']>(),
       reviewVerification: jest.fn<AdminApiService['reviewVerification']>(),
     };
-    adminApi.listVerifications.mockReturnValue(of(pageResult(requests)));
+    adminApi.listVerifications.mockImplementation((options = {}) => {
+      const filtered = requests
+        .filter((item) => !options.status || item.status === options.status)
+        .filter(
+          (item) =>
+            !options.q || JSON.stringify(item).toLowerCase().includes(options.q.toLowerCase()),
+        );
+      const page = options.page ?? 1,
+        limit = options.limit ?? 20;
+      return of({
+        items: filtered.slice((page - 1) * limit, page * limit),
+        meta: {
+          page,
+          limit,
+          total: filtered.length,
+          totalPages: Math.ceil(filtered.length / limit),
+        },
+      });
+    });
 
     await TestBed.configureTestingModule({
       imports: [AdminVerificationsPage],
@@ -126,14 +130,6 @@ describe('AdminVerificationsPage', () => {
           useValue: {
             user: sessionUser,
             mode: sessionMode,
-          },
-        },
-        {
-          provide: WorkspaceStoreService,
-          useValue: {
-            verifications: demoRequests,
-            approveVerification: jest.fn().mockName('approveVerification'),
-            rejectVerification: jest.fn().mockName('rejectVerification'),
           },
         },
         { provide: AdminApiService, useValue: adminApi },
@@ -156,8 +152,9 @@ describe('AdminVerificationsPage', () => {
   });
 
   it('loads the review queue and defaults to pending requests', () => {
-    expect(adminApi.listVerifications).toHaveBeenCalledTimes(1);
-    expect(adminApi.listVerifications).toHaveBeenCalledWith({ limit: 100 });
+    expect(adminApi.listVerifications).toHaveBeenCalledWith(
+      expect.objectContaining({ page: 1, limit: 20 }),
+    );
     expect(component.counts()).toEqual({
       ALL: 2,
       PENDING: 1,
@@ -200,7 +197,9 @@ describe('AdminVerificationsPage', () => {
     );
     expect(fixture.nativeElement.textContent).toContain('Antrean verifikasi belum dapat dimuat');
 
-    adminApi.listVerifications.mockReturnValue(of(pageResult([])));
+    adminApi.listVerifications.mockReturnValue(
+      of({ items: [], meta: { page: 1, limit: 20, total: 0, totalPages: 0 } }),
+    );
     (
       fixture.nativeElement.querySelector('.admin-load-failure button') as HTMLButtonElement
     ).click();
@@ -317,6 +316,7 @@ describe('AdminVerificationsPage', () => {
       },
     });
     adminApi.reviewVerification.mockReturnValue(of(approvedRequest));
+    requests[0] = approvedRequest;
     component.updateReviewNote({
       target: { value: 'Dokumen sesuai.' },
     } as unknown as Event);
@@ -338,10 +338,13 @@ describe('AdminVerificationsPage', () => {
   });
 
   it('filters reviewed history by applicant identity', () => {
+    jest.useFakeTimers();
     component.setFilter('ALL');
     component.setSearch({
       target: { value: 'buyer.verified' },
     } as unknown as Event);
+    jest.advanceTimersByTime(250);
+    jest.useRealTimers();
 
     expect(component.filteredRequests().map((request) => request.id)).toEqual(['verification-2']);
     expect(component.selectedRequest()?.user?.name).toBe('Buyer Terverifikasi');

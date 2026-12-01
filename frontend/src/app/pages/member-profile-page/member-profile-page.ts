@@ -29,7 +29,7 @@ const BUYER_MENU: AccountMenuItem[] = [
     hint: 'Lelang balik dan penawaran seller',
     icon: 'requests',
   },
-  { route: '/finance', label: 'Wallet', hint: 'Saldo, top up dan riwayat', icon: 'wallet' },
+  { route: '/finance', label: 'Wallet', hint: 'Saldo, isi saldo dan riwayat', icon: 'wallet' },
 ];
 
 const SELLER_MENU: AccountMenuItem[] = [
@@ -41,7 +41,7 @@ const SELLER_MENU: AccountMenuItem[] = [
   },
   {
     route: '/assets',
-    label: 'Listing & jadwal',
+    label: 'Produk & jadwal',
     hint: 'Layanan, harga dan ketersediaan',
     icon: 'listings',
   },

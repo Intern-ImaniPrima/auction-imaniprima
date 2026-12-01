@@ -1,4 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { isNoPreference } from '../../core/request-preference';
 import { Component, computed, input } from '@angular/core';
 import { AppIcon } from '../icon/icon';
 
@@ -60,6 +61,7 @@ export class OrderSpecificationSnapshotPanel {
   readonly serviceDurationLabel = serviceDurationLabel;
 
   formatValue(value: unknown, options?: unknown): string {
+    if (isNoPreference(value)) return 'Tidak ada preferensi';
     if (value === null || value === undefined || value === '') {
       return 'Tidak dicantumkan';
     }

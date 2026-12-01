@@ -1,5 +1,7 @@
 .access-panel {
+  /* A lone message card is centred rather than parked against the left edge. */
   max-width: 760px;
+  margin-inline: auto;
   display: grid;
   gap: 18px;
   padding: 22px;

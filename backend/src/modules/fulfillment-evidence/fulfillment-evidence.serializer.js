@@ -1,4 +1,6 @@
-function serializeUploader(uploader) {
+const { canViewPrivateData } = require('../../utils/authorization');
+
+function serializeUploader(uploader, auth = null) {
   if (!uploader) {
     return null;
   }
@@ -6,11 +8,11 @@ function serializeUploader(uploader) {
   return {
     id: uploader.id,
     name: uploader.name,
-    email: uploader.email
+    email: auth && canViewPrivateData(auth, uploader.id) ? uploader.email : null
   };
 }
 
-function serializeFulfillmentEvidence(evidence) {
+function serializeFulfillmentEvidence(evidence, auth = null) {
   return {
     id: evidence.id,
     targetType: evidence.targetType,
@@ -22,7 +24,7 @@ function serializeFulfillmentEvidence(evidence) {
     sizeBytes: evidence.sizeBytes,
     note: evidence.note,
     createdAt: evidence.createdAt,
-    uploader: serializeUploader(evidence.uploader)
+    uploader: serializeUploader(evidence.uploader, auth)
   };
 }
 

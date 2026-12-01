@@ -1,7 +1,7 @@
 <div class="listing-detail-page">
   <a class="back-link" routerLink="/assets">
-    <svg iconArrowLeft size="17"></svg>
-    Kembali ke Listing & Jadwal
+    <svg iconArrowLeftS size="17"></svg>
+    Kembali ke Produk & Jadwal
   </a>
 
   @if (notice()) {
@@ -18,7 +18,7 @@
   }
 
   @if (loading()) {
-    <section class="loading-state" aria-label="Memuat detail listing">
+    <section class="loading-state" aria-label="Memuat detail produk">
       <span></span>
       <div><i></i><i></i><i></i></div>
     </section>
@@ -44,20 +44,35 @@
           <span><svg iconMapPin size="15"></svg>{{ listing.baseLocation }}</span>
           <span
             ><svg iconTime size="15"></svg>Diperbarui
-            {{ listing.updatedAt || listing.createdAt | date: 'dd MMM y, HH:mm' }} WIB</span
+            {{ listing.updatedAt || listing.createdAt | date: 'd MMM y, HH.mm' }} WIB</span
           >
         </p>
       </div>
 
       <div class="profile-actions">
+        @if (trackingRequired() && listing.status !== 'ARCHIVED') {
+          <a
+            class="secondary-button"
+            appButton="secondary"
+            routerLink="/tracking"
+            [queryParams]="trackingQueryParams()"
+          >
+            <svg iconMapPin size="17"></svg> Atur unit pelacakan
+          </a>
+        }
         @if (activeTab() === 'OVERVIEW' && canEditListing() && !editingListing()) {
-          <button type="button" class="secondary-button" (click)="startEditing()">
+          <button
+            type="button"
+            class="secondary-button"
+            appButton="secondary"
+            (click)="startEditing()"
+          >
             <svg iconEdit size="17"></svg>
-            Edit listing
+            Edit produk
           </button>
         }
         @if (activeTab() === 'AVAILABILITY' && listing.status !== 'ARCHIVED') {
-          <button type="button" class="primary-button" (click)="openCreateSchedule()">
+          <button type="button" class="primary-button" appButton (click)="openCreateSchedule()">
             <svg iconAdd size="17"></svg>
             Tambah jadwal
           </button>
@@ -93,12 +108,10 @@
       <section class="setup-guide" aria-labelledby="setup-title">
         <header>
           <div>
-            <p>Persiapan listing · {{ setupCompletedCount() }}/4 langkah selesai</p>
+            <p>Persiapan produk · {{ setupCompletedCount() }}/4 langkah selesai</p>
             <h2 id="setup-title">
               {{
-                setupSubmitted()
-                  ? 'Persiapan selesai'
-                  : 'Lengkapi listing, selangkah demi selangkah'
+                setupSubmitted() ? 'Persiapan selesai' : 'Lengkapi produk, selangkah demi selangkah'
               }}
             </h2>
           </div>
@@ -111,7 +124,7 @@
             {{ setupSubmitted() ? 'Tutup panduan' : 'Lanjutkan nanti' }}
           </button>
         </header>
-        <ol aria-label="Progres persiapan listing">
+        <ol aria-label="Progres persiapan produk">
           @for (step of setupSteps(); track step.number) {
             <li
               [class.complete]="step.complete"
@@ -156,19 +169,20 @@
           <button
             type="button"
             class="primary-button"
+            appButton
             [disabled]="action() !== null || editingListing()"
             (click)="goToSetupStep()"
           >
             @if (setupSubmitted()) {
-              Kelola listing
+              Kelola produk
             } @else if (setupStep() === 1) {
               Tambahkan media
             } @else if (setupStep() === 2) {
               Atur jadwal & harga
             } @else if (setupStep() === 3) {
-              Periksa kesiapan listing
+              Periksa kesiapan produk
             } @else {
-              Kirim listing
+              Kirim produk
             }
             <svg iconArrowRightS size="17"></svg>
           </button>
@@ -181,11 +195,11 @@
       </section>
     } @else if (canSubmitListing()) {
       <button type="button" class="setup-resume" (click)="toggleSetup(true)">
-        <svg iconCheckboxCircle size="17"></svg> Lanjutkan persiapan listing
+        <svg iconCheckboxCircle size="17"></svg> Lanjutkan persiapan produk
       </button>
     }
 
-    <nav class="detail-tabs" role="tablist" aria-label="Bagian detail listing">
+    <nav class="detail-tabs" role="tablist" aria-label="Bagian detail produk">
       <button
         type="button"
         role="tab"
@@ -194,7 +208,7 @@
         (click)="setTab('OVERVIEW')"
       >
         <svg iconFileText size="17"></svg>
-        Informasi listing
+        Informasi produk
       </button>
       <button
         type="button"
@@ -211,13 +225,14 @@
 
     @if (activeTab() === 'OVERVIEW') {
       <div class="overview-layout">
-        <main class="listing-information">
+        <div class="listing-information">
           <section class="media-manager" tabindex="-1" aria-label="Galeri foto layanan">
             <header class="section-heading">
               <div>
                 <h2>Foto layanan</h2>
                 <p class="section-note">
-                  {{ media().length }} dari 8 foto · foto pertama menjadi sampul
+                  {{ media().length }} dari {{ uploadPolicy.limits().listing.maxFiles }} foto · foto
+                  pertama menjadi sampul
                 </p>
               </div>
               <input
@@ -230,10 +245,11 @@
               <button
                 type="button"
                 class="secondary-button"
+                appButton="secondary"
                 [disabled]="
                   !canEditListing() ||
                   listing.status === 'INVENTORY' ||
-                  media().length >= 8 ||
+                  media().length >= uploadPolicy.limits().listing.maxFiles! ||
                   action() === 'UPLOAD_MEDIA'
                 "
                 (click)="listingImageInput.click()"
@@ -358,10 +374,10 @@
                 <h3>Informasi utama</h3>
                 <div class="form-grid two">
                   <label class="field-control">
-                    <span>Nama listing</span>
+                    <span>Nama produk</span>
                     <input type="text" formControlName="name" />
                     @if (listingForm.controls.name.touched && listingForm.controls.name.invalid) {
-                      <small>Nama listing minimal 2 karakter.</small>
+                      <small>Nama produk minimal 2 karakter.</small>
                     }
                   </label>
                   <label class="field-control">
@@ -376,7 +392,7 @@
                       listingForm.controls.categoryId.touched &&
                       listingForm.controls.categoryId.invalid
                     ) {
-                      <small>Pilih kategori listing.</small>
+                      <small>Pilih kategori produk.</small>
                     }
                   </label>
                 </div>
@@ -404,15 +420,19 @@
 
                 <app-address-picker
                   [initial]="initialAddress()"
+                  [suggestion]="mapAddressSuggestion()"
                   [legacyLabel]="listing.baseLocation"
                   (changed)="setAddress($event)"
+                  (placeSelected)="locationPicker()!.choosePlace($event)"
                 />
                 <app-location-picker
+                  [showSearch]="false"
                   [mode]="locationMode()"
                   [point]="mapPoint()"
                   [address]="address()"
-                  (modeChange)="locationMode.set($event)"
+                  (modeChange)="setLocationMode($event)"
                   (pointChange)="mapPoint.set($event); pinPending.set(false)"
+                  (addressSuggested)="mapAddressSuggestion.set($event)"
                 />
                 <app-tracking-choice
                   [mode]="trackingMode()"
@@ -569,6 +589,7 @@
                 <button
                   type="button"
                   class="secondary-button"
+                  appButton="secondary"
                   [disabled]="action() === 'SAVE_LISTING'"
                   (click)="cancelEditing()"
                 >
@@ -577,6 +598,7 @@
                 <button
                   type="submit"
                   class="primary-button"
+                  appButton
                   [disabled]="action() === 'SAVE_LISTING'"
                 >
                   <svg iconSave3 size="17"></svg>
@@ -658,12 +680,12 @@
               }
             </section>
           }
-        </main>
+        </div>
 
         <aside class="listing-sidebar">
-          <section class="readiness-panel" tabindex="-1" aria-label="Periksa kesiapan listing">
+          <section class="readiness-panel" tabindex="-1" aria-label="Periksa kesiapan produk">
             <header>
-              <h2>Kelengkapan listing</h2>
+              <h2>Kelengkapan produk</h2>
               <span [class.ready]="readinessCount() === readiness().length">{{
                 readinessCount() === readiness().length ? 'Siap' : 'Perlu dilengkapi'
               }}</span>
@@ -690,6 +712,21 @@
                 </li>
               }
             </ul>
+            @if (trackingRequired()) {
+              <div class="tracking-setup-action">
+                @if (trackingSetupProblem(); as problem) {
+                  <p>{{ problem }}</p>
+                }
+                <a
+                  class="secondary-button"
+                  appButton="secondary"
+                  routerLink="/tracking"
+                  [queryParams]="trackingQueryParams()"
+                >
+                  <svg iconAdd size="17"></svg> Atur unit pelacakan
+                </a>
+              </div>
+            }
             @if (showSetupGuide() && !setupSubmitted()) {
               <div class="setup-review-action">
                 <p>
@@ -703,6 +740,7 @@
                 <button
                   type="button"
                   class="secondary-button"
+                  appButton="secondary"
                   (click)="startRevision()"
                   [disabled]="action() !== null || editingListing()"
                 >
@@ -712,16 +750,23 @@
                   <button
                     type="button"
                     class="primary-button"
-                    [disabled]="setupStep() !== 3 || action() !== null || editingListing()"
+                    appButton
+                    [disabled]="
+                      setupStep() !== 3 ||
+                      action() !== null ||
+                      editingListing() ||
+                      !!trackingSetupProblem()
+                    "
                     (click)="confirmSetupReview()"
                   >
-                    {{ setupReviewed() ? 'Pemeriksaan selesai' : 'Saya sudah memeriksa listing' }}
+                    {{ setupReviewed() ? 'Pemeriksaan selesai' : 'Saya sudah memeriksa produk' }}
                   </button>
                 }
                 @if (setupStep() === 4) {
                   <button
                     type="button"
                     class="secondary-button"
+                    appButton="secondary"
                     [disabled]="action() !== null"
                     (click)="goToSetupStep(4)"
                   >
@@ -741,6 +786,7 @@
                 <button
                   type="button"
                   class="primary-button"
+                  appButton
                   [disabled]="action() === 'SUBMIT_LISTING'"
                   (click)="openSubmitConfirmation()"
                 >
@@ -758,6 +804,7 @@
                 <button
                   type="button"
                   class="secondary-button"
+                  appButton="secondary"
                   [disabled]="action() === 'DEACTIVATE_LISTING'"
                   (click)="deactivateListing()"
                 >
@@ -767,15 +814,15 @@
               @if (listing.status !== 'ARCHIVED' && !archiveConfirmation()) {
                 <button type="button" class="danger-text" (click)="toggleArchiveConfirmation(true)">
                   <svg iconArchive size="16"></svg>
-                  Arsipkan listing
+                  Arsipkan produk
                 </button>
               }
             </div>
 
             @if (archiveConfirmation()) {
               <div class="archive-confirmation">
-                <strong>Arsipkan listing ini?</strong>
-                <p>Listing tidak dapat diedit atau menerima jadwal baru setelah diarsipkan.</p>
+                <strong>Arsipkan produk ini?</strong>
+                <p>Produk tidak dapat diedit atau menerima jadwal baru setelah diarsipkan.</p>
                 @if (archiveError(); as message) {
                   <p class="archive-error" role="alert">{{ message }}</p>
                 }
@@ -802,7 +849,7 @@
         </aside>
       </div>
     } @else {
-      <section class="availability-workspace" tabindex="-1" aria-label="Jadwal dan harga listing">
+      <section class="availability-workspace" tabindex="-1" aria-label="Jadwal dan harga produk">
         <header class="calendar-toolbar">
           <div>
             <p>Kalender operasional</p>
@@ -916,10 +963,10 @@
                       <small>{{ slot.startAt | date: 'MMM' }}</small>
                     </span>
                     <div>
-                      <strong>{{ slot.startAt | date: 'EEEE, dd MMMM y, HH:mm' }}</strong>
+                      <strong>{{ slot.startAt | date: 'EEEE, dd MMMM y, HH.mm' }}</strong>
                       <small>
-                        Sampai {{ slot.endAt | date: 'EEEE, dd MMMM y, HH:mm' }} WIB |
-                        {{ durationHours(slot) }} jam
+                        Sampai {{ slot.endAt | date: 'EEEE, dd MMMM y, HH.mm' }} WIB |
+                        {{ serviceDurationLabel(slot.startAt, slot.endAt) }}
                       </small>
                     </div>
                   </div>
@@ -971,9 +1018,14 @@
             <div class="empty-agenda">
               <span><svg iconCalendar size="26"></svg></span>
               <h3>Belum ada jadwal mendatang</h3>
-              <p>Tambahkan waktu tersedia agar Buyer dapat memesan listing ini.</p>
+              <p>Tambahkan waktu tersedia agar Buyer dapat memesan produk ini.</p>
               @if (listing.status !== 'ARCHIVED') {
-                <button type="button" class="primary-button" (click)="openCreateSchedule()">
+                <button
+                  type="button"
+                  class="primary-button"
+                  appButton
+                  (click)="openCreateSchedule()"
+                >
                   <svg iconAdd size="17"></svg>
                   Tambah jadwal
                 </button>
@@ -986,7 +1038,7 @@
   } @else {
     <section class="not-found-state">
       <svg iconBox3 size="30"></svg>
-      <h1>Listing tidak ditemukan</h1>
+      <h1>Produk tidak ditemukan</h1>
       <a routerLink="/assets">Kembali ke workspace Seller</a>
     </section>
   }
@@ -994,7 +1046,10 @@
 
 @if (showSubmitConfirmation() && asset(); as listing) {
   <div class="listing-submit-backdrop" (click)="closeSubmitConfirmation()">
-    <section
+    <dialog
+      appModal
+      (modalDismiss)="closeSubmitConfirmation()"
+      [modalBusy]="action() !== null"
       class="listing-submit-dialog"
       role="dialog"
       aria-modal="true"
@@ -1006,7 +1061,7 @@
         <div>
           <p>Status publikasi</p>
           <h2 id="listing-submit-dialog-title">
-            {{ listing.status === 'REJECTED' ? 'Kirim ulang listing?' : 'Kirim listing?' }}
+            {{ listing.status === 'REJECTED' ? 'Kirim ulang produk?' : 'Kirim produk?' }}
           </h2>
         </div>
         <button
@@ -1021,59 +1076,98 @@
         </button>
       </header>
 
-      <div class="submit-dialog-copy">
-        <strong>{{ listing.name }}</strong>
-        <p>
-          {{
-            listing.status === 'REJECTED'
-              ? 'Perbaikan akan masuk kembali ke antrean Admin. Catatan review sebelumnya akan ditutup setelah listing dikirim.'
-              : 'Jika approval diaktifkan, listing dikunci sementara selama peninjauan Administrator. Jika dinonaktifkan, listing langsung aktif.'
-          }}
-        </p>
-      </div>
-
-      <section
-        class="submit-readiness"
-        [class.incomplete]="incompleteReadiness().length > 0"
-        aria-label="Kesiapan listing"
-      >
-        <header>
-          <div>
-            <span>Kesiapan listing</span>
-            <strong>{{ readinessCount() }}/{{ readiness().length }} lengkap</strong>
-          </div>
-          <span>{{ incompleteReadiness().length ? 'Periksa lagi' : 'Siap ditinjau' }}</span>
-        </header>
-        <ul>
-          @for (item of readiness(); track item.label) {
-            <li [class.complete]="item.complete">
-              @if (item.complete) {
-                <svg iconCheckboxCircle size="17"></svg>
-              } @else {
-                <svg iconAlert size="17"></svg>
-              }
-              <span>{{ item.label }}</span>
-            </li>
-          }
-        </ul>
-      </section>
-
-      @if (incompleteReadiness().length > 0) {
-        <div class="submit-warning" role="status">
-          <svg iconAlert size="19"></svg>
+      <div class="submit-dialog-body">
+        <div class="submit-dialog-copy">
+          <strong>{{ listing.name }}</strong>
           <p>
-            <strong>{{ incompleteReadiness().length }} bagian masih belum lengkap.</strong>
-            <span
-              >Listing tetap dapat dikirim, tetapi Admin mungkin meminta perbaikan tambahan.</span
-            >
+            {{
+              listing.status === 'REJECTED'
+                ? 'Perbaikan akan masuk kembali ke antrean Admin. Catatan review sebelumnya akan ditutup setelah produk dikirim.'
+                : 'Jika approval diaktifkan, produk dikunci sementara selama peninjauan Administrator. Jika dinonaktifkan, produk langsung aktif.'
+            }}
           </p>
         </div>
-      }
+
+        @if (submitError(); as message) {
+          <div class="submit-error" role="alert">
+            <svg iconCloseCircle size="19"></svg>
+            <p>{{ message }}</p>
+          </div>
+        }
+
+        <section
+          class="submit-readiness"
+          [class.incomplete]="incompleteReadiness().length > 0"
+          aria-label="Kesiapan produk"
+        >
+          <header>
+            <div>
+              <span>Kesiapan produk</span>
+              <strong>{{ readinessCount() }}/{{ readiness().length }} lengkap</strong>
+            </div>
+            <span>{{ incompleteReadiness().length ? 'Periksa lagi' : 'Siap ditinjau' }}</span>
+          </header>
+          <ul>
+            @for (item of readiness(); track item.label) {
+              <li [class.complete]="item.complete">
+                @if (item.complete) {
+                  <svg iconCheckboxCircle size="17"></svg>
+                } @else {
+                  <svg iconAlert size="17"></svg>
+                }
+                <span>{{ item.label }}</span>
+              </li>
+            }
+          </ul>
+        </section>
+
+        @if (trackingRequired()) {
+          <div class="tracking-setup-action">
+            @if (checkingTracking()) {
+              <p role="status">Memeriksa unit pelacakan...</p>
+            } @else if (trackingSetupProblem(); as problem) {
+              <p>{{ problem }}</p>
+            }
+            <a
+              class="secondary-button"
+              appButton="secondary"
+              routerLink="/tracking"
+              [queryParams]="trackingQueryParams()"
+            >
+              <svg iconAdd size="17"></svg> Atur unit pelacakan
+            </a>
+            <button
+              type="button"
+              class="secondary-button"
+              appButton="secondary"
+              [disabled]="checkingTracking() || action() !== null"
+              (click)="refreshTrackingReadiness()"
+            >
+              Periksa ulang
+            </button>
+          </div>
+        }
+
+        @if (incompleteReadiness().length > 0 && !trackingSetupProblem()) {
+          <div class="submit-warning" role="status">
+            <svg iconAlert size="19"></svg>
+            <p>
+              <strong>{{ incompleteReadiness().length }} bagian masih belum lengkap.</strong>
+              <span>{{
+                trackingSetupProblem()
+                  ? 'Lengkapi unit pelacakan sebelum mengirim produk.'
+                  : 'Produk tetap dapat dikirim, tetapi Admin mungkin meminta perbaikan tambahan.'
+              }}</span>
+            </p>
+          </div>
+        }
+      </div>
 
       <footer>
         <button
           type="button"
           class="secondary-button"
+          appButton="secondary"
           [disabled]="action() === 'SUBMIT_LISTING'"
           (click)="closeSubmitConfirmation()"
         >
@@ -1082,7 +1176,10 @@
         <button
           type="button"
           class="primary-button"
-          [disabled]="action() === 'SUBMIT_LISTING'"
+          appButton
+          [disabled]="
+            action() === 'SUBMIT_LISTING' || checkingTracking() || !!trackingSetupProblem()
+          "
           (click)="submitListing()"
         >
           <svg iconSendPlane size="17"></svg>
@@ -1095,13 +1192,16 @@
           }}
         </button>
       </footer>
-    </section>
+    </dialog>
   </div>
 }
 
 @if (showScheduleDialog() && asset(); as listing) {
   <div class="listing-schedule-backdrop" (click)="closeScheduleDialog()">
-    <section
+    <dialog
+      appModal
+      (modalDismiss)="closeScheduleDialog()"
+      [modalBusy]="action() !== null"
       class="schedule-dialog"
       role="dialog"
       aria-modal="true"
@@ -1226,8 +1326,8 @@
             <section class="availability-plan-preview" aria-label="Ringkasan ketersediaan">
               <div>
                 <span>Periode ketersediaan</span>
-                <strong>{{ plan.startAt | date: 'dd MMM y, HH:mm' }}</strong>
-                <span>sampai {{ plan.endAt | date: 'dd MMM y, HH:mm' }}</span>
+                <strong>{{ plan.startAt | date: 'd MMM y, HH.mm' }}</strong>
+                <span>sampai {{ plan.endAt | date: 'd MMM y, HH.mm' }}</span>
               </div>
               @if (scheduleStatusValue() === 'AVAILABLE') {
                 <div class="availability-unit-price">
@@ -1256,6 +1356,7 @@
             <button
               type="button"
               class="secondary-button"
+              appButton="secondary"
               [disabled]="action() === 'SAVE_AVAILABILITY'"
               (click)="closeScheduleDialog()"
             >
@@ -1264,6 +1365,7 @@
             <button
               type="submit"
               class="primary-button"
+              appButton
               [disabled]="action() === 'SAVE_AVAILABILITY'"
             >
               <svg iconSave3 size="17"></svg>
@@ -1272,6 +1374,6 @@
           </div>
         </footer>
       </form>
-    </section>
+    </dialog>
   </div>
 }

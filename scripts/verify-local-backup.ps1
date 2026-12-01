@@ -40,11 +40,27 @@ try {
   $countsJson = Invoke-DockerChecked -Arguments @('exec', $container, 'psql', '-U', 'postgres', '-d', 'restore_check', '-Atc', "SELECT json_build_object('users',(SELECT count(*) FROM users),'assets',(SELECT count(*) FROM assets),'rentals',(SELECT count(*) FROM rental_orders),'orders',(SELECT count(*) FROM orders),'payments',(SELECT count(*) FROM payments),'verifications',(SELECT count(*) FROM verification_requests))")
   $counts = ($countsJson -join '') | ConvertFrom-Json
   if ($counts.users -lt 1 -or $counts.assets -lt 1) { throw 'Hasil restore tidak memiliki data inti.' }
+
+  # Every extra database dump listed in the manifest must restore too, each into its own database
+  # in the same disposable container, before the backup counts as a verified recovery set.
+  $extraResults = [ordered]@{}
+  foreach ($file in @($manifest.files | Where-Object { [string]$_.name -match '^postgres-[a-z0-9_]{1,63}\.dump$' })) {
+    $database = ([string]$file.name) -replace '^postgres-', '' -replace '\.dump$', ''
+    $target = 'restore_extra_' + $database
+    Invoke-DockerChecked -Arguments @('exec', $container, 'psql', '-U', 'postgres', '-d', 'restore_check', '-v', 'ON_ERROR_STOP=1', '-c', "CREATE DATABASE `"$target`"") | Out-Null
+    Invoke-DockerChecked -Arguments @('exec', $container, 'pg_restore', '-U', 'postgres', '-d', $target, '--no-owner', '--no-acl', '--exit-on-error', "/backup/$($file.name)") | Out-Null
+    $extraJson = Invoke-DockerChecked -Arguments @('exec', $container, 'psql', '-U', 'postgres', '-d', $target, '-Atc', "SELECT json_build_object('migrations',(SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NOT NULL),'users',(SELECT count(*) FROM users))")
+    $extraCounts = ($extraJson -join '') | ConvertFrom-Json
+    if ($extraCounts.migrations -lt 1) { throw "Restore database tambahan $database tidak memiliki riwayat migrasi." }
+    $extraResults[$database] = $extraCounts
+    Write-Output "EXTRA_RESTORE=PASS $database"
+  }
   $manifest.restoreVerified = $true
   $manifest | Add-Member -NotePropertyName restoreVerification -NotePropertyValue @{
     checkedAt = (Get-Date).ToString('o')
     postgres = 'restore completed in disposable container without network or published ports'
     counts = $counts
+    extraDatabases = $extraResults
     objectStorage = $(if ($manifest.minioRestoreVerification.status -eq 'PASS') { 'MinIO restore verified separately; see minioRestoreVerification' } else { 'archive readability and SHA256 checked; full MinIO restore not yet exercised' })
   } -Force
   $manifest | ConvertTo-Json -Depth 7 | Set-Content -LiteralPath $manifestPath -Encoding UTF8

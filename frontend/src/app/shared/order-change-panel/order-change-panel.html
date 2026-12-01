@@ -65,6 +65,7 @@
           <button
             type="button"
             class="secondary-button"
+            appButton="secondary"
             [disabled]="busy() !== null"
             (click)="answer('withdraw')"
           >
@@ -85,6 +86,7 @@
             <button
               type="button"
               class="primary-button"
+              appButton
               [disabled]="busy() !== null"
               (click)="answer('accept')"
             >
@@ -93,6 +95,7 @@
             <button
               type="button"
               class="secondary-button"
+              appButton="secondary"
               [disabled]="busy() !== null"
               (click)="answer('reject')"
             >
@@ -107,7 +110,7 @@
           Perlu jadwal lain? Ajukan ke {{ otherParty() }}. Pesanan baru berubah setelah
           {{ otherParty() }} menerima.
         </p>
-        <button type="button" class="secondary-button" (click)="openForm()">
+        <button type="button" class="secondary-button" appButton="secondary" (click)="openForm()">
           Ajukan jadwal lain
         </button>
       } @else {
@@ -160,12 +163,13 @@
             ></textarea>
           </label>
           <div class="actions">
-            <button type="submit" class="primary-button" [disabled]="busy() !== null">
+            <button type="submit" class="primary-button" appButton [disabled]="busy() !== null">
               {{ busy() === 'propose' ? 'Memeriksa jadwal...' : 'Kirim pengajuan' }}
             </button>
             <button
               type="button"
               class="secondary-button"
+              appButton="secondary"
               [disabled]="busy() !== null"
               (click)="formOpen.set(false)"
             >

@@ -376,18 +376,27 @@ async function complete(id, auth, input = {}) {
     throw new HttpError(400, 'Completion note must be between 10 and 1000 characters');
   }
 
-  const completedAt = new Date();
-  assertCompletionWindow({
-    allowEarlyCompletion: isAdmin(auth),
-    scheduledStartAt: existingOrder.bookingStartAt,
-    scheduledEndAt: existingOrder.bookingEndAt,
-    now: completedAt,
-    subject: 'Auction order'
-  });
-
   const completionMessage = `Auction order ${existingOrder.id} sudah ditandai selesai. Catatan pemenuhan: ${completionNote}`;
 
   const order = await prisma.$transaction(async (tx) => {
+    if (existingOrder.orderGroupId) {
+      await tx.$queryRaw`SELECT id FROM order_groups WHERE id = CAST(${existingOrder.orderGroupId} AS uuid) FOR UPDATE`;
+    }
+    await tx.$queryRaw`SELECT id FROM orders WHERE id = CAST(${id} AS uuid) FOR UPDATE`;
+    const current = await tx.order.findUnique({ where: { id }, include: orderInclude });
+    if (!current) throw new HttpError(404, 'Order not found');
+    assertCanCompleteOrder(auth, current);
+    if (current.status !== ORDER_STATUSES.CONFIRMED) {
+      throw new HttpError(409, 'Only confirmed orders can be completed');
+    }
+    const completedAt = new Date();
+    assertCompletionWindow({
+      allowEarlyCompletion: isAdmin(auth),
+      scheduledStartAt: current.bookingStartAt,
+      scheduledEndAt: current.bookingEndAt,
+      now: completedAt,
+      subject: 'Auction order'
+    });
     const statusUpdate = await tx.order.updateMany({
       where: {
         id,
@@ -412,6 +421,18 @@ async function complete(id, auth, input = {}) {
 
     if (!completedOrder) {
       throw new HttpError(409, 'Order is no longer available');
+    }
+
+    if (completedOrder.orderGroupId) {
+      const unfinished = await tx.order.count({
+        where: { orderGroupId: completedOrder.orderGroupId, status: { not: ORDER_STATUSES.COMPLETED } }
+      });
+      if (unfinished === 0) {
+        await tx.orderGroup.updateMany({
+          where: { id: completedOrder.orderGroupId, status: ORDER_STATUSES.CONFIRMED },
+          data: { status: ORDER_STATUSES.COMPLETED }
+        });
+      }
     }
 
     const depositNote = await refundDeposit(

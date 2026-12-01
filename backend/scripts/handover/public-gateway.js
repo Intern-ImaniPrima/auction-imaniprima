@@ -117,11 +117,11 @@ function createGateway({
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
       'Strict-Transport-Security': 'max-age=86400',
       'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self)',
       'Content-Security-Policy':
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self'; frame-src blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https://tile.googleapis.com; frame-src blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     });
     const auth = authorize(req);
     if (auth.status !== 200) {
@@ -150,7 +150,10 @@ function createGateway({
           responseHeaders['access-control-allow-origin'] = publicOrigin;
         const gateCookie = res.getHeader('set-cookie');
         if (gateCookie)
-          responseHeaders['set-cookie'] = [...gateCookie, ...(responseHeaders['set-cookie'] || [])];
+          responseHeaders['set-cookie'] = [
+            ...(Array.isArray(gateCookie) ? gateCookie : [gateCookie]),
+            ...(responseHeaders['set-cookie'] || [])
+          ];
         // All resources remain private, including media and static files behind the gate.
         responseHeaders['cache-control'] = 'no-store';
         res.writeHead(response.statusCode, responseHeaders);

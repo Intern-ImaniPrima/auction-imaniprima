@@ -129,7 +129,7 @@ describe('Payment routes', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Idempotency-Key header is required');
+    expect(response.body.message).toBe('Permintaan belum lengkap. Muat ulang halaman lalu coba lagi.');
     expect(paymentService.create).not.toHaveBeenCalled();
   });
 
@@ -140,7 +140,7 @@ describe('Payment routes', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(paymentService.create).not.toHaveBeenCalled();
   });
 
@@ -188,7 +188,7 @@ describe('Payment routes', () => {
     });
 
     expect(response.status).toBe(403);
-    expect(response.body.message).toBe('Insufficient role permission');
+    expect(response.body.message).toBe('Akun Anda tidak memiliki akses untuk tindakan ini.');
     expect(paymentService.markAsPaid).not.toHaveBeenCalled();
   });
 
@@ -205,7 +205,7 @@ describe('Payment routes', () => {
       });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(paymentService.markAsPaid).not.toHaveBeenCalled();
   });
 
@@ -240,7 +240,7 @@ describe('Payment routes', () => {
     const response = await request(app).get('/api/v1/payments');
 
     expect(response.status).toBe(403);
-    expect(response.body.message).toBe('Insufficient role permission');
+    expect(response.body.message).toBe('Akun Anda tidak memiliki akses untuk tindakan ini.');
     expect(paymentService.list).not.toHaveBeenCalled();
   });
 
@@ -310,7 +310,7 @@ describe('Payment routes', () => {
     );
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(paymentService.getReceipt).not.toHaveBeenCalled();
   });
 });

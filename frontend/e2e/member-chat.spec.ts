@@ -55,6 +55,7 @@ async function fixtures(page: Page, role: 'BUYER' | 'VENDOR', failFirstSend = fa
         ]
       : [];
   const sendIds: string[] = [];
+  const sendBodies: Record<string, unknown>[] = [];
   let failed = false;
   const category = {
     id: 'venue',
@@ -95,6 +96,17 @@ async function fixtures(page: Page, role: 'BUYER' | 'VENDOR', failFirstSend = fa
       data = { user, tokens: { accessToken: 'nonsecret-ui-fixture', tokenType: 'Bearer' } };
     else if (path === '/users/me') data = user;
     else if (path === '/health') data = { status: 'ok' };
+    else if (path === '/meta/maps/config') data = { provider: 'NONE', addressSearchEnabled: false };
+    else if (path === '/meta/booking-policy')
+      data = {
+        userId: user.id,
+        verificationStatus: 'VERIFIED',
+        sellerKybRequired: false,
+        buyerKycRequired: false,
+        buyerKycThresholdAmount: null,
+        listingApprovalRequired: false,
+        defaultCurrency: 'IDR',
+      };
     else if (path === '/wallet/me')
       data = { id: 'wallet', userId: user.id, balance: 1000000, currency: 'IDR' };
     else if (path.startsWith('/members/')) {
@@ -128,6 +140,7 @@ async function fixtures(page: Page, role: 'BUYER' | 'VENDOR', failFirstSend = fa
     else if (path === `/chat/${roomId}/messages` && method === 'POST') {
       const body = route.request().postDataJSON();
       sendIds.push(body.clientMessageId);
+      sendBodies.push(body);
       if (failFirstSend && !failed) {
         failed = true;
         await route.fulfill({
@@ -144,6 +157,9 @@ async function fixtures(page: Page, role: 'BUYER' | 'VENDOR', failFirstSend = fa
         senderId: user.id,
         listingName: body.listingId ? 'Ruang Pertemuan Melati' : null,
         listingId: body.listingId || null,
+        orderType: body.order?.type || null,
+        orderId: body.order?.id || null,
+        orderLabel: body.order ? 'Ruang Pertemuan Melati' : null,
         createdAt: new Date().toISOString(),
         readAt: null,
       };
@@ -155,8 +171,8 @@ async function fixtures(page: Page, role: 'BUYER' | 'VENDOR', failFirstSend = fa
       conversation.blocked = route.request().postDataJSON().blocked;
       conversation.blockedByMe = conversation.blocked;
       data = conversation;
-    } else if (path === '/categories') data = paged([category]);
-    else if (path === '/rentals/catalog') data = emptyCatalog();
+    } else if (path === '/categories' || path === '/public/categories') data = paged([category]);
+    else if (path === '/rentals/catalog' || path === '/public/catalog') data = emptyCatalog();
     else if (path === `/assets/${listingId}`)
       data = {
         id: listingId,
@@ -185,7 +201,7 @@ async function fixtures(page: Page, role: 'BUYER' | 'VENDOR', failFirstSend = fa
       '0{"sid":"chat-engine","upgrades":[],"pingInterval":25000,"pingTimeout":20000,"maxPayload":1000000}',
     );
   });
-  return { sendIds };
+  return { sendIds, sendBodies };
 }
 
 async function noOverflow(page: Page) {
@@ -200,7 +216,7 @@ async function noOverflow(page: Page) {
   if (brand && actions) expect(brand.x + brand.width).toBeLessThanOrEqual(actions.x + 1);
 }
 
-test('Buyer visits Seller storefront with photo, unit rate and a bookable listing link', async ({
+test('Buyer visits Seller storefront with photo, unit rate and a bookable produk link', async ({
   page,
 }, info) => {
   const errors: string[] = [];
@@ -235,7 +251,7 @@ test('Buyer profile does not publish purchases, email, street address or wallet'
   await page.screenshot({ path: info.outputPath('02-buyer-profile.png'), fullPage: true });
 });
 
-test('Buyer sends a listing-context message and retries without changing the delivery key', async ({
+test('Buyer sends a produk-context message and retries without changing the delivery key', async ({
   page,
 }, info) => {
   const errors: string[] = [];
@@ -256,6 +272,24 @@ test('Buyer sends a listing-context message and retries without changing the del
   await noOverflow(page);
   expect(errors).toEqual([]);
   await page.screenshot({ path: info.outputPath('03-buyer-chat.png'), fullPage: true });
+});
+
+test('Buyer opens chat from an order and the message carries that order', async ({
+  page,
+}, info) => {
+  const orderId = '7f3c1a2e-0b4d-4c55-9e21-3a6f0c9d8b11';
+  const state = await fixtures(page, 'BUYER');
+  await page.goto(`/chat/${roomId}?order=RENTAL_ORDER:${orderId}`);
+  await expect(page.locator('.pending-context')).toContainText('menyertakan pesanan');
+  await page.getByLabel('Tulis pesan').fill('Apakah unit sudah siap untuk jadwal ini?');
+  await page.getByRole('button', { name: 'Kirim pesan', exact: true }).click();
+  const card = page.locator('.bubble .order-card');
+  await expect(card).toContainText('Ruang Pertemuan Melati');
+  await expect(card).toHaveAttribute('href', `/orders/rentals/${orderId}`);
+  await expect(page.locator('.pending-context')).toHaveCount(0);
+  expect(state.sendBodies.at(-1)).toMatchObject({ order: { type: 'RENTAL_ORDER', id: orderId } });
+  await noOverflow(page);
+  await page.screenshot({ path: info.outputPath('03b-buyer-order-chat.png'), fullPage: true });
 });
 
 test('Seller reads, replies and can block/unblock the private conversation', async ({

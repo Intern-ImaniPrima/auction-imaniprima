@@ -3,7 +3,7 @@ const env = require('../../config/env');
 const HttpError = require('../../utils/http-error');
 const { isRetryableTransactionError } = require('../../utils/transaction-lock');
 const { serializeUser, userWithRolesInclude } = require('./auth.serializer');
-const { verifyAccessToken } = require('./token.service');
+const { verifyAccessToken, verifyRefreshToken, hashToken } = require('./token.service');
 const { assertSessionMfa } = require('./mfa-policy');
 
 async function withUserAuthLock(userId, operation) {
@@ -21,16 +21,20 @@ async function withUserAuthLock(userId, operation) {
   }
 }
 
-async function authenticateAccessToken(token, options) {
-  const payload = verifyAccessToken(token);
-  if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(payload.sid)) {
+function assertSessionId(id) {
+  if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id)) {
     throw new HttpError(401, 'Invalid access token');
   }
-  const session = await prisma.refreshToken.findUnique({
-    where: { id: payload.sid },
-    include: { user: { include: userWithRolesInclude } }
-  });
-  if (!session || session.userId !== payload.sub || session.revokedAt || session.expiresAt <= new Date()) {
+}
+
+function authenticatedSession(session, payload, sessionId, options) {
+  if (
+    !session ||
+    session.id !== sessionId ||
+    session.userId !== payload.sub ||
+    session.revokedAt ||
+    session.expiresAt <= new Date()
+  ) {
     throw new HttpError(401, 'Access session is expired or revoked');
   }
   if (session.user.status !== 'ACTIVE') {
@@ -40,4 +44,24 @@ async function authenticateAccessToken(token, options) {
   return { user: serializeUser(session.user), payload, sessionId: session.id };
 }
 
-module.exports = { authenticateAccessToken, withUserAuthLock };
+async function authenticateAccessToken(token, options) {
+  const payload = verifyAccessToken(token);
+  assertSessionId(payload.sid);
+  const session = await prisma.refreshToken.findUnique({
+    where: { id: payload.sid },
+    include: { user: { include: userWithRolesInclude } }
+  });
+  return authenticatedSession(session, payload, payload.sid, options);
+}
+
+async function authenticateRefreshToken(token, options) {
+  const payload = verifyRefreshToken(token);
+  assertSessionId(payload.jti);
+  const session = await prisma.refreshToken.findUnique({
+    where: { tokenHash: hashToken(token) },
+    include: { user: { include: userWithRolesInclude } }
+  });
+  return authenticatedSession(session, payload, payload.jti, options);
+}
+
+module.exports = { authenticateAccessToken, authenticateRefreshToken, withUserAuthLock };

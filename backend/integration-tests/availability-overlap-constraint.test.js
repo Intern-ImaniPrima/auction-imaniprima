@@ -166,7 +166,7 @@ describe('PostgreSQL availability overlap constraint', () => {
     ).toBe(1);
   });
 
-  it('accepts only one concurrent activation of overlapping cancelled schedules', async () => {
+  it('rejects manual revival of cancelled schedules and retains the database overlap guard', async () => {
     const availabilityIds = [crypto.randomUUID(), crypto.randomUUID()];
 
     await prisma.assetAvailability.createMany({
@@ -199,20 +199,23 @@ describe('PostgreSQL availability overlap constraint', () => {
       }
     });
 
-    expect(fulfilled).toHaveLength(1);
-    expect(rejected).toHaveLength(1);
+    expect(fulfilled).toHaveLength(0);
+    expect(rejected).toHaveLength(2);
     expect(rejected[0].reason).toMatchObject({
       statusCode: 409
     });
-    expect([
-      'Availability overlaps with an existing schedule',
-      'Availability is being processed by another request. Please retry'
-    ]).toContain(rejected[0].reason.message);
     expect(
       availabilities.filter((availability) => availability.status === AVAILABILITY_STATUSES.AVAILABLE)
-    ).toHaveLength(1);
+    ).toHaveLength(0);
     expect(
       availabilities.filter((availability) => availability.status === AVAILABILITY_STATUSES.CANCELLED)
-    ).toHaveLength(1);
+    ).toHaveLength(2);
+    const bypass = await Promise.allSettled(
+      availabilityIds.map((id) =>
+        prisma.assetAvailability.update({ where: { id }, data: { status: AVAILABILITY_STATUSES.AVAILABLE } })
+      )
+    );
+    expect(bypass.filter((item) => item.status === 'fulfilled')).toHaveLength(1);
+    expect(bypass.filter((item) => item.status === 'rejected')).toHaveLength(1);
   });
 });

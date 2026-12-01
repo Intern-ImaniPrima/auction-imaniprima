@@ -1,3 +1,10 @@
+<!-- Colours also inline (same tokens, with fallbacks) so the link stays readable even before styles load. -->
+<a
+  class="skip-link"
+  href="#main-content"
+  style="color: var(--color-text, #142421); background: var(--color-surface, #ffffff)"
+  >Lewati navigasi ke konten utama</a
+>
 @if (session.restorationIssue(); as issue) {
   <div class="session-action-error" role="alert">
     <p>{{ issue.message }}</p>
@@ -9,15 +16,20 @@
 @if (sessionError()) {
   <p class="session-action-error" role="alert">{{ sessionError() }}</p>
 }
-@if (!session.isActiveSession() || isAccountAccessRoute()) {
-  <main class="guest-shell">
+@if ((!session.isActiveSession() && !isPublicMarketplaceRoute()) || isAccountAccessRoute()) {
+  <main id="main-content" tabindex="-1" class="guest-shell">
     <router-outlet></router-outlet>
   </main>
-} @else if (isBuyerMarketplace()) {
-  <div class="buyer-shell">
+} @else if (isBuyerMarketplace() || isPublicMarketplaceRoute()) {
+  <div
+    class="buyer-shell"
+    [class.map-shell]="isMapRoute()"
+    [class.guest-marketplace]="!session.isActiveSession()"
+    [class.buyer-map]="isMapRoute() && session.isActiveSession() && session.hasRole('BUYER')"
+  >
     <header class="marketplace-header">
       <div class="header-top">
-        <a class="marketplace-brand" routerLink="/beranda" aria-label="Imani Prima Marketplace">
+        <a class="marketplace-brand" routerLink="/peta" aria-label="Imani Prima Marketplace">
           <img
             class="marketplace-brand-logo logo-on-light"
             src="/images/brand/imani-prima-logo-dark.png"
@@ -31,7 +43,7 @@
         </a>
 
         <form class="header-search" role="search" (submit)="searchCatalog($event)">
-          <label class="visually-hidden" for="header-search-input">Cari listing</label>
+          <label class="visually-hidden" for="header-search-input">Cari produk</label>
           <svg iconSearch size="19"></svg>
           <input
             id="header-search-input"
@@ -45,202 +57,254 @@
         </form>
 
         <div class="marketplace-actions">
-          <a
-            routerLink="/chat"
-            class="marketplace-icon-button"
-            title="Chat"
-            [attr.aria-label]="chatLabel()"
-            ><svg iconChat3 size="21"></svg>
-            @if (notificationRealtime.unreadChatCount() > 0) {
-              <span class="marketplace-notification-badge">{{
-                notificationRealtime.unreadChatCount()
-              }}</span>
-            }
-          </a>
-          <a
-            routerLink="/notifications"
-            class="marketplace-icon-button"
-            [attr.aria-label]="notificationLabel()"
-          >
-            <svg iconNotification3 size="21"></svg>
-            @if (unreadNotifications() > 0) {
-              <span class="marketplace-notification-badge">{{ unreadNotifications() }}</span>
-            }
-          </a>
-          <button
-            type="button"
-            class="marketplace-icon-button"
-            [title]="themeLabel()"
-            [attr.aria-label]="themeLabel()"
-            (click)="theme.cycle()"
-          >
-            @switch (theme.preference()) {
-              @case ('light') {
-                <svg iconSun size="21"></svg>
+          @if (session.isActiveSession() && session.hasRole('BUYER')) {
+            <a
+              routerLink="/chat"
+              class="marketplace-icon-button"
+              title="Chat"
+              [attr.aria-label]="chatLabel()"
+              ><svg iconChat3 size="21"></svg>
+              @if (notificationRealtime.unreadChatCount() > 0) {
+                <span class="marketplace-notification-badge">{{
+                  notificationRealtime.unreadChatCount()
+                }}</span>
               }
-              @case ('dark') {
-                <svg iconMoon size="21"></svg>
+            </a>
+            <a
+              routerLink="/notifications"
+              class="marketplace-icon-button"
+              [attr.aria-label]="notificationLabel()"
+            >
+              <svg iconNotification3 size="21"></svg>
+              @if (unreadNotifications() > 0) {
+                <span class="marketplace-notification-badge">{{ unreadNotifications() }}</span>
               }
-              @default {
-                <svg iconContrast2 size="21"></svg>
+            </a>
+            <button
+              type="button"
+              class="marketplace-icon-button"
+              [title]="themeLabel()"
+              [attr.aria-label]="themeLabel()"
+              (click)="theme.cycle()"
+            >
+              @switch (theme.preference()) {
+                @case ('light') {
+                  <svg iconSun size="21"></svg>
+                }
+                @case ('dark') {
+                  <svg iconMoon size="21"></svg>
+                }
+                @default {
+                  <svg iconContrast2 size="21"></svg>
+                }
               }
-            }
-          </button>
-          <a routerLink="/finance" class="wallet-summary" title="Buka wallet">
-            <svg iconWallet3 size="21"></svg>
-            <span class="wallet-summary-copy">
-              <span>Saldo wallet</span>
-              <strong>{{ buyerWalletLabel() }}</strong>
-            </span>
-          </a>
-          <a class="marketplace-identity" [routerLink]="['/members', session.user().id]">
-            <span class="marketplace-avatar" aria-hidden="true">{{ buyerInitials() }}</span>
-            <span class="marketplace-identity-copy">
-              <strong>{{ session.user().name }}</strong>
-              <small>Buyer</small>
-            </span>
-          </a>
-          <a
-            routerLink="/account/security"
-            class="marketplace-icon-button marketplace-security"
-            title="Keamanan akun"
-            aria-label="Keamanan akun"
-            ><svg iconShieldCheck size="21"></svg
-          ></a>
-          <button
-            type="button"
-            class="marketplace-icon-button marketplace-logout"
-            title="Keluar"
-            aria-label="Keluar"
-            (click)="resetSession()"
-          >
-            <svg iconLogoutBoxR size="20"></svg>
-          </button>
+            </button>
+            <a routerLink="/finance" class="wallet-summary" title="Buka wallet">
+              <svg iconWallet3 size="21"></svg>
+              <span class="wallet-summary-copy">
+                <span>Saldo wallet</span>
+                @if (buyerWalletLabel(); as balance) {
+                  <strong>{{ balance }}</strong>
+                } @else {
+                  <span class="wallet-placeholder" role="status" aria-label="Memuat saldo"></span>
+                }
+              </span>
+            </a>
+            <a class="marketplace-identity" [routerLink]="['/members', session.user().id]">
+              <span class="marketplace-avatar" aria-hidden="true">{{ buyerInitials() }}</span>
+              <span class="marketplace-identity-copy">
+                <strong>{{ session.user().name }}</strong>
+                <small>Buyer</small>
+              </span>
+            </a>
+            <a
+              routerLink="/account/security"
+              class="marketplace-icon-button marketplace-security"
+              title="Keamanan akun"
+              aria-label="Keamanan akun"
+              ><svg iconShieldCheck size="21"></svg
+            ></a>
+            <button
+              type="button"
+              class="marketplace-icon-button marketplace-logout"
+              title="Keluar"
+              aria-label="Keluar"
+              (click)="resetSession()"
+            >
+              <svg iconLogoutBoxR size="20"></svg>
+            </button>
+          } @else if (session.isActiveSession()) {
+            <a class="marketplace-sign-in" [routerLink]="session.homeRoute()">Ruang kerja</a>
+          } @else {
+            <a class="marketplace-sign-in" routerLink="/auth">Masuk</a>
+          }
         </div>
       </div>
 
       <div class="header-nav">
-        @defer (on idle) {
-          <app-category-menu />
+        @if (!isMapRoute()) {
+          @defer (on idle) {
+            <app-category-menu />
+          }
         }
-        <nav class="marketplace-nav" aria-label="Navigasi marketplace">
-          <a routerLink="/beranda" routerLinkActive="active">Beranda</a>
-          <a routerLink="/peta" routerLinkActive="active">Peta</a>
-          <a
-            routerLink="/rentals"
-            routerLinkActive="active"
-            [class.active]="router.url.startsWith('/checkout/rentals/')"
-          >
-            Sewa Langsung
+        @if (!isMapRoute() || (session.isActiveSession() && session.hasRole('BUYER'))) {
+          <nav class="marketplace-nav" aria-label="Navigasi marketplace">
+            <a routerLink="/peta" routerLinkActive="active">Peta</a>
+            <a routerLink="/beranda" routerLinkActive="active">Beranda</a>
+            <a
+              routerLink="/rentals"
+              routerLinkActive="active"
+              [class.active]="router.url.startsWith('/checkout/rentals/')"
+            >
+              Sewa langsung
+            </a>
+            <a
+              [routerLink]="reverseAuctionRoute()"
+              [class.active]="isReverseAuctionRoute()"
+              [attr.aria-current]="isReverseAuctionRoute() ? 'page' : null"
+              >Lelang balik</a
+            >
+            @if (!session.isActiveSession() || session.hasRole('BUYER')) {
+              <a routerLink="/orders" routerLinkActive="active">Pesanan</a>
+              <a routerLink="/finance" routerLinkActive="active">Wallet</a>
+            }
+          </nav>
+        }
+        @if (session.isActiveSession() && session.hasRole('BUYER')) {
+          <a class="header-request-link" routerLink="/buyer/requests/new">
+            <svg iconAdd size="17"></svg>
+            Buat kebutuhan
           </a>
-          <a routerLink="/buyer/requests" routerLinkActive="active">Lelang Balik</a>
-          <a routerLink="/orders" routerLinkActive="active">Pesanan</a>
-          <a routerLink="/finance" routerLinkActive="active">Wallet</a>
-        </nav>
-        <a class="header-request-link" routerLink="/buyer/requests/new">
-          <svg iconAdd size="17"></svg>
-          Buat permintaan
-        </a>
+        }
       </div>
     </header>
 
     <header class="mobile-app-bar" [class.home]="mobileBar() === 'home'">
-      @switch (mobileBar()) {
-        @case ('home') {
-          <div class="app-bar-row">
-            <a class="app-location" routerLink="/peta">
-              <svg iconMapPin size="20"></svg>
-              <span>
-                <small>Lokasi sewa</small>
-                <strong>Seluruh Indonesia</strong>
-              </span>
-            </a>
-            <a routerLink="/chat" class="app-bar-icon" [attr.aria-label]="chatLabel()">
-              <svg iconChat3 size="22"></svg>
-              @if (notificationRealtime.unreadChatCount() > 0) {
-                <span class="app-bar-badge">{{ notificationRealtime.unreadChatCount() }}</span>
-              }
-            </a>
-            <a
-              routerLink="/notifications"
-              class="app-bar-icon"
-              [attr.aria-label]="notificationLabel()"
-            >
-              <svg iconNotification3 size="22"></svg>
-              @if (unreadNotifications() > 0) {
-                <span class="app-bar-badge">{{ unreadNotifications() }}</span>
-              }
-            </a>
-          </div>
-          <form class="app-search" role="search" (submit)="searchCatalog($event)">
-            <label class="visually-hidden" for="app-search-input">Cari listing</label>
-            <svg iconSearch size="20"></svg>
-            <input
-              id="app-search-input"
-              name="q"
-              type="search"
-              placeholder="Cari unit atau kota"
-              autocomplete="off"
+      @if (!session.isActiveSession() || !session.hasRole('BUYER')) {
+        <div class="app-bar-row">
+          <a class="app-bar-brand" routerLink="/peta" aria-label="Peta produk">
+            <img
+              class="logo-on-light"
+              src="/images/brand/imani-prima-logo-dark.png"
+              alt="Imani Prima"
             />
-            <a routerLink="/peta" class="app-search-map" aria-label="Buka peta listing">
-              <svg iconMap2 size="20"></svg>
-            </a>
-          </form>
+            <img class="logo-on-dark" src="/images/brand/imani-prima-logo.png" alt="" />
+          </a>
+          <a
+            class="marketplace-sign-in"
+            [routerLink]="session.isActiveSession() ? session.homeRoute() : '/auth'"
+          >
+            {{ session.isActiveSession() ? 'Ruang kerja' : 'Masuk' }}
+          </a>
+        </div>
+      } @else {
+        @switch (mobileBar()) {
+          @case ('home') {
+            <div class="app-bar-row">
+              <a class="app-location" routerLink="/peta">
+                <svg iconMapPin size="20"></svg>
+                <span>
+                  <small>Lokasi sewa</small>
+                  <strong>Seluruh Indonesia</strong>
+                </span>
+              </a>
+              <a routerLink="/chat" class="app-bar-icon" [attr.aria-label]="chatLabel()">
+                <svg iconChat3 size="22"></svg>
+                @if (notificationRealtime.unreadChatCount() > 0) {
+                  <span class="app-bar-badge">{{ notificationRealtime.unreadChatCount() }}</span>
+                }
+              </a>
+              <a
+                routerLink="/notifications"
+                class="app-bar-icon"
+                [attr.aria-label]="notificationLabel()"
+              >
+                <svg iconNotification3 size="22"></svg>
+                @if (unreadNotifications() > 0) {
+                  <span class="app-bar-badge">{{ unreadNotifications() }}</span>
+                }
+              </a>
+            </div>
+          }
+          @case ('detail') {
+            <div class="app-bar-row">
+              <button type="button" class="app-bar-icon" aria-label="Kembali" (click)="goBack()">
+                <svg iconArrowLeft size="22"></svg>
+              </button>
+              <strong class="app-bar-title">{{ mobileTitle() }}</strong>
+              <a routerLink="/chat" class="app-bar-icon" [attr.aria-label]="chatLabel()">
+                <svg iconChat3 size="22"></svg>
+                @if (notificationRealtime.unreadChatCount() > 0) {
+                  <span class="app-bar-badge">{{ notificationRealtime.unreadChatCount() }}</span>
+                }
+              </a>
+            </div>
+          }
+          @default {
+            <div class="app-bar-row">
+              <a class="app-bar-brand" routerLink="/peta" aria-label="Peta produk">
+                <img
+                  class="logo-on-light"
+                  src="/images/brand/imani-prima-logo-dark.png"
+                  alt="Imani Prima"
+                />
+                <img class="logo-on-dark" src="/images/brand/imani-prima-logo.png" alt="" />
+              </a>
+              <a routerLink="/chat" class="app-bar-icon" [attr.aria-label]="chatLabel()">
+                <svg iconChat3 size="22"></svg>
+                @if (notificationRealtime.unreadChatCount() > 0) {
+                  <span class="app-bar-badge">{{ notificationRealtime.unreadChatCount() }}</span>
+                }
+              </a>
+              <a
+                routerLink="/notifications"
+                class="app-bar-icon"
+                [attr.aria-label]="notificationLabel()"
+              >
+                <svg iconNotification3 size="22"></svg>
+                @if (unreadNotifications() > 0) {
+                  <span class="app-bar-badge">{{ unreadNotifications() }}</span>
+                }
+              </a>
+            </div>
+          }
         }
-        @case ('detail') {
-          <div class="app-bar-row">
-            <button type="button" class="app-bar-icon" aria-label="Kembali" (click)="goBack()">
-              <svg iconArrowLeft size="22"></svg>
-            </button>
-            <strong class="app-bar-title">{{ mobileTitle() }}</strong>
-            <a routerLink="/chat" class="app-bar-icon" [attr.aria-label]="chatLabel()">
-              <svg iconChat3 size="22"></svg>
-              @if (notificationRealtime.unreadChatCount() > 0) {
-                <span class="app-bar-badge">{{ notificationRealtime.unreadChatCount() }}</span>
-              }
-            </a>
-          </div>
-        }
-        @default {
-          <div class="app-bar-row">
-            <a class="app-bar-brand" routerLink="/beranda" aria-label="Beranda">
-              <img
-                class="logo-on-light"
-                src="/images/brand/imani-prima-logo-dark.png"
-                alt="Imani Prima"
-              />
-              <img class="logo-on-dark" src="/images/brand/imani-prima-logo.png" alt="" />
-            </a>
-            <a routerLink="/chat" class="app-bar-icon" [attr.aria-label]="chatLabel()">
-              <svg iconChat3 size="22"></svg>
-              @if (notificationRealtime.unreadChatCount() > 0) {
-                <span class="app-bar-badge">{{ notificationRealtime.unreadChatCount() }}</span>
-              }
-            </a>
-            <a
-              routerLink="/notifications"
-              class="app-bar-icon"
-              [attr.aria-label]="notificationLabel()"
-            >
-              <svg iconNotification3 size="22"></svg>
-              @if (unreadNotifications() > 0) {
-                <span class="app-bar-badge">{{ unreadNotifications() }}</span>
-              }
-            </a>
-          </div>
-        }
+      }
+      @if (hasDiscoverySearch()) {
+        <form class="app-search" role="search" (submit)="searchCatalog($event)">
+          <label class="visually-hidden" for="app-search-input">Cari produk</label>
+          <svg iconSearch size="20"></svg>
+          <input
+            id="app-search-input"
+            name="q"
+            type="search"
+            placeholder="Cari unit atau kota"
+            autocomplete="off"
+            [value]="headerQuery()"
+          />
+          <button type="submit" class="app-search-map" aria-label="Cari">
+            <svg iconSearch size="20"></svg>
+          </button>
+        </form>
       }
     </header>
 
-    <main class="buyer-workspace">
+    <main id="main-content" tabindex="-1" class="buyer-workspace">
       <section class="buyer-content">
         <router-outlet></router-outlet>
       </section>
     </main>
-    @defer (on viewport) {
-      <app-site-footer audience="BUYER" [userId]="session.user().id" />
-    } @placeholder {
-      <div class="footer-placeholder"></div>
+    @if (!isMapRoute()) {
+      @defer (on viewport) {
+        <app-site-footer
+          [audience]="
+            session.hasRole('ADMIN') ? 'ADMIN' : session.hasRole('VENDOR') ? 'VENDOR' : 'BUYER'
+          "
+          [userId]="session.isActiveSession() ? session.user().id : ''"
+        />
+      } @placeholder {
+        <div class="footer-placeholder"></div>
+      }
     }
   </div>
 } @else {
@@ -275,7 +339,7 @@
           <a routerLink="/buyer/requests" routerLinkActive="active">
             <svg iconAuction size="18" class="nav-icon"></svg
             ><svg iconAuctionFill size="18" class="nav-icon-active"></svg>
-            <span>Lelang Balik</span>
+            <span>Lelang balik</span>
           </a>
           <a routerLink="/orders" routerLinkActive="active">
             <svg iconFileList3 size="18" class="nav-icon"></svg
@@ -299,12 +363,12 @@
           <a routerLink="/assets" routerLinkActive="active">
             <svg iconBox3 size="18" class="nav-icon"></svg
             ><svg iconBox3Fill size="18" class="nav-icon-active"></svg>
-            <span>Listing & Jadwal</span>
+            <span>Produk & Jadwal</span>
           </a>
           <a routerLink="/seller/requests" routerLinkActive="active">
             <svg iconAuction size="18" class="nav-icon"></svg
             ><svg iconAuctionFill size="18" class="nav-icon-active"></svg>
-            <span>Permintaan Buyer</span>
+            <span>Kebutuhan Buyer</span>
           </a>
           <a routerLink="/orders" routerLinkActive="active">
             <svg iconFileList3 size="18" class="nav-icon"></svg
@@ -347,7 +411,7 @@
           <a routerLink="/admin/listings" routerLinkActive="active">
             <svg iconBox3 size="18" class="nav-icon"></svg
             ><svg iconBox3Fill size="18" class="nav-icon-active"></svg>
-            <span>Review Listing</span>
+            <span>Periksa produk</span>
           </a>
         }
 
@@ -415,7 +479,7 @@
       </a>
     </aside>
 
-    <main class="workspace">
+    <main id="main-content" tabindex="-1" class="workspace">
       <header class="topbar">
         <a
           class="mobile-workspace-brand"
@@ -477,7 +541,7 @@
             }
           </a>
           <div class="identity">
-            <span class="avatar"><svg iconUser3 size="18"></svg></span>
+            <span class="avatar" aria-hidden="true">{{ buyerInitials() }}</span>
             <span class="identity-copy">
               <strong>{{ session.user().name }}</strong>
               <small>{{ sessionRoleLabel() }}</small>
@@ -508,11 +572,16 @@
     </main>
   </div>
 }
-@defer (when session.isActiveSession()) {
-  @if (session.isActiveSession()) {
+@defer (when session.isActiveSession() || isPublicMarketplaceRoute()) {
+  @if (session.isActiveSession() || isPublicMarketplaceRoute()) {
     <app-mobile-navigation
-      [class.tabs-hidden]="isBuyerMarketplace() && mobileBar() === 'detail'"
+      [class.tabs-hidden]="hideMobileNavigation()"
+      [class.map-tabs]="isMapRoute()"
       (logout)="resetSession()"
     ></app-mobile-navigation>
   }
 }
+@defer (when unsavedChanges.requested()) {
+  <app-unsaved-changes-dialog />
+}
+<app-toast-host />

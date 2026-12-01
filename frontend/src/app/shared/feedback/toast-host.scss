@@ -1,0 +1,97 @@
+:host {
+  position: fixed;
+  z-index: var(--z-toast);
+  // Below the two-row marketplace header, so a toast never covers navigation or its actions.
+  top: 136px;
+  right: var(--space-4);
+  width: min(380px, calc(100vw - 2 * var(--space-4)));
+  pointer-events: none;
+}
+
+.toast-stack {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.toast {
+  min-height: 52px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow:
+    0 0 0 1px var(--color-border),
+    var(--shadow-overlay);
+  color: var(--color-text);
+  font-size: var(--text-md);
+  line-height: var(--leading-snug);
+  pointer-events: auto;
+  animation: toast-in var(--duration-fast, 160ms) var(--ease-out, ease-out);
+}
+
+.toast[data-tone='success'] > svg:first-child {
+  color: var(--color-success-text);
+}
+
+.toast[data-tone='error'] > svg:first-child {
+  color: var(--color-danger-text);
+}
+
+.toast[data-tone='info'] > svg:first-child {
+  color: var(--color-brand);
+}
+
+.toast-close {
+  width: 36px;
+  height: 36px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.toast-close:hover {
+  background: var(--color-surface-muted);
+}
+
+.toast-close:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+// Phones: bottom of the screen, above the tab bar or a page action bar, never covering them.
+@media (max-width: 760px) {
+  :host {
+    top: auto;
+    right: var(--space-4);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 88px);
+    left: var(--space-4);
+    width: auto;
+  }
+
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}

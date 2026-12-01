@@ -18,6 +18,7 @@ const SHELL_TEMPLATES = [
   'app.html',
   'shared/mobile-navigation/mobile-navigation.html',
   'shared/category-menu/category-menu.html',
+  'shared/feedback/toast-host.ts',
 ];
 const USE = /<svg\b[^>]*?\sicon([A-Z][A-Za-z0-9]*)\b/g;
 

@@ -169,6 +169,76 @@ describe('PostgreSQL category relevant reverse proposals', () => {
     expect((await prisma.bid.findUnique({ where: { id: lower.id } })).status).toBe('REJECTED');
   });
 
+  // One active offer per Seller per listing in a request (business decision 2026-11-11, mentor
+  // ratification pending).
+  it('revises a Seller offer: the previous active offer is withdrawn and only the new one is active', async () => {
+    const f = await fixture();
+    const first = await bid(f, 0, { amount: 400000 });
+    const revised = await bid(f, 0, { amount: 380000 });
+    expect(revised.revisedBidIds).toEqual([first.id]);
+    const own = await prisma.bid.findMany({
+      where: { auctionId: f.auctionIds[0], bidderId: f.sellerIds[0] },
+      orderBy: { submittedAt: 'asc' }
+    });
+    expect(own.map((offer) => offer.status)).toEqual(['WITHDRAWN', 'ACTIVE']);
+    expect(own[0].withdrawnAt).not.toBeNull();
+    expect(Number(own[1].amount)).toBe(380000);
+  });
+
+  it('leaves exactly one active offer when the same Seller submits twice at the same moment', async () => {
+    const f = await fixture();
+    const results = await Promise.allSettled([bid(f, 0, { amount: 400000 }), bid(f, 0, { amount: 390000 })]);
+    expect(results.filter((result) => result.status === 'fulfilled').length).toBeGreaterThanOrEqual(1);
+    expect(
+      await prisma.bid.count({
+        where: { auctionId: f.auctionIds[0], bidderId: f.sellerIds[0], status: 'ACTIVE' }
+      })
+    ).toBe(1);
+  });
+
+  it('keeps a Seller offer for another listing active, since multi-unit requests can combine them', async () => {
+    const f = await fixture();
+    const secondAssetId = randomUUID();
+    f.assetIds.push(secondAssetId);
+    await prisma.asset.create({
+      data: {
+        id: secondAssetId,
+        ownerId: f.sellerIds[0],
+        categoryId: f.categoryId,
+        name: 'Second resource',
+        assetType: 'OTHER',
+        status: 'ACTIVE',
+        baseLocation: 'Jakarta',
+        metadata: { rentalPricing: { unitPriceAmount: 150000 } },
+        attributeValues: { create: { categoryAttributeId: f.attributeId, value: 5, normalizedNumber: 5 } }
+      }
+    });
+    const first = await bid(f, 0, { amount: 400000 });
+    const other = await bid(f, 0, { assetId: secondAssetId, amount: 420000 });
+    expect(other.revisedBidIds).toEqual([]);
+    expect(
+      (await prisma.bid.findMany({ where: { id: { in: [first.id, other.id] } } })).map(
+        (offer) => offer.status
+      )
+    ).toEqual(['ACTIVE', 'ACTIVE']);
+  });
+
+  it('does not touch another Seller offer and shows the Buyer one active offer per Seller', async () => {
+    const f = await fixture();
+    const other = await bid(f, 1, { amount: 450000 });
+    await bid(f, 0, { amount: 420000 });
+    await bid(f, 0, { amount: 410000 });
+    expect((await prisma.bid.findUnique({ where: { id: other.id } })).status).toBe('ACTIVE');
+    const visible = await bidService.list(
+      { auctionId: f.auctionIds[0], status: 'ACTIVE' },
+      auth(f.buyerId, 'BUYER')
+    );
+    expect(visible.items.map((offer) => [offer.bidderId, offer.amount])).toEqual([
+      [f.sellerIds[0], 410000],
+      [f.sellerIds[1], 450000]
+    ]);
+  });
+
   it.each(['RESERVED', 'BLOCKED'])(
     'rolls back award if a %s period appears after the bid',
     async (status) => {

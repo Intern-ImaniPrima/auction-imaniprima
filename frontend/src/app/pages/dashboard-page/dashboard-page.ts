@@ -1,3 +1,4 @@
+import { ButtonDirective } from '../../shared/button/button.directive';
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -23,8 +24,8 @@ import { OperationsApiService } from '../../core/operations-api.service';
 import { orderCompletionReadiness } from '../../core/order-completion-readiness';
 import { SellerApiService } from '../../core/seller-api.service';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { MoneyPipe } from '../../shared/money.pipe';
+import { Spinner } from '../../shared/spinner/spinner';
 
 interface BuyerActivity {
   id: string;
@@ -39,7 +40,7 @@ interface BuyerActivity {
 
 @Component({
   selector: 'app-dashboard-page',
-  imports: [MoneyPipe, DatePipe, RouterLink, AppIcon],
+  imports: [Spinner, MoneyPipe, DatePipe, RouterLink, AppIcon, ButtonDirective],
   templateUrl: './dashboard-page.html',
   styleUrls: [
     './dashboard-page.scss',
@@ -51,7 +52,6 @@ interface BuyerActivity {
 })
 export class DashboardPage implements OnInit {
   readonly session = inject(SessionService);
-  readonly store = inject(WorkspaceStoreService);
   private readonly adminApi = inject(AdminApiService);
   private readonly financeApi = inject(FinanceApiService);
   private readonly marketApi = inject(MarketApiService);
@@ -79,41 +79,21 @@ export class DashboardPage implements OnInit {
   readonly buyerError = signal<string | null>(null);
 
   readonly adminRecentAuctions = computed(() =>
-    [...(this.session.mode() === 'demo' ? this.store.auctions() : this.adminApiAuctions())]
+    [...this.adminApiAuctions()]
       .sort((left, right) =>
         (right.createdAt || right.startAt).localeCompare(left.createdAt || left.startAt),
       )
       .slice(0, 4),
   );
-  readonly sellerAssets = computed(() =>
-    this.session.mode() === 'demo'
-      ? this.store.assets().filter((asset) => asset.ownerId === this.session.user().id)
-      : this.sellerApiAssets(),
-  );
+  readonly sellerAssets = computed(() => this.sellerApiAssets());
   readonly sellerAuctions = computed(() =>
-    (this.session.mode() === 'demo' ? this.store.auctions() : this.sellerApiAuctions()).filter(
+    this.sellerApiAuctions().filter(
       (auction) => auction.auctionType === 'REVERSE' && auction.status === 'OPEN',
     ),
   );
-  readonly sellerAvailabilities = computed(() =>
-    this.session.mode() === 'demo'
-      ? this.store
-          .availabilities()
-          .filter((availability) =>
-            this.sellerAssets().some((asset) => asset.id === availability.assetId),
-          )
-      : this.sellerApiAvailabilities(),
-  );
-  readonly sellerOrders = computed(() =>
-    this.session.mode() === 'demo'
-      ? this.store.ordersForUser(this.session.user())
-      : this.sellerApiOrders(),
-  );
-  readonly sellerRentals = computed(() =>
-    this.session.mode() === 'demo'
-      ? this.store.rentalsForUser(this.session.user())
-      : this.sellerApiRentals(),
-  );
+  readonly sellerAvailabilities = computed(() => this.sellerApiAvailabilities());
+  readonly sellerOrders = computed(() => this.sellerApiOrders());
+  readonly sellerRentals = computed(() => this.sellerApiRentals());
   readonly reverseAuctions = computed(() =>
     [...this.sellerAuctions()]
       .filter((auction) => Date.parse(auction.endAt) > Date.now())
@@ -123,7 +103,7 @@ export class DashboardPage implements OnInit {
   readonly recentAssets = computed(() =>
     [...this.sellerAssets()]
       .sort((left, right) => Date.parse(right.createdAt || '') - Date.parse(left.createdAt || ''))
-      .slice(0, 7),
+      .slice(0, 3),
   );
   readonly sellerMetrics = computed(() => {
     const now = new Date();
@@ -167,16 +147,6 @@ export class DashboardPage implements OnInit {
   readonly adminMetrics = computed(() => {
     const summary = this.adminApiSummary();
 
-    if (this.session.mode() === 'demo') {
-      const metrics = this.store.metrics();
-      return {
-        pendingVerifications: metrics.pendingVerifications,
-        pendingListings: metrics.pendingListings,
-        runningAuctions: metrics.runningAuctions,
-        unreadNotifications: metrics.unreadNotifications,
-      };
-    }
-
     if (!summary?.actionQueue) {
       return {
         pendingVerifications: 0,
@@ -195,26 +165,10 @@ export class DashboardPage implements OnInit {
       ).length,
     };
   });
-  readonly buyerOrders = computed(() =>
-    this.session.mode() === 'demo'
-      ? this.store.ordersForUser(this.session.user())
-      : this.buyerApiOrders(),
-  );
-  readonly buyerRentals = computed(() =>
-    this.session.mode() === 'demo'
-      ? this.store.rentalsForUser(this.session.user())
-      : this.buyerApiRentals(),
-  );
-  readonly buyerRequests = computed(() =>
-    this.session.mode() === 'demo'
-      ? this.store.serviceRequests().filter((request) => request.buyerId === this.session.user().id)
-      : this.buyerApiRequests(),
-  );
-  readonly buyerWallet = computed(() =>
-    this.session.mode() === 'demo'
-      ? this.store.wallets().find((wallet) => wallet.userId === this.session.user().id) || null
-      : this.buyerApiWallet(),
-  );
+  readonly buyerOrders = computed(() => this.buyerApiOrders());
+  readonly buyerRentals = computed(() => this.buyerApiRentals());
+  readonly buyerRequests = computed(() => this.buyerApiRequests());
+  readonly buyerWallet = computed(() => this.buyerApiWallet());
   readonly buyerMetrics = computed(() => {
     const transactions = [...this.buyerOrders(), ...this.buyerRentals()];
 
@@ -240,7 +194,7 @@ export class DashboardPage implements OnInit {
         amount: order.amount,
         currency: order.currency,
         createdAt: order.createdAt,
-        route: ['/orders/auctions', order.id],
+        route: ['/orders', order.id],
       })),
       ...this.buyerRentals().map((rental) => ({
         id: rental.id,
@@ -298,7 +252,7 @@ export class DashboardPage implements OnInit {
   }
 
   loadBuyerDashboard(): void {
-    if (!this.session.hasRole('BUYER') || this.session.mode() === 'demo') return;
+    if (!this.session.hasRole('BUYER')) return;
 
     this.buyerLoading.set(true);
     this.buyerError.set(null);
@@ -325,7 +279,7 @@ export class DashboardPage implements OnInit {
   }
 
   loadAdminDashboard(): void {
-    if (!this.session.hasRole('ADMIN') || this.session.mode() === 'demo') return;
+    if (!this.session.hasRole('ADMIN')) return;
 
     this.adminLoading.set(true);
     this.adminError.set(null);
@@ -350,7 +304,7 @@ export class DashboardPage implements OnInit {
   }
 
   loadSellerDashboard(): void {
-    if (!this.session.hasRole('VENDOR') || this.session.mode() === 'demo') return;
+    if (!this.session.hasRole('VENDOR')) return;
 
     this.sellerLoading.set(true);
     this.sellerError.set(null);
@@ -398,7 +352,7 @@ export class DashboardPage implements OnInit {
 
   auctionStatusLabel(status: string): string {
     const labels: Record<string, string> = {
-      DRAFT: 'Draft',
+      DRAFT: 'Draf',
       SCHEDULED: 'Terjadwal',
       OPEN: 'Dibuka',
       CLOSED: 'Ditutup',
@@ -422,7 +376,7 @@ export class DashboardPage implements OnInit {
   assetStatusLabel(status: string): string {
     const labels: Record<string, string> = {
       INVENTORY: 'Aset internal',
-      DRAFT: 'Draft',
+      DRAFT: 'Draf',
       PENDING_APPROVAL: 'Menunggu review',
       ACTIVE: 'Aktif',
       INACTIVE: 'Nonaktif',
@@ -450,7 +404,7 @@ export class DashboardPage implements OnInit {
 
   requestStatusLabel(status: ServiceRequest['status']): string {
     const labels: Record<ServiceRequest['status'], string> = {
-      DRAFT: 'Draft',
+      DRAFT: 'Draf',
       OPEN: 'Terbuka',
       ON_AUCTION: 'Menerima penawaran',
       CLOSED: 'Ditutup',

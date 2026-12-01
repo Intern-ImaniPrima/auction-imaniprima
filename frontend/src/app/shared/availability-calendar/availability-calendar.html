@@ -1,8 +1,8 @@
 <section aria-label="Kalender ketersediaan">
   <header>
     <strong
-      ><time [attr.datetime]="month() | date: 'yyyy-MM' : '+0000'">{{
-        month() | date: 'MMMM yyyy' : '+0000'
+      ><time [attr.datetime]="month() | date: 'y-MM' : '+0000'">{{
+        month() | date: 'MMMM y' : '+0000'
       }}</time></strong
     >
     <div>
@@ -41,13 +41,13 @@
       <button
         type="button"
         [disabled]="!day.available"
-        [attr.data-date]="day.date | date: 'yyyy-MM-dd' : '+0000'"
+        [attr.data-date]="day.date | date: 'y-MM-dd' : '+0000'"
         [class.outside]="!day.current"
         [class.selected]="day.selected"
         [class.reserved]="day.reserved && !day.available"
         [class.partial]="day.reserved && day.available"
         [attr.aria-label]="
-          (day.date | date: 'd MMMM yyyy' : '+0000') +
+          (day.date | date: 'd MMMM y' : '+0000') +
           (day.available
             ? day.reserved
               ? ', sebagian jam sudah dipesan'

@@ -9,32 +9,66 @@
   gap: 18px;
 }
 
-.back-link {
-  width: fit-content;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--color-text-secondary);
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  text-decoration: none;
-}
-
-.back-link:hover {
-  color: var(--color-success-text);
-}
-
 .room-header {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(270px, 340px);
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: stretch;
   gap: 24px;
-  padding: 24px 0;
+  padding: 24px;
 }
 
 .header-copy {
   min-width: 0;
+}
+
+.clock-panel {
+  width: min(340px, 100%);
+}
+
+// Ended by the buyer: one plain statement replaces the clock, the stepper and the empty decision panel.
+.closure-note {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-text-secondary);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  background: var(--color-surface);
+}
+
+.closure-note .state-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+}
+
+.closure-note strong {
+  font-size: var(--text-md);
+}
+
+.closure-note .action-button {
+  min-height: 42px;
+  padding: 0 18px;
+  white-space: nowrap;
+}
+
+.closure-note p {
+  margin: 4px 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.reference-panel > p {
+  margin: 10px 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
 }
 
 .header-topline,
@@ -65,7 +99,7 @@
   display: inline-flex;
   align-items: center;
   width: fit-content;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   font-weight: var(--weight-bold);
 }
@@ -658,6 +692,8 @@
 .primary-command,
 .danger-command {
   min-height: 39px;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
   gap: 7px;
   border: 1px solid transparent;
@@ -671,7 +707,7 @@
 
 .action-button.primary,
 .primary-command {
-  background: var(--color-success);
+  background: var(--color-brand);
   color: var(--color-text-inverse);
 }
 
@@ -1074,7 +1110,20 @@
 
   .room-header {
     gap: 16px;
-    padding: 18px 0;
+    padding: 16px;
+  }
+
+  .closure-note {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .closure-note .state-mark {
+    display: none;
+  }
+
+  .closure-note .action-button {
+    min-height: 44px;
   }
 
   .header-copy h1 {

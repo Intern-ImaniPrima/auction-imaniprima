@@ -115,6 +115,35 @@ describe('Reverse bid reservation at award', () => {
     expect(result.priceAmount).toBe(200000);
   });
 
+  it('allows consolidating adjacent AVAILABLE windows with different direct-rental rates', async () => {
+    const mid = new Date('2099-10-15T06:00:00Z');
+    const tx = client([
+      {
+        id: 'weekday',
+        assetId: asset.id,
+        status: 'AVAILABLE',
+        startAt,
+        endAt: mid,
+        priceAmount: 150000,
+        currency: 'IDR',
+        updatedAt: startAt
+      },
+      {
+        id: 'weekend',
+        assetId: asset.id,
+        status: 'AVAILABLE',
+        startAt: mid,
+        endAt,
+        priceAmount: 250000,
+        currency: 'IDR',
+        updatedAt: startAt
+      }
+    ]);
+    const result = await reserveReverseOfferRange(tx, asset, startAt, endAt, 'IDR');
+    expect(result.status).toBe('RESERVED');
+    expect(result.supplySnapshot).toHaveLength(2);
+  });
+
   it('converts a database exclusion conflict into a recoverable 409', async () => {
     const tx = client();
     tx.assetAvailability.create.mockRejectedValue(

@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { Subject, of, throwError } from 'rxjs';
 import { FinanceApiService } from '../../core/finance-api.service';
 import { MarketApiService } from '../../core/market-api.service';
-import { Order, OrderGroup, Wallet } from '../../core/models';
+import { BookingPolicy, Order, OrderGroup, Wallet } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { OrderGroupPage } from './order-group-page';
 
@@ -43,8 +43,15 @@ const group: OrderGroup = {
 };
 const wallet = (balance: number) => ({ balance, currency: 'IDR' }) as Wallet;
 
-async function render(balance = 6000000, role: 'BUYER' | 'ADMIN' = 'BUYER') {
+async function render(
+  balance = 6000000,
+  role: 'BUYER' | 'ADMIN' = 'BUYER',
+  paymentMode: 'WALLET' | 'MARK_AS_PAID' = 'WALLET',
+) {
   const market = {
+    getBookingPolicy: jest
+      .fn<MarketApiService['getBookingPolicy']>()
+      .mockReturnValue(of({ paymentSimulationMode: paymentMode } as BookingPolicy)),
     getOrderGroup: jest.fn<MarketApiService['getOrderGroup']>().mockReturnValue(of(group)),
     cancelOrderGroup: jest.fn<MarketApiService['cancelOrderGroup']>(),
   };
@@ -78,6 +85,18 @@ const button = (fixture: { nativeElement: HTMLElement }, text: string) =>
   ) as HTMLButtonElement | undefined;
 
 describe('OrderGroupPage', () => {
+  it('waits for Admin in mark-as-paid mode and never offers wallet checkout', async () => {
+    const { fixture, component, finance } = await render(6000000, 'BUYER', 'MARK_AS_PAID');
+    component.pay();
+    expect(finance.payOrderGroup).not.toHaveBeenCalled();
+    expect(button(fixture, 'Bayar seluruh alokasi')).toBeUndefined();
+    expect(fixture.nativeElement.textContent).toContain('Admin');
+  });
+  it('only lets Admin mark a group paid when that mode is enabled', async () => {
+    const { component, finance } = await render(6000000, 'ADMIN', 'WALLET');
+    component.markPaid();
+    expect(finance.markOrderGroupPaid).not.toHaveBeenCalled();
+  });
   afterEach(() => {
     TestBed.resetTestingModule();
   });
@@ -157,7 +176,7 @@ describe('OrderGroupPage', () => {
     expect(fixture.nativeElement.textContent).toContain('Rp5.800.000');
   });
 
-  it('asks the Buyer to top up instead of offering a payment that will fail', async () => {
+  it('asks the Buyer to isi saldo instead of offering a payment that will fail', async () => {
     const { fixture } = await render(5000000);
     expect(button(fixture, 'Bayar seluruh alokasi')).toBeUndefined();
     expect(fixture.nativeElement.textContent).toContain('Saldo kurang');
@@ -180,5 +199,43 @@ describe('OrderGroupPage', () => {
     component.cancel();
     expect(market.cancelOrderGroup).not.toHaveBeenCalled();
     expect(component.error()).toContain('minimal 10 karakter');
+  });
+
+  it('reloads when the route id param changes', async () => {
+    const paramMap$ = new Subject<ReturnType<typeof convertToParamMap>>();
+    const market = {
+      getBookingPolicy: jest
+        .fn<MarketApiService['getBookingPolicy']>()
+        .mockReturnValue(of({ paymentSimulationMode: 'WALLET' } as BookingPolicy)),
+      getOrderGroup: jest.fn<MarketApiService['getOrderGroup']>().mockReturnValue(of(group)),
+      cancelOrderGroup: jest.fn<MarketApiService['cancelOrderGroup']>(),
+    };
+    const finance = {
+      getWallet: jest.fn<FinanceApiService['getWallet']>().mockReturnValue(of(wallet(6000000))),
+      payOrderGroup: jest.fn<FinanceApiService['payOrderGroup']>(),
+      markOrderGroupPaid: jest.fn<FinanceApiService['markOrderGroupPaid']>(),
+    };
+    await TestBed.configureTestingModule({
+      imports: [OrderGroupPage],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            paramMap: paramMap$.asObservable(),
+            snapshot: { paramMap: convertToParamMap({ id: 'group-1' }) },
+          },
+        },
+        { provide: MarketApiService, useValue: market },
+        { provide: FinanceApiService, useValue: finance },
+        { provide: SessionService, useValue: { user: signal({ id: 'buyer', roles: ['BUYER'] }) } },
+      ],
+    }).compileComponents();
+    TestBed.createComponent(OrderGroupPage).detectChanges();
+
+    paramMap$.next(convertToParamMap({ id: 'group-1' }));
+    paramMap$.next(convertToParamMap({ id: 'group-2' }));
+    expect(market.getOrderGroup).toHaveBeenCalledWith('group-1');
+    expect(market.getOrderGroup).toHaveBeenCalledWith('group-2');
   });
 });

@@ -7,6 +7,7 @@ const {
   STORAGE_CLEANUP_TRIGGERS
 } = require('../../constants/storage-cleanup');
 const HttpError = require('../../utils/http-error');
+const logger = require('../../utils/logger');
 const { executeListingMediaCleanup } = require('../assets/listing-media-cleanup.service');
 const {
   executeFulfillmentEvidenceCleanup
@@ -111,13 +112,26 @@ async function cleanup(auth, payload, idempotencyKey) {
     return claim;
   }
 
-  const data = await options.execute({
-    mode: STORAGE_CLEANUP_MODES.DELETE,
-    trigger: STORAGE_CLEANUP_TRIGGERS.ADMIN,
-    actorId: auth.userId,
-    minAgeHours: options.minimumAgeHours,
-    batchSize: options.batchSize
-  });
+  let data;
+  try {
+    data = await options.execute({
+      mode: STORAGE_CLEANUP_MODES.DELETE,
+      trigger: STORAGE_CLEANUP_TRIGGERS.ADMIN,
+      actorId: auth.userId,
+      minAgeHours: options.minimumAgeHours,
+      batchSize: options.batchSize
+    });
+  } catch (error) {
+    // The cleanup runner has stopped/released its lease before rejecting. A retry rechecks
+    // orphan references and age limits; it never replays an unchecked list of deletions.
+    try {
+      await idempotencyService.releaseClaim(claim.recordId);
+    } catch {
+      logger.warn('storage_cleanup_claim_release_failed', { recordId: claim.recordId });
+    }
+    throw error;
+  }
+  // If response persistence fails after success, retain the claim: do not run deletions twice.
   await idempotencyService.complete(claim.recordId, data);
 
   return {

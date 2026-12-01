@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -8,8 +8,34 @@ import { App } from './app';
 import { SessionService } from './core/session.service';
 import { ApiClientService } from './core/api-client.service';
 import { environment } from '../environments/environment';
+import { RoleName } from './core/models';
+// A signed-in API session without a network round trip; the role decides the shell.
+function signIn(session: SessionService, role: RoleName): void {
+  session.user.set({
+    id: `test-${role.toLowerCase()}`,
+    name: `${role === 'VENDOR' ? 'Seller' : role === 'ADMIN' ? 'Admin' : 'Buyer'} Uji`,
+    email: `${role.toLowerCase()}@example.test`,
+    verificationStatus: 'VERIFIED',
+    status: 'ACTIVE',
+    roles: [role],
+  });
+  session.mode.set('api');
+}
 
 describe('App', () => {
+  beforeAll(() => {
+    // Deferred footer visibility is exercised in browser tests; JSDOM has no observer.
+    Object.assign(globalThis, {
+      IntersectionObserver:
+        globalThis.IntersectionObserver ??
+        class {
+          observe(): void {}
+          unobserve(): void {}
+          disconnect(): void {}
+        },
+    });
+  });
+
   beforeEach(async () => {
     localStorage.removeItem('auction_access_token');
     localStorage.removeItem('auction_refresh_token');
@@ -29,13 +55,13 @@ describe('App', () => {
         jest.spyOn(router, 'url', 'get').mockReturnValue(`/auth/${path}?token=public-fixture`);
         const fixture = TestBed.createComponent(App);
         const session = TestBed.inject(SessionService);
-        session.useDemo(role);
+        signIn(session, role);
         fixture.detectChanges();
         const shell = fixture.nativeElement.querySelector('.guest-shell');
         const outlet = fixture.nativeElement.querySelector('router-outlet');
         expect(shell).not.toBeNull();
         expect(fixture.nativeElement.querySelectorAll('router-outlet')).toHaveLength(1);
-        expect(session.mode()).toBe('demo');
+        expect(session.mode()).toBe('api');
         session.clearLocalSession();
         fixture.detectChanges();
         expect(session.mode()).toBe('guest');
@@ -49,6 +75,11 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance;
     expect(app).toBeTruthy();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('#main-content')).toHaveLength(1);
+    expect(fixture.nativeElement.querySelector('.skip-link')?.getAttribute('href')).toBe(
+      '#main-content',
+    );
   });
 
   for (const rejected of [false, true]) {
@@ -76,7 +107,7 @@ describe('App', () => {
     const router = TestBed.inject(Router);
     const navigate = jest.spyOn(router, 'navigate').mockReset();
     const session = TestBed.inject(SessionService);
-    session.useDemo('BUYER');
+    signIn(session, 'BUYER');
     jest
       .spyOn(session, 'logout')
       .mockReset()
@@ -84,7 +115,7 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     fixture.componentInstance.resetSession();
     expect(navigate).not.toHaveBeenCalled();
-    expect(session.mode()).toBe('demo');
+    expect(session.mode()).toBe('api');
     expect(fixture.componentInstance.sessionError()).toContain('Logout belum berhasil');
   });
 
@@ -94,37 +125,65 @@ describe('App', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.guest-shell')).toBeTruthy();
   });
-
-  it('loads the demo store only once a demo session starts and reads its wallet', async () => {
-    const fixture = TestBed.createComponent(App);
-    const session = TestBed.inject(SessionService);
-    fixture.detectChanges();
-    expect(fixture.componentInstance.buyerWallet()).toBeNull();
-
-    session.useDemo('BUYER');
-    fixture.detectChanges();
-    // The store arrives through a dynamic import.
-    for (let attempt = 0; attempt < 50 && !fixture.componentInstance.buyerWallet(); attempt++) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
+  for (const path of [
+    '/peta',
+    '/beranda',
+    '/rentals',
+    '/rentals/listing-id',
+    '/lelang-balik',
+    '/lelang-balik/auction-id',
+  ]) {
+    it(`shows a public marketplace shell and no wallet/profile for guests at ${path}`, () => {
+      jest.spyOn(TestBed.inject(Router), 'url', 'get').mockReturnValue(path);
+      const fixture = TestBed.createComponent(App);
       fixture.detectChanges();
-    }
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('.buyer-shell')).toBeTruthy();
+      expect(root.querySelector('.buyer-shell')?.classList.contains('map-shell')).toBe(
+        path === '/peta',
+      );
+      expect(root.querySelector('.wallet-summary')).toBeNull();
+      expect(root.querySelector('.marketplace-identity')).toBeNull();
+      expect(root.querySelector('.header-request-link')).toBeNull();
+      if (path === '/peta') {
+        expect(root.querySelector('.marketplace-nav')).toBeNull();
+        expect(root.querySelector('app-category-menu')).toBeNull();
+      } else {
+        expect(root.querySelector('.marketplace-nav a[href="/lelang-balik"]')).not.toBeNull();
+        expect(
+          [...root.querySelectorAll('.marketplace-nav a')]
+            .slice(0, 2)
+            .map((a) => a.textContent?.trim()),
+        ).toEqual(['Peta', 'Beranda']);
+      }
+      expect(root.querySelector('.marketplace-sign-in')?.getAttribute('href')).toBe('/auth');
+      expect(root.querySelector('.marketplace-brand')?.getAttribute('href')).toBe('/peta');
+    });
+  }
 
-    expect(fixture.componentInstance.buyerWallet()?.userId).toBe(session.user().id);
+  it('keeps map chrome on filtered map URLs without adding a footer placeholder', () => {
+    jest.spyOn(TestBed.inject(Router), 'url', 'get').mockReturnValue('/peta?q=truk#area');
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('.map-shell')).not.toBeNull();
+    expect(root.querySelector('.footer-placeholder')).toBeNull();
+    expect(root.querySelector('app-site-footer')).toBeNull();
   });
 
   it('renders the marketplace header for a buyer session', () => {
     const fixture = TestBed.createComponent(App);
     const session = TestBed.inject(SessionService);
 
-    session.useDemo('BUYER');
+    signIn(session, 'BUYER');
     fixture.detectChanges();
 
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.buyer-shell')).toBeTruthy();
     expect(compiled.querySelector('.marketplace-header')).toBeTruthy();
     expect(compiled.querySelector('.sidebar')).toBeFalsy();
-    expect(compiled.querySelector('.marketplace-nav')?.textContent).toContain('Sewa Langsung');
-    expect(compiled.querySelector('.marketplace-nav')?.textContent).toContain('Lelang Balik');
+    expect(compiled.querySelector('.marketplace-nav')?.textContent).toContain('Sewa langsung');
+    expect(compiled.querySelector('.marketplace-nav')?.textContent).toContain('Lelang balik');
     expect(compiled.querySelector('.marketplace-nav')?.textContent).toContain('Pesanan');
     expect(compiled.querySelector('.wallet-summary')?.textContent).toContain('Saldo wallet');
     // Dark lettering on the white header; the white-lettered logo is for the dark theme.
@@ -144,7 +203,7 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const session = TestBed.inject(SessionService);
 
-    session.useDemo('VENDOR');
+    signIn(session, 'VENDOR');
     fixture.detectChanges();
 
     const compiled = fixture.nativeElement as HTMLElement;
@@ -152,8 +211,8 @@ describe('App', () => {
     expect(compiled.querySelector('.seller-shell')).toBeTruthy();
     expect(compiled.querySelector('.system-status')).toBeNull();
     expect(navigation).toContain('Ringkasan');
-    expect(navigation).toContain('Listing & Jadwal');
-    expect(navigation).toContain('Permintaan Buyer');
+    expect(navigation).toContain('Produk & Jadwal');
+    expect(navigation).toContain('Kebutuhan Buyer');
     expect(navigation).toContain('Pesanan Masuk');
     expect(navigation).not.toContain('Jelajahi Sewa');
     expect(navigation).not.toContain('Operasional');
@@ -164,7 +223,7 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const session = TestBed.inject(SessionService);
 
-    session.useDemo('ADMIN');
+    signIn(session, 'ADMIN');
     fixture.detectChanges();
 
     const compiled = fixture.nativeElement as HTMLElement;
@@ -175,9 +234,9 @@ describe('App', () => {
     expect(navigation).toContain('Operasional');
     expect(navigation).toContain('Konfigurasi');
     expect(navigation).toContain('Verifikasi Akun');
-    expect(navigation).toContain('Review Listing');
+    expect(navigation).toContain('Periksa produk');
     expect(navigation).not.toContain('Jelajahi Sewa');
-    expect(navigation).not.toContain('Listing & Jadwal');
+    expect(navigation).not.toContain('Produk & Jadwal');
     expect(compiled.querySelector('[aria-label="Keluar"]')).toBeTruthy();
   });
 

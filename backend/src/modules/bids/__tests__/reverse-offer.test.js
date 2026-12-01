@@ -3,6 +3,57 @@ const { buildOfferSnapshot, resolveOfferSchedule } = require('../reverse-offer')
 const body = { auctionId: '44444444-4444-4444-8444-444444444444', amount: 500 };
 
 describe('Reverse proposal contract', () => {
+  it('shows SINGLE_SELECT deviations instead of accepting substring matches', () => {
+    const requestedAttributeValues = [
+      {
+        categoryAttributeId: 'truck',
+        value: 'CDD',
+        categoryAttribute: {
+          label: 'Jenis',
+          attributeType: { valueType: 'SINGLE_SELECT' }
+        }
+      }
+    ];
+    const snapshot = buildOfferSnapshot(
+      { name: 'Truk', attributeValues: [{ categoryAttributeId: 'truck', value: 'CDD_LONG' }] },
+      { requestedAttributeValues }
+    );
+    expect(snapshot.attributes[0].needsReview).toBe(true);
+    expect(
+      buildOfferSnapshot(
+        { name: 'Truk', attributeValues: [{ categoryAttributeId: 'truck', value: 'cdd' }] },
+        { requestedAttributeValues }
+      ).attributes[0].needsReview
+    ).toBe(false);
+  });
+  it('does not flag an explicit no-preference requirement but preserves the actual offered specification', () => {
+    const request = {
+      requestedAttributeValues: [
+        {
+          categoryAttributeId: 'brand',
+          value: { preference: 'ANY' },
+          categoryAttribute: { label: 'Merek', attributeType: { valueType: 'TEXT' } }
+        }
+      ]
+    };
+    const snapshot = buildOfferSnapshot(
+      { name: 'Truk', attributeValues: [{ categoryAttributeId: 'brand', value: 'Hino' }] },
+      request
+    );
+    expect(snapshot.attributes[0]).toEqual(
+      expect.objectContaining({ requested: { preference: 'ANY' }, offered: 'Hino', needsReview: false })
+    );
+    expect(buildOfferSnapshot({ name: 'Truk', attributeValues: [] }, request).attributes[0].needsReview).toBe(
+      false
+    );
+    request.requestedAttributeValues[0].value = 'Bebas';
+    expect(
+      buildOfferSnapshot(
+        { name: 'Truk', attributeValues: [{ categoryAttributeId: 'brand', value: 'Hino' }] },
+        request
+      ).attributes[0].needsReview
+    ).toBe(true);
+  });
   it('rejects expired default dates, not only explicit alternatives', () => {
     expect(() =>
       resolveOfferSchedule(

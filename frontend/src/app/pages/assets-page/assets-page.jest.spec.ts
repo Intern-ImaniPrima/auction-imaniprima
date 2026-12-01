@@ -1,13 +1,16 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { of, Subject, throwError } from 'rxjs';
 
 import type { Asset, Availability, Category } from '../../core/models';
 import { toDatetimeLocalValue } from '../../core/rental-booking';
 import { SellerApiService } from '../../core/seller-api.service';
+import { clearFormDraft, saveFormDraft } from '../../core/form-draft';
 import { ReverseBidDraftService } from '../../core/reverse-bid-draft.service';
+import { UnsavedChangesService } from '../../core/unsaved-changes.service';
 import { AssetsPage } from './assets-page';
+import { ToastService } from '../../shared/feedback/toast.service';
 
 const CATEGORY: Category = {
   id: 'category-hourly',
@@ -50,8 +53,19 @@ function pageResult<T>(items: T[]) {
   };
 }
 
-async function render() {
+async function render(inventoryMode = false) {
   const api = {
+    getBookingPolicy: jest.fn<SellerApiService['getBookingPolicy']>().mockReturnValue(
+      of({
+        userId: 'seller-test',
+        verificationStatus: 'VERIFIED',
+        sellerKybRequired: true,
+        buyerKycRequired: false,
+        buyerKycThresholdAmount: null,
+        listingApprovalRequired: true,
+        defaultCurrency: 'IDR',
+      }),
+    ),
     listMyListings: jest.fn<SellerApiService['listMyListings']>(),
     listCategories: jest.fn<SellerApiService['listCategories']>(),
     listAvailabilities: jest.fn<SellerApiService['listAvailabilities']>(),
@@ -70,7 +84,18 @@ async function render() {
     providers: [
       provideRouter([]),
       { provide: SellerApiService, useValue: api },
-      { provide: ReverseBidDraftService, useValue: { read: () => null } },
+      {
+        provide: ActivatedRoute,
+        useValue: {
+          snapshot: {
+            queryParamMap: convertToParamMap(inventoryMode ? { bidFor: 'auction' } : {}),
+          },
+        },
+      },
+      {
+        provide: ReverseBidDraftService,
+        useValue: { read: () => (inventoryMode ? { categoryId: CATEGORY.id } : null) },
+      },
     ],
   }).compileComponents();
 
@@ -80,11 +105,39 @@ async function render() {
 }
 
 describe('AssetsPage availability planner', () => {
+  it('does not treat a category filled by the bid workflow as an unsaved user edit', async () => {
+    const { fixture } = await render(true);
+    const component = fixture.componentInstance;
+    expect(component.selectedCategoryId()).toBe(CATEGORY.id);
+    expect(component.canLeave()).toBe(true);
+    component.listingForm.controls.name.setValue('Aset baru');
+    const pending = component.canLeave();
+    TestBed.inject(UnsavedChangesService).answer(false);
+    expect(await pending).toBe(false);
+  });
+  it('protects unfinished produk input and allows leaving only after explicit confirmation', async () => {
+    const { fixture } = await render();
+    const component = fixture.componentInstance;
+    component.openListingForm();
+    expect(component.canLeave()).toBe(true);
+    component.listingForm.controls.name.setValue('Truk distribusi Jakarta');
+    const pending = component.canLeave();
+    expect(TestBed.inject(UnsavedChangesService).requested()).toBe(true);
+    TestBed.inject(UnsavedChangesService).answer(false);
+    expect(await pending).toBe(false);
+    expect(component.listingForm.controls.name.value).toBe('Truk distribusi Jakarta');
+    const unload = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
+    component.protectUnsavedInput(unload);
+    expect(unload.defaultPrevented).toBe(true);
+    const accepted = component.canLeave();
+    TestBed.inject(UnsavedChangesService).answer(true);
+    expect(await accepted).toBe(true);
+  });
   afterEach(() => {
     TestBed.resetTestingModule();
   });
 
-  it('falls back to a listing icon when its thumbnail fails to load', async () => {
+  it('falls back to a produk icon when its thumbnail fails to load', async () => {
     const { fixture } = await render();
     const asset = { ...ASSET, metadata: { imageUrl: '/images/marketplace/courier-service.jpg' } };
     const component = fixture.componentInstance;
@@ -173,10 +226,12 @@ describe('AssetsPage availability planner', () => {
       notes: 'Slot produksi pagi.',
     });
     expect(component.showScheduleCreator()).toBe(false);
-    expect(component.notice()).toBe('Jadwal baru berhasil ditambahkan.');
+    expect(TestBed.inject(ToastService).toasts().at(-1)?.message).toBe(
+      'Jadwal baru berhasil ditambahkan.',
+    );
   });
 
-  it('guides a seller through the listing creator before saving the draft', async () => {
+  it('guides a seller through the produk creator before saving the draft', async () => {
     const { fixture, api } = await render();
     const component = fixture.componentInstance;
     component.openListingForm();
@@ -203,7 +258,7 @@ describe('AssetsPage availability planner', () => {
     component.nextListingCreatorStep();
     fixture.detectChanges();
     expect(component.listingCreatorStep()).toBe(4);
-    expect(fixture.nativeElement.textContent).toContain('Tinjau draft sebelum disimpan');
+    expect(fixture.nativeElement.textContent).toContain('Periksa draf sebelum disimpan');
 
     component.createListing();
     fixture.detectChanges();
@@ -222,8 +277,8 @@ describe('AssetsPage availability planner', () => {
       }),
     );
     expect(component.createdListing()?.id).toBe('asset-draft');
-    expect(fixture.nativeElement.textContent).toContain('Draft berhasil dibuat');
-    expect(fixture.nativeElement.textContent).toContain('Lengkapi listing');
+    expect(fixture.nativeElement.textContent).toContain('Draf berhasil dibuat');
+    expect(fixture.nativeElement.textContent).toContain('Lengkapi produk');
     const navigate = jest
       .spyOn(TestBed.inject(Router), 'navigate')
       .mockReset()
@@ -234,11 +289,11 @@ describe('AssetsPage availability planner', () => {
     });
   });
 
-  it('keeps an API failure visible inside the listing creator', async () => {
+  it('keeps an API failure visible inside the produk creator', async () => {
     const { fixture, api } = await render();
     const component = fixture.componentInstance;
     api.createListing.mockReturnValue(
-      throwError(() => ({ error: { message: 'Draft listing gagal disimpan.' } })),
+      throwError(() => ({ error: { message: 'Draf produk gagal disimpan.' } })),
     );
     component.openListingForm();
     component.selectCategory(CATEGORY.id);
@@ -251,12 +306,12 @@ describe('AssetsPage availability planner', () => {
     fixture.detectChanges();
 
     expect(component.showListingCreator()).toBe(true);
-    expect(fixture.nativeElement.querySelector('.modal-feedback')?.textContent).toContain(
-      'Draft listing gagal disimpan.',
-    );
+    expect(
+      fixture.nativeElement.querySelector('dialog app-feedback [role=alert]')?.textContent,
+    ).toContain('Draf produk gagal disimpan.');
   });
 
-  it('rejects more than ten seller terms before creating a listing', async () => {
+  it('rejects more than ten seller terms before creating a produk', async () => {
     const { fixture, api } = await render();
     const component = fixture.componentInstance;
     component.openListingForm();
@@ -271,5 +326,92 @@ describe('AssetsPage availability planner', () => {
 
     expect(component.listingForm.controls.termsText.hasError('listingTermsLimit')).toBe(true);
     expect(api.createListing).not.toHaveBeenCalled();
+  });
+
+  it('forces trackingMode to NONE when category has tracking disabled even in MOVING mode', async () => {
+    const { fixture, api } = await render();
+    const component = fixture.componentInstance;
+    component.openListingForm();
+    component.selectCategory(CATEGORY.id);
+    component.setLocationMode('MOVING');
+    component.trackingMode.set('SIMULATED');
+    component.listingForm.patchValue({
+      name: 'Studio Podcast Jakarta',
+      baseLocation: 'Jakarta Selatan',
+      defaultPriceAmount: 250000,
+    });
+
+    component.createListing();
+    expect(api.createListing).toHaveBeenCalledWith(
+      expect.objectContaining({
+        locationMode: 'MOVING',
+        trackingMode: 'NONE',
+      }),
+    );
+
+    component.setLocationMode('FIXED');
+    expect(component.trackingMode()).toBe('NONE');
+  });
+
+  it('does not overwrite saved draft when openListingForm is called before bookingPolicy resolves', async () => {
+    const policy$ = new Subject<{
+      userId: string;
+      verificationStatus: string;
+      sellerKybRequired: boolean;
+      buyerKycRequired: boolean;
+      buyerKycThresholdAmount: null;
+      listingApprovalRequired: boolean;
+      defaultCurrency: string;
+    }>();
+    saveFormDraft('imani.listing-draft.seller-delayed.catalog', {
+      form: {
+        name: 'Kamera Sony FX3',
+        categoryId: CATEGORY.id,
+        baseLocation: 'Bandung',
+      },
+    });
+
+    const api = {
+      getBookingPolicy: jest.fn().mockReturnValue(policy$.asObservable()),
+      listMyListings: jest.fn().mockReturnValue(of(pageResult([ASSET]))),
+      listCategories: jest.fn().mockReturnValue(of(pageResult([CATEGORY]))),
+      listAvailabilities: jest.fn().mockReturnValue(of(pageResult([EXISTING_SLOT]))),
+      createListing: jest.fn(),
+      createAvailability: jest.fn(),
+    };
+    await TestBed.configureTestingModule({
+      imports: [AssetsPage],
+      providers: [
+        provideRouter([]),
+        { provide: SellerApiService, useValue: api },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({}) } },
+        },
+        { provide: ReverseBidDraftService, useValue: { read: () => null } },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(AssetsPage);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+
+    component.openListingForm();
+    fixture.detectChanges();
+    expect(component.listingForm.controls.name.value).toBe('');
+
+    policy$.next({
+      userId: 'seller-delayed',
+      verificationStatus: 'VERIFIED',
+      sellerKybRequired: true,
+      buyerKycRequired: false,
+      buyerKycThresholdAmount: null,
+      listingApprovalRequired: true,
+      defaultCurrency: 'IDR',
+    });
+    fixture.detectChanges();
+
+    expect(component.listingForm.controls.name.value).toBe('Kamera Sony FX3');
+    clearFormDraft('imani.listing-draft.seller-delayed.catalog');
   });
 });

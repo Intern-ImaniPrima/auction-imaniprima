@@ -1,5 +1,5 @@
 <div class="verification-page">
-  <header class="verification-header">
+  <header class="verification-header page-heading-surface">
     <div>
       <h1>Verifikasi {{ verificationKind() }}</h1>
       <p>{{ accountTypeLabel() }} · {{ session.user().email }}</p>
@@ -73,7 +73,14 @@
         <div><strong>Peninjauan</strong><small>Pemeriksaan Admin</small></div>
       </li>
       <li [class.active]="progressStep() >= 3" [class.current]="progressStep() === 3">
-        <span>3</span>
+        <span>
+          <!-- A verified account has finished every step, the last one included. -->
+          @if (effectiveStatus() === 'VERIFIED') {
+            <svg iconCheck size="16"></svg>
+          } @else {
+            3
+          }
+        </span>
         <div><strong>Selesai</strong><small>Status akun aktif</small></div>
       </li>
     </ol>
@@ -87,7 +94,9 @@
             {{ effectiveStatus() === 'REJECTED' ? 'Pengajuan ulang' : 'Pengajuan baru' }}
           </p>
           <h2>Dokumen {{ verificationKind() }}</h2>
-          <p>PDF, JPG, atau PNG dengan ukuran maksimal 5 MB.</p>
+          <p>
+            PDF, JPG, atau PNG dengan ukuran maksimal {{ uploadPolicy.sizeLabel('verification') }}.
+          </p>
         </div>
       </div>
 
@@ -188,7 +197,7 @@
               <svg iconShieldCheck size="17"></svg>
               Dokumen hanya dapat diakses pemilik akun dan Admin.
             </span>
-            <button type="submit" class="primary-action" [disabled]="submitting()">
+            <button type="submit" class="primary-action" appButton [disabled]="submitting()">
               <svg iconSendPlane size="17"></svg>
               {{ submitting() ? 'Mengirim...' : 'Kirim pengajuan' }}
             </button>
@@ -259,7 +268,7 @@
                 <span><svg iconFileText size="20"></svg></span>
                 <div>
                   <strong>{{ documentTypeLabel(request.documentType) }}</strong>
-                  <small>{{ request.createdAt | date: 'dd MMMM yyyy, HH:mm' }}</small>
+                  <small>{{ request.createdAt | date: 'd MMM y, HH.mm' }}</small>
                 </div>
               </div>
               <span class="request-status">{{ requestStatusLabel(request.status) }}</span>
@@ -306,7 +315,7 @@
             <footer>
               <span>
                 @if (request.reviewedAt) {
-                  Ditinjau {{ request.reviewedAt | date: 'dd MMM yyyy, HH:mm' }}
+                  Ditinjau {{ request.reviewedAt | date: 'd MMM y, HH.mm' }}
                 } @else {
                   Menunggu peninjauan Admin
                 }

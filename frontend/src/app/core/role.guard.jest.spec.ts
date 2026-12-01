@@ -11,7 +11,12 @@ import {
 import { Observable, Subject, firstValueFrom, of } from 'rxjs';
 import { User } from './models';
 import { SessionService } from './session.service';
-import { activeSessionGuard, guestOnlyGuard, roleGuard } from './role.guard';
+import {
+  activeSessionGuard,
+  guestOnlyGuard,
+  publicMarketplaceGuard,
+  roleGuard,
+} from './role.guard';
 
 describe('Route guards after browser session restoration', () => {
   const user = signal<User>({
@@ -88,6 +93,25 @@ describe('Route guards after browser session restoration', () => {
   it('redirects restored guests away from login into their workspace', async () => {
     user.update((value) => ({ ...value, roles: ['VENDOR'] }));
     expect(String(await firstValueFrom(run(guestOnlyGuard)))).toBe('/assets');
+  });
+  it('allows public map/home for guests without granting any protected workspace', async () => {
+    active = false;
+    restore.mockReturnValue(of(false));
+    expect(await firstValueFrom(run(publicMarketplaceGuard))).toBe(true);
+    expect(String(await firstValueFrom(run(roleGuard, { roles: ['BUYER'] })))).toBe('/auth');
+  });
+  it('does not bypass mandatory MFA enrollment through a public marketplace route', async () => {
+    user.update((value) => ({ ...value, roles: ['ADMIN'], mfaEnrollmentRequired: true }));
+    expect(String(await firstValueFrom(run(publicMarketplaceGuard)))).toBe('/account/security');
+  });
+  it('allows guest discovery with Buyer route metadata but preserves signed-in role boundaries', async () => {
+    active = false;
+    expect(await firstValueFrom(run(publicMarketplaceGuard, { roles: ['BUYER'] }))).toBe(true);
+    active = true;
+    user.update((value) => ({ ...value, roles: ['VENDOR'] }));
+    expect(String(await firstValueFrom(run(publicMarketplaceGuard, { roles: ['BUYER'] })))).toBe(
+      '/access-denied',
+    );
   });
   it('enforces MFA enrollment but keeps the enrollment page accessible', async () => {
     user.update((value) => ({ ...value, roles: ['ADMIN'], mfaEnrollmentRequired: true }));

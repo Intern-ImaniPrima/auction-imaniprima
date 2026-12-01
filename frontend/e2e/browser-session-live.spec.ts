@@ -19,7 +19,7 @@ test('HttpOnly sessions survive reload, rotate safely and logout across tabs', a
   await page.getByRole('button', { name: 'Masuk', exact: true }).click();
   const login = (await (await loginResponse).json()).data;
   expect(login.tokens.refreshToken).toBeUndefined();
-  await expect(page).toHaveURL(/\/beranda$/);
+  await expect(page).toHaveURL(/\/peta$/);
   const cookie = (await context.cookies()).find((item) => item.name === 'auction_refresh_session')!;
   expect(cookie.httpOnly).toBe(true);
   expect(cookie.sameSite).toBe('Strict');
@@ -34,7 +34,7 @@ test('HttpOnly sessions survive reload, rotate safely and logout across tabs', a
     ]),
   ).toEqual([null, null]);
   await page.reload();
-  await expect(page).toHaveURL(/\/beranda$/);
+  await expect(page).toHaveURL(/\/peta$/);
   await expectSessionActions(page);
   expect((await context.cookies()).find((item) => item.name === cookie.name)!.value).toBe(
     cookie.value,

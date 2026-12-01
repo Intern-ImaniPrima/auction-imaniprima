@@ -1,3 +1,4 @@
+import { ButtonDirective } from '../button/button.directive';
 import { DatePipe } from '@angular/common';
 import {
   Component,
@@ -28,7 +29,7 @@ type Answer = 'accept' | 'reject' | 'withdraw';
 // or rejects. Until then the order keeps its schedule; the rate frozen at booking prices the new one.
 @Component({
   selector: 'app-rental-change-panel',
-  imports: [DatePipe, FormsModule, DateTimeField, MoneyPipe, AppIcon],
+  imports: [DatePipe, FormsModule, DateTimeField, MoneyPipe, AppIcon, ButtonDirective],
   templateUrl: './rental-change-panel.html',
   styleUrl: './rental-change-panel.scss',
 })
@@ -51,6 +52,7 @@ export class RentalChangePanel {
   readonly formOpen = signal(false);
   readonly startAt = signal('');
   readonly endAt = signal('');
+  private readonly nowMs = signal(Date.now());
   note = '';
   responseNote = '';
 
@@ -64,10 +66,13 @@ export class RentalChangePanel {
     return (
       rental.status === 'CONFIRMED' &&
       Boolean(rental.bookingStartAt) &&
-      Date.parse(rental.bookingStartAt!) > Date.now()
+      Date.parse(rental.bookingStartAt!) > this.nowMs()
     );
   });
-  readonly minStart = computed(() => nextWibMinute());
+  readonly minStart = computed(() => {
+    this.nowMs();
+    return nextWibMinute();
+  });
   readonly unitLabel = computed(() => rentalDurationUnitLabel(this.rental().durationUnit));
   readonly estimate = computed(() => {
     const rental = this.rental();
@@ -83,6 +88,7 @@ export class RentalChangePanel {
   });
 
   constructor() {
+    const timer = setInterval(() => this.nowMs.set(Date.now()), 30_000);
     effect(() => {
       const rental = this.rental();
       const key = `${rental.id}:${this.viewerId()}`;
@@ -99,7 +105,10 @@ export class RentalChangePanel {
         this.load(rental.id);
       });
     });
-    this.destroyRef.onDestroy(() => this.loadSubscription?.unsubscribe());
+    this.destroyRef.onDestroy(() => {
+      clearInterval(timer);
+      this.loadSubscription?.unsubscribe();
+    });
   }
 
   readonly abs = Math.abs;

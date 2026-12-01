@@ -4,6 +4,29 @@ const app = require('../../../app');
 const { API_ENDPOINTS, CONTRACT_VERSION } = require('../../../contracts/api-contract');
 
 describe('API metadata routes', () => {
+  it('publishes only upload limits, using the same values as backend validators', async () => {
+    const env = require('../../../config/env');
+    const response = await request(app).get('/api/v1/meta/upload-policy');
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({
+      verification: { maxSizeBytes: env.verificationMaxUploadSizeBytes },
+      evidence: {
+        maxSizeBytes: env.fulfillmentEvidenceMaxUploadSizeBytes,
+        maxFiles: env.fulfillmentEvidenceMaxFiles
+      },
+      listing: { maxSizeBytes: env.listingMediaMaxUploadSizeBytes, maxFiles: env.listingMediaMaxFiles }
+    });
+  });
+  it('requires authentication for the account booking policy', async () => {
+    expect((await request(app).get('/api/v1/meta/booking-policy')).status).toBe(401);
+  });
+  it('exposes non-secret map configuration but protects paid search and reverse endpoints', async () => {
+    const config = await request(app).get('/api/v1/meta/maps/config');
+    expect(config.status).toBe(200);
+    expect(config.body.data).toEqual({ provider: 'osm', browserKey: null, searchEnabled: false });
+    expect((await request(app).get('/api/v1/meta/maps/search?query=Jakarta')).status).toBe(401);
+    expect((await request(app).get('/api/v1/meta/maps/reverse?latitude=-6&longitude=106')).status).toBe(401);
+  });
   it('serves region options and rejects malformed parent parameters', async () => {
     const fetchSpy = jest
       .spyOn(global, 'fetch')
@@ -18,6 +41,12 @@ describe('API metadata routes', () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it('mounts region rate limiting middleware on /regions/:level', () => {
+    const metaRoutes = require('../meta.routes');
+    const regionLayer = metaRoutes.stack.find((layer) => layer.route?.path === '/regions/:level');
+    expect(regionLayer.route.stack.length).toBeGreaterThanOrEqual(2);
   });
   it('returns product capabilities and contract links publicly', async () => {
     const response = await request(app).get('/api/v1/meta');

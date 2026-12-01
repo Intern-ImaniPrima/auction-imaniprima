@@ -1,5 +1,5 @@
 <section class="marketplace-config-page" [class.load-failed]="loadFailed()">
-  <header class="workspace-header">
+  <header class="workspace-header page-heading-surface">
     <div>
       <h1>Konfigurasi marketplace</h1>
     </div>
@@ -19,7 +19,7 @@
     </div>
   }
 
-  <nav class="workspace-tabs" aria-label="Bagian konfigurasi" role="tablist">
+  <nav class="workspace-tabs underline-tabs" aria-label="Bagian konfigurasi" role="tablist">
     <button
       type="button"
       role="tab"
@@ -28,7 +28,7 @@
       (click)="setSection('POLICIES')"
     >
       <svg iconShieldCheck size="19"></svg>
-      <span>Kebijakan</span>
+      Kebijakan
     </button>
     <button
       type="button"
@@ -38,7 +38,7 @@
       (click)="setSection('CATEGORIES')"
     >
       <svg iconPriceTag3 size="19"></svg>
-      <span>Kategori & atribut</span>
+      Kategori & atribut
     </button>
     <button
       type="button"
@@ -48,7 +48,7 @@
       (click)="setSection('ATTRIBUTE_TYPES')"
     >
       <svg iconFilter3 size="19"></svg>
-      <span>Pustaka tipe</span>
+      Jenis atribut
     </button>
   </nav>
 
@@ -62,7 +62,7 @@
         <span class="failure-icon"><svg iconAlert size="24"></svg></span>
         <h2>Konfigurasi belum dapat dimuat</h2>
         <p>{{ error() }}</p>
-        <button type="button" class="secondary-button" (click)="load()">
+        <button type="button" class="secondary-button" appButton="secondary" (click)="load()">
           <svg iconRefresh size="18"></svg>
           Coba lagi
         </button>
@@ -150,7 +150,7 @@
             <svg iconShieldCheck size="21"></svg>
             <div>
               <h3>Persetujuan dan verifikasi</h3>
-              <p>Gerbang kelayakan sebelum pengguna atau listing bertransaksi.</p>
+              <p>Gerbang kelayakan sebelum pengguna atau produk bertransaksi.</p>
             </div>
           </div>
 
@@ -158,8 +158,8 @@
             <div class="toggle-list">
               <label class="toggle-row">
                 <span>
-                  <strong>Persetujuan listing oleh Admin</strong>
-                  <small>Listing seller masuk antrean review sebelum tampil di marketplace.</small>
+                  <strong>Persetujuan produk oleh Admin</strong>
+                  <small>Produk seller masuk antrean review sebelum tampil di marketplace.</small>
                 </span>
                 <input
                   type="checkbox"
@@ -172,7 +172,7 @@
               <label class="toggle-row">
                 <span>
                   <strong>KYB wajib untuk seller</strong>
-                  <small>Seller harus terverifikasi sebelum mengelola listing dan supply.</small>
+                  <small>Seller harus terverifikasi sebelum mengelola produk dan supply.</small>
                 </span>
                 <input
                   type="checkbox"
@@ -231,6 +231,7 @@
         <footer class="policy-actions">
           <button
             class="secondary-button"
+            appButton="secondary"
             type="button"
             [disabled]="!configDirty() || !!actionBusy()"
             (click)="resetConfigDraft()"
@@ -240,6 +241,7 @@
           </button>
           <button
             class="primary-button"
+            appButton
             type="button"
             [disabled]="!configDirty() || !!actionBusy()"
             (click)="saveConfig()"
@@ -256,7 +258,7 @@
         <div>
           <h2 id="category-heading">Kategori & atribut</h2>
         </div>
-        <button class="primary-button" type="button" (click)="openCreateCategory()">
+        <button class="primary-button" appButton type="button" (click)="openCreateCategory()">
           <svg iconAdd size="18"></svg>
           Kategori baru
         </button>
@@ -268,7 +270,7 @@
           <p>
             <strong>{{ activeCategoryCount() }}</strong> kategori marketplace
           </p>
-          <small>Dapat digunakan seller untuk membuat listing baru.</small>
+          <small>Dapat digunakan seller untuk membuat produk baru.</small>
         </div>
         <dl>
           <div>
@@ -423,6 +425,7 @@
                 </div>
                 <button
                   class="secondary-button"
+                  appButton="secondary"
                   type="button"
                   [disabled]="category.status === 'ARCHIVED'"
                   (click)="openCreateAttribute()"
@@ -454,7 +457,11 @@
                             }}
                           </span>
                         </div>
-                        <small>{{ attribute.attributeType?.code || 'Tanpa kode tipe' }}</small>
+                        <small>{{
+                          attribute.attributeType
+                            ? attributeTypeName(attribute.attributeType)
+                            : 'Tanpa tipe'
+                        }}</small>
                         @if (attributeOptions(attribute).length) {
                           <div class="option-list">
                             @for (option of attributeOptions(attribute); track option) {
@@ -528,7 +535,7 @@
     <section class="type-library" aria-labelledby="type-heading">
       <div class="section-heading">
         <div>
-          <h2 id="type-heading">Pustaka tipe atribut</h2>
+          <h2 id="type-heading">Jenis atribut</h2>
         </div>
         <span class="library-count">{{ attributeTypes().length }} tipe aktif</span>
       </div>
@@ -566,7 +573,10 @@
 
 @if (categoryEditorMode(); as editorMode) {
   <div class="dialog-backdrop">
-    <section
+    <dialog
+      appModal
+      (modalDismiss)="closeCategoryEditor()"
+      [modalBusy]="actionBusy() !== null"
       class="dialog"
       role="dialog"
       aria-modal="true"
@@ -581,7 +591,12 @@
             {{ editorMode === 'CREATE' ? 'Tambahkan kategori marketplace' : categoryDraft().name }}
           </h2>
         </div>
-        <button type="button" aria-label="Tutup form kategori" (click)="closeCategoryEditor()">
+        <button
+          type="button"
+          aria-label="Tutup form kategori"
+          [disabled]="actionBusy() !== null"
+          (click)="closeCategoryEditor()"
+        >
           <svg iconClose size="20"></svg>
         </button>
       </header>
@@ -626,13 +641,10 @@
             [value]="categoryDraft().durationUnit"
             (change)="updateCategoryDraft('durationUnit', $event)"
           >
-            <option value="minute">Menit</option>
             <option value="hour">Jam</option>
             <option value="day">Hari</option>
             <option value="night">Malam</option>
             <option value="week">Minggu</option>
-            <option value="month">Bulan</option>
-            <option value="service">Layanan</option>
           </select>
         </label>
 
@@ -640,7 +652,7 @@
           <span>
             <strong>Unit dapat dilacak (simulasi)</strong>
             <small
-              >Seller boleh memasang unit pelacakan pada listing kategori ini, misalnya armada atau
+              >Seller boleh memasang unit pelacakan pada produk kategori ini, misalnya armada atau
               alat yang berpindah tempat. Posisi tetap simulasi, bukan GPS.</small
             >
           </span>
@@ -658,11 +670,18 @@
       </div>
 
       <footer>
-        <button class="secondary-button" type="button" (click)="closeCategoryEditor()">
+        <button
+          class="secondary-button"
+          appButton="secondary"
+          type="button"
+          [disabled]="actionBusy() !== null"
+          (click)="closeCategoryEditor()"
+        >
           Batal
         </button>
         <button
           class="primary-button"
+          appButton
           type="button"
           [disabled]="!!actionBusy()"
           (click)="saveCategory()"
@@ -671,13 +690,16 @@
           {{ actionBusy() === 'category' ? 'Menyimpan...' : 'Simpan kategori' }}
         </button>
       </footer>
-    </section>
+    </dialog>
   </div>
 }
 
 @if (attributeEditorOpen()) {
   <div class="dialog-backdrop">
-    <section
+    <dialog
+      appModal
+      (modalDismiss)="closeAttributeEditor()"
+      [modalBusy]="actionBusy() !== null"
       class="dialog wide"
       role="dialog"
       aria-modal="true"
@@ -690,7 +712,12 @@
             {{ editingAttribute()?.label || selectedCategory().name }}
           </h2>
         </div>
-        <button type="button" aria-label="Tutup form atribut" (click)="closeAttributeEditor()">
+        <button
+          type="button"
+          aria-label="Tutup form atribut"
+          [disabled]="actionBusy() !== null"
+          (click)="closeAttributeEditor()"
+        >
           <svg iconClose size="20"></svg>
         </button>
       </header>
@@ -706,7 +733,7 @@
             >
               @for (type of attributeTypes(); track type.id) {
                 <option [value]="type.id" [selected]="type.id === attributeDraft().attributeTypeId">
-                  {{ type.name }} · {{ valueTypeLabel(type.valueType) }}
+                  {{ attributeTypeName(type) }} · {{ valueTypeLabel(type.valueType) }}
                 </option>
               }
             </select>
@@ -733,7 +760,7 @@
             />
             <span>
               <strong>Wajib diisi</strong>
-              <small>Seller tidak dapat mengirim listing tanpa nilai atribut.</small>
+              <small>Seller tidak dapat mengirim produk tanpa nilai atribut.</small>
             </span>
           </label>
 
@@ -751,7 +778,7 @@
         </div>
 
         <label class="text-field narrow-field">
-          <span>Urutan tampil</span>
+          <span>Urutan tampilan</span>
           <input
             type="number"
             min="0"
@@ -826,11 +853,18 @@
       </div>
 
       <footer>
-        <button class="secondary-button" type="button" (click)="closeAttributeEditor()">
+        <button
+          class="secondary-button"
+          appButton="secondary"
+          type="button"
+          [disabled]="actionBusy() !== null"
+          (click)="closeAttributeEditor()"
+        >
           Batal
         </button>
         <button
           class="primary-button"
+          appButton
           type="button"
           [disabled]="!!actionBusy()"
           (click)="saveAttribute()"
@@ -839,13 +873,16 @@
           {{ actionBusy() === 'attribute' ? 'Menyimpan...' : 'Simpan atribut' }}
         </button>
       </footer>
-    </section>
+    </dialog>
   </div>
 }
 
 @if (pendingCategoryStatus(); as targetStatus) {
   <div class="dialog-backdrop">
-    <section
+    <dialog
+      appModal
+      (modalDismiss)="cancelCategoryStatus()"
+      [modalBusy]="actionBusy() !== null"
       class="dialog confirmation-dialog"
       role="alertdialog"
       aria-modal="true"
@@ -863,18 +900,25 @@
       </h2>
       <p>
         @if (targetStatus === 'ARCHIVED') {
-          Kategori {{ selectedCategory().name }} tidak lagi tersedia untuk listing baru. Data lama
+          Kategori {{ selectedCategory().name }} tidak lagi tersedia untuk produk baru. Data lama
           tetap tersimpan.
         } @else {
           Kategori {{ selectedCategory().name }} akan kembali tersedia bagi seller dan buyer.
         }
       </p>
       <footer>
-        <button class="secondary-button" type="button" (click)="cancelCategoryStatus()">
+        <button
+          class="secondary-button"
+          appButton="secondary"
+          type="button"
+          [disabled]="actionBusy() !== null"
+          (click)="cancelCategoryStatus()"
+        >
           Batal
         </button>
         <button
           class="primary-button"
+          appButton
           [class.warning-button]="targetStatus === 'ARCHIVED'"
           type="button"
           [disabled]="!!actionBusy()"
@@ -883,14 +927,17 @@
           {{ targetStatus === 'ARCHIVED' ? 'Konfirmasi arsipkan' : 'Konfirmasi aktifkan' }}
         </button>
       </footer>
-    </section>
+    </dialog>
   </div>
 }
 
 @if (pendingStatusAttribute(); as attribute) {
   @if (pendingAttributeStatus(); as pendingStatus) {
     <div class="dialog-backdrop">
-      <section
+      <dialog
+        appModal
+        (modalDismiss)="cancelAttributeStatus()"
+        [modalBusy]="actionBusy() !== null"
         class="dialog confirmation-dialog"
         role="alertdialog"
         aria-modal="true"
@@ -912,18 +959,25 @@
         </h2>
         <p>
           @if (pendingStatus.targetActive) {
-            Atribut akan kembali tersedia untuk listing, job request, dan filter baru.
+            Atribut akan kembali tersedia untuk produk, job request, dan filter baru.
           } @else {
-            Atribut tidak lagi tersedia untuk input baru. Data pada listing dan job request lama
+            Atribut tidak lagi tersedia untuk input baru. Data pada produk dan job request lama
             tetap tersimpan.
           }
         </p>
         <footer>
-          <button class="secondary-button" type="button" (click)="cancelAttributeStatus()">
+          <button
+            class="secondary-button"
+            appButton="secondary"
+            type="button"
+            [disabled]="actionBusy() !== null"
+            (click)="cancelAttributeStatus()"
+          >
             Batal
           </button>
           <button
             class="primary-button"
+            appButton
             [class.warning-button]="!pendingStatus.targetActive"
             type="button"
             [disabled]="!!actionBusy()"
@@ -938,7 +992,7 @@
             }}
           </button>
         </footer>
-      </section>
+      </dialog>
     </div>
   }
 }

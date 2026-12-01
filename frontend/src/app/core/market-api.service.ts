@@ -11,6 +11,7 @@ import {
   Bid,
   BidPriceBasis,
   BidStatus,
+  BookingPolicy,
   Category,
   OrderGroup,
   PageResult,
@@ -20,6 +21,25 @@ import {
 } from './models';
 import { ApiClientService } from './api-client.service';
 import { RegionAddress } from './region-address';
+import { collectPages, collectedPage } from './pagination';
+import { map } from 'rxjs';
+
+export interface PublicAuction {
+  id: string;
+  title: string;
+  description: string | null;
+  category: { id: string; name: string } | null;
+  status: 'OPEN';
+  startAt: string;
+  endAt: string;
+  biddingEndAt: string;
+  quantity: number;
+  maxQuantity: number | null;
+  maxBudget: number | null;
+  currency: string;
+  area: string | null;
+  images: { url: string; alt: string }[];
+}
 
 export interface CreateServiceRequestPayload {
   categoryId?: string;
@@ -28,6 +48,7 @@ export interface CreateServiceRequestPayload {
   description?: string | null;
   originLocation?: string | null;
   address?: RegionAddress;
+  destinationAddress?: RegionAddress;
   destinationLocation?: string | null;
   startAt: string;
   endAt: string;
@@ -152,6 +173,9 @@ export interface SellerBidHistoryPage extends PageResult<Bid> {
   providedIn: 'root',
 })
 export class MarketApiService {
+  getBookingPolicy(): Observable<BookingPolicy> {
+    return this.api.get<BookingPolicy>('/meta/booking-policy');
+  }
   private readonly api = inject(ApiClientService);
 
   listAuctions(
@@ -196,6 +220,19 @@ export class MarketApiService {
     return this.api.get<Auction>(`/auctions/${id}`);
   }
 
+  listPublicAuctions(
+    filters: { query?: string; categoryId?: string; page?: number } = {},
+  ): Observable<PageResult<PublicAuction>> {
+    const params = new URLSearchParams({ page: String(filters.page || 1), limit: '12' });
+    if (filters.query) params.set('q', filters.query);
+    if (filters.categoryId) params.set('categoryId', filters.categoryId);
+    return this.api.get<PageResult<PublicAuction>>(`/public/auctions?${params}`);
+  }
+
+  getPublicAuction(id: string): Observable<PublicAuction> {
+    return this.api.get<PublicAuction>(`/public/auctions/${id}`);
+  }
+
   createAuction(payload: CreateAuctionPayload): Observable<Auction> {
     return this.api.post<Auction>('/auctions', payload);
   }
@@ -216,8 +253,14 @@ export class MarketApiService {
     return this.api.patch<Auction>(`/auctions/${auctionId}/select-winner`, { bidId });
   }
 
-  listCategories(): Observable<PageResult<Category>> {
-    return this.api.get<PageResult<Category>>('/categories?includeAttributes=true&limit=100');
+  listCategories(publicView = false): Observable<PageResult<Category>> {
+    return collectPages((page) =>
+      this.api.get<PageResult<Category>>(
+        publicView
+          ? `/public/categories?limit=100&page=${page}`
+          : `/categories?includeAttributes=true&limit=100&page=${page}`,
+      ),
+    ).pipe(map(collectedPage));
   }
 
   listServiceRequests(): Observable<PageResult<ServiceRequest>> {

@@ -2,8 +2,8 @@ import { describe, expect, it } from '@jest/globals';
 
 import { areaDisplayName, areaFromLabel, listingArea, regionArea } from './listing-location';
 
-describe('listing location', () => {
-  it('places a listing at its stored regency, not its street address', () => {
+describe('produk location', () => {
+  it('places a produk at its stored regency, not its street address', () => {
     const area = listingArea({
       baseLocation: 'Senayan, Kebayoran Baru, Kota Administrasi Jakarta Selatan',
       metadata: {

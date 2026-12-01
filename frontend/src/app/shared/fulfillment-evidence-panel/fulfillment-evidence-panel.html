@@ -5,7 +5,7 @@
       <h2 id="fulfillment-evidence-heading">Bukti layanan</h2>
       <small>Dokumen hanya dapat diakses oleh pihak transaksi dan admin.</small>
     </div>
-    <span class="file-count">{{ items().length }}/5 file</span>
+    <span class="file-count">{{ items().length }}/{{ maxFiles() }} file</span>
   </header>
 
   @if (notice()) {
@@ -49,7 +49,9 @@
             <svg iconClose size="17"></svg>
           </button>
         } @else {
-          <span class="file-placeholder">PDF atau gambar, maksimal 10 MB</span>
+          <span class="file-placeholder"
+            >PDF atau gambar, maksimal {{ uploadPolicy.sizeLabel('evidence') }}</span
+          >
         }
       </div>
 
@@ -84,7 +86,7 @@
   }
 
   @if (items().length) {
-    <ul class="evidence-list" aria-label="Daftar bukti pemenuhan">
+    <ul class="evidence-list" aria-label="Daftar bukti pelaksanaan">
       @for (item of items(); track item.id) {
         <li>
           <span class="document-icon">
@@ -100,7 +102,7 @@
               <p>{{ item.note }}</p>
             }
             <small>
-              {{ fileSize(item.sizeBytes) }} · {{ item.createdAt | date: 'dd MMM y, HH:mm' }} WIB
+              {{ fileSize(item.sizeBytes) }} · {{ item.createdAt | date: 'd MMM y, HH.mm' }} WIB
               @if (item.uploader?.name) {
                 · {{ item.uploader?.name }}
               }

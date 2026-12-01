@@ -26,6 +26,17 @@ jest.mock('../../../config/prisma', () => ({
 jest.mock('../../../utils/file-storage', () => ({
   createStoredFileDownload: jest.fn(),
   deleteStoredFile: jest.fn(),
+  normalizeOriginalName: jest.fn((originalName) => {
+    const clean = Array.from(String(originalName || 'upload'))
+      .map((ch) => {
+        const code = ch.charCodeAt(0);
+        return code < 32 || code === 127 ? ' ' : ch;
+      })
+      .join('')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return (clean || 'upload').slice(0, 255);
+  }),
   saveFulfillmentEvidence: jest.fn()
 }));
 
@@ -255,5 +266,52 @@ describe('Fulfillment evidence service', () => {
 
     expect(prisma.fulfillmentEvidence.delete).not.toHaveBeenCalled();
     expect(fileStorage.deleteStoredFile).not.toHaveBeenCalled();
+  });
+
+  it('redacts admin uploader email for Buyer/Seller and strips control characters on download', async () => {
+    prisma.order.findUnique.mockResolvedValue(target());
+    prisma.fulfillmentEvidence.findMany.mockResolvedValue([
+      evidence({
+        uploaderId: adminId,
+        uploader: { id: adminId, name: 'Admin Ops', email: 'admin-secret@example.com' }
+      })
+    ]);
+
+    const buyerView = await fulfillmentEvidenceService.list(
+      PAYMENT_TARGET_TYPES.AUCTION_ORDER,
+      orderId,
+      buyerAuth
+    );
+    const adminView = await fulfillmentEvidenceService.list(
+      PAYMENT_TARGET_TYPES.AUCTION_ORDER,
+      orderId,
+      adminAuth
+    );
+
+    expect(buyerView[0].uploader).toEqual({ id: adminId, name: 'Admin Ops', email: null });
+    expect(adminView[0].uploader).toEqual({
+      id: adminId,
+      name: 'Admin Ops',
+      email: 'admin-secret@example.com'
+    });
+
+    prisma.fulfillmentEvidence.findFirst.mockResolvedValue(
+      evidence({ originalName: 'bukti\tpengiriman.pdf' })
+    );
+    fileStorage.createStoredFileDownload.mockResolvedValue({
+      mode: 'local',
+      downloadName: 'bukti pengiriman.pdf'
+    });
+
+    await fulfillmentEvidenceService.getDocument(
+      PAYMENT_TARGET_TYPES.AUCTION_ORDER,
+      orderId,
+      evidenceId,
+      buyerAuth
+    );
+    expect(fileStorage.createStoredFileDownload).toHaveBeenCalledWith(
+      'storage://fulfillment-evidence/proof.pdf',
+      expect.objectContaining({ downloadName: 'bukti pengiriman.pdf' })
+    );
   });
 });

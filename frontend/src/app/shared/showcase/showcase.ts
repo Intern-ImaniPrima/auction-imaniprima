@@ -28,10 +28,13 @@ export interface ShowcaseSide {
   imports: [RouterLink, AppIcon],
   templateUrl: './showcase.html',
   styleUrl: './showcase.scss',
+  host: { '[class.compact]': 'compact()' },
 })
 export class Showcase {
   readonly slides = input.required<ShowcaseSlide[]>();
   readonly side = input<ShowcaseSide | null>(null);
+  /** A short strip for catalogue pages, where the results are the content, not the promotion. */
+  readonly compact = input(false);
 
   readonly index = signal(0);
   readonly current = computed(() => {

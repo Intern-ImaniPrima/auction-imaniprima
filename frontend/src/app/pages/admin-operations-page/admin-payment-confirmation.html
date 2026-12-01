@@ -1,0 +1,82 @@
+@let settlement = target();
+<div class="payment-dialog-backdrop" (click)="dismissed.emit()">
+  <dialog
+    appModal
+    (modalDismiss)="dismissed.emit()"
+    [modalBusy]="busy()"
+    class="payment-confirmation-dialog"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="payment-confirmation-title"
+    aria-describedby="payment-confirmation-description"
+    (click)="$event.stopPropagation()"
+  >
+    <header>
+      <div class="payment-confirmation-icon"><svg iconCheckboxCircle size="25"></svg></div>
+      <button
+        type="button"
+        aria-label="Tutup konfirmasi pembayaran"
+        [disabled]="busy()"
+        (click)="dismissed.emit()"
+      >
+        <svg iconClose size="20"></svg>
+      </button>
+    </header>
+    <div class="payment-confirmation-body">
+      @if (error()) {
+        <p role="alert" class="error-message">{{ error() }}</p>
+      }
+      <p class="payment-confirmation-label">Konfirmasi pembayaran</p>
+      <h2 id="payment-confirmation-title">Tandai transaksi ini sebagai lunas?</h2>
+      <p id="payment-confirmation-description">
+        Tindakan ini akan membuat bukti pembayaran, mengonfirmasi pesanan, mencatat riwayat
+        aktivitas, dan mengirim notifikasi kepada Buyer serta Seller.
+      </p>
+
+      <dl>
+        <div>
+          <dt>Transaksi</dt>
+          <dd>{{ settlement.subject }}</dd>
+        </div>
+        <div>
+          <dt>Buyer</dt>
+          <dd>{{ settlement.buyerLabel }}</dd>
+        </div>
+        <div>
+          <dt>Nominal</dt>
+          <dd>{{ settlement.amount | money: settlement.currency }}</dd>
+        </div>
+      </dl>
+
+      <label class="payment-note-field">
+        <span>Catatan internal <small>Opsional</small></span>
+        <textarea
+          rows="4"
+          maxlength="1000"
+          placeholder="Contoh: pembayaran telah diverifikasi oleh Admin"
+          [value]="note()"
+          [attr.aria-invalid]="noteTouched() && noteError() ? true : null"
+          (input)="noteChanged.emit($event)"
+        ></textarea>
+        <small>{{ note().length }}/1.000 karakter</small>
+      </label>
+      @if (noteTouched() && noteError()) {
+        <p class="payment-note-error" role="alert">{{ noteError() }}</p>
+      }
+
+      <div class="payment-simulation-warning">
+        <svg iconBankCard size="18"></svg>
+        Tidak ada perpindahan dana bank.
+      </div>
+    </div>
+    <footer>
+      <button type="button" appButton="secondary" [disabled]="busy()" (click)="dismissed.emit()">
+        Batal
+      </button>
+      <button type="button" appButton [disabled]="busy() || noteError()" (click)="confirmed.emit()">
+        <svg iconCheckboxCircle size="17"></svg>
+        {{ busy() ? 'Memproses...' : 'Konfirmasi lunas' }}
+      </button>
+    </footer>
+  </dialog>
+</div>

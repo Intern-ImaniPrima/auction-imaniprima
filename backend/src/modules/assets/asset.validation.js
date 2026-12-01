@@ -17,64 +17,11 @@ const listingAttributeValueSchema = z.object({
   value: z.unknown()
 });
 
-function parseBooleanValue(value) {
-  if (value === undefined || typeof value === 'boolean') {
-    return value;
-  }
-
-  if (value === 'true') {
-    return true;
-  }
-
-  if (value === 'false') {
-    return false;
-  }
-
-  return value;
-}
-
-function parseAttributeFilters(value) {
-  if (value === undefined || Array.isArray(value)) {
-    return value;
-  }
-
-  if (typeof value !== 'string') {
-    return value;
-  }
-
-  try {
-    return JSON.parse(value);
-  } catch {
-    return value;
-  }
-}
-
-const listAttributeFilterSchema = z
-  .object({
-    categoryAttributeId: z.string().uuid(),
-    value: z.unknown().optional(),
-    text: z.string().trim().min(1).max(500).optional(),
-    number: z.coerce.number().optional(),
-    min: z.coerce.number().optional(),
-    max: z.coerce.number().optional(),
-    boolean: z.preprocess(parseBooleanValue, z.boolean().optional())
-  })
-  .refine(
-    (filter) =>
-      filter.value !== undefined ||
-      filter.text !== undefined ||
-      filter.number !== undefined ||
-      filter.min !== undefined ||
-      filter.max !== undefined ||
-      filter.boolean !== undefined,
-    {
-      message: 'At least one attribute filter value is required'
-    }
-  );
+const { attributeFiltersSchema } = require('../../utils/attribute-filter-schema');
 
 const assetFieldsSchema = z.object({
   name: z.string().trim().min(2).max(160),
-  description: z.string().trim().min(2).max(1000).optional(),
+  description: z.string().trim().min(2).max(1000).nullable().optional(),
   categoryId: z.string().uuid().optional(),
   assetType: z.enum(assetTypeValues),
   baseLocation: z.string().trim().min(2).max(180),
@@ -87,7 +34,7 @@ const assetFieldsSchema = z.object({
   totalQuantity: quantitySchema.optional(),
   bufferBeforeMinutes: bufferMinutesSchema.optional(),
   bufferAfterMinutes: bufferMinutesSchema.optional(),
-  serviceArea: z.string().trim().min(2).max(300).optional(),
+  serviceArea: z.string().trim().min(2).max(300).nullable().optional(),
   capacityValue: z.coerce.number().positive().max(9999999999.99).optional(),
   capacityUnit: z.string().trim().min(1).max(30).optional(),
   terms: z.array(z.string().trim().min(2).max(300)).max(10).optional(),
@@ -129,12 +76,10 @@ const reviewAssetSchema = z
   });
 
 const listAssetQuerySchema = z.object({
+  q: z.string().trim().max(180).optional(),
   assetType: z.enum(assetTypeValues).optional(),
   categoryId: z.string().uuid().optional(),
-  attributeFilters: z.preprocess(
-    parseAttributeFilters,
-    z.array(listAttributeFilterSchema).max(20).optional()
-  ),
+  attributeFilters: attributeFiltersSchema('At least one attribute filter value is required'),
   status: z.enum(assetStatusValues).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20)

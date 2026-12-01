@@ -29,10 +29,24 @@ describe('AdminApiService', () => {
     expect(api.get).toHaveBeenCalledTimes(1);
     expect(api.get).toHaveBeenCalledWith('/verifications?limit=25&status=PENDING&page=2');
   });
-  it('builds the listing review query from status and pagination options', () => {
+  it('builds the produk review query from status and pagination options', () => {
     service.listAssets({ status: 'PENDING_APPROVAL', page: 3, limit: 20 });
     expect(api.get).toHaveBeenCalledTimes(1);
     expect(api.get).toHaveBeenCalledWith('/assets?limit=20&status=PENDING_APPROVAL&page=3');
+  });
+  it('loads every produk page so review counts are not capped at the first 100', async () => {
+    api.get.mockImplementation((url: unknown) => {
+      const page = Number(new URLSearchParams(String(url).split('?')[1]).get('page'));
+      return of({
+        items: [{ id: `listing-${page}` }],
+        meta: { page, limit: 100, total: 3, totalPages: 3 },
+      });
+    });
+    let items: { id: string }[] = [];
+    service.listAllAssets().subscribe((result) => (items = result));
+    expect(api.get).toHaveBeenCalledTimes(3);
+    expect(api.get).toHaveBeenCalledWith('/assets?limit=100&page=3');
+    expect(items.map((item) => item.id)).toEqual(['listing-1', 'listing-2', 'listing-3']);
   });
   it('builds a filtered auction order query for Admin Market', () => {
     service.listOrders({
@@ -95,12 +109,12 @@ describe('AdminApiService', () => {
       reviewNote: 'Dokumen tidak terbaca.',
     });
   });
-  it('submits a listing review decision and seller-facing note', () => {
-    service.reviewAsset('asset-1', 'REJECT', 'Foto listing belum memperlihatkan layanan.');
+  it('submits a produk review decision and seller-facing note', () => {
+    service.reviewAsset('asset-1', 'REJECT', 'Foto produk belum memperlihatkan layanan.');
     expect(api.patch).toHaveBeenCalledTimes(1);
     expect(api.patch).toHaveBeenCalledWith('/assets/asset-1/review', {
       decision: 'REJECT',
-      reviewNote: 'Foto listing belum memperlihatkan layanan.',
+      reviewNote: 'Foto produk belum memperlihatkan layanan.',
     });
   });
   it('submits an admin cancellation reason for auction orders', () => {

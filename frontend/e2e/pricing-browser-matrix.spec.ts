@@ -98,11 +98,21 @@ for (const scenario of chosen) {
         data = { user, tokens: { accessToken: 'nonsecret-monetary-fixture', tokenType: 'Bearer' } };
       else if (path === '/users/me') data = user;
       else if (path === '/health') data = { status: 'ok' };
+      else if (path === '/meta/booking-policy')
+        data = {
+          userId: user.id,
+          verificationStatus: 'VERIFIED',
+          sellerKybRequired: false,
+          buyerKycRequired: false,
+          buyerKycThresholdAmount: null,
+          listingApprovalRequired: false,
+          defaultCurrency: 'IDR',
+        };
       else if (path === '/chat/unread-count') data = { unread: 0 };
       else if (path === '/assets/asset') data = asset;
       else if (path.endsWith('/availabilities')) data = paged([slot]);
-      else if (path === '/categories') data = paged([category]);
-      else if (path === '/rentals/catalog') data = emptyCatalog();
+      else if (path === '/categories' || path === '/public/categories') data = paged([category]);
+      else if (path === '/rentals/catalog' || path === '/public/catalog') data = emptyCatalog();
       else if (path === '/wallet/me')
         data = {
           id: 'wallet',

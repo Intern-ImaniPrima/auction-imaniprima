@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { collectPages } from './pagination';
 
 import {
   AdminDashboardSummary,
@@ -38,12 +39,14 @@ export class AdminApiService {
   listAssets(
     options: {
       status?: AssetStatus;
+      q?: string;
       page?: number;
       limit?: number;
     } = {},
   ): Observable<PageResult<Asset>> {
     const query = new URLSearchParams();
     query.set('limit', String(options.limit ?? 50));
+    if (options.q?.trim()) query.set('q', options.q.trim());
 
     if (options.status) {
       query.set('status', options.status);
@@ -54,6 +57,19 @@ export class AdminApiService {
     }
 
     return this.api.get<PageResult<Asset>>(`/assets?${query.toString()}`);
+  }
+
+  /**
+   * Every listing, following all pages of 100 (the API maximum). The review queues count statuses
+   * in the browser, so a single page would undercount once there are over 100 records.
+   */
+  listAllAssets(status?: AssetStatus): Observable<Asset[]> {
+    return collectPages((page) => this.listAssets({ status, limit: 100, page }));
+  }
+
+  /** Every verification request; see listAllAssets. */
+  listAllVerifications(status?: VerificationRequestStatus): Observable<VerificationRequest[]> {
+    return collectPages((page) => this.listVerifications({ status, limit: 100, page }));
   }
 
   listAuctions(): Observable<PageResult<Auction>> {
@@ -149,12 +165,14 @@ export class AdminApiService {
   listVerifications(
     options: {
       status?: VerificationRequestStatus;
+      q?: string;
       page?: number;
       limit?: number;
     } = {},
   ): Observable<PageResult<VerificationRequest>> {
     const query = new URLSearchParams();
     query.set('limit', String(options.limit ?? 50));
+    if (options.q?.trim()) query.set('q', options.q.trim());
 
     if (options.status) {
       query.set('status', options.status);

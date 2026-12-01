@@ -20,7 +20,7 @@ describe('OrderSpecificationSnapshotPanel', () => {
     TestBed.resetTestingModule();
   });
 
-  it('renders frozen request, listing, attribute, and schedule values', async () => {
+  it('renders frozen request, produk, attribute, and schedule values', async () => {
     const snapshot: OrderSpecificationSnapshot = {
       version: 1,
       capturedAt: '2026-07-28T08:00:00.000Z',

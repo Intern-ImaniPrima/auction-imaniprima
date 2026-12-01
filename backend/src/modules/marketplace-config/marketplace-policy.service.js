@@ -84,10 +84,43 @@ async function assertBuyerEligible(
     requiresBuyerKyc(resolvedConfig, transactionAmount) &&
     user.verificationStatus !== USER_VERIFICATION_STATUSES.VERIFIED
   ) {
-    throw new HttpError(403, 'Buyer account must be verified before continuing this transaction');
+    throw buyerVerificationError(user, resolvedConfig, transactionAmount, transactionCurrency);
   }
 
   return resolvedConfig;
+}
+
+// KYC is checked again at every step that commits money (business decision 2026-11-11, mentor
+// ratification pending): request, award and payment. The refusal says why and what to do next,
+// with a machine-readable code so the frontend can point to the verification page.
+function buyerVerificationError(user, config, transactionAmount, transactionCurrency) {
+  const status = user.verificationStatus;
+  const threshold = normalizePolicyAmount(config.buyerKycThresholdAmount);
+  const amount = normalizePolicyAmount(transactionAmount);
+  const byThreshold = !config.buyerKycRequired && threshold !== null && amount !== null;
+  const currency = transactionCurrency || config.defaultCurrency || 'IDR';
+  const money = (value) => {
+    const number = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(value);
+    return currency === 'IDR' ? `Rp${number}` : `${currency} ${number}`;
+  };
+  let message;
+  if (status === USER_VERIFICATION_STATUSES.PENDING) {
+    message =
+      'Verifikasi identitas (KYC) Anda sedang ditinjau Admin. Langkah ini dapat dilanjutkan setelah verifikasi disetujui.';
+  } else if (status === USER_VERIFICATION_STATUSES.REJECTED) {
+    message =
+      'Verifikasi identitas (KYC) Anda ditolak. Perbarui dokumen di menu Verifikasi KYC, lalu coba lagi.';
+  } else if (byThreshold) {
+    message = `Transaksi ${money(amount)} mencapai batas verifikasi identitas ${money(threshold)}. Lengkapi verifikasi KYC di menu Verifikasi KYC, lalu coba lagi.`;
+  } else {
+    message =
+      'Verifikasi identitas (KYC) diperlukan untuk transaksi ini. Lengkapi verifikasi di menu Verifikasi KYC, lalu coba lagi.';
+  }
+  return new HttpError(403, message, {
+    code: 'BUYER_VERIFICATION_REQUIRED',
+    verificationStatus: status,
+    ...(byThreshold ? { thresholdAmount: threshold, transactionAmount: amount, currency } : {})
+  });
 }
 
 async function assertSellerEligible(user, marketplaceConfig = null) {
@@ -96,7 +129,13 @@ async function assertSellerEligible(user, marketplaceConfig = null) {
   const config = marketplaceConfig || (await marketplaceConfigService.ensureConfig());
 
   if (config.sellerKybRequired && user.verificationStatus !== USER_VERIFICATION_STATUSES.VERIFIED) {
-    throw new HttpError(403, 'Seller account must be verified before managing marketplace supply');
+    throw new HttpError(
+      403,
+      user.verificationStatus === USER_VERIFICATION_STATUSES.PENDING
+        ? 'Verifikasi usaha Anda sedang ditinjau Admin. Produk dapat ditambahkan setelah disetujui.'
+        : 'Verifikasi usaha diperlukan sebelum menambahkan produk. Lengkapi verifikasi usaha terlebih dahulu.',
+      { code: 'SELLER_VERIFICATION_REQUIRED', verificationStatus: user.verificationStatus }
+    );
   }
 
   return config;

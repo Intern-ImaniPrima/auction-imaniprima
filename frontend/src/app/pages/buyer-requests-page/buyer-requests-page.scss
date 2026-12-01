@@ -4,6 +4,8 @@
 }
 
 .buyer-requests-page {
+  width: min(100%, 1480px);
+  margin-inline: auto;
   min-width: 0;
   display: grid;
   gap: 24px;
@@ -78,9 +80,6 @@ textarea:focus-visible {
   color: currentColor;
   cursor: pointer;
 }
-
-.primary-action,
-.secondary-action,
 .brand-action,
 .panel-action,
 .panel-brand-action,
@@ -101,15 +100,11 @@ textarea:focus-visible {
   text-decoration: none;
   cursor: pointer;
 }
-
-.primary-action,
 .dialog-submit {
   border: 1px solid var(--ui-cta);
   background: var(--ui-cta);
   color: var(--ui-cta-text);
 }
-
-.secondary-action,
 .dialog-cancel,
 .cancel-action,
 .panel-action {
@@ -124,13 +119,9 @@ textarea:focus-visible {
   background: var(--color-brand);
   color: var(--color-text-inverse);
 }
-
-.primary-action:hover,
 .dialog-submit:hover {
   background: var(--ui-cta-hover);
 }
-
-.secondary-action:hover,
 .dialog-cancel:hover,
 .panel-action:hover {
   border-color: var(--color-brand);
@@ -143,7 +134,7 @@ button:disabled {
 
 .requirements-heading {
   min-width: 0;
-  min-height: 96px;
+  min-height: 100px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -189,49 +180,36 @@ button:disabled {
   font-size: var(--text-sm);
 }
 
-.request-status-tabs {
-  min-width: 0;
-  min-height: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-}
-
-.status-tab-group {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.status-tab-group button {
+.browse-requests.btn.secondary {
   min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  padding: 0 16px;
+  gap: var(--space-2);
+  border-color: var(--color-brand);
+  padding-inline: var(--space-4);
+  color: var(--color-brand-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+
+.browse-requests.btn.secondary:hover {
+  background: var(--color-brand-soft);
+  border-color: var(--color-brand-strong);
+}
+
+.request-status-tabs {
+  min-width: 0;
+}
+
+.request-controls {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
-  box-shadow: inset 0 0 0 1px var(--color-border-strong);
-  color: var(--color-text);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.status-tab-group button.active {
-  background: var(--color-text);
-  box-shadow: none;
-  color: var(--color-surface);
-}
-
-.status-tab-group button span {
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
 }
 
 .requirements-toolbar {
@@ -383,19 +361,6 @@ button:disabled {
   gap: 16px;
 }
 
-.back-link {
-  width: max-content;
-  max-width: 100%;
-  min-height: 32px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--color-brand-text);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  text-decoration: none;
-}
-
 .request-create,
 .request-detail {
   min-width: 0;
@@ -406,10 +371,10 @@ button:disabled {
 .creation-heading {
   min-width: 0;
   min-height: 90px;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 0.95fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 28px;
+  gap: 24px;
 }
 
 .creation-heading > div {
@@ -430,42 +395,47 @@ button:disabled {
 }
 
 .creation-progress {
-  min-width: 500px;
+  min-width: 0;
   min-height: 44px;
   display: flex;
   align-items: center;
-  justify-content: space-around;
-  gap: 12px;
+  gap: 8px;
   margin: 0;
-  padding: 0 16px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-brand-soft);
+  padding: 0;
   list-style: none;
 }
 
 .creation-progress li {
+  min-width: 0;
+  flex: 1 1 0;
+  min-height: 52px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+  border-bottom: 2px solid var(--color-border);
   color: var(--color-text-secondary);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
 }
 
 .creation-progress li.active,
 .creation-progress li.complete {
+  border-color: var(--color-brand);
   color: var(--color-success-text);
 }
 
 .creation-progress li b {
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
   display: grid;
   place-items: center;
   border: 1px solid currentColor;
   border-radius: 50%;
   font-size: var(--text-xs);
+  line-height: 1;
 }
 
 .creation-progress li.complete b {
@@ -520,8 +490,8 @@ button:disabled {
 .panel-heading p {
   margin-top: 5px;
   color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-  line-height: 17px;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
 }
 
 .editor-fields {
@@ -904,7 +874,6 @@ button:disabled {
   justify-content: space-between;
   gap: 28px;
   padding: var(--space-5) var(--space-6);
-  border-radius: var(--radius-lg);
   background: var(--color-surface);
 }
 
@@ -959,7 +928,7 @@ button:disabled {
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  line-height: 13px;
+  line-height: var(--leading-normal);
 }
 
 .commercial-summary strong {
@@ -978,28 +947,49 @@ button:disabled {
 .detail-main {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.95fr) minmax(360px, 1fr);
+  grid-template-columns: minmax(0, 1.65fr) minmax(320px, 1fr);
   gap: 24px;
 }
 
 .detail-main.has-offers {
-  grid-template-columns: minmax(280px, 0.85fr) minmax(0, 1.65fr);
+  grid-template-columns: minmax(300px, 0.85fr) minmax(0, 1.65fr);
   align-items: start;
 }
 
-// With offers the two columns are separate cards, like the workflow and facts above them.
-.has-offers .scope-panel,
 .has-offers .auction-state-panel {
   border: 0;
-  border-radius: var(--radius-lg);
-  padding: var(--space-6);
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.offers-heading {
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
+}
+
+.offers-heading h2,
+.offers-heading p {
+  margin: 0;
+}
+
+.offers-heading h2 {
+  font-size: var(--text-xl);
+}
+
+.offers-heading p {
+  margin-top: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
 }
 
 .has-offers .bid-row {
   align-items: start;
   padding: 20px;
   gap: 16px;
+  background: var(--color-surface);
 }
 
 .has-offers .bid-commercial {
@@ -1042,7 +1032,8 @@ button:disabled {
 .scope-panel header p {
   margin-top: 5px;
   color: var(--color-text-secondary);
-  font-size: var(--text-xs);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
 }
 
 .scope-section {
@@ -1110,7 +1101,7 @@ button:disabled {
   flex-direction: column;
   gap: 16px;
   padding: 22px;
-  background: var(--color-page);
+  background: var(--color-surface);
 }
 
 .auction-state-panel > h2,
@@ -1126,8 +1117,8 @@ button:disabled {
 
 .auction-state-panel > p:not(.panel-kicker) {
   color: var(--color-text-secondary);
-  font-size: var(--text-xs);
-  line-height: 18px;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
 }
 
 .auction-window,
@@ -1463,8 +1454,7 @@ button:disabled {
   }
 
   .creation-heading {
-    align-items: stretch;
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .creation-progress {
@@ -1479,10 +1469,6 @@ button:disabled {
 
   .has-offers .scope-panel {
     order: 2;
-    padding-right: 0;
-    padding-bottom: 24px;
-    border-right: 0;
-    border-bottom: 1px solid var(--color-border);
   }
 
   .has-offers .auction-state-panel {
@@ -1493,15 +1479,16 @@ button:disabled {
   .auction-state-panel {
     min-height: 0;
   }
-
-  .auction-state-panel {
-    min-height: 520px;
-  }
 }
 
 @media (max-width: 760px) {
   .buyer-requests-page {
     gap: 18px;
+  }
+
+  .request-controls,
+  .offers-heading {
+    padding: var(--space-4);
   }
 
   .requirements-heading,
@@ -1527,36 +1514,18 @@ button:disabled {
     display: none;
   }
 
-  .request-status-tabs {
-    align-items: stretch;
-    flex-direction: column;
-    padding: 6px;
-  }
-
-  .status-tab-group {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .status-tab-group button {
-    white-space: normal;
-  }
-
   .toolbar-filters {
     display: grid;
     grid-template-columns: 1fr 1fr 48px;
   }
 
   .creation-progress {
-    min-height: 64px;
-    align-items: stretch;
-    flex-direction: column;
-    gap: 0;
-    padding-block: 8px;
+    gap: 4px;
   }
 
   .creation-progress li {
-    width: 100%;
+    padding: 8px 4px;
+    font-size: var(--text-xs);
   }
 
   .creation-panel,
@@ -1643,10 +1612,6 @@ button:disabled {
 @media (max-width: 520px) {
   .toolbar-filters,
   .creation-footer > div {
-    grid-template-columns: 1fr;
-  }
-
-  .status-tab-group {
     grid-template-columns: 1fr;
   }
 }

@@ -1,9 +1,8 @@
+import { ButtonDirective } from '../../shared/button/button.directive';
 import { DatePipe } from '@angular/common';
-import { TrackingChoice } from '../../shared/tracking-choice/tracking-choice';
-import { DateTimeField } from '../../shared/date-time-field/date-time-field';
-import { OperatingHoursEditor } from '../../shared/operating-hours-editor/operating-hours-editor';
 import {
   Component,
+  DestroyRef,
   ElementRef,
   HostListener,
   Injector,
@@ -15,54 +14,63 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { LocationPicker, samePoint } from '../../shared/location-picker/location-picker';
-import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Subscription, distinctUntilChanged, finalize, forkJoin, map, of } from 'rxjs';
+import { DateTimeField } from '../../shared/date-time-field/date-time-field';
 import { AppIcon } from '../../shared/icon/icon';
-import { finalize, forkJoin } from 'rxjs';
+import { LocationPicker, samePoint } from '../../shared/location-picker/location-picker';
+import { AppModal } from '../../shared/modal/modal';
+import { OperatingHoursEditor } from '../../shared/operating-hours-editor/operating-hours-editor';
+import { TrackingChoice } from '../../shared/tracking-choice/tracking-choice';
 
+import {
+  attributeOptionLabel,
+  locationAttributeFallback,
+  activeCategoryAttributes as selectActiveCategoryAttributes,
+} from '../../core/category-attributes';
 import { listingImageUrl, listingMediaThumbnailUrl } from '../../core/listing-media';
-import { AddressPicker } from '../../shared/address-picker/address-picker';
-import { RegionAddress, regionAddressLabel, storedAddress } from '../../core/region-address';
-import { activeCategoryAttributes as selectActiveCategoryAttributes } from '../../core/category-attributes';
-import { attributeOptionLabel, locationAttributeFallback } from '../../core/category-attributes';
-import { rentalDurationUnitLabel } from '../../core/rental-booking';
-import { parseWibDateTime, wibDateTime } from '../../core/wib-date-time';
-import { planSellerAvailability } from '../../core/seller-availability-plan';
-import type { SellerAvailabilityPlanError } from '../../core/seller-availability-plan';
 import {
   Asset,
   AssetMedia,
-  AssetStatus,
   Availability,
   Category,
   CategoryAttribute,
-  ListingAttributeValue,
   ListingLocationMode,
   MapPoint,
   Notification,
   OperatingHours,
 } from '../../core/models';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
+import { RegionAddress, regionAddressLabel, storedAddress } from '../../core/region-address';
+import { rentalDurationUnitLabel } from '../../core/rental-booking';
 import {
   CreateListingPayload,
   SellerApiService,
   UpdateAvailabilityPayload,
 } from '../../core/seller-api.service';
+import type { SellerAvailabilityPlanError } from '../../core/seller-availability-plan';
+import { planSellerAvailability } from '../../core/seller-availability-plan';
+import { serviceDurationLabel } from '../../core/service-pricing';
 import { SessionService } from '../../core/session.service';
+import { UploadPolicy } from '../../core/upload-policy';
+import { parseWibDateTime, wibDateTime } from '../../core/wib-date-time';
+import { AddressPicker } from '../../shared/address-picker/address-picker';
 
 import { MoneyPipe } from '../../shared/money.pipe';
+import {
+  CalendarDay,
+  attributeDisplayValue,
+  availabilityStatusLabel,
+  durationHours,
+  normalizedAttributeValue,
+  slotTimeOnDay,
+  statusDescription,
+  statusLabel,
+} from './seller-listing-detail-format';
 
 type DetailTab = 'OVERVIEW' | 'AVAILABILITY';
-
-interface CalendarDay {
-  date: Date;
-  key: string;
-  inCurrentMonth: boolean;
-  today: boolean;
-  past: boolean;
-}
 
 interface ReadinessItem {
   label: string;
@@ -77,21 +85,7 @@ function toLocalDateTime(date: Date): string {
   return wibDateTime(date);
 }
 
-function parseListingTerms(value: string): string[] {
-  return value
-    .split(/\r?\n/)
-    .map((term) => term.trim())
-    .filter(Boolean);
-}
-
-function listingTermsValidator(control: AbstractControl<string>) {
-  const terms = parseListingTerms(control.value || '');
-  if (terms.length > 10) return { listingTermsLimit: true };
-  if (terms.some((term) => term.length < 2 || term.length > 300)) {
-    return { listingTermLength: true };
-  }
-  return null;
-}
+import { listingTermsValidator, parseListingTerms } from '../../core/listing-terms';
 
 function roundUpToScheduleStep(date: Date): Date {
   const stepMilliseconds = 30 * 60 * 1000;
@@ -100,7 +94,7 @@ function roundUpToScheduleStep(date: Date): Date {
 
 function defaultScheduleRange(date = new Date()): { startAt: string; endAt: string } {
   const today = wibDateTime(Date.now()).slice(0, 10);
-  const selectedDay = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const selectedDay = wibDateTime(date).slice(0, 10);
   const start =
     selectedDay > today
       ? parseWibDateTime(selectedDay + 'T09:00')
@@ -117,6 +111,7 @@ function defaultScheduleRange(date = new Date()): { startAt: string; endAt: stri
 @Component({
   selector: 'app-seller-listing-detail-page',
   imports: [
+    AppModal,
     TrackingChoice,
     LocationPicker,
     MoneyPipe,
@@ -128,6 +123,7 @@ function defaultScheduleRange(date = new Date()): { startAt: string; endAt: stri
     ReactiveFormsModule,
     RouterLink,
     AppIcon,
+    ButtonDirective,
   ],
   templateUrl: './seller-listing-detail-page.html',
   styleUrls: [
@@ -138,9 +134,12 @@ function defaultScheduleRange(date = new Date()): { startAt: string; endAt: stri
   ],
 })
 export class SellerListingDetailPage implements OnInit {
+  readonly uploadPolicy = inject(UploadPolicy);
+  readonly serviceDurationLabel = serviceDurationLabel;
   readonly attributeOptionLabel = attributeOptionLabel;
   readonly address = signal<RegionAddress | null>(null);
   readonly initialAddress = signal<RegionAddress | null>(null);
+  readonly mapAddressSuggestion = signal<Partial<RegionAddress> | null>(null);
   readonly locationMode = signal<ListingLocationMode>('FIXED');
   readonly trackingMode = signal<'NONE' | 'SIMULATED' | null>(null);
   readonly mapPoint = signal<MapPoint | null>(null);
@@ -158,8 +157,10 @@ export class SellerListingDetailPage implements OnInit {
   private readonly session = inject(SessionService);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
+  private loadSubscription: Subscription | null = null;
 
-  readonly listingId = this.route.snapshot.paramMap.get('id') || '';
+  listingId = this.route.snapshot.paramMap.get('id') || '';
   readonly setupMode = signal(this.route.snapshot.queryParamMap.get('setup') === '1');
   private readonly reviewedSetupSnapshot = signal<string | null>(null);
   readonly activeTab = signal<DetailTab>(
@@ -187,6 +188,30 @@ export class SellerListingDetailPage implements OnInit {
   readonly cancelAvailabilityId = signal<string | null>(null);
   readonly mediaRemovalConfirmationId = signal<string | null>(null);
   readonly showSubmitConfirmation = signal(false);
+  readonly submitError = signal<string | null>(null);
+  readonly checkingTracking = signal(false);
+  readonly trackingRequired = computed(() => this.asset()?.trackingMode === 'SIMULATED');
+  readonly trackingSetupProblem = computed(() => {
+    if (!this.trackingRequired()) return null;
+    const asset = this.asset()!;
+    if (
+      asset.locationMode !== 'MOVING' ||
+      !(asset.category ?? this.assetCategory())?.trackingEnabled
+    ) {
+      return 'Pelacakan simulasi memerlukan aset bergerak dan izin pelacakan pada kategori. Periksa informasi produk.';
+    }
+    if (!asset.trackingReadiness)
+      return 'Kesiapan unit pelacakan belum dapat diperiksa. Coba periksa ulang.';
+    const { registeredQuantity, requiredQuantity, ready } = asset.trackingReadiness;
+    return ready
+      ? null
+      : `Siapkan unit pelacakan untuk seluruh stok terlebih dahulu (${registeredQuantity}/${requiredQuantity} unit).`;
+  });
+  readonly trackingQueryParams = computed(() => ({
+    assetId: this.listingId,
+    create: '1',
+    setup: this.setupMode() ? '1' : null,
+  }));
   readonly activeCategoryAttributes = selectActiveCategoryAttributes;
   readonly calendarCursor = signal(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
 
@@ -286,7 +311,7 @@ export class SellerListingDetailPage implements OnInit {
     if (this.setupSubmitted()) return 4;
     if (!this.imageUrl()) return 1;
     if (!this.hasPricedAvailability()) return 2;
-    return this.setupReviewed() ? 4 : 3;
+    return this.setupReviewed() && !this.trackingSetupProblem() ? 4 : 3;
   });
   readonly setupSteps = computed(() => [
     {
@@ -302,9 +327,9 @@ export class SellerListingDetailPage implements OnInit {
     {
       number: 3,
       label: 'Periksa kesiapan',
-      complete: this.setupSubmitted() || this.setupReviewed(),
+      complete: this.setupSubmitted() || (this.setupReviewed() && !this.trackingSetupProblem()),
     },
-    { number: 4, label: 'Kirim listing', complete: this.setupSubmitted() },
+    { number: 4, label: 'Kirim produk', complete: this.setupSubmitted() },
   ]);
   readonly setupCompletedCount = computed(
     () => this.setupSteps().filter((step) => step.complete).length,
@@ -312,18 +337,21 @@ export class SellerListingDetailPage implements OnInit {
   readonly setupHint = computed(() => {
     if (this.setupSubmitted()) {
       return this.asset()?.status === 'ACTIVE'
-        ? 'Listing sudah aktif. Kelola jadwal dan pesanan dari workspace Seller.'
-        : 'Listing sudah masuk antrean Administrator. Hasil peninjauan akan muncul di notifikasi.';
+        ? 'Produk sudah aktif. Kelola jadwal dan pesanan dari workspace Seller.'
+        : 'Produk sudah masuk antrean Administrator. Hasil peninjauan akan muncul di notifikasi.';
     }
     switch (this.setupStep()) {
       case 1:
-        return 'Mulai dengan foto yang membantu Buyer mengenali layanan. Foto pertama menjadi sampul listing.';
+        return 'Mulai dengan foto yang membantu Buyer mengenali layanan. Foto pertama menjadi sampul produk.';
       case 2:
         return 'Tambahkan rentang waktu tersedia dan tarif sesuai satuan durasi kategori.';
       case 3:
-        return 'Tinjau informasi, spesifikasi, foto, serta jadwal yang tersimpan sebelum mengirim listing.';
+        return (
+          this.trackingSetupProblem() ||
+          'Tinjau informasi, spesifikasi, foto, serta jadwal yang tersimpan sebelum mengirim produk.'
+        );
       default:
-        return 'Kirim ke Administrator untuk ditinjau. Jika approval dinonaktifkan, listing langsung aktif.';
+        return 'Kirim ke Administrator untuk ditinjau. Jika approval dinonaktifkan, produk langsung aktif.';
     }
   });
   readonly calendarTitle = computed(() =>
@@ -337,9 +365,8 @@ export class SellerListingDetailPage implements OnInit {
     const mondayOffset = (firstDay.getDay() + 6) % 7;
     const gridStart = new Date(firstDay);
     gridStart.setDate(firstDay.getDate() - mondayOffset);
-    const todayKey = this.dateKey(new Date());
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
+    const todayKey = wibDateTime(Date.now()).slice(0, 10);
+    const todayStart = parseWibDateTime(`${todayKey}T00:00`);
 
     return Array.from({ length: 42 }, (_, index) => {
       const date = new Date(gridStart);
@@ -350,14 +377,17 @@ export class SellerListingDetailPage implements OnInit {
         key,
         inCurrentMonth: date.getMonth() === cursor.getMonth(),
         today: key === todayKey,
-        past: date.getTime() < todayStart.getTime(),
+        past: parseWibDateTime(`${key}T00:00`).getTime() < todayStart.getTime(),
       };
     });
   });
   readonly monthSlots = computed(() => {
     const cursor = this.calendarCursor();
-    const monthStart = new Date(cursor.getFullYear(), cursor.getMonth(), 1).getTime();
-    const monthEnd = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1).getTime();
+    const monthPrefix = `${cursor.getFullYear()}-${pad(cursor.getMonth() + 1)}-01T00:00`;
+    const monthStart = parseWibDateTime(monthPrefix).getTime();
+    const nextMonth = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
+    const nextPrefix = `${nextMonth.getFullYear()}-${pad(nextMonth.getMonth() + 1)}-01T00:00`;
+    const monthEnd = parseWibDateTime(nextPrefix).getTime();
 
     return this.sortedAvailabilities().filter(
       (slot) =>
@@ -443,6 +473,16 @@ export class SellerListingDetailPage implements OnInit {
         label: 'Jadwal tersedia dan tarif terisi',
         complete: this.hasPricedAvailability(),
       },
+      ...(this.trackingRequired()
+        ? [
+            {
+              label: asset.trackingReadiness
+                ? `Unit pelacakan lengkap (${asset.trackingReadiness.registeredQuantity}/${asset.trackingReadiness.requiredQuantity} unit)`
+                : 'Kesiapan unit pelacakan sudah diperiksa',
+              complete: !this.trackingSetupProblem(),
+            },
+          ]
+        : []),
     ];
   });
   readonly readinessCount = computed(() => this.readiness().filter((item) => item.complete).length);
@@ -473,7 +513,19 @@ export class SellerListingDetailPage implements OnInit {
   }
 
   ngOnInit(): void {
-    this.load();
+    this.destroyRef.onDestroy(() => this.loadSubscription?.unsubscribe());
+    void this.uploadPolicy.load();
+    const paramMap$ = this.route.paramMap ?? of(this.route.snapshot.paramMap);
+    paramMap$
+      .pipe(
+        map((params) => params.get('id') || ''),
+        distinctUntilChanged(),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((id) => {
+        this.listingId = id;
+        this.load();
+      });
   }
 
   @HostListener('document:keydown.escape')
@@ -482,8 +534,9 @@ export class SellerListingDetailPage implements OnInit {
   }
 
   load(): void {
+    this.loadSubscription?.unsubscribe();
     if (!this.listingId) {
-      this.error.set('Referensi listing tidak valid.');
+      this.error.set('Referensi produk tidak valid.');
       this.loading.set(false);
       return;
     }
@@ -492,7 +545,7 @@ export class SellerListingDetailPage implements OnInit {
     this.showSubmitConfirmation.set(false);
     this.clearFeedback();
 
-    forkJoin({
+    this.loadSubscription = forkJoin({
       asset: this.api.getListing(this.listingId),
       categories: this.api.listCategories(),
       availabilities: this.api.listAvailabilities(this.listingId),
@@ -506,7 +559,7 @@ export class SellerListingDetailPage implements OnInit {
           this.hydrateListingForm(asset);
         },
         error: (error) =>
-          this.error.set(this.errorMessage(error, 'Detail listing belum dapat dimuat.')),
+          this.error.set(this.errorMessage(error, 'Detail produk belum dapat dimuat.')),
       });
   }
 
@@ -560,7 +613,13 @@ export class SellerListingDetailPage implements OnInit {
   }
 
   confirmSetupReview(): void {
-    if (this.action() || this.editingListing() || this.setupStep() !== 3) return;
+    if (
+      this.action() ||
+      this.editingListing() ||
+      this.setupStep() !== 3 ||
+      this.trackingSetupProblem()
+    )
+      return;
     this.reviewedSetupSnapshot.set(this.setupSnapshot());
   }
 
@@ -570,14 +629,39 @@ export class SellerListingDetailPage implements OnInit {
   }
 
   openSubmitConfirmation(): void {
-    if (!this.canSubmitListing() || this.action() !== null) return;
+    if (!this.canSubmitListing() || this.action() !== null || this.editingListing()) return;
     this.clearFeedback();
+    this.submitError.set(null);
     this.showSubmitConfirmation.set(true);
+    if (this.trackingRequired()) this.refreshTrackingReadiness();
   }
 
   closeSubmitConfirmation(): void {
     if (this.action() === 'SUBMIT_LISTING') return;
     this.showSubmitConfirmation.set(false);
+    this.submitError.set(null);
+  }
+
+  refreshTrackingReadiness(): void {
+    if (this.checkingTracking() || this.action()) return;
+    this.checkingTracking.set(true);
+    this.api
+      .getListing(this.listingId)
+      .pipe(finalize(() => this.checkingTracking.set(false)))
+      .subscribe({
+        next: (asset) => {
+          this.asset.set(asset);
+          this.submitError.set(null);
+        },
+        error: (error) => {
+          this.asset.update((asset) =>
+            asset ? { ...asset, trackingReadiness: undefined } : asset,
+          );
+          this.showSubmitError(
+            this.errorMessage(error, 'Kesiapan unit pelacakan belum dapat diperiksa.'),
+          );
+        },
+      });
   }
 
   cancelEditing(): void {
@@ -594,6 +678,16 @@ export class SellerListingDetailPage implements OnInit {
     }
     this.selectedCategoryId.set(categoryId);
     this.listingForm.controls.categoryId.setValue(categoryId);
+    if (this.selectedCategory()?.trackingEnabled !== true) {
+      this.trackingMode.set('NONE');
+    }
+  }
+
+  setLocationMode(mode: ListingLocationMode): void {
+    this.locationMode.set(mode);
+    if (mode !== 'MOVING') {
+      this.trackingMode.set('NONE');
+    }
   }
 
   updateAttribute(attribute: CategoryAttribute, event: Event): void {
@@ -616,7 +710,7 @@ export class SellerListingDetailPage implements OnInit {
     return (
       this.attributeValues()[attributeId] ??
       locationAttributeFallback(
-        this.assetCategory(),
+        this.selectedCategory() ?? this.assetCategory(),
         attributeId,
         this.address() ? regionAddressLabel(this.address()!) : '',
       )
@@ -663,19 +757,19 @@ export class SellerListingDetailPage implements OnInit {
     }
 
     const value = this.listingForm.getRawValue();
+    const trackingAllowed = this.locationMode() === 'MOVING' && category.trackingEnabled === true;
+    const effectiveTrackingMode = trackingAllowed ? this.trackingMode() : ('NONE' as const);
+    const currentTrackingMode = asset.trackingMode ?? 'NONE';
     this.action.set('SAVE_LISTING');
     this.clearFeedback();
 
     this.api
       .updateListing(asset.id, {
-        ...(this.trackingMode() !== null && this.trackingMode() !== asset.trackingMode
-          ? {
-              trackingMode:
-                this.locationMode() === 'MOVING' ? this.trackingMode()! : ('NONE' as const),
-            }
+        ...(effectiveTrackingMode !== null && effectiveTrackingMode !== currentTrackingMode
+          ? { trackingMode: effectiveTrackingMode }
           : {}),
         name: value.name.trim(),
-        description: value.description.trim() || undefined,
+        description: value.description.trim() || null,
         terms: parseListingTerms(value.termsText),
         categoryId: category.id,
         assetType: asset.assetType,
@@ -691,7 +785,7 @@ export class SellerListingDetailPage implements OnInit {
         defaultPriceAmount: value.defaultPriceAmount > 0 ? value.defaultPriceAmount : undefined,
         // 0 is sent so a Seller can remove a deposit.
         depositAmount: Math.max(0, value.depositAmount || 0),
-        serviceArea: value.serviceArea.trim() || undefined,
+        serviceArea: value.serviceArea.trim() || null,
         // Stock changes are checked against active unit reservations, so only send a real change.
         ...(value.totalQuantity !== (asset.totalQuantity ?? 1)
           ? { totalQuantity: value.totalQuantity }
@@ -706,21 +800,26 @@ export class SellerListingDetailPage implements OnInit {
           this.editingListing.set(false);
           this.notice.set(
             updated.status === 'PENDING_APPROVAL'
-              ? 'Perubahan tersimpan dan listing masuk antrean peninjauan.'
-              : 'Perubahan listing berhasil disimpan.',
+              ? 'Perubahan tersimpan dan produk masuk antrean peninjauan.'
+              : 'Perubahan produk berhasil disimpan.',
           );
         },
         error: (error) =>
-          this.error.set(this.errorMessage(error, 'Perubahan listing belum dapat disimpan.')),
+          this.error.set(this.errorMessage(error, 'Perubahan produk belum dapat disimpan.')),
       });
   }
 
   submitListing(): void {
     const asset = this.asset();
-    if (!asset || !this.canSubmitListing()) return;
+    if (!asset || !this.canSubmitListing() || this.action() || this.checkingTracking()) return;
+    if (this.trackingSetupProblem()) {
+      this.showSubmitError(this.trackingSetupProblem()!);
+      return;
+    }
 
     this.action.set('SUBMIT_LISTING');
     this.clearFeedback();
+    this.submitError.set(null);
     this.api
       .submitListing(asset.id)
       .pipe(finalize(() => this.action.set(null)))
@@ -730,11 +829,15 @@ export class SellerListingDetailPage implements OnInit {
           this.showSubmitConfirmation.set(false);
           this.notice.set(
             updated.status === 'ACTIVE'
-              ? 'Listing sudah aktif dan tampil di marketplace.'
-              : 'Listing berhasil dikirim untuk ditinjau Administrator.',
+              ? 'Produk sudah aktif dan tampil di marketplace.'
+              : 'Produk berhasil dikirim untuk ditinjau Administrator.',
           );
         },
-        error: (error) => this.error.set(this.errorMessage(error, 'Listing belum dapat dikirim.')),
+        error: (error) => {
+          const message = this.errorMessage(error, 'Produk belum dapat dikirim.');
+          if (this.showSubmitConfirmation()) this.showSubmitError(message);
+          else this.error.set(message);
+        },
       });
   }
 
@@ -750,10 +853,10 @@ export class SellerListingDetailPage implements OnInit {
       .subscribe({
         next: (updated) => {
           this.asset.set(updated);
-          this.notice.set('Listing dinonaktifkan dan tidak lagi tampil di katalog Buyer.');
+          this.notice.set('Produk dinonaktifkan dan tidak lagi tampil di katalog Buyer.');
         },
         error: (error) =>
-          this.error.set(this.errorMessage(error, 'Listing belum dapat dinonaktifkan.')),
+          this.error.set(this.errorMessage(error, 'Produk belum dapat dinonaktifkan.')),
       });
   }
 
@@ -762,16 +865,21 @@ export class SellerListingDetailPage implements OnInit {
     const file = input.files?.[0];
     input.value = '';
 
-    if (!file || !this.canEditListing() || this.media().length >= 8) return;
+    if (
+      !file ||
+      !this.canEditListing() ||
+      this.media().length >= this.uploadPolicy.limits().listing.maxFiles!
+    )
+      return;
     this.mediaError.set(null);
 
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      this.mediaError.set('Foto listing harus menggunakan format JPG, PNG, atau WebP.');
+      this.mediaError.set('Foto produk harus menggunakan format JPG, PNG, atau WebP.');
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      this.mediaError.set('Ukuran foto listing maksimal 5 MB.');
+    if (file.size > this.uploadPolicy.limits().listing.maxSizeBytes) {
+      this.mediaError.set(`Ukuran foto produk maksimal ${this.uploadPolicy.sizeLabel('listing')}.`);
       return;
     }
 
@@ -787,12 +895,12 @@ export class SellerListingDetailPage implements OnInit {
           this.asset.set(updated);
           this.notice.set(
             previousStatus === 'ACTIVE' && updated.status === 'DRAFT'
-              ? 'Foto ditambahkan. Listing kembali menjadi draft dan perlu dikirim untuk ditinjau.'
-              : 'Foto listing berhasil ditambahkan.',
+              ? 'Foto ditambahkan. Produk kembali menjadi draft dan perlu dikirim untuk ditinjau.'
+              : 'Foto produk berhasil ditambahkan.',
           );
         },
         error: (error) =>
-          this.mediaError.set(this.errorMessage(error, 'Foto listing belum berhasil diunggah.')),
+          this.mediaError.set(this.errorMessage(error, 'Foto produk belum berhasil diunggah.')),
       });
   }
 
@@ -814,12 +922,12 @@ export class SellerListingDetailPage implements OnInit {
           this.mediaRemovalConfirmationId.set(null);
           this.notice.set(
             previousStatus === 'ACTIVE' && updated.status === 'DRAFT'
-              ? 'Foto dihapus. Listing kembali menjadi draft dan perlu dikirim untuk ditinjau.'
-              : 'Foto listing berhasil dihapus.',
+              ? 'Foto dihapus. Produk kembali menjadi draft dan perlu dikirim untuk ditinjau.'
+              : 'Foto produk berhasil dihapus.',
           );
         },
         error: (error) =>
-          this.mediaError.set(this.errorMessage(error, 'Foto listing belum dapat dihapus.')),
+          this.mediaError.set(this.errorMessage(error, 'Foto produk belum dapat dihapus.')),
       });
   }
 
@@ -831,7 +939,7 @@ export class SellerListingDetailPage implements OnInit {
 
     this.persistMediaOrder(
       [images[index], ...images.filter((item) => item.id !== media.id)],
-      'Foto utama listing berhasil diperbarui.',
+      'Foto utama produk berhasil diperbarui.',
     );
   }
 
@@ -843,7 +951,7 @@ export class SellerListingDetailPage implements OnInit {
     if (currentIndex < 0 || targetIndex < 0 || targetIndex >= images.length) return;
 
     [images[currentIndex], images[targetIndex]] = [images[targetIndex], images[currentIndex]];
-    this.persistMediaOrder(images, 'Urutan foto listing berhasil diperbarui.');
+    this.persistMediaOrder(images, 'Urutan foto produk berhasil diperbarui.');
   }
 
   mediaUrl(media: AssetMedia): string | null {
@@ -864,10 +972,10 @@ export class SellerListingDetailPage implements OnInit {
           this.asset.set(updated);
           this.archiveConfirmation.set(false);
           this.editingListing.set(false);
-          this.notice.set('Listing telah diarsipkan.');
+          this.notice.set('Produk telah diarsipkan.');
         },
         error: (error) =>
-          this.archiveError.set(this.errorMessage(error, 'Listing belum dapat diarsipkan.')),
+          this.archiveError.set(this.errorMessage(error, 'Produk belum dapat diarsipkan.')),
       });
   }
 
@@ -883,7 +991,7 @@ export class SellerListingDetailPage implements OnInit {
     this.minimumScheduleStart.set(
       toLocalDateTime(new Date(Math.ceil((Date.now() + 1) / 60_000) * 60_000)),
     );
-    const baseDate = day ? new Date(day.date) : new Date();
+    const baseDate = day ? parseWibDateTime(`${day.key}T09:00`) : new Date();
     const range = defaultScheduleRange(baseDate);
     this.scheduleForm.reset({
       ...range,
@@ -977,7 +1085,7 @@ export class SellerListingDetailPage implements OnInit {
             next: (result) => this.availabilities.set(result.items),
             error: () =>
               this.error.set(
-                'Waktu sudah diblokir, tetapi kalender terbaru belum dapat dimuat. Buka kembali listing untuk melihat perubahan.',
+                'Waktu sudah diblokir, tetapi kalender terbaru belum dapat dimuat. Buka kembali produk untuk melihat perubahan.',
               ),
           });
         }
@@ -1024,21 +1132,11 @@ export class SellerListingDetailPage implements OnInit {
   }
 
   /** Time a window applies on this calendar day: its own start, or the daily opening time. */
-  slotTimeOnDay(slot: Availability, day: CalendarDay): string {
-    const dayStart = new Date(day.date);
-    dayStart.setHours(0, 0, 0, 0);
-    const start = new Date(slot.startAt);
-    if (start >= dayStart) {
-      return `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
-    }
-    return slot.operatingHours?.opensAt || '00:00';
-  }
+  readonly slotTimeOnDay = slotTimeOnDay;
 
   slotsForDay(day: CalendarDay): Availability[] {
-    const dayStart = new Date(day.date);
-    dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(dayStart);
-    dayEnd.setDate(dayEnd.getDate() + 1);
+    const dayStart = parseWibDateTime(`${day.key}T00:00`);
+    const dayEnd = new Date(dayStart.getTime() + 86_400_000);
 
     return this.sortedAvailabilities().filter(
       (slot) =>
@@ -1052,77 +1150,25 @@ export class SellerListingDetailPage implements OnInit {
     return ['AVAILABLE', 'BLOCKED'].includes(availability.status);
   }
 
-  durationHours(availability: Availability): number {
-    return Math.max(
-      1,
-      Math.round(
-        (new Date(availability.endAt).getTime() - new Date(availability.startAt).getTime()) /
-          3_600_000,
-      ),
-    );
-  }
+  readonly durationHours = durationHours;
 
   pricingUnitLabel(): string {
     return rentalDurationUnitLabel(this.assetCategory()?.durationUnit);
   }
 
-  statusLabel(status: AssetStatus): string {
-    const labels: Record<AssetStatus, string> = {
-      INVENTORY: 'Aset internal',
-      DRAFT: 'Draft',
-      PENDING_APPROVAL: 'Menunggu tinjauan',
-      ACTIVE: 'Aktif',
-      REJECTED: 'Perlu revisi',
-      INACTIVE: 'Nonaktif',
-      ARCHIVED: 'Diarsipkan',
-    };
-    return labels[status];
-  }
+  readonly statusLabel = statusLabel;
 
-  statusDescription(status: AssetStatus): string {
-    const descriptions: Record<AssetStatus, string> = {
-      INVENTORY: 'Aset untuk penawaran lelang. Belum ditampilkan dalam katalog sewa.',
-      DRAFT: 'Lengkapi informasi dan jadwal sebelum dikirim.',
-      PENDING_APPROVAL: 'Admin sedang meninjau perubahan listing ini.',
-      ACTIVE: 'Listing tampil dan dapat ditemukan oleh Buyer.',
-      REJECTED: 'Periksa catatan Admin, perbaiki, lalu kirim ulang.',
-      INACTIVE: 'Listing disembunyikan sementara dari katalog.',
-      ARCHIVED: 'Listing ditutup permanen dan hanya dapat dilihat.',
-    };
-    return descriptions[status];
-  }
+  readonly statusDescription = statusDescription;
 
-  availabilityStatusLabel(status: Availability['status']): string {
-    return {
-      AVAILABLE: 'Tersedia',
-      RESERVED: 'Dipesan',
-      BLOCKED: 'Diblokir',
-      CANCELLED: 'Dibatalkan',
-    }[status];
-  }
+  readonly availabilityStatusLabel = availabilityStatusLabel;
 
-  attributeDisplayValue(attribute: ListingAttributeValue): string {
-    const value = attribute.value;
-    const labels: Record<string, string> = {
-      STANDARD: 'Standar',
-      SECURE: 'Aman',
-      PRIORITY: 'Prioritas',
-      NEW: 'Baru',
-      GOOD: 'Baik',
-      FAIR: 'Cukup',
-    };
-
-    if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
-    if (Array.isArray(value)) return value.join(', ');
-    if (value && typeof value === 'object') return Object.values(value).join(' x ');
-    if (typeof value === 'string' && labels[value]) return labels[value];
-    return attributeOptionLabel(String(value ?? '-'), attribute.categoryAttribute?.options);
-  }
+  readonly attributeDisplayValue = attributeDisplayValue;
 
   private hydrateListingForm(asset: Asset): void {
     const address = storedAddress(asset.metadata);
     this.address.set(address);
     this.initialAddress.set(address);
+    this.mapAddressSuggestion.set(null);
     this.locationMode.set(asset.locationMode ?? 'FIXED');
     this.trackingMode.set(asset.trackingMode ?? null);
     this.mapPoint.set(asset.mapPoint ?? null);
@@ -1160,12 +1206,7 @@ export class SellerListingDetailPage implements OnInit {
     });
   }
 
-  private normalizedAttributeValue(attribute: CategoryAttribute, value: unknown): unknown {
-    if (attribute.attributeType?.valueType === 'JSON' && typeof value === 'string') {
-      return JSON.parse(value);
-    }
-    return value;
-  }
+  private readonly normalizedAttributeValue = normalizedAttributeValue;
 
   private refreshAsset(): void {
     if (!this.listingId || this.editingListing()) return;
@@ -1195,6 +1236,17 @@ export class SellerListingDetailPage implements OnInit {
     this.notice.set(null);
   }
 
+  private showSubmitError(message: string): void {
+    this.submitError.set(message);
+    afterNextRender(
+      () =>
+        this.element.nativeElement
+          .querySelector<HTMLElement>('.submit-error')
+          ?.scrollIntoView?.({ block: 'nearest' }),
+      { injector: this.injector },
+    );
+  }
+
   private persistMediaOrder(images: AssetMedia[], successMessage: string): void {
     const asset = this.asset();
     if (!asset || !this.canEditListing() || this.action() !== null) return;
@@ -1216,13 +1268,13 @@ export class SellerListingDetailPage implements OnInit {
           this.mediaRemovalConfirmationId.set(null);
           this.notice.set(
             previousStatus === 'ACTIVE' && updated.status === 'DRAFT'
-              ? 'Urutan foto diperbarui. Listing kembali menjadi draft dan perlu dikirim untuk ditinjau.'
+              ? 'Urutan foto diperbarui. Produk kembali menjadi draft dan perlu dikirim untuk ditinjau.'
               : successMessage,
           );
         },
         error: (error) =>
           this.mediaError.set(
-            this.errorMessage(error, 'Urutan foto listing belum dapat diperbarui.'),
+            this.errorMessage(error, 'Urutan foto produk belum dapat diperbarui.'),
           ),
       });
   }

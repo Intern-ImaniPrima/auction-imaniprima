@@ -1,9 +1,19 @@
+import { ButtonDirective } from '../../shared/button/button.directive';
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, computed, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  HostListener,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AppIcon } from '../../shared/icon/icon';
-import { Observable, concatMap, forkJoin, map, of } from 'rxjs';
+import { Observable, forkJoin } from 'rxjs';
+import { collectPages } from '../../core/pagination';
 
 import { listingArea } from '../../core/listing-location';
 import { Asset } from '../../core/models';
@@ -22,18 +32,22 @@ import {
   TrackingApiService,
   TrackingTarget,
 } from '../../core/tracking-api.service';
+import { resolveTrackingVehicleKind } from '../../core/tracking-marker-icon';
 import { pollWhileVisible } from '../../core/visible-polling';
 import { Spinner } from '../../shared/spinner/spinner';
+import { PlaceSearch } from '../../shared/place-search/place-search';
+import { PlaceResult } from '../../core/map-services';
+import { parsePoint } from '../../shared/location-picker/point-input';
 import {
   TrackingMap,
   TrackingMapPoint,
   TrackingMapRoute,
 } from '../../shared/tracking-map/tracking-map';
+import { ToastService } from '../../shared/feedback/toast.service';
 
 const POLL_SECONDS = 5;
-// The order workspace pages at 24 at most; five pages cover the recent orders a unit can serve.
+// Read pages sequentially so older, still-active orders remain assignable.
 const ORDER_PAGE_LIMIT = 24;
-const ORDER_MAX_PAGES = 5;
 
 // One-way travel times a Seller can pick for the sample route.
 export const DURATION_OPTIONS = [
@@ -86,11 +100,25 @@ interface UnitDraft {
 // in the catalog when they want, and assigns a unit to a paid order so its parties can follow it.
 @Component({
   selector: 'app-seller-tracking-page',
-  imports: [DatePipe, FormsModule, RouterLink, TrackingMap, Spinner, AppIcon],
+  imports: [
+    DatePipe,
+    FormsModule,
+    RouterLink,
+    TrackingMap,
+    Spinner,
+    AppIcon,
+    PlaceSearch,
+    ButtonDirective,
+  ],
   templateUrl: './seller-tracking-page.html',
   styleUrl: './seller-tracking-page.scss',
 })
 export class SellerTrackingPage {
+  private readonly toast = inject(ToastService);
+  private readonly route = inject(ActivatedRoute);
+  readonly requestedAssetId = this.route.snapshot.queryParamMap.get('assetId');
+  readonly returnToSetup = this.route.snapshot.queryParamMap.get('setup') === '1';
+  readonly contextError = signal<string | null>(null);
   private readonly tracking = inject(TrackingApiService);
   private readonly seller = inject(SellerApiService);
   private readonly operations = inject(OperationsApiService);
@@ -128,6 +156,12 @@ export class SellerTrackingPage {
   // Set while the form corrects the route of an existing unit instead of adding one.
   readonly editingUnit = signal<OwnedTrackingUnit | null>(null);
   readonly drawing = signal(false);
+  private drawingSnapshot: [number, number][] | null = null;
+  readonly routeInputError = signal<string | null>(null);
+  readonly invalidRoutePoints = signal<ReadonlySet<[number, number]>>(new Set());
+  readonly hasInvalidRoutePoints = computed(() =>
+    this.draft().route.some((point) => this.invalidRoutePoints().has(point)),
+  );
   readonly creating = signal(false);
   readonly formError = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
@@ -149,10 +183,10 @@ export class SellerTrackingPage {
   readonly draftProblem = computed(() => {
     const draft = this.draft();
     if (!this.editingUnit()) {
-      if (!draft.assetId) return 'Pilih listing.';
+      if (!draft.assetId) return 'Pilih produk.';
       const listing = this.draftListing();
       if (listing && this.registeredFor(listing.id) >= (listing.totalQuantity ?? 1))
-        return 'Semua unit stok listing ini sudah terdaftar. Pensiunkan unit lama atau tambah stok listing.';
+        return 'Semua unit stok produk ini sudah terdaftar. Pensiunkan unit lama atau tambah stok produk.';
       if (draft.label.trim().length < 2) return 'Isi nama unit minimal 2 karakter.';
     }
     if (draft.route.length < 2) return 'Buat rute contoh atau klik minimal dua titik di peta.';
@@ -174,6 +208,12 @@ export class SellerTrackingPage {
       latitude: unit.position.latitude,
       label: unit.label,
       paused: unit.simulationState === 'PAUSED',
+      vehicleKind: resolveTrackingVehicleKind({
+        categorySlug: unit.asset?.category?.slug,
+        categoryName: unit.asset?.category?.name,
+        assetName: unit.asset?.name,
+        label: unit.label,
+      }),
     })),
   );
   readonly mapRoutes = computed<TrackingMapRoute[]>(() => {
@@ -213,6 +253,13 @@ export class SellerTrackingPage {
         this.listings.set(listings.items.filter((asset) => asset.status !== 'ARCHIVED'));
         this.orders.set(assignableOrders(orders, new Date()));
         this.loading.set(false);
+        if (
+          this.requestedAssetId &&
+          this.route.snapshot.queryParamMap.get('create') === '1' &&
+          !this.formOpen()
+        ) {
+          this.openForm();
+        }
       },
       error: (error) => {
         this.loadError.set(error?.error?.message || 'Data pelacakan belum dapat dimuat.');
@@ -228,15 +275,7 @@ export class SellerTrackingPage {
         page: number,
         limit: ORDER_PAGE_LIMIT,
       });
-    return page(1).pipe(
-      concatMap((first) => {
-        const pages = Math.min(first.meta.totalPages, ORDER_MAX_PAGES);
-        const rest = Array.from({ length: Math.max(0, pages - 1) }, (_, index) => page(index + 2));
-        return (rest.length ? forkJoin(rest) : of([])).pipe(
-          map((others) => [first, ...others].flatMap((result) => result.items)),
-        );
-      }),
-    );
+    return collectPages(page);
   }
 
   ordersFor(unit: OwnedTrackingUnit): AssignableOrder[] {
@@ -306,14 +345,32 @@ export class SellerTrackingPage {
   // Form
 
   openForm(): void {
+    this.invalidRoutePoints.set(new Set());
+    this.drawing.set(false);
+    this.drawingSnapshot = null;
+    this.routeInputError.set(null);
     this.formError.set(null);
     this.notice.set(null);
     this.editingUnit.set(null);
-    this.draft.set({ ...emptyDraft(), assetId: this.trackableListings()[0]?.id ?? '' });
+    const listing = this.requestedAssetId
+      ? this.trackableListings().find((item) => item.id === this.requestedAssetId)
+      : this.trackableListings()[0];
+    if (this.requestedAssetId && !listing) {
+      this.contextError.set(
+        'Produk yang dipilih belum dapat didaftarkan untuk pelacakan. Kembali ke produk untuk memeriksa lokasi bergerak dan izin kategorinya.',
+      );
+      return;
+    }
+    this.contextError.set(null);
+    this.draft.set({ ...emptyDraft(), assetId: listing?.id ?? '' });
     this.formOpen.set(true);
   }
 
   openRouteEditor(unit: OwnedTrackingUnit): void {
+    this.invalidRoutePoints.set(new Set());
+    this.drawing.set(false);
+    this.drawingSnapshot = null;
+    this.routeInputError.set(null);
     this.formError.set(null);
     this.notice.set(null);
     this.editingUnit.set(unit);
@@ -331,10 +388,22 @@ export class SellerTrackingPage {
   closeForm(): void {
     this.formOpen.set(false);
     this.drawing.set(false);
+    this.drawingSnapshot = null;
     this.editingUnit.set(null);
   }
 
+  private syncRouteInputError(): void {
+    if (!this.hasInvalidRoutePoints()) {
+      this.routeInputError.set(null);
+    }
+  }
+
   updateDraft(change: Partial<UnitDraft>): void {
+    if (change.assetId !== undefined && change.assetId !== this.draft().assetId) {
+      this.drawing.set(false);
+      this.drawingSnapshot = null;
+      this.syncRouteInputError();
+    }
     this.draft.update((draft) => ({ ...draft, ...change }));
   }
 
@@ -342,7 +411,9 @@ export class SellerTrackingPage {
     const area = this.draftArea();
     if (!area) return;
     this.drawing.set(false);
+    this.drawingSnapshot = null;
     this.updateDraft({ route: cityRoute(area) });
+    this.syncRouteInputError();
     queueMicrotask(() => this.map()?.frameAll());
   }
 
@@ -350,7 +421,9 @@ export class SellerTrackingPage {
     const route = this.draftTownRoute();
     if (!route) return;
     this.drawing.set(false);
+    this.drawingSnapshot = null;
     this.updateDraft({ route });
+    this.syncRouteInputError();
     queueMicrotask(() => this.map()?.frameAll());
   }
 
@@ -360,12 +433,97 @@ export class SellerTrackingPage {
   }
 
   startDrawing(): void {
-    this.updateDraft({ route: [] });
+    if (this.drawing()) {
+      this.finishDrawing();
+      return;
+    }
+    this.drawingSnapshot = this.draft().route.map((point) => [...point]);
+    this.syncRouteInputError();
     this.drawing.set(true);
   }
 
+  finishDrawing(): void {
+    this.drawing.set(false);
+    this.drawingSnapshot = null;
+  }
+
+  @HostListener('document:keydown.escape')
+  cancelDrawing(): void {
+    if (!this.drawing()) return;
+    if (this.drawingSnapshot) this.updateDraft({ route: this.drawingSnapshot });
+    this.drawing.set(false);
+    this.drawingSnapshot = null;
+    this.syncRouteInputError();
+  }
+
+  undoRoutePoint(): void {
+    this.updateDraft({ route: this.draft().route.slice(0, -1) });
+    this.syncRouteInputError();
+  }
+
+  removeRoutePoint(index: number): void {
+    this.updateDraft({ route: this.draft().route.filter((_, position) => position !== index) });
+    this.syncRouteInputError();
+  }
+
+  focusRoutePoint(index: number): void {
+    const point = this.draft().route[index];
+    if (point) this.map()?.centerOnPoint(point);
+  }
+
+  removeMapRoutePoint(event: { routeId: string; index: number }): void {
+    if (!this.formOpen() || this.creating() || event.routeId !== 'draft') return;
+    if (
+      !Number.isInteger(event.index) ||
+      event.index < 0 ||
+      event.index >= this.draft().route.length
+    )
+      return;
+    this.removeRoutePoint(event.index);
+  }
+
+  clearRoute(): void {
+    this.updateDraft({ route: [] });
+    this.syncRouteInputError();
+  }
+
+  addPlace(place: PlaceResult): void {
+    if (this.draft().route.length >= MAX_ROUTE_POINTS) {
+      this.routeInputError.set(`Maksimal ${MAX_ROUTE_POINTS} titik rute.`);
+      return;
+    }
+    this.updateDraft({
+      route: [...this.draft().route, [place.point.longitude, place.point.latitude]],
+    });
+    this.syncRouteInputError();
+    queueMicrotask(() => this.map()?.frameAll());
+  }
+
+  updateRoutePoint(index: number, latitude: string, longitude: string): void {
+    const point = parsePoint(latitude, longitude);
+    if (!point) {
+      const current = this.draft().route[index];
+      if (current) this.invalidRoutePoints.update((points) => new Set([...points, current]));
+      this.routeInputError.set('Isi latitude -90 sampai 90 dan longitude -180 sampai 180.');
+      return;
+    }
+    this.updateDraft({
+      route: this.draft().route.map((old, position) =>
+        position === index ? [point.longitude, point.latitude] : old,
+      ),
+    });
+    this.syncRouteInputError();
+  }
+
   submit(): void {
-    if (this.draftProblem() || this.creating()) return;
+    if (
+      this.draftProblem() ||
+      this.routeInputError() ||
+      this.hasInvalidRoutePoints() ||
+      this.drawing() ||
+      this.creating()
+    )
+      return;
     const draft = this.draft();
     this.creating.set(true);
     this.formError.set(null);
@@ -377,7 +535,9 @@ export class SellerTrackingPage {
           this.creating.set(false);
           this.closeForm();
           this.selectedUnitId.set(unit.id);
-          this.notice.set(`Rute ${unit.label} diperbarui; unit mulai lagi dari titik awal rute.`);
+          this.toast.success(
+            `Rute ${unit.label} diperbarui; unit mulai lagi dari titik awal rute.`,
+          );
         },
         error: (error) => {
           this.creating.set(false);
@@ -400,7 +560,7 @@ export class SellerTrackingPage {
           this.creating.set(false);
           this.closeForm();
           this.selectedUnitId.set(unit.id);
-          this.notice.set(`${unit.label} terdaftar dan mulai bergerak di rute contoh.`);
+          this.toast.success(`${unit.label} terdaftar dan mulai bergerak di rute contoh.`);
         },
         error: (error) => {
           this.creating.set(false);
@@ -435,7 +595,7 @@ export class SellerTrackingPage {
       next: () => {
         this.setBusy(unit.id, false);
         this.units.update((units) => units.filter((item) => item.id !== unit.id));
-        this.notice.set(`${unit.label} dipensiunkan dan tidak lagi ditampilkan.`);
+        this.toast.success(`${unit.label} dipensiunkan dan tidak lagi ditampilkan.`);
       },
       error: (error) => this.fail(unit, error, 'Unit belum dapat dipensiunkan.'),
     });

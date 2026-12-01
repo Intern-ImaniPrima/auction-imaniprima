@@ -13,8 +13,8 @@ import {
   User,
 } from '../../core/models';
 import { SessionMode, SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { AdminMarketplaceConfigPage } from './admin-marketplace-config-page';
+import { ToastService } from '../../shared/feedback/toast.service';
 
 const admin: User = {
   id: 'admin-config-1',
@@ -144,14 +144,6 @@ describe('AdminMarketplaceConfigPage', () => {
             mode: sessionMode,
           },
         },
-        {
-          provide: WorkspaceStoreService,
-          useValue: {
-            marketplaceConfig: signal(config),
-            categories: signal([category()]),
-            attributeTypes: signal([numberType, selectType]),
-          },
-        },
         { provide: AdminMarketplaceApiService, useValue: marketplaceApi },
       ],
     }).compileComponents();
@@ -221,7 +213,8 @@ describe('AdminMarketplaceConfigPage', () => {
       paymentSimulationMode: 'MARK_AS_PAID',
     });
     expect(component.configDirty()).toBe(false);
-    expect(component.notice()).toContain('berhasil disimpan');
+    // A saved policy is a result, not a decision: it is confirmed by a toast.
+    expect(TestBed.inject(ToastService).toasts().at(-1)?.message).toContain('berhasil disimpan');
   });
 
   it('creates a generic category without vertical-specific fields', () => {
@@ -439,5 +432,57 @@ describe('AdminMarketplaceConfigPage', () => {
     expect(marketplaceApi.archiveCategory).toHaveBeenCalledWith('category-1');
     expect(component.archivedCategoryCount()).toBe(1);
     expect(component.notice()).toContain('diarsipkan');
+  });
+
+  it('keeps editor and confirmation state while saving', () => {
+    component.categoryEditorMode.set('CREATE');
+    component.attributeEditorOpen.set(true);
+    component.pendingCategoryStatus.set('ARCHIVED');
+    component.pendingAttributeStatus.set({ attributeId: 'attribute-1', targetActive: false });
+    component.actionBusy.set('category');
+    component.closeCategoryEditor();
+    component.closeAttributeEditor();
+    component.cancelCategoryStatus();
+    component.cancelAttributeStatus();
+    expect(component.categoryEditorMode()).toBe('CREATE');
+    expect(component.attributeEditorOpen()).toBe(true);
+    expect(component.pendingCategoryStatus()).toBe('ARCHIVED');
+    expect(component.pendingAttributeStatus()).not.toBeNull();
+    component.actionBusy.set(null);
+    component.closeCategoryEditor();
+    component.closeAttributeEditor();
+    component.cancelCategoryStatus();
+    component.cancelAttributeStatus();
+    expect(component.categoryEditorMode()).toBeNull();
+    expect(component.attributeEditorOpen()).toBe(false);
+    expect(component.pendingCategoryStatus()).toBeNull();
+    expect(component.pendingAttributeStatus()).toBeNull();
+  });
+
+  it('rejects 1-char slug, omits empty slug on EDIT, and only offers backend-supported duration units', () => {
+    marketplaceApi.updateCategory.mockReturnValue(of(category()));
+    component.setSection('CATEGORIES');
+    component.openEditCategory();
+
+    component.updateCategoryDraft('slug', { target: { value: 'a' } } as unknown as Event);
+    component.saveCategory();
+    expect(component.categoryFormError()).toContain('Slug minimal 2 karakter');
+    expect(marketplaceApi.updateCategory).not.toHaveBeenCalled();
+
+    component.updateCategoryDraft('slug', { target: { value: '' } } as unknown as Event);
+    component.saveCategory();
+    expect(marketplaceApi.updateCategory).toHaveBeenCalledWith(
+      'category-1',
+      expect.not.objectContaining({ slug: '' }),
+    );
+
+    component.openCreateCategory();
+    fixture.detectChanges();
+    const optionValues = Array.from(
+      fixture.nativeElement.querySelectorAll('select option') as NodeListOf<HTMLOptionElement>,
+    ).map((option) => option.value);
+    expect(optionValues).not.toContain('minute');
+    expect(optionValues).not.toContain('month');
+    expect(optionValues).not.toContain('service');
   });
 });

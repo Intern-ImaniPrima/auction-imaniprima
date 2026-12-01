@@ -1,9 +1,11 @@
 import { Routes } from '@angular/router';
+import { unsavedChangesGuard } from './core/unsaved-changes.service';
 
 import {
   activeSessionGuard,
   auctionIndexGuard,
   guestOnlyGuard,
+  publicMarketplaceGuard,
   roleGuard,
 } from './core/role.guard';
 
@@ -39,7 +41,7 @@ export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    redirectTo: 'auth',
+    redirectTo: 'peta',
   },
   {
     path: 'dashboard',
@@ -96,12 +98,14 @@ export const routes: Routes = [
   },
   {
     path: 'assets',
+    canDeactivate: [unsavedChangesGuard],
     canActivate: [roleGuard],
     data: { roles: ['VENDOR'] },
     loadComponent: () => import('./pages/assets-page/assets-page').then((m) => m.AssetsPage),
   },
   {
     path: 'buyer/requests/:requestId',
+    canDeactivate: [unsavedChangesGuard],
     canActivate: [roleGuard],
     data: { roles: ['BUYER'] },
     loadComponent: () =>
@@ -109,6 +113,7 @@ export const routes: Routes = [
   },
   {
     path: 'buyer/requests',
+    canDeactivate: [unsavedChangesGuard],
     canActivate: [roleGuard],
     data: { roles: ['BUYER'] },
     loadComponent: () =>
@@ -151,36 +156,47 @@ export const routes: Routes = [
   },
   {
     path: 'auctions',
+    // Old forward-auction index: always redirected to the role's reverse-auction list.
     canActivate: [roleGuard, auctionIndexGuard],
     data: { roles: ['BUYER', 'VENDOR'] },
-    loadComponent: () => import('./pages/auctions-page/auctions-page').then((m) => m.AuctionsPage),
+    children: [],
   },
   {
     path: 'beranda',
-    canActivate: [roleGuard],
-    data: { roles: ['BUYER'] },
+    canActivate: [publicMarketplaceGuard],
     loadComponent: () =>
       import('./pages/buyer-home-page/buyer-home-page').then((m) => m.BuyerHomePage),
   },
   {
     path: 'peta',
-    canActivate: [roleGuard],
-    data: { roles: ['BUYER'] },
+    canActivate: [publicMarketplaceGuard],
     loadComponent: () =>
       import('./pages/listing-map-page/listing-map-page').then((m) => m.ListingMapPage),
   },
   {
     path: 'rentals/:assetId',
-    canActivate: [roleGuard],
+    canActivate: [publicMarketplaceGuard],
     data: { roles: ['BUYER'] },
     loadComponent: () =>
       import('./pages/rental-detail-page/rental-detail-page').then((m) => m.RentalDetailPage),
   },
   {
     path: 'rentals',
-    canActivate: [roleGuard],
+    canActivate: [publicMarketplaceGuard],
     data: { roles: ['BUYER'] },
     loadComponent: () => import('./pages/rentals-page/rentals-page').then((m) => m.RentalsPage),
+  },
+  {
+    path: 'lelang-balik',
+    canActivate: [publicMarketplaceGuard],
+    loadComponent: () =>
+      import('./pages/public-auctions-page/public-auctions-page').then((m) => m.PublicAuctionsPage),
+  },
+  {
+    path: 'lelang-balik/:id',
+    canActivate: [publicMarketplaceGuard],
+    loadComponent: () =>
+      import('./pages/public-auctions-page/public-auctions-page').then((m) => m.PublicAuctionsPage),
   },
   {
     path: 'checkout/rentals/:id',

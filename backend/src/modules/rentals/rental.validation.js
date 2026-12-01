@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const { readinessTrackingFields } = require('../tracking/tracking.validation');
+const { addressSchema } = require('../regions/region.service');
 const { quantitySchema } = require('../../utils/rental-quantity');
 
 const { ASSET_TYPES } = require('../../constants/assets');
@@ -13,6 +14,7 @@ const createRentalSchema = z
   .object({
     availabilityId: z.string().uuid(),
     quantity: quantitySchema.optional(),
+    usageAddress: addressSchema.optional(),
     startAt: z.coerce.date().optional(),
     endAt: z.coerce.date().optional(),
     notes: z.string().trim().min(2).max(1000).optional()
@@ -59,7 +61,7 @@ const listAvailableSlotQuerySchema = z
   })
   .refine((value) => !value.startFrom || !value.startTo || value.startTo >= value.startFrom, {
     path: ['startTo'],
-    message: 'startTo must be after startFrom'
+    message: 'Waktu selesai pencarian harus setelah waktu mulai.'
   })
   .refine(
     (value) =>
@@ -125,14 +127,14 @@ const listRentalCatalogQuerySchema = listAssetQuerySchema
   })
   .refine((value) => !value.startFrom || !value.startTo || value.startTo >= value.startFrom, {
     path: ['startTo'],
-    message: 'startTo must be after startFrom'
+    message: 'Waktu selesai pencarian harus setelah waktu mulai.'
   })
   .refine(
     (value) =>
       value.minPrice === undefined || value.maxPrice === undefined || value.maxPrice >= value.minPrice,
     {
       path: ['maxPrice'],
-      message: 'maxPrice must be greater than or equal to minPrice'
+      message: 'Harga maksimum tidak boleh lebih kecil dari harga minimum.'
     }
   );
 

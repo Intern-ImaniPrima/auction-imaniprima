@@ -28,14 +28,19 @@ async function accountFixture(
     else if (path === '/health') data = { status: 'ok' };
     else if (path === '/wallet/me')
       data = { id: 'fixture-wallet', userId: user.id, balance: 100000, currency: 'IDR' };
-    else if (path === '/notifications/me' || path === '/categories')
+    else if (
+      path === '/notifications/me' ||
+      path === '/categories' ||
+      path === '/public/categories'
+    )
       data = { items: [], meta: { page: 1, limit: 50, total: 0, totalPages: 0 } };
-    else if (path === '/rentals/catalog')
+    else if (path === '/rentals/catalog' || path === '/public/catalog')
       data = {
         items: [],
         meta: { page: 1, limit: 1, total: 0, totalPages: 0 },
         facets: { categoryCounts: {} },
       };
+    else if (path === '/auth/email-verification/request') data = { sent: true };
     else throw new Error(`Unexpected account fixture request: ${path}`);
     await route.fulfill({ json: dataResponse(data) });
   });

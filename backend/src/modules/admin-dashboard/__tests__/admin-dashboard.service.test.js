@@ -1357,4 +1357,117 @@ describe('Admin dashboard service', () => {
     expect(period.from).toEqual(new Date('2026-07-01T00:00:00.000Z'));
     expect(period.to).toEqual(new Date('2026-07-31T00:00:00.000Z'));
   });
+
+  it('derives a valid 30-day window when only to or only a future from is supplied', () => {
+    const now = new Date('2026-12-01T00:00:00.000Z');
+    const toOnly = adminDashboardService.resolvePeriod({ to: new Date('2026-02-01T00:00:00.000Z') }, now);
+    expect(toOnly.from).toEqual(new Date('2026-01-02T00:00:00.000Z'));
+    expect(toOnly.to).toEqual(new Date('2026-02-01T00:00:00.000Z'));
+
+    const futureFrom = adminDashboardService.resolvePeriod(
+      { from: new Date('2027-01-01T00:00:00.000Z') },
+      now
+    );
+    expect(futureFrom.from).toEqual(new Date('2027-01-01T00:00:00.000Z'));
+    expect(futureFrom.to).toEqual(new Date('2027-01-01T00:00:00.000Z'));
+  });
+
+  it('rejects unbounded timeseries ranges in validation and rounds timeseries totals', async () => {
+    const { timeseriesReportQuerySchema } = require('../admin-dashboard.validation');
+    expect(() =>
+      timeseriesReportQuerySchema.parse({
+        from: '0001-01-01',
+        to: '9999-12-31',
+        granularity: 'day'
+      })
+    ).toThrow();
+    expect(() =>
+      timeseriesReportQuerySchema.parse({
+        from: '2025-01-01',
+        to: '2027-06-01',
+        granularity: 'day'
+      })
+    ).toThrow();
+
+    prisma.$transaction.mockResolvedValueOnce([
+      [],
+      [],
+      [],
+      [],
+      [],
+      [
+        {
+          amount: 100.1,
+          createdAt: new Date('2026-07-05T10:00:00.000Z'),
+          simulationMode: 'WALLET',
+          status: 'SUCCEEDED',
+          targetType: 'RENTAL_ORDER'
+        },
+        {
+          amount: 200.2,
+          createdAt: new Date('2026-07-05T11:00:00.000Z'),
+          simulationMode: 'WALLET',
+          status: 'SUCCEEDED',
+          targetType: 'RENTAL_ORDER'
+        }
+      ],
+      [
+        { amount: 0.1, createdAt: new Date('2026-07-05T09:00:00.000Z') },
+        { amount: 0.2, createdAt: new Date('2026-07-05T09:30:00.000Z') }
+      ]
+    ]);
+
+    const result = await adminDashboardService.getTimeseriesReport({
+      from: new Date('2026-07-05T00:00:00.000Z'),
+      to: new Date('2026-07-05T23:59:59.000Z'),
+      granularity: 'day'
+    });
+    expect(result.points[0].directRental.grossPaymentAmount).toBe(300.3);
+    expect(result.points[0].finance.topUpAmount).toBe(0.3);
+  });
+
+  it('links ORDER_GROUP wallet debits in finance transactions and AUCTION_ORDER filter', async () => {
+    prisma.$transaction.mockResolvedValueOnce([
+      [],
+      [
+        {
+          id: '11111111-1111-4111-8111-111111111111',
+          walletId: '22222222-2222-4222-8222-222222222222',
+          userId: '33333333-3333-4333-8333-333333333333',
+          paymentId: null,
+          type: 'PAYMENT',
+          status: 'SUCCEEDED',
+          amount: 500000,
+          currency: 'IDR',
+          balanceBefore: 600000,
+          balanceAfter: 100000,
+          description: 'Group payment',
+          referenceType: 'ORDER_GROUP',
+          referenceId: '44444444-4444-4444-8444-444444444444',
+          createdAt: new Date('2026-07-10T08:00:00.000Z'),
+          user: null,
+          payment: null
+        }
+      ]
+    ]);
+
+    const report = await adminDashboardService.getFinanceTransactionsReport({
+      from: new Date('2026-07-01T00:00:00.000Z'),
+      to: new Date('2026-07-13T00:00:00.000Z'),
+      targetType: 'AUCTION_ORDER'
+    });
+
+    expect(prisma.walletTransaction.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          AND: expect.arrayContaining([
+            {
+              OR: [{ payment: { is: { targetType: 'AUCTION_ORDER' } } }, { referenceType: 'ORDER_GROUP' }]
+            }
+          ])
+        })
+      })
+    );
+    expect(report.items[0].reconciliation.paymentLinked).toBe(true);
+  });
 });

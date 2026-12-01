@@ -7,11 +7,10 @@ import { of, throwError } from 'rxjs';
 import { TrackingApiService } from '../../core/tracking-api.service';
 
 import { FinanceApiService } from '../../core/finance-api.service';
-import { Notification, Order, User } from '../../core/models';
+import { BookingPolicy, Notification, Order, User } from '../../core/models';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
 import { OperationsApiService } from '../../core/operations-api.service';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { AuctionOrderDetailPage } from './auction-order-detail-page';
 
 const ADMIN: User = {
@@ -87,10 +86,25 @@ describe('AuctionOrderDetailPage order operations', () => {
       K in 'getOrder' | 'cancelOrder' | 'completeOrder' | 'acknowledgeOrder' | 'listOrderChanges'
     ]: jest.Mock<OperationsApiService[K]>;
   };
+  let financeApi: {
+    getWallet: jest.Mock<FinanceApiService['getWallet']>;
+    topUp: jest.Mock<FinanceApiService['topUp']>;
+    pay: jest.Mock<FinanceApiService['pay']>;
+    getBookingPolicy: jest.Mock<FinanceApiService['getBookingPolicy']>;
+  };
   let sessionUser: WritableSignal<User>;
 
   beforeEach(async () => {
+    jest.useRealTimers();
     sessionUser = signal(ADMIN);
+    financeApi = {
+      getWallet: jest.fn<FinanceApiService['getWallet']>(),
+      topUp: jest.fn<FinanceApiService['topUp']>(),
+      pay: jest.fn<FinanceApiService['pay']>(),
+      getBookingPolicy: jest
+        .fn<FinanceApiService['getBookingPolicy']>()
+        .mockReturnValue(of({ paymentSimulationMode: 'WALLET' } as BookingPolicy)),
+    };
     operationsApi = {
       getOrder: jest.fn<OperationsApiService['getOrder']>(),
       cancelOrder: jest.fn<OperationsApiService['cancelOrder']>(),
@@ -117,11 +131,7 @@ describe('AuctionOrderDetailPage order operations', () => {
         },
         {
           provide: FinanceApiService,
-          useValue: {
-            getWallet: jest.fn<FinanceApiService['getWallet']>(),
-            topUp: jest.fn<FinanceApiService['topUp']>(),
-            pay: jest.fn<FinanceApiService['pay']>(),
-          },
+          useValue: financeApi,
         },
         {
           provide: NotificationRealtimeService,
@@ -151,7 +161,6 @@ describe('AuctionOrderDetailPage order operations', () => {
           provide: SessionService,
           useValue: { user: sessionUser, mode: signal<'api'>('api') },
         },
-        { provide: WorkspaceStoreService, useValue: {} },
       ],
     }).compileComponents();
 
@@ -163,6 +172,25 @@ describe('AuctionOrderDetailPage order operations', () => {
     TestBed.resetTestingModule();
     jest.useRealTimers();
   });
+  it.each(['CONFIRMED', 'COMPLETED'] as const)(
+    'exposes one receipt action per role for a paid %s order',
+    (status) => {
+      for (const identity of [
+        ADMIN,
+        SELLER,
+        { ...SELLER, id: ORDER.buyerId, roles: ['BUYER'] as User['roles'] },
+      ]) {
+        sessionUser.set(identity);
+        fixture.componentInstance.order.set({ ...ORDER, status });
+        fixture.detectChanges();
+        const links = fixture.nativeElement.querySelectorAll(
+          `a[href="/orders/${ORDER.id}/receipt"]`,
+        );
+        expect(links.length).toBe(1);
+        expect(links[0].textContent.trim()).toBe('Bukti transaksi');
+      }
+    },
+  );
 
   it('lets only the assigned Seller acknowledge a paid reverse order once', () => {
     const component = fixture.componentInstance;
@@ -268,7 +296,7 @@ describe('AuctionOrderDetailPage order operations', () => {
     component.requestOrderAction('COMPLETE');
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Catatan pemenuhan');
+    expect(fixture.nativeElement.textContent).toContain('Catatan pelaksanaan');
     component.confirmOrderAction({
       action: 'COMPLETE',
       completionNote: 'Layanan telah diperiksa dan dipenuhi sesuai kontrak.',
@@ -303,7 +331,7 @@ describe('AuctionOrderDetailPage order operations', () => {
 
     component.requestOrderAction('COMPLETE');
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Catatan pemenuhan');
+    expect(fixture.nativeElement.textContent).toContain('Catatan pelaksanaan');
 
     component.confirmOrderAction({
       action: 'COMPLETE',
@@ -442,5 +470,37 @@ describe('AuctionOrderDetailPage order operations', () => {
     expect(fixture.nativeElement.querySelector('app-order-tracking')).not.toBeNull();
     jest.advanceTimersByTime(0);
     expect(tracking).toHaveBeenCalledWith('AUCTION_ORDER', ORDER.id);
+    jest.useRealTimers();
+  });
+
+  it('shows MARK_AS_PAID notice for buyer and displays totalDue including deposit once paid', () => {
+    sessionUser.set({ ...ADMIN, id: ORDER.buyerId, roles: ['BUYER'] });
+    financeApi.getBookingPolicy.mockReturnValue(
+      of({ paymentSimulationMode: 'MARK_AS_PAID' } as BookingPolicy),
+    );
+    operationsApi.getOrder.mockReturnValue(
+      of({ ...ORDER, depositAmount: 150000, paymentExpiresAt: '2099-08-05T10:00:00.000Z' }),
+    );
+    fixture.componentInstance.ngOnInit();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.isMarkAsPaidMode()).toBe(true);
+    expect(financeApi.getWallet).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('MARK_AS_PAID');
+    expect(fixture.nativeElement.querySelector('.pay-button')).toBeNull();
+
+    fixture.componentInstance.pay();
+    expect(financeApi.pay).not.toHaveBeenCalled();
+
+    fixture.componentInstance.order.set({
+      ...ORDER,
+      status: 'CONFIRMED',
+      amount: 850000,
+      depositAmount: 150000,
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.payment-complete')?.textContent).toContain(
+      'Rp1.000.000',
+    );
   });
 });

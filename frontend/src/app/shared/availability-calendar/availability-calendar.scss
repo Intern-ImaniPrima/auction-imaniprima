@@ -81,7 +81,7 @@ header button {
   border-color: var(--color-border);
   background: var(--color-surface-muted);
   color: var(--color-text-secondary);
-  text-decoration: line-through;
+  /* Muted, not struck through: on some digits the line vanished and the calendar looked random. */
   cursor: default;
 }
 .calendar-grid .outside {
@@ -123,10 +123,11 @@ header button {
   right: 3px;
   bottom: 3px;
 }
+/* Even columns, so the keys line up instead of leaving one key alone on the last line. */
 .legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 14px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px 14px;
   margin-top: 14px;
   font-size: var(--text-xs);
   color: var(--color-text-secondary);

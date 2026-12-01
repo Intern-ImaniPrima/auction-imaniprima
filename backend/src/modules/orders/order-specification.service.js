@@ -160,6 +160,7 @@ function buildOrderSpecificationSnapshot({
   serviceRequest = null,
   availability = null,
   offer = null,
+  usageAddress = null,
   capturedAt = new Date()
 }) {
   return {
@@ -168,6 +169,7 @@ function buildOrderSpecificationSnapshot({
     listing: serializeListing(listing),
     request: serializeServiceRequest(serviceRequest),
     availability: serializeAvailability(availability),
+    ...(usageAddress ? { usageAddress: cloneJson(usageAddress) } : {}),
     ...(offer ? { offer: cloneJson(offer) } : {})
   };
 }

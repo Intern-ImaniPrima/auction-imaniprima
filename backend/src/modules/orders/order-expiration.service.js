@@ -126,6 +126,8 @@ async function expireOrder(order, now) {
   });
 }
 
+const MAX_EXPIRY_BATCHES = 40;
+
 async function expirePendingOrders({
   now = new Date(),
   batchSize = env.auctionOrderPaymentExpiryBatchSize,
@@ -133,7 +135,7 @@ async function expirePendingOrders({
 } = {}) {
   assertValidRunOptions(now, batchSize, orderIds);
 
-  const where = {
+  const baseWhere = {
     status: ORDER_STATUSES.PENDING_PAYMENT,
     paymentExpiresAt: {
       not: null,
@@ -142,57 +144,66 @@ async function expirePendingOrders({
   };
 
   if (orderIds) {
-    where.id = {
+    baseWhere.id = {
       in: [...new Set(orderIds)]
     };
   }
 
-  const orders = await prisma.order.findMany({
-    where,
-    orderBy: {
-      paymentExpiresAt: 'asc'
-    },
-    take: batchSize,
-    select: {
-      id: true,
-      orderType: true,
-      buyerId: true,
-      vendorId: true,
-      availabilityId: true,
-      orderGroupId: true,
-      paymentExpiresAt: true
-    }
-  });
-
   const result = {
-    scanned: orders.length,
+    scanned: 0,
     expired: 0,
     skipped: 0,
     failed: 0
   };
+  const seenIds = [];
 
-  for (const order of orders) {
-    try {
-      if (await expireOrder(order, now)) {
-        result.expired += 1;
-      } else {
-        result.skipped += 1;
+  for (let batch = 0; batch < MAX_EXPIRY_BATCHES; batch += 1) {
+    const where = seenIds.length && !orderIds ? { ...baseWhere, id: { notIn: seenIds } } : baseWhere;
+    const orders = await prisma.order.findMany({
+      where,
+      orderBy: {
+        paymentExpiresAt: 'asc'
+      },
+      take: batchSize,
+      select: {
+        id: true,
+        orderType: true,
+        buyerId: true,
+        vendorId: true,
+        availabilityId: true,
+        orderGroupId: true,
+        paymentExpiresAt: true
       }
-    } catch (error) {
-      result.failed += 1;
-      await auditLogService.createSafely({
-        actorId: null,
-        actorRole: 'SYSTEM',
-        action: 'AUCTION_ORDER_PAYMENT_EXPIRY_FAILED',
-        entityType: 'Order',
-        entityId: order.id,
-        statusCode: error.statusCode || 500,
-        metadata: {
-          scheduler: 'auction-order-payment-expiry',
-          error: error.message
+    });
+    if (!orders.length) break;
+    result.scanned += orders.length;
+
+    for (const order of orders) {
+      seenIds.push(order.id);
+      try {
+        if (await expireOrder(order, now)) {
+          result.expired += 1;
+        } else {
+          result.skipped += 1;
         }
-      });
+      } catch (error) {
+        result.failed += 1;
+        await auditLogService.createSafely({
+          actorId: null,
+          actorRole: 'SYSTEM',
+          action: 'AUCTION_ORDER_PAYMENT_EXPIRY_FAILED',
+          entityType: 'Order',
+          entityId: order.id,
+          statusCode: error.statusCode || 500,
+          metadata: {
+            scheduler: 'auction-order-payment-expiry',
+            error: error.message
+          }
+        });
+      }
     }
+
+    if (orderIds || orders.length < batchSize) break;
   }
 
   return result;

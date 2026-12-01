@@ -630,7 +630,7 @@ describe('Payment service', () => {
       )
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: 'Buyer account must be verified before continuing this transaction'
+      message: expect.stringContaining('KYC')
     });
 
     expect(prisma.wallet.findUnique).not.toHaveBeenCalled();
@@ -816,7 +816,7 @@ describe('Payment service', () => {
       })
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: 'Buyer account must be verified before continuing this transaction'
+      message: expect.stringContaining('KYC')
     });
 
     expect(prisma.$transaction).not.toHaveBeenCalled();
@@ -946,6 +946,59 @@ describe('Payment service', () => {
     ).rejects.toMatchObject({
       statusCode: 409,
       message: 'Payment receipt is not available'
+    });
+  });
+
+  it('allows paying a FORWARD_AUCTION order before bookingEndAt and rejects once bookingEndAt has passed', async () => {
+    const now = Date.now();
+    marketplaceConfigService.ensureConfig.mockResolvedValue({
+      buyerKycRequired: false,
+      buyerKycThresholdAmount: null,
+      defaultCurrency: 'IDR',
+      paymentSimulationMode: PAYMENT_SIMULATION_MODES.MARK_AS_PAID
+    });
+    prisma.order.findUnique.mockResolvedValueOnce(
+      createOrder({
+        orderType: 'FORWARD_AUCTION',
+        bookingStartAt: new Date(now - 3600_000),
+        bookingEndAt: new Date(now + 3600_000),
+        paymentExpiresAt: new Date(now + 1800_000)
+      })
+    );
+    prisma.user.findUnique.mockResolvedValue(createBuyerDatabaseRecord());
+    prisma.order.updateMany.mockResolvedValueOnce({ count: 1 });
+    prisma.payment.create.mockResolvedValueOnce(
+      createPayment({ simulationMode: PAYMENT_SIMULATION_MODES.MARK_AS_PAID })
+    );
+    prisma.order.update.mockResolvedValueOnce(createOrder({ status: ORDER_STATUSES.CONFIRMED }));
+    prisma.notification.create.mockResolvedValue({});
+    prisma.orderTimelineEvent.create.mockResolvedValue({});
+
+    const paid = await paymentService.markAsPaid(
+      adminAuth,
+      { targetType: PAYMENT_TARGET_TYPES.AUCTION_ORDER, targetId: orderId, note: 'Admin confirm' },
+      'idem-forward-open'
+    );
+    expect(paid.data.status).toBe(PAYMENT_STATUSES.SUCCEEDED);
+
+    prisma.order.findUnique.mockResolvedValueOnce(
+      createOrder({
+        orderType: 'FORWARD_AUCTION',
+        bookingStartAt: new Date(now - 7200_000),
+        bookingEndAt: new Date(now - 1000),
+        paymentExpiresAt: new Date(now + 1800_000)
+      })
+    );
+
+    await expect(
+      paymentService.markAsPaid(
+        adminAuth,
+        { targetType: PAYMENT_TARGET_TYPES.AUCTION_ORDER, targetId: orderId, note: 'Admin confirm' },
+        'idem-forward-ended'
+      )
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining('Waktu layanan sudah berakhir')
     });
   });
 });

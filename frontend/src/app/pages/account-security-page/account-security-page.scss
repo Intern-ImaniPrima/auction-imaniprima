@@ -3,12 +3,11 @@
   min-width: 0;
 }
 .security-page {
-  max-width: 960px;
-  padding: 12px 0 40px;
+  padding: 0 0 40px;
   color: var(--ui-ink);
 }
 header {
-  margin-bottom: 34px;
+  margin: var(--space-2) 0 var(--space-6);
 }
 header p {
   color: var(--ui-text-secondary);
@@ -28,8 +27,15 @@ h2 {
 p {
   margin: 8px 0 20px;
 }
+/* Two-step verification and password change sit side by side, so the page uses its width. */
+.security-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+  align-items: start;
+}
 .security-card {
-  margin-bottom: var(--space-6);
+  min-width: 0;
   padding: var(--space-6);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -57,8 +63,24 @@ p {
 .security-form {
   display: grid;
   gap: 12px;
-  max-width: 460px;
   margin-top: 28px;
+}
+.security-card > .security-form:first-child {
+  margin-top: 0;
+}
+.security-form h2 {
+  margin: 0 0 4px;
+}
+.field-hint,
+.field-error {
+  margin: -4px 0 0;
+  font-size: var(--text-sm);
+}
+.field-hint {
+  color: var(--ui-text-secondary);
+}
+.field-error {
+  color: var(--ui-danger);
 }
 form label {
   font-weight: var(--weight-semibold);
@@ -163,14 +185,10 @@ button.secondary {
   background: var(--ui-accent-soft);
   color: var(--color-brand-text);
 }
-.back-link {
-  display: inline-flex;
-  gap: 10px;
-  align-items: center;
-  margin-top: 26px;
-  color: var(--color-brand-text);
-  font-weight: var(--weight-semibold);
-  text-decoration: none;
+@media (max-width: 1000px) {
+  .security-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (max-width: 640px) {
   h1 {

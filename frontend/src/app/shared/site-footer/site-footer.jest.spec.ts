@@ -12,7 +12,7 @@ describe('SiteFooter', () => {
     TestBed.resetTestingModule();
   });
 
-  function render(role: 'BUYER' | 'VENDOR' | 'ADMIN') {
+  function render(role: 'BUYER' | 'VENDOR' | 'ADMIN', userId = 'user-1') {
     TestBed.configureTestingModule({
       imports: [SiteFooter],
       providers: [
@@ -27,7 +27,7 @@ describe('SiteFooter', () => {
     });
     const fixture = TestBed.createComponent(SiteFooter);
     fixture.componentRef.setInput('audience', role);
-    fixture.componentRef.setInput('userId', 'user-1');
+    fixture.componentRef.setInput('userId', userId);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -41,7 +41,20 @@ describe('SiteFooter', () => {
       'Truk',
     );
     expect(footer.querySelector('a[href="/members/user-1"]')).not.toBeNull();
+    expect(footer.querySelector('a[href="/buyer/requests"]')?.textContent).toContain(
+      'Lelang balik',
+    );
+    expect(footer.querySelector('a[href="/lelang-balik"]')?.textContent).toContain(
+      'Kebutuhan terbuka',
+    );
     expect(footer.textContent).toContain('disimulasikan');
+  });
+
+  it('keeps guest reverse discovery public without linking to a private member profile', () => {
+    const footer = render('BUYER', '');
+    expect(footer.querySelector('a[href="/lelang-balik"]')?.textContent).toContain('Lelang balik');
+    expect(footer.querySelector('a[href="/buyer/requests"]')).toBeNull();
+    expect(footer.querySelector('a[href^="/members/"]')).toBeNull();
   });
 
   it('gives sellers a compact footer without duplicating the sidebar or marketing copy', () => {

@@ -31,7 +31,7 @@ export interface ListingAttributePayload {
 export interface CreateListingPayload {
   purpose?: 'LISTING' | 'INVENTORY';
   name: string;
-  description?: string;
+  description?: string | null;
   categoryId: string;
   assetType: AssetType;
   baseLocation: string;
@@ -44,7 +44,7 @@ export interface CreateListingPayload {
   defaultPriceAmount?: number;
   // Simulated deposit per unit; 0 removes it.
   depositAmount?: number;
-  serviceArea?: string;
+  serviceArea?: string | null;
   capacityValue?: number;
   capacityUnit?: string;
   totalQuantity?: number;
@@ -78,6 +78,9 @@ export interface UpdateAvailabilityPayload {
   providedIn: 'root',
 })
 export class SellerApiService {
+  getBookingPolicy(): Observable<import('./models').BookingPolicy> {
+    return this.api.get<import('./models').BookingPolicy>('/meta/booking-policy');
+  }
   private readonly api = inject(ApiClientService);
 
   listMyListings(filters: SellerListingFilters = {}): Observable<PageResult<Asset>> {
@@ -94,7 +97,7 @@ export class SellerApiService {
     return this.api.get<Asset>(`/assets/${id}`);
   }
 
-  listBidResources(categoryId?: string): Observable<Asset[]> {
+  listBidResources(categoryId?: string, includeUnpublished = false): Observable<Asset[]> {
     const fetchPage = (page: number) =>
       this.api.get<PageResult<Asset>>(
         `/assets/me?limit=100&page=${page}${categoryId ? '&categoryId=' + encodeURIComponent(categoryId) : ''}`,
@@ -109,7 +112,11 @@ export class SellerApiService {
       reduce(
         (assets, result) => [
           ...assets,
-          ...result.items.filter((asset) => ['ACTIVE', 'INVENTORY'].includes(asset.status)),
+          ...result.items.filter((asset) =>
+            includeUnpublished
+              ? asset.status !== 'ARCHIVED'
+              : ['ACTIVE', 'INVENTORY'].includes(asset.status),
+          ),
         ],
         [] as Asset[],
       ),

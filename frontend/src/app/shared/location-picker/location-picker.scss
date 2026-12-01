@@ -1,5 +1,9 @@
 @use 'ol/ol';
 
+app-location-picker .google-basemap .basemap-layer {
+  filter: none !important;
+}
+
 // Global because OpenLayers renders its controls outside Angular templates; every rule is
 // scoped by the element name.
 app-location-picker {
@@ -105,18 +109,14 @@ app-location-picker {
     outline-offset: -3px;
   }
 
-  // Marks the map centre for "Taruh pin di tengah peta".
-  .crosshair {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 18px;
-    height: 18px;
-    margin: -9px 0 0 -9px;
-    border: 2px solid var(--color-text);
-    border-radius: 50%;
-    opacity: 0.45;
-    pointer-events: none;
+  .manual-point summary {
+    padding: var(--space-2) 0;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+  }
+
+  .manual-point[open] > button {
+    margin-bottom: var(--space-2);
   }
 
   .map-failed {
@@ -189,8 +189,6 @@ app-location-picker {
     font: inherit;
     font-weight: var(--weight-regular);
   }
-
-  .primary-button,
   .quiet-button,
   .danger-button {
     min-height: 40px;
@@ -201,11 +199,6 @@ app-location-picker {
     font-size: var(--text-sm);
     font-weight: var(--weight-semibold);
     cursor: pointer;
-  }
-
-  .primary-button {
-    background: var(--color-brand);
-    color: var(--color-text-inverse);
   }
 
   .quiet-button {

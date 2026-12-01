@@ -1,20 +1,15 @@
 <div class="page admin-operations-page">
-  <header class="page-header">
+  <header class="page-header page-heading-surface">
     <div>
       <h1 class="page-title">Pusat Operasional</h1>
-      <p class="page-subtitle">
-        Pantau transaksi marketplace, antrean verifikasi, aktivitas, dan kesehatan penyimpanan.
-      </p>
     </div>
   </header>
 
   <nav class="operations-navigation" aria-label="Area operasional">
-    <div class="section-tabs" role="tablist">
+    <div class="section-tabs underline-tabs" role="tablist">
       <button
         type="button"
-        class="btn"
-        [class.primary]="activeSection() === 'overview'"
-        [class.secondary]="activeSection() !== 'overview'"
+        [class.active]="activeSection() === 'overview'"
         [attr.aria-selected]="activeSection() === 'overview'"
         role="tab"
         (click)="setSection('overview')"
@@ -24,9 +19,7 @@
       </button>
       <button
         type="button"
-        class="btn"
-        [class.primary]="activeSection() === 'orders'"
-        [class.secondary]="activeSection() !== 'orders'"
+        [class.active]="activeSection() === 'orders'"
         [attr.aria-selected]="activeSection() === 'orders'"
         role="tab"
         (click)="setSection('orders')"
@@ -36,9 +29,7 @@
       </button>
       <button
         type="button"
-        class="btn"
-        [class.primary]="activeSection() === 'finance'"
-        [class.secondary]="activeSection() !== 'finance'"
+        [class.active]="activeSection() === 'finance'"
         [attr.aria-selected]="activeSection() === 'finance'"
         role="tab"
         (click)="setSection('finance')"
@@ -48,9 +39,7 @@
       </button>
       <button
         type="button"
-        class="btn"
-        [class.primary]="activeSection() === 'activity'"
-        [class.secondary]="activeSection() !== 'activity'"
+        [class.active]="activeSection() === 'activity'"
         [attr.aria-selected]="activeSection() === 'activity'"
         role="tab"
         (click)="setSection('activity')"
@@ -60,9 +49,7 @@
       </button>
       <button
         type="button"
-        class="btn"
-        [class.primary]="activeSection() === 'storage'"
-        [class.secondary]="activeSection() !== 'storage'"
+        [class.active]="activeSection() === 'storage'"
         [attr.aria-selected]="activeSection() === 'storage'"
         role="tab"
         (click)="setSection('storage')"
@@ -88,14 +75,10 @@
           <strong>{{ pendingVerifications() }}</strong>
         </a>
         <a routerLink="/admin/listings" [class.attention]="pendingListings() > 0">
-          <span><svg iconBox3 size="17"></svg> Review listing</span>
+          <span><svg iconBox3 size="17"></svg> Periksa produk</span>
           <strong>{{ pendingListings() }}</strong>
         </a>
-        <button
-          type="button"
-          [class.attention]="pendingFulfillment() > 0"
-          (click)="setSection('orders')"
-        >
+        <button type="button" (click)="setSection('orders')">
           <span><svg iconAuction size="17"></svg> Transaksi diproses</span>
           <strong>{{ pendingFulfillment() }}</strong>
         </button>
@@ -124,12 +107,71 @@
             <span>Sewa langsung</span><strong>{{ rentals().length }}</strong>
           </div>
           <div>
-            <span>Listing menunggu review</span>
+            <span>Produk menunggu review</span>
             <a routerLink="/admin/listings">{{ pendingListings() }}</a>
           </div>
         </div>
       </article>
 
+      <article class="panel operations-verification-panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Antrean Verifikasi</h2>
+            <p class="panel-caption">Pengajuan identitas dan legalitas yang menunggu keputusan.</p>
+          </div>
+          <a class="panel-link" routerLink="/admin/verifications">Buka antrean</a>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table compact overview-table">
+            <thead>
+              <tr>
+                <th>Pengguna</th>
+                <th>Dokumen</th>
+                <th>Status</th>
+                <th>Masuk antrean</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (verification of pendingVerificationPreview(); track verification.id) {
+                <tr>
+                  <td data-label="Pengguna">
+                    <strong>{{ displayUser(verification.userId, verification.user?.name) }}</strong>
+                    <div class="muted">
+                      {{ verification.companyName || verification.user?.email || '' }}
+                    </div>
+                  </td>
+                  <td data-label="Dokumen">
+                    <strong>{{ documentTypeLabel(verification.documentType) }}</strong>
+                    <div class="muted">{{ verification.createdAt | date: 'd MMM y, HH.mm' }}</div>
+                  </td>
+                  <td data-label="Status">
+                    <span
+                      class="status"
+                      [class.ok]="statusClass(verification.status) === 'ok'"
+                      [class.wait]="statusClass(verification.status) === 'wait'"
+                      [class.stop]="statusClass(verification.status) === 'stop'"
+                      >{{ statusLabel(verification.status) }}</span
+                    >
+                  </td>
+                  <td data-label="Masuk antrean">
+                    <span>{{ verification.createdAt | date: 'd MMM y, HH.mm' }}</span>
+                  </td>
+                </tr>
+              }
+              @if (pendingVerificationPreview().length === 0) {
+                <tr>
+                  <td colspan="4" class="muted overview-empty">
+                    Tidak ada pengajuan yang menunggu review.
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section class="grid two operations-overview-grid operations-overview-secondary">
       <article class="panel operations-bids-panel">
         <div class="panel-header">
           <h2 class="panel-title">Penawaran Terbaru</h2>
@@ -172,63 +214,6 @@
           </table>
         </div>
       </article>
-    </section>
-
-    <section class="grid two operations-overview-grid operations-overview-secondary">
-      <article class="panel operations-verification-panel">
-        <div class="panel-header">
-          <div>
-            <h2 class="panel-title">Antrean Verifikasi</h2>
-            <p class="panel-caption">Pengajuan identitas dan legalitas yang menunggu keputusan.</p>
-          </div>
-          <a class="panel-link" routerLink="/admin/verifications">Buka antrean</a>
-        </div>
-        <div class="table-wrap">
-          <table class="data-table compact overview-table">
-            <thead>
-              <tr>
-                <th>Pengguna</th>
-                <th>Dokumen</th>
-                <th>Status</th>
-                <th>Masuk antrean</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (verification of pendingVerificationPreview(); track verification.id) {
-                <tr>
-                  <td data-label="Pengguna">
-                    <strong>{{ displayUser(verification.userId, verification.user?.name) }}</strong>
-                    <div class="muted">{{ verification.companyName || verification.id }}</div>
-                  </td>
-                  <td data-label="Dokumen">
-                    <strong>{{ documentTypeLabel(verification.documentType) }}</strong>
-                    <div class="muted">{{ verification.createdAt | date: 'dd MMM HH:mm' }}</div>
-                  </td>
-                  <td data-label="Status">
-                    <span
-                      class="status"
-                      [class.ok]="statusClass(verification.status) === 'ok'"
-                      [class.wait]="statusClass(verification.status) === 'wait'"
-                      [class.stop]="statusClass(verification.status) === 'stop'"
-                      >{{ statusLabel(verification.status) }}</span
-                    >
-                  </td>
-                  <td data-label="Masuk antrean">
-                    <span>{{ verification.createdAt | date: 'dd MMM yyyy, HH:mm' }}</span>
-                  </td>
-                </tr>
-              }
-              @if (pendingVerificationPreview().length === 0) {
-                <tr>
-                  <td colspan="4" class="muted overview-empty">
-                    Tidak ada pengajuan yang menunggu review.
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      </article>
 
       <article class="panel operations-auction-panel">
         <div class="panel-header">
@@ -250,7 +235,7 @@
                 <tr>
                   <td data-label="Lelang">
                     <strong>{{ auction.title }}</strong>
-                    <div class="muted">{{ auction.endAt | date: 'dd MMM HH:mm' }}</div>
+                    <div class="muted">{{ auction.endAt | date: 'd MMM y, HH.mm' }}</div>
                   </td>
                   <td data-label="Jenis">
                     <span>{{ auctionTypeLabel(auction.auctionType) }}</span>
@@ -266,17 +251,19 @@
                   </td>
                   <td data-label="Tindakan">
                     <div class="table-actions">
-                      <button
-                        type="button"
-                        class="btn warn"
-                        [disabled]="
-                          !canCloseAuction(auction) || isBusy('auction-close-' + auction.id)
-                        "
-                        (click)="closeAuction(auction)"
-                      >
-                        <svg iconAuction size="16"></svg>
-                        Tutup
-                      </button>
+                      @if (canCloseAuction(auction)) {
+                        <button
+                          type="button"
+                          class="btn warn"
+                          [disabled]="isBusy('auction-close-' + auction.id)"
+                          (click)="closeAuction(auction)"
+                        >
+                          <svg iconAuction size="16"></svg>
+                          Tutup
+                        </button>
+                      } @else {
+                        <span class="muted">Tidak ada</span>
+                      }
                     </div>
                   </td>
                 </tr>
@@ -292,7 +279,7 @@
         @if (auctions().length > 8) {
           <footer class="panel-more">
             <span>Menampilkan 8 dari {{ auctions().length }} lelang</span>
-            <button type="button" (click)="setSection('orders')">Buka marketplace</button>
+            <button type="button" (click)="setSection('orders')">Lihat pesanan</button>
           </footer>
         }
       </article>
@@ -303,9 +290,9 @@
     <section class="market-workspace" [attr.aria-busy]="marketLoading()">
       <header class="market-intro">
         <div class="market-intro-copy">
-          <h2>Jaga pembayaran dan pemenuhan tetap bergerak</h2>
+          <h2>Pesanan yang perlu ditindaklanjuti</h2>
           <span>
-            Telusuri transaksi Sewa Langsung dan Lelang Balik, lalu buka detail sebelum mengambil
+            Telusuri transaksi Sewa langsung dan Lelang balik, lalu buka detail sebelum mengambil
             tindakan administratif.
           </span>
         </div>
@@ -325,7 +312,7 @@
             [class.is-active]="marketStatusFilter() === 'CONFIRMED'"
             (click)="selectMarketStatus('CONFIRMED')"
           >
-            <span>Dalam pemenuhan</span>
+            <span>Layanan berjalan</span>
             <strong>{{ marketConfirmedCount() }}</strong>
             <small>Perlu ditinjau</small>
           </button>
@@ -365,8 +352,8 @@
             (change)="updateMarketTypeFilter($event)"
           >
             <option value="ALL">Semua transaksi</option>
-            <option value="AUCTION">Lelang Balik</option>
-            <option value="RENTAL">Sewa Langsung</option>
+            <option value="AUCTION">Lelang balik</option>
+            <option value="RENTAL">Sewa langsung</option>
           </select>
         </label>
 
@@ -455,7 +442,7 @@
                           <td data-label="Transaksi">
                             <strong>{{ order.auction?.title || order.id }}</strong>
                             <div class="muted">
-                              {{ order.createdAt | date: 'dd MMM yyyy, HH:mm' }}
+                              {{ order.createdAt | date: 'd MMM y, HH.mm' }}
                             </div>
                           </td>
                           <td data-label="Buyer">
@@ -544,7 +531,7 @@
               } @else {
                 <div class="market-empty">
                   <svg iconAuction size="24"></svg>
-                  <strong>Tidak ada pesanan Lelang Balik</strong>
+                  <strong>Tidak ada pesanan Lelang balik</strong>
                   <span>{{
                     marketHasFilters()
                       ? 'Tidak ada hasil yang cocok dengan filter.'
@@ -559,7 +546,7 @@
             <article class="panel market-panel">
               <div class="panel-header market-panel-header">
                 <div>
-                  <h2 class="panel-title">Pesanan dari ketersediaan listing</h2>
+                  <h2 class="panel-title">Pesanan dari ketersediaan produk</h2>
                 </div>
                 <span class="market-count">{{ rentalMeta().total }} transaksi</span>
               </div>
@@ -583,7 +570,7 @@
                           <td data-label="Transaksi">
                             <strong>{{ rental.asset?.name || rental.id }}</strong>
                             <div class="muted">
-                              {{ rental.createdAt | date: 'dd MMM yyyy, HH:mm' }}
+                              {{ rental.createdAt | date: 'd MMM y, HH.mm' }}
                             </div>
                           </td>
                           <td data-label="Buyer">
@@ -675,7 +662,7 @@
               } @else {
                 <div class="market-empty">
                   <svg iconTime size="24"></svg>
-                  <strong>Tidak ada pesanan Sewa Langsung</strong>
+                  <strong>Tidak ada pesanan Sewa langsung</strong>
                   <span>{{
                     marketHasFilters()
                       ? 'Tidak ada hasil yang cocok dengan filter.'
@@ -713,7 +700,7 @@
           <small>{{ pendingPaymentCount() }} transaksi</small>
         </div>
         <div>
-          <span>Top up wallet</span>
+          <span>Isi saldo wallet</span>
           <strong>{{ topUpAmount() | money }}</strong>
           <small>Saldo masuk</small>
         </div>
@@ -789,7 +776,7 @@
                   <strong>
                     {{
                       target.paymentExpiresAt
-                        ? (target.paymentExpiresAt | date: 'dd MMM yyyy, HH:mm')
+                        ? (target.paymentExpiresAt | date: 'd MMM y, HH.mm')
                         : 'Tidak dibatasi'
                     }}
                   </strong>
@@ -799,15 +786,23 @@
                   <span>Nilai transaksi</span>
                   <strong>{{ target.amount | money: target.currency }}</strong>
                 </div>
-                <button
-                  type="button"
-                  class="btn settlement-action"
-                  [disabled]="!canMarkSettlementPaid(target)"
-                  (click)="requestMarkSettlementPaid(target)"
-                >
-                  <svg iconCheckboxCircle size="17"></svg>
-                  Tandai lunas
-                </button>
+                @if (target.orderGroupId) {
+                  <a
+                    class="btn settlement-action"
+                    [routerLink]="['/orders/groups', target.orderGroupId]"
+                    >Buka alokasi</a
+                  >
+                } @else {
+                  <button
+                    type="button"
+                    class="btn settlement-action"
+                    [disabled]="!canMarkSettlementPaid(target)"
+                    (click)="requestMarkSettlementPaid(target)"
+                  >
+                    <svg iconCheckboxCircle size="17"></svg>
+                    Tandai lunas
+                  </button>
+                }
               </article>
             }
           </div>
@@ -815,7 +810,7 @@
           <div class="finance-empty settlement-empty">
             <svg iconCheckboxCircle size="25"></svg>
             <strong>Tidak ada transaksi yang menunggu</strong>
-            <span>Semua transaksi aktif sudah dibayar atau tidak lagi eligible.</span>
+            <span>Tidak ada transaksi yang menunggu pembayaran.</span>
           </div>
         }
       </article>
@@ -850,10 +845,8 @@
                 @for (payment of payments(); track payment.id) {
                   <tr>
                     <td data-label="Waktu">
-                      <strong>{{
-                        payment.paidAt || payment.createdAt | date: 'dd MMM yyyy'
-                      }}</strong>
-                      <span>{{ payment.paidAt || payment.createdAt | date: 'HH:mm' }}</span>
+                      <strong>{{ payment.paidAt || payment.createdAt | date: 'd MMM y' }}</strong>
+                      <span>{{ payment.paidAt || payment.createdAt | date: 'HH.mm' }}</span>
                     </td>
                     <td data-label="Transaksi">
                       <strong>{{ paymentSubject(payment) }}</strong>
@@ -923,8 +916,8 @@
                 @for (transaction of recentWalletTransactions(); track transaction.id) {
                   <tr>
                     <td data-label="Waktu">
-                      <strong>{{ transaction.createdAt | date: 'dd MMM yyyy' }}</strong>
-                      <span>{{ transaction.createdAt | date: 'HH:mm' }}</span>
+                      <strong>{{ transaction.createdAt | date: 'd MMM y' }}</strong>
+                      <span>{{ transaction.createdAt | date: 'HH.mm' }}</span>
                     </td>
                     <td data-label="Pengguna">
                       <strong>{{ displayUser(transaction.userId, transaction.user?.name) }}</strong>
@@ -969,7 +962,7 @@
           <div class="finance-empty">
             <svg iconWallet3 size="25"></svg>
             <strong>Belum ada mutasi wallet</strong>
-            <span>Top up dan pembayaran wallet akan tercatat di sini.</span>
+            <span>Isi saldo dan pembayaran wallet akan tercatat di sini.</span>
           </div>
         }
       </article>
@@ -977,876 +970,13 @@
   }
 
   @if (activeSection() === 'activity') {
-    @if (!isAdmin() || session.mode() !== 'api') {
-      <section class="panel audit-unavailable">
-        <svg iconShieldCheck size="28"></svg>
-        <div>
-          <h2>Audit trail tersedia pada sesi API Admin</h2>
-          <p>
-            Mode demo tidak membuat catatan aktivitas backend. Login ke backend sebagai Admin untuk
-            memeriksa perubahan data dan tindakan pengguna.
-          </p>
-        </div>
-      </section>
-    } @else {
-      <section class="activity-workspace">
-        <header class="activity-intro">
-          <div>
-            <h2>Riwayat aktivitas sistem</h2>
-            <p>Telusuri keputusan dan perubahan penting di seluruh alur marketplace.</p>
-          </div>
-          <div class="activity-pulse" aria-label="Ringkasan aktivitas yang ditampilkan">
-            <div>
-              <span>Total riwayat</span>
-              <strong>{{ auditMeta().total | number }}</strong>
-            </div>
-            <div>
-              <span>Berhasil di halaman ini</span>
-              <strong>{{ auditVisibleSuccessCount() }}</strong>
-            </div>
-            <div [class.has-issue]="auditVisibleIssueCount() > 0">
-              <span>Perlu diperiksa</span>
-              <strong>{{ auditVisibleIssueCount() }}</strong>
-            </div>
-          </div>
-        </header>
-
-        <article class="panel audit-workspace">
-          <header class="audit-header">
-            <div>
-              <h3>Temukan aktivitas</h3>
-              <p>Saring berdasarkan kejadian, objek, pelaku, atau rentang waktu.</p>
-            </div>
-            @if (auditActiveFilterCount() > 0) {
-              <span class="audit-filter-count">{{ auditActiveFilterCount() }} filter aktif</span>
-            }
-          </header>
-
-          <form class="audit-filters" (submit)="applyAuditFilters(); $event.preventDefault()">
-            <label>
-              <span>Objek aktivitas</span>
-              <select
-                [value]="auditEntityTypeFilter()"
-                (change)="updateAuditEntityTypeFilter($event)"
-              >
-                <option value="">Semua objek</option>
-                @for (entityType of auditEntityTypes; track entityType) {
-                  <option [value]="entityType">{{ auditEntityLabel(entityType) }}</option>
-                }
-              </select>
-            </label>
-            <label>
-              <span>Dari tanggal</span>
-              <input type="date" [value]="auditFromDate()" (input)="updateAuditFromDate($event)" />
-            </label>
-            <label>
-              <span>Sampai tanggal</span>
-              <input type="date" [value]="auditToDate()" (input)="updateAuditToDate($event)" />
-            </label>
-            <details class="audit-advanced-filters">
-              <summary>Filter lanjutan</summary>
-              <div>
-                <label>
-                  <span>Kode aktivitas</span>
-                  <input
-                    type="text"
-                    maxlength="120"
-                    placeholder="Contoh: ORDER_COMPLETE"
-                    [value]="auditActionFilter()"
-                    (input)="updateAuditActionFilter($event)"
-                  />
-                </label>
-                <label>
-                  <span>ID pelaku</span>
-                  <input
-                    type="text"
-                    placeholder="UUID pengguna"
-                    [value]="auditActorIdFilter()"
-                    (input)="updateAuditActorIdFilter($event)"
-                  />
-                </label>
-                <label>
-                  <span>ID objek</span>
-                  <input
-                    type="text"
-                    maxlength="120"
-                    placeholder="ID pesanan, listing, atau request"
-                    [value]="auditEntityIdFilter()"
-                    (input)="updateAuditEntityIdFilter($event)"
-                  />
-                </label>
-              </div>
-            </details>
-            <div class="audit-filter-actions">
-              <button type="submit" class="btn primary" [disabled]="auditLoading()">
-                <svg iconSearch size="17"></svg>
-                Terapkan filter
-              </button>
-              <button
-                type="button"
-                class="btn secondary"
-                [disabled]="auditLoading() || auditActiveFilterCount() === 0"
-                (click)="resetAuditFilters()"
-              >
-                <svg iconClose size="17"></svg>
-                Reset
-              </button>
-            </div>
-          </form>
-
-          @if (auditError()) {
-            <div class="alert stop audit-feedback">{{ auditError() }}</div>
-          }
-
-          <div class="table-wrap">
-            <table class="data-table audit-table">
-              <thead>
-                <tr>
-                  <th>Aktivitas</th>
-                  <th>Pelaku</th>
-                  <th>Objek</th>
-                  <th>Waktu</th>
-                  <th>Hasil</th>
-                  <th><span class="sr-only">Tindakan</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (auditLog of auditLogs(); track auditLog.id) {
-                  <tr [class.audit-row-issue]="auditLog.statusCode >= 400">
-                    <td data-label="Aktivitas">
-                      <strong>{{ auditActivityTitle(auditLog.action) }}</strong>
-                      <code>{{ auditLog.action }}</code>
-                    </td>
-                    <td data-label="Pelaku">
-                      <strong>{{ auditActorLabel(auditLog) }}</strong>
-                      <span class="audit-secondary">{{ auditRoleLabel(auditLog.actorRole) }}</span>
-                    </td>
-                    <td data-label="Objek">
-                      <strong>{{ auditEntityLabel(auditLog.entityType) }}</strong>
-                      <code>{{ shortIdentifier(auditLog.entityId) }}</code>
-                    </td>
-                    <td class="audit-time" data-label="Waktu">
-                      <strong>{{ auditLog.createdAt | date: 'dd MMM yyyy' }}</strong>
-                      <span>{{ auditLog.createdAt | date: 'HH:mm:ss' }}</span>
-                    </td>
-                    <td data-label="Hasil">
-                      <div class="audit-result-cell">
-                        <span
-                          class="status"
-                          [class.ok]="auditStatusClass(auditLog.statusCode) === 'ok'"
-                          [class.wait]="auditStatusClass(auditLog.statusCode) === 'wait'"
-                          [class.stop]="auditStatusClass(auditLog.statusCode) === 'stop'"
-                        >
-                          {{ auditResultLabel(auditLog.statusCode) }} {{ auditLog.statusCode }}
-                        </span>
-                        <small>{{ auditActivitySummary(auditLog) }}</small>
-                      </div>
-                    </td>
-                    <td class="audit-detail-cell" data-label="Tindakan">
-                      <button
-                        type="button"
-                        class="btn secondary audit-inspect"
-                        [attr.aria-label]="'Periksa aktivitas ' + auditLog.action"
-                        (click)="openAuditDetail(auditLog)"
-                      >
-                        <svg iconEye size="17"></svg>
-                        Periksa
-                      </button>
-                    </td>
-                  </tr>
-                }
-                @if (auditLogs().length === 0 && !auditLoading()) {
-                  <tr>
-                    <td colspan="6" class="history-empty">
-                      <div class="audit-empty-state">
-                        <svg iconPulse size="24"></svg>
-                        <strong>Tidak ada aktivitas yang ditemukan</strong>
-                        <span>Ubah filter atau rentang tanggal untuk memperluas pencarian.</span>
-                      </div>
-                    </td>
-                  </tr>
-                }
-                @if (auditLoading()) {
-                  <tr>
-                    <td colspan="6" class="history-empty">
-                      <app-spinner label="Memuat riwayat aktivitas" />
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-          <footer class="history-pagination audit-pagination">
-            <span>
-              Halaman {{ auditMeta().page }} dari {{ auditMeta().totalPages || 1 }} ·
-              {{ auditMeta().total }} aktivitas
-            </span>
-            <div>
-              <button
-                type="button"
-                class="btn secondary"
-                [disabled]="auditMeta().page <= 1 || auditLoading()"
-                (click)="previousAuditPage()"
-              >
-                Sebelumnya
-              </button>
-              <button
-                type="button"
-                class="btn secondary"
-                [disabled]="auditMeta().page >= auditMeta().totalPages || auditLoading()"
-                (click)="nextAuditPage()"
-              >
-                Berikutnya
-              </button>
-            </div>
-          </footer>
-        </article>
-      </section>
-    }
+    <app-admin-audit-panel />
   }
 
   @if (activeSection() === 'storage') {
-    @if (storageNotice()) {
-      <div class="alert ok">{{ storageNotice() }}</div>
-    }
-    @if (storageError()) {
-      <div class="alert stop">{{ storageError() }}</div>
-    }
-
-    @if (!canUseStorageOperations()) {
-      <section class="panel storage-unavailable">
-        <svg iconServer size="28"></svg>
-        <div>
-          <h2>Hubungkan sesi Admin ke backend</h2>
-          <p>
-            Pemeriksaan integritas dan cleanup membaca storage nyata. Fitur ini sengaja tidak
-            dijalankan pada Mode Demo.
-          </p>
-        </div>
-      </section>
-    } @else if (storageLoading() && !storageDiagnostics()) {
-      <section class="panel storage-loading" aria-live="polite">
-        <svg iconRefresh class="spin" size="22"></svg>
-        Membaca inventaris dan referensi storage...
-      </section>
-    } @else if (storageDiagnostics(); as diagnostics) {
-      <header class="storage-intro">
-        <div class="storage-intro-copy">
-          <h2>Integritas penyimpanan</h2>
-          <p>
-            Periksa file marketplace, temukan referensi bermasalah, lalu tinjau cleanup per area.
-          </p>
-        </div>
-        <div
-          class="storage-health"
-          [class.warning]="diagnostics.status === 'WARNING'"
-          [class.critical]="diagnostics.status === 'CRITICAL'"
-          role="status"
-        >
-          <div class="storage-health-main">
-            @if (diagnostics.status === 'HEALTHY') {
-              <svg iconCheckboxCircle size="24"></svg>
-            } @else {
-              <svg iconAlert size="24"></svg>
-            }
-            <div>
-              <span>Kesehatan storage</span>
-              <strong>{{ storageStatusLabel(diagnostics.status) }}</strong>
-            </div>
-          </div>
-          <dl>
-            <div>
-              <dt>Provider</dt>
-              <dd>{{ diagnostics.provider.name }} | {{ diagnostics.provider.status }}</dd>
-            </div>
-            <div>
-              <dt>Diperiksa</dt>
-              <dd>{{ diagnostics.generatedAt | date: 'dd MMM yyyy, HH:mm:ss' }}</dd>
-            </div>
-          </dl>
-        </div>
-      </header>
-
-      <section class="storage-summary" aria-label="Ringkasan storage">
-        <div class="storage-summary-primary">
-          <span>Objek tersimpan</span>
-          <strong>{{ displayCount(diagnostics.totals.storedObjects) }}</strong>
-          <small>{{ formatBytes(diagnostics.totals.storedBytes) }}</small>
-        </div>
-        <div>
-          <span>Referensi terkelola</span>
-          <strong>{{ displayCount(diagnostics.totals.managedReferences) }}</strong>
-          <small>{{ diagnostics.totals.externalReferences }} referensi eksternal</small>
-        </div>
-        <div
-          [class.has-issue]="
-            (diagnostics.totals.missingReferences ?? 0) > 0 ||
-            diagnostics.totals.invalidReferences > 0
-          "
-        >
-          <span>Referensi hilang</span>
-          <strong>{{ displayCount(diagnostics.totals.missingReferences) }}</strong>
-          <small>{{ diagnostics.totals.invalidReferences }} tidak valid</small>
-        </div>
-        <div>
-          <span>Siap cleanup</span>
-          <strong>{{ displayCount(diagnostics.totals.eligibleOrphanObjects) }}</strong>
-          <small
-            >dari {{ displayCount(diagnostics.totals.orphanObjects) }} file tanpa referensi</small
-          >
-        </div>
-      </section>
-
-      @if (diagnostics.alerts.length > 0) {
-        <section class="storage-alerts" aria-labelledby="storage-alert-title">
-          <div class="storage-section-heading">
-            <div>
-              <h2 id="storage-alert-title">Temuan integritas</h2>
-            </div>
-            <span>{{ diagnostics.alerts.length }} temuan</span>
-          </div>
-          <div class="storage-alert-list">
-            @for (alertItem of diagnostics.alerts; track alertItem.code + alertItem.namespace) {
-              <div [class.critical]="alertItem.severity === 'CRITICAL'">
-                <svg iconAlert size="19"></svg>
-                <p>
-                  <strong>{{ storageAlertMessage(alertItem.code) }}</strong>
-                  <span>
-                    {{
-                      alertItem.namespace
-                        ? storageNamespaceLabel(alertItem.namespace)
-                        : 'Semua namespace'
-                    }}
-                    · {{ alertItem.count }} kejadian
-                  </span>
-                </p>
-              </div>
-            }
-          </div>
-        </section>
-      }
-
-      <section class="storage-namespace-bar">
-        <div>
-          <h2>Periksa per area</h2>
-          <p>Pilih jenis berkas untuk melihat inventaris, referensi, dan riwayat cleanup.</p>
-        </div>
-        <div class="namespace-tabs" role="tablist" aria-label="Namespace storage">
-          <button
-            type="button"
-            role="tab"
-            [attr.aria-selected]="selectedStorageNamespace() === 'LISTINGS'"
-            [class.active]="selectedStorageNamespace() === 'LISTINGS'"
-            (click)="setStorageNamespace('LISTINGS')"
-          >
-            <svg iconHardDrive2 size="17"></svg>
-            Media listing
-          </button>
-          <button
-            type="button"
-            role="tab"
-            [attr.aria-selected]="selectedStorageNamespace() === 'VERIFICATIONS'"
-            [class.active]="selectedStorageNamespace() === 'VERIFICATIONS'"
-            (click)="setStorageNamespace('VERIFICATIONS')"
-          >
-            <svg iconDatabase2 size="17"></svg>
-            Dokumen verifikasi
-          </button>
-          <button
-            type="button"
-            role="tab"
-            [attr.aria-selected]="selectedStorageNamespace() === 'FULFILLMENT_EVIDENCE'"
-            [class.active]="selectedStorageNamespace() === 'FULFILLMENT_EVIDENCE'"
-            (click)="setStorageNamespace('FULFILLMENT_EVIDENCE')"
-          >
-            <svg iconAttachment size="17"></svg>
-            Bukti pemenuhan
-          </button>
-        </div>
-      </section>
-
-      @if (selectedStorageReport(); as report) {
-        <section class="storage-workspace">
-          <article class="panel integrity-panel">
-            <div class="panel-header">
-              <div>
-                <h2 class="panel-title">{{ storageNamespaceLabel(selectedStorageNamespace()) }}</h2>
-              </div>
-              <span
-                class="status"
-                [class.ok]="report.inventory.available"
-                [class.stop]="!report.inventory.available"
-              >
-                {{ report.inventory.available ? 'TERBACA' : 'TIDAK TERSEDIA' }}
-              </span>
-            </div>
-            <div class="integrity-groups">
-              <section>
-                <h3>Inventaris file</h3>
-                <dl>
-                  <div>
-                    <dt>Objek</dt>
-                    <dd>{{ displayCount(report.inventory.objects) }}</dd>
-                  </div>
-                  <div>
-                    <dt>Ukuran total</dt>
-                    <dd>{{ formatBytes(report.inventory.bytes) }}</dd>
-                  </div>
-                </dl>
-              </section>
-              <section>
-                <h3>Referensi database</h3>
-                <dl>
-                  <div>
-                    <dt>Field diperiksa</dt>
-                    <dd>{{ report.references.databaseFields }}</dd>
-                  </div>
-                  <div>
-                    <dt>Objek terkelola</dt>
-                    <dd>{{ report.references.managedObjects }}</dd>
-                  </div>
-                  <div>
-                    <dt>Referensi duplikat</dt>
-                    <dd>{{ report.references.duplicateManagedFields }}</dd>
-                  </div>
-                  <div>
-                    <dt>File hilang</dt>
-                    <dd>{{ displayCount(report.references.missingObjects) }}</dd>
-                  </div>
-                  <div>
-                    <dt>Referensi tidak valid</dt>
-                    <dd>{{ report.references.invalidFields }}</dd>
-                  </div>
-                </dl>
-              </section>
-              <section>
-                <h3>File tanpa referensi</h3>
-                <dl>
-                  <div>
-                    <dt>Total orphan</dt>
-                    <dd>{{ displayCount(report.orphaned.objects) }}</dd>
-                  </div>
-                  <div>
-                    <dt>Ukuran orphan</dt>
-                    <dd>{{ formatBytes(report.orphaned.bytes) }}</dd>
-                  </div>
-                  <div>
-                    <dt>Memenuhi umur minimum</dt>
-                    <dd>{{ displayCount(report.orphaned.eligibleObjects) }}</dd>
-                  </div>
-                  <div>
-                    <dt>Ukuran siap cleanup</dt>
-                    <dd>{{ formatBytes(report.orphaned.eligibleBytes) }}</dd>
-                  </div>
-                </dl>
-              </section>
-            </div>
-          </article>
-
-          <article class="panel cleanup-panel">
-            <div class="panel-header">
-              <div>
-                <h2 class="panel-title">Pratinjau sebelum menghapus</h2>
-              </div>
-              <span
-                class="status"
-                [class.ok]="statusClass(report.cleanup.status) === 'ok'"
-                [class.wait]="statusClass(report.cleanup.status) === 'wait'"
-                [class.stop]="statusClass(report.cleanup.status) === 'stop'"
-              >
-                {{ storageStatusLabel(report.cleanup.status) }}
-              </span>
-            </div>
-            <div class="panel-body cleanup-body">
-              @if (report.cleanup.status === 'RUNNING') {
-                <div class="running-cleanup" role="status">
-                  <svg iconTime size="18"></svg>
-                  <div>
-                    <strong>Cleanup sedang berjalan</strong>
-                    <span>
-                      Mulai {{ report.cleanup.currentRunStartedAt | date: 'dd MMM, HH:mm:ss' }} ·
-                      lease hingga {{ report.cleanup.currentRunLeaseExpiresAt | date: 'HH:mm:ss' }}
-                    </span>
-                  </div>
-                </div>
-              }
-
-              <div class="cleanup-fields">
-                <div class="field">
-                  <label for="storage-minimum-age">Umur minimum file</label>
-                  <div class="input-suffix">
-                    <input
-                      id="storage-minimum-age"
-                      type="number"
-                      min="24"
-                      max="8760"
-                      step="1"
-                      [value]="storageMinimumAgeHours()"
-                      [disabled]="storageAction() !== null"
-                      (input)="updateStorageMinimumAge($event)"
-                    />
-                    <span>jam</span>
-                  </div>
-                  <small>Minimal 24 jam untuk mencegah file baru ikut terhapus.</small>
-                </div>
-                <div class="field">
-                  <label for="storage-batch-size">Batas per proses</label>
-                  <div class="input-suffix">
-                    <input
-                      id="storage-batch-size"
-                      type="number"
-                      min="1"
-                      max="500"
-                      step="1"
-                      [value]="storageBatchSize()"
-                      [disabled]="storageAction() !== null"
-                      (input)="updateStorageBatchSize($event)"
-                    />
-                    <span>objek</span>
-                  </div>
-                  <small>Maksimal 500 objek dalam satu eksekusi manual.</small>
-                </div>
-              </div>
-
-              @if (!storageFormValid()) {
-                <p class="inline-validation">
-                  Umur minimum harus 24-8760 jam dan batch harus berupa 1-500 objek.
-                </p>
-              }
-
-              @if (storagePreview(); as preview) {
-                <section class="preview-result" aria-labelledby="preview-result-title">
-                  <div>
-                    <p>Hasil dry-run</p>
-                    <h3 id="preview-result-title">
-                      {{ preview.result?.planned ?? 0 }} objek direncanakan untuk dihapus
-                    </h3>
-                  </div>
-                  <dl>
-                    <div>
-                      <dt>Dipindai</dt>
-                      <dd>{{ preview.result?.scanned ?? 0 }}</dd>
-                    </div>
-                    <div>
-                      <dt>Memenuhi umur</dt>
-                      <dd>{{ preview.result?.eligible ?? 0 }}</dd>
-                    </div>
-                    <div>
-                      <dt>Orphan</dt>
-                      <dd>{{ preview.result?.orphaned ?? 0 }}</dd>
-                    </div>
-                    <div>
-                      <dt>Ditunda batch</dt>
-                      <dd>{{ preview.result?.deferred ?? 0 }}</dd>
-                    </div>
-                  </dl>
-                  @if ((preview.result?.planned ?? 0) === 0) {
-                    <p class="preview-empty">
-                      Tidak ada file yang perlu dihapus dengan parameter ini.
-                    </p>
-                  }
-                </section>
-              }
-
-              <div class="cleanup-actions">
-                <button
-                  type="button"
-                  class="btn secondary"
-                  [disabled]="
-                    !storageFormValid() || storageAction() !== null || storageNamespaceBusy()
-                  "
-                  (click)="runStoragePreview()"
-                >
-                  <svg iconEye size="17"></svg>
-                  {{ storageAction() === 'preview' ? 'Memeriksa...' : 'Jalankan dry-run' }}
-                </button>
-                <button
-                  type="button"
-                  class="btn danger"
-                  [disabled]="!canRunStorageCleanup()"
-                  (click)="openCleanupConfirmation()"
-                >
-                  <svg iconDeleteBin size="17"></svg>
-                  Bersihkan file
-                </button>
-              </div>
-              <p class="cleanup-guard">
-                Tombol penghapusan hanya aktif setelah dry-run terbaru menemukan objek yang aman
-                dibersihkan dengan parameter yang sama.
-              </p>
-            </div>
-          </article>
-        </section>
-      }
-
-      <section class="panel history-panel">
-        <div class="history-header">
-          <div>
-            <h2>Riwayat cleanup {{ storageNamespaceLabel(selectedStorageNamespace()) }}</h2>
-          </div>
-          <div class="history-filters">
-            <label>
-              <span>Mode</span>
-              <select [value]="storageModeFilter()" (change)="updateStorageModeFilter($event)">
-                <option value="">Semua</option>
-                <option value="DRY_RUN">Pratinjau</option>
-                <option value="DELETE">Hapus</option>
-              </select>
-            </label>
-            <label>
-              <span>Pemicu</span>
-              <select
-                [value]="storageTriggerFilter()"
-                (change)="updateStorageTriggerFilter($event)"
-              >
-                <option value="">Semua</option>
-                <option value="ADMIN">Admin</option>
-                <option value="SCHEDULED">Terjadwal</option>
-              </select>
-            </label>
-            <label>
-              <span>Status</span>
-              <select [value]="storageStatusFilter()" (change)="updateStorageStatusFilter($event)">
-                <option value="">Semua</option>
-                <option value="RUNNING">Berjalan</option>
-                <option value="SUCCEEDED">Berhasil</option>
-                <option value="PARTIAL">Sebagian</option>
-                <option value="FAILED">Gagal</option>
-              </select>
-            </label>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table class="data-table storage-history-table">
-            <thead>
-              <tr>
-                <th>Waktu</th>
-                <th>Mode</th>
-                <th>Pemicu</th>
-                <th>Status</th>
-                <th>Hasil</th>
-                <th>Dijalankan oleh</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (run of storageRuns(); track run.id) {
-                <tr>
-                  <td data-label="Waktu">
-                    <strong>{{ run.startedAt | date: 'dd MMM yyyy' }}</strong>
-                    <div class="muted">{{ run.startedAt | date: 'HH:mm:ss' }}</div>
-                  </td>
-                  <td data-label="Mode">{{ storageModeLabel(run.mode) }}</td>
-                  <td data-label="Pemicu">{{ storageTriggerLabel(run.trigger) }}</td>
-                  <td data-label="Status">
-                    <span
-                      class="status"
-                      [class.ok]="statusClass(run.status) === 'ok'"
-                      [class.wait]="statusClass(run.status) === 'wait'"
-                      [class.stop]="statusClass(run.status) === 'stop'"
-                    >
-                      {{ storageStatusLabel(run.status) }}
-                    </span>
-                    @if (run.failureCode) {
-                      <div class="failure-code">{{ run.failureCode }}</div>
-                    }
-                  </td>
-                  <td data-label="Hasil">
-                    @if (run.result) {
-                      @if (run.mode === 'DRY_RUN') {
-                        <strong>{{ run.result.planned }} direncanakan</strong>
-                        <div class="muted">
-                          {{ run.result.orphaned }} orphan · {{ run.result.deferred }} ditunda
-                        </div>
-                      } @else {
-                        <strong>{{ run.result.deleted }} dihapus</strong>
-                        <div class="muted">
-                          {{ run.result.planned }} direncanakan · {{ run.result.failed }} gagal
-                        </div>
-                      }
-                    } @else {
-                      <span class="muted">Belum tersedia</span>
-                    }
-                  </td>
-                  <td data-label="Dijalankan oleh">
-                    {{ run.actor?.name || (run.trigger === 'SCHEDULED' ? 'Penjadwal' : 'Admin') }}
-                    @if (run.actor?.email) {
-                      <div class="muted">{{ run.actor?.email }}</div>
-                    }
-                  </td>
-                </tr>
-              }
-              @if (storageHistoryError()) {
-                <tr>
-                  <td colspan="6" class="history-empty" role="alert">
-                    {{ storageHistoryError() }}
-                  </td>
-                </tr>
-              }
-              @if (
-                storageRuns().length === 0 && !storageHistoryLoading() && !storageHistoryError()
-              ) {
-                <tr>
-                  <td colspan="6" class="history-empty">Belum ada riwayat dengan filter ini.</td>
-                </tr>
-              }
-              @if (storageHistoryLoading()) {
-                <tr>
-                  <td colspan="6" class="history-empty">Memperbarui riwayat...</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-        <footer class="history-pagination">
-          <span>
-            Halaman {{ storageHistoryMeta().page }} dari
-            {{ storageHistoryMeta().totalPages || 1 }} · {{ storageHistoryMeta().total }} proses
-          </span>
-          <div>
-            <button
-              type="button"
-              class="btn secondary"
-              [disabled]="storageHistoryMeta().page <= 1 || storageHistoryLoading()"
-              (click)="previousStorageHistoryPage()"
-            >
-              Sebelumnya
-            </button>
-            <button
-              type="button"
-              class="btn secondary"
-              [disabled]="
-                storageHistoryMeta().page >= storageHistoryMeta().totalPages ||
-                storageHistoryLoading()
-              "
-              (click)="nextStorageHistoryPage()"
-            >
-              Berikutnya
-            </button>
-          </div>
-        </footer>
-      </section>
-    }
+    <app-admin-storage-panel />
   }
 </div>
-
-@if (selectedAuditLog(); as auditLog) {
-  <div class="dialog-backdrop" (click)="closeAuditDetail()">
-    <section
-      class="audit-dialog"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="audit-dialog-title"
-      (click)="$event.stopPropagation()"
-    >
-      <header>
-        <div>
-          <h2 id="audit-dialog-title">{{ auditActivityTitle(auditLog.action) }}</h2>
-          <code>{{ auditLog.id }}</code>
-        </div>
-        <button
-          type="button"
-          aria-label="Tutup detail audit"
-          [disabled]="auditDetailLoading()"
-          (click)="closeAuditDetail()"
-        >
-          <svg iconClose size="20"></svg>
-        </button>
-      </header>
-
-      <div class="audit-dialog-body">
-        @if (auditDetailLoading()) {
-          <div class="audit-detail-loading" aria-live="polite">
-            <svg iconRefresh class="spin" size="17"></svg>
-            Memperbarui detail dari backend...
-          </div>
-        }
-        @if (auditDetailError()) {
-          <div class="alert stop">{{ auditDetailError() }}</div>
-        }
-
-        <dl class="audit-detail-summary">
-          <div>
-            <dt>Waktu</dt>
-            <dd>{{ auditLog.createdAt | date: 'dd MMM yyyy, HH:mm:ss' }}</dd>
-          </div>
-          <div>
-            <dt>Aktor</dt>
-            <dd>{{ auditActorLabel(auditLog) }}</dd>
-          </div>
-          <div>
-            <dt>Peran</dt>
-            <dd>{{ auditRoleLabel(auditLog.actorRole) }}</dd>
-          </div>
-          <div>
-            <dt>Entitas</dt>
-            <dd>{{ auditEntityLabel(auditLog.entityType) }} / {{ auditLog.entityId || '-' }}</dd>
-          </div>
-          <div>
-            <dt>Respons</dt>
-            <dd>
-              <span
-                class="status"
-                [class.ok]="auditStatusClass(auditLog.statusCode) === 'ok'"
-                [class.wait]="auditStatusClass(auditLog.statusCode) === 'wait'"
-                [class.stop]="auditStatusClass(auditLog.statusCode) === 'stop'"
-              >
-                {{ auditResultLabel(auditLog.statusCode) }} {{ auditLog.statusCode }}
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt>Alamat IP</dt>
-            <dd>{{ auditLog.ipAddress || '-' }}</dd>
-          </div>
-        </dl>
-
-        <details class="audit-technical-details">
-          <summary>Rincian teknis</summary>
-          <section class="audit-request-context">
-            <h3>Konteks request</h3>
-            <dl>
-              <div>
-                <dt>Metode</dt>
-                <dd>{{ auditMetadataValue(auditLog, 'method') }}</dd>
-              </div>
-              <div>
-                <dt>Path API</dt>
-                <dd>{{ auditMetadataValue(auditLog, 'path') }}</dd>
-              </div>
-              <div>
-                <dt>ID request</dt>
-                <dd>{{ auditMetadataValue(auditLog, 'requestId') }}</dd>
-              </div>
-              <div>
-                <dt>Pesan</dt>
-                <dd>{{ auditMetadataValue(auditLog, 'responseMessage') }}</dd>
-              </div>
-            </dl>
-          </section>
-
-          <section class="audit-metadata">
-            <div>
-              <h3>Metadata tersanitasi</h3>
-              <span>Nilai sensitif disamarkan oleh backend.</span>
-            </div>
-            <pre>{{ formatAuditMetadata(auditLog.metadata) }}</pre>
-          </section>
-        </details>
-      </div>
-
-      <footer>
-        <button
-          type="button"
-          class="btn secondary"
-          [disabled]="auditDetailLoading()"
-          (click)="closeAuditDetail()"
-        >
-          Tutup
-        </button>
-      </footer>
-    </section>
-  </div>
-}
 
 @if (marketOrderAction(); as orderAction) {
   <app-admin-order-action-dialog
@@ -1854,172 +984,22 @@
     [subject]="orderAction.subject"
     [busy]="actionBusy() !== null"
     [reasonRequired]="true"
+    [completionBlock]="marketCompletionBlock()"
     (confirmed)="confirmMarketOrderAction($event)"
     (dismissed)="dismissMarketOrderAction()"
   />
 }
 
 @if (selectedSettlement(); as settlement) {
-  <div class="payment-dialog-backdrop" (click)="dismissMarkAsPaid()">
-    <section
-      class="payment-confirmation-dialog"
-      role="alertdialog"
-      aria-modal="true"
-      aria-labelledby="payment-confirmation-title"
-      aria-describedby="payment-confirmation-description"
-      (click)="$event.stopPropagation()"
-    >
-      <header>
-        <div class="payment-confirmation-icon"><svg iconCheckboxCircle size="25"></svg></div>
-        <button
-          type="button"
-          aria-label="Tutup konfirmasi pembayaran"
-          [disabled]="actionBusy() === 'payment-mark-paid-' + settlement.targetId"
-          (click)="dismissMarkAsPaid()"
-        >
-          <svg iconClose size="20"></svg>
-        </button>
-      </header>
-      <div class="payment-confirmation-body">
-        <p>Konfirmasi pembayaran</p>
-        <h2 id="payment-confirmation-title">Tandai transaksi ini sebagai lunas?</h2>
-        <p id="payment-confirmation-description">
-          Tindakan ini akan membuat bukti pembayaran, mengonfirmasi pesanan, mencatat audit trail,
-          dan mengirim notifikasi kepada Buyer serta Seller.
-        </p>
-
-        <dl>
-          <div>
-            <dt>Transaksi</dt>
-            <dd>{{ settlement.subject }}</dd>
-          </div>
-          <div>
-            <dt>Buyer</dt>
-            <dd>{{ settlement.buyerLabel }}</dd>
-          </div>
-          <div>
-            <dt>Nominal</dt>
-            <dd>{{ settlement.amount | money: settlement.currency }}</dd>
-          </div>
-        </dl>
-
-        <label class="payment-note-field">
-          <span>Catatan internal <small>Opsional</small></span>
-          <textarea
-            rows="4"
-            maxlength="1000"
-            placeholder="Contoh: pembayaran telah diverifikasi oleh Admin"
-            [value]="markAsPaidNote()"
-            [attr.aria-invalid]="markAsPaidNoteTouched() && markAsPaidNoteError() ? true : null"
-            (input)="updateMarkAsPaidNote($event)"
-          ></textarea>
-          <small>{{ markAsPaidNote().length }}/1.000 karakter</small>
-        </label>
-        @if (markAsPaidNoteTouched() && markAsPaidNoteError()) {
-          <p class="payment-note-error" role="alert">{{ markAsPaidNoteError() }}</p>
-        }
-
-        <div class="payment-simulation-warning">
-          <svg iconBankCard size="18"></svg>
-          Tidak ada perpindahan dana bank.
-        </div>
-      </div>
-      <footer>
-        <button
-          type="button"
-          class="btn secondary"
-          [disabled]="actionBusy() === 'payment-mark-paid-' + settlement.targetId"
-          (click)="dismissMarkAsPaid()"
-        >
-          Batal
-        </button>
-        <button
-          type="button"
-          class="btn payment-confirm-button"
-          [disabled]="
-            actionBusy() === 'payment-mark-paid-' + settlement.targetId || markAsPaidNoteError()
-          "
-          (click)="confirmMarkAsPaid()"
-        >
-          <svg iconCheckboxCircle size="17"></svg>
-          {{
-            actionBusy() === 'payment-mark-paid-' + settlement.targetId
-              ? 'Memproses...'
-              : 'Konfirmasi lunas'
-          }}
-        </button>
-      </footer>
-    </section>
-  </div>
-}
-
-@if (cleanupConfirmationOpen()) {
-  <div class="dialog-backdrop" (click)="closeCleanupConfirmation()">
-    <section
-      class="cleanup-dialog"
-      role="alertdialog"
-      aria-modal="true"
-      aria-labelledby="cleanup-dialog-title"
-      (click)="$event.stopPropagation()"
-    >
-      <header>
-        <div class="dialog-warning-icon"><svg iconAlert size="25"></svg></div>
-        <button
-          type="button"
-          aria-label="Tutup konfirmasi cleanup"
-          [disabled]="storageAction() === 'cleanup'"
-          (click)="closeCleanupConfirmation()"
-        >
-          <svg iconClose size="20"></svg>
-        </button>
-      </header>
-      <div class="cleanup-dialog-body">
-        <p>Konfirmasi penghapusan</p>
-        <h2 id="cleanup-dialog-title">
-          Hapus {{ storagePreview()?.result?.planned ?? 0 }} file tanpa referensi?
-        </h2>
-        <p class="dialog-copy">
-          File pada {{ storageNamespaceLabel(selectedStorageNamespace()) }} yang lebih lama dari
-          {{ storageMinimumAgeHours() }} jam akan dihapus permanen dari storage lokal.
-        </p>
-        <dl>
-          <div>
-            <dt>Namespace</dt>
-            <dd>{{ storageNamespaceLabel(selectedStorageNamespace()) }}</dd>
-          </div>
-          <div>
-            <dt>Batas proses</dt>
-            <dd>{{ storageBatchSize() }} objek</dd>
-          </div>
-          <div>
-            <dt>Dry-run</dt>
-            <dd>{{ storagePreview()?.startedAt | date: 'dd MMM, HH:mm:ss' }}</dd>
-          </div>
-        </dl>
-        <div class="destructive-warning">
-          <svg iconDeleteBin size="18"></svg>
-          Penghapusan file tidak dapat dibatalkan. Record database tidak ikut dihapus.
-        </div>
-      </div>
-      <footer>
-        <button
-          type="button"
-          class="btn secondary"
-          [disabled]="storageAction() === 'cleanup'"
-          (click)="closeCleanupConfirmation()"
-        >
-          Batal
-        </button>
-        <button
-          type="button"
-          class="btn danger solid"
-          [disabled]="storageAction() === 'cleanup'"
-          (click)="confirmStorageCleanup()"
-        >
-          <svg iconDeleteBin size="17"></svg>
-          {{ storageAction() === 'cleanup' ? 'Menghapus...' : 'Ya, hapus file' }}
-        </button>
-      </footer>
-    </section>
-  </div>
+  <app-admin-payment-confirmation
+    [target]="settlement"
+    [busy]="actionBusy() !== null"
+    [note]="markAsPaidNote()"
+    [noteTouched]="markAsPaidNoteTouched()"
+    [noteError]="markAsPaidNoteError()"
+    [error]="settlementError()"
+    (noteChanged)="updateMarkAsPaidNote($event)"
+    (confirmed)="confirmMarkAsPaid()"
+    (dismissed)="dismissMarkAsPaid()"
+  />
 }

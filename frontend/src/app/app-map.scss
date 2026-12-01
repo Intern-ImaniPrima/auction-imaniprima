@@ -1,0 +1,434 @@
+.map-shell {
+  --map-header-top: max(20px, env(safe-area-inset-top, 0px));
+  --map-header-row-height: 64px;
+  --map-logo-height: 64px;
+  --map-brand-width: 240px;
+  --map-search-width: 640px;
+  --map-login-width: 100px;
+  --map-action-gap: 6px;
+  --map-header-inset: 128px;
+  --map-bottom-inset: 0px;
+  --map-toolbar-top: 84px;
+  --map-filter-top: 92px;
+  --map-gutter: 24px;
+  --map-control-bg: #ffffff;
+  --map-control-text: #142421;
+  --map-control-muted: #526963;
+  --map-control-active: var(--color-brand);
+  --map-control-border: #dce4e1;
+  --map-tools-right: calc(var(--map-gutter) + 64px);
+  --map-label-shadow: 0 1px 3px var(--color-page);
+  --map-action-font-size: 18px;
+  --map-button-bg: #ffffff;
+  --map-button-hover: #edf5f2;
+  --map-button-text: var(--color-brand);
+  --map-button-border: var(--color-brand);
+  --map-button-radius: var(--radius-pill);
+  --map-button-shadow: 0 2px 8px rgb(20 50 42 / 14%);
+
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.map-shell .buyer-workspace {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+}
+
+.map-shell .buyer-content {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+// Only the controls intercept gestures; the open space remains part of the map.
+.map-shell .marketplace-header {
+  position: fixed;
+  z-index: var(--z-sticky);
+  inset: var(--map-header-top) 0 auto;
+  background: transparent;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.map-shell .header-top,
+.map-shell .header-nav {
+  width: 100%;
+  margin: 0;
+  padding: 0 var(--map-gutter);
+  gap: 16px;
+  pointer-events: none;
+}
+
+.map-shell .header-top > *,
+.map-shell .header-nav > * {
+  pointer-events: auto;
+}
+
+.map-shell .header-top {
+  min-height: var(--map-header-row-height);
+  flex-wrap: nowrap;
+}
+
+.map-shell .marketplace-brand {
+  flex: 0 0 var(--map-brand-width);
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.map-shell .marketplace-brand-logo {
+  width: 224px;
+  height: var(--map-logo-height);
+}
+
+.map-shell .header-search {
+  max-width: var(--map-search-width);
+  height: 48px;
+  order: 0;
+  flex-basis: auto;
+  border: 1px solid var(--map-button-border);
+  border-radius: var(--radius-pill);
+  background: var(--map-button-bg);
+  box-shadow: var(--shadow-raised);
+  color: var(--map-control-muted);
+}
+
+.map-shell .header-search input {
+  color: var(--map-control-text);
+}
+
+.map-shell .header-search input::placeholder {
+  color: var(--map-control-muted);
+}
+
+.map-shell .header-search button {
+  height: 36px;
+  font-size: var(--map-action-font-size);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--map-button-border);
+  background: var(--color-brand);
+  color: var(--color-text-inverse);
+}
+
+.map-shell .header-search button:hover {
+  background: var(--color-brand-strong);
+}
+
+.map-shell .header-search:focus-within {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+.map-shell .marketplace-actions {
+  flex: 0 0 auto;
+  gap: var(--map-action-gap);
+  padding: 0;
+  // The logo artwork starts 15px into its 90px-high source image.
+  margin-right: calc(var(--map-logo-height) / 6);
+  background: transparent;
+  box-shadow: none;
+}
+
+// Reserve a real flex slot for the controls instead of positioning them over search/login.
+.map-shell.guest-marketplace {
+  --map-toolbar-top: calc(var(--map-header-top) + (var(--map-header-row-height) - 44px) / 2);
+  --map-toolbar-width: 420px;
+  --map-area-control-width: 200px;
+  --map-tools-right: calc(
+    var(--map-gutter) + var(--map-logo-height) / 6 + var(--map-login-width) + 16px
+  );
+}
+
+.map-shell.guest-marketplace .header-search {
+  order: 1;
+  flex: 0 1 var(--map-search-width);
+}
+
+.map-shell.guest-marketplace .header-top::after {
+  content: '';
+  flex: 1 0 calc(var(--map-toolbar-width) + 32px);
+  order: 2;
+}
+
+.map-shell.guest-marketplace .marketplace-actions {
+  min-width: var(--map-login-width);
+  order: 3;
+}
+
+.map-shell .marketplace-sign-in,
+.map-shell .marketplace-icon-button,
+.map-shell .wallet-summary,
+.map-shell .marketplace-identity,
+.map-shell .header-request-link {
+  border-radius: var(--map-button-radius);
+  border: 1px solid var(--map-button-border);
+  background: var(--map-button-bg);
+  color: var(--map-button-text);
+  box-shadow: var(--map-button-shadow);
+  text-shadow: none;
+  backdrop-filter: blur(10px);
+  transition:
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.map-shell .marketplace-sign-in {
+  min-width: var(--map-login-width);
+  min-height: 48px;
+  padding-inline: 22px;
+  font-size: var(--map-action-font-size);
+}
+
+.map-shell .marketplace-sign-in:hover,
+.map-shell .header-request-link:hover {
+  background: var(--map-button-hover);
+  border-color: var(--map-button-border);
+  color: var(--map-button-text);
+}
+
+.map-shell .wallet-summary,
+.map-shell .marketplace-identity {
+  min-height: 44px;
+  margin: 0;
+  padding-inline: 10px;
+}
+
+.map-shell .wallet-summary-copy > span,
+.map-shell .marketplace-identity-copy small {
+  color: var(--map-control-muted);
+}
+
+.map-shell .marketplace-avatar {
+  background: #e4efec;
+  color: var(--map-button-text);
+}
+
+.map-shell .header-nav {
+  display: contents;
+}
+
+.map-shell .header-nav app-category-menu {
+  width: 208px;
+  flex: 0 0 208px;
+}
+
+.map-shell .marketplace-nav {
+  padding: 0;
+  gap: 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  box-shadow: none;
+}
+
+.map-shell .marketplace-nav a {
+  min-height: 44px;
+  padding-inline: 14px;
+  border: 1px solid var(--map-button-border);
+  border-radius: var(--map-button-radius);
+  background: var(--map-button-bg);
+  color: var(--map-button-text);
+  box-shadow: var(--map-button-shadow);
+  backdrop-filter: blur(10px);
+  font-size: var(--map-action-font-size);
+  transition:
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.map-shell .marketplace-nav a:hover,
+.map-shell .marketplace-icon-button:hover {
+  background: var(--map-button-hover);
+  color: var(--map-button-text);
+  text-decoration: none;
+}
+
+.map-shell .marketplace-nav a.active {
+  background: var(--map-button-bg);
+  border-color: var(--map-button-border);
+  color: var(--map-button-text);
+  box-shadow:
+    inset 0 -2px 0 var(--map-button-text),
+    var(--map-button-shadow);
+}
+
+.map-shell .header-request-link {
+  position: fixed;
+  inset: auto auto 80px var(--map-gutter);
+  min-height: 44px;
+  padding-inline: 14px;
+  font-size: var(--map-action-font-size);
+}
+
+.map-shell:not(.guest-marketplace) {
+  --map-summary-left: 240px;
+}
+
+.map-shell .marketplace-header a:focus-visible,
+.map-shell .marketplace-header button:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 3px;
+}
+
+:host:has(.map-shell) .session-action-error {
+  position: fixed;
+  z-index: var(--z-overlay);
+  inset: auto var(--space-4) 104px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-overlay);
+}
+
+@media (min-width: 761px) {
+  .map-shell.buyer-map {
+    --map-toolbar-top: calc(var(--map-header-top) + var(--map-header-row-height) + 4px);
+    --map-filter-top: calc(var(--map-header-top) + var(--map-header-row-height) + 8px);
+    --map-header-inset: calc(var(--map-toolbar-top) + 44px);
+    --map-toolbar-width: 190px;
+    --map-area-control-width: 190px;
+    // Security and logout follow the profile: two 44px controls and two gaps.
+    --map-tools-right: calc(
+      var(--map-gutter) + var(--map-logo-height) / 6 + 88px + 2 * var(--map-action-gap)
+    );
+  }
+
+  .map-shell.buyer-map .header-nav {
+    display: flex;
+    min-height: 44px;
+    margin-top: 4px;
+    padding-left: calc(var(--map-gutter) + var(--map-brand-width) + 16px);
+    padding-right: calc(var(--map-tools-right) + var(--map-toolbar-width) + 32px);
+  }
+
+  .map-shell.buyer-map .marketplace-nav {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .map-shell.buyer-map .marketplace-nav a {
+    flex: 0 0 auto;
+  }
+}
+
+@media (min-width: 1501px) {
+  .map-shell.buyer-map .marketplace-identity {
+    width: var(--map-area-control-width);
+    flex: 0 0 var(--map-area-control-width);
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1500px) {
+  .map-shell .wallet-summary,
+  .map-shell .marketplace-identity-copy {
+    display: none;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1400px) {
+  .map-shell {
+    --map-header-inset: 144px;
+    --map-toolbar-top: 92px;
+  }
+
+  .map-shell .marketplace-nav {
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1000px) {
+  .map-shell {
+    --map-header-row-height: 52px;
+    --map-logo-height: 48px;
+    --map-brand-width: 184px;
+  }
+
+  .map-shell .marketplace-brand-logo {
+    width: 176px;
+  }
+}
+
+@media (max-width: 1200px) {
+  .map-shell.guest-marketplace {
+    --map-toolbar-top: 92px;
+    --map-tools-right: calc(var(--map-gutter) + 64px);
+  }
+
+  .map-shell.guest-marketplace .header-top::after {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .map-shell {
+    --map-header-inset: calc(128px + env(safe-area-inset-top, 0px));
+    --map-bottom-inset: calc(88px + env(safe-area-inset-bottom, 0px));
+    --map-toolbar-top: calc(var(--map-header-inset) + 56px);
+    --map-gutter: 12px;
+  }
+
+  .map-shell .mobile-app-bar {
+    position: fixed;
+    inset: max(12px, env(safe-area-inset-top, 0px)) 0 auto;
+    gap: 8px;
+    padding: 0 var(--map-gutter);
+    background: transparent;
+    box-shadow: none;
+    pointer-events: none;
+  }
+
+  .map-shell .app-bar-row {
+    gap: 8px;
+  }
+
+  .map-shell .app-bar-row > *,
+  .map-shell .app-search {
+    pointer-events: auto;
+  }
+
+  .map-shell .app-bar-brand,
+  .map-shell .app-location {
+    min-height: 48px;
+    flex: 0 1 auto;
+    margin-right: auto;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .map-shell .app-bar-icon,
+  .map-shell .app-search {
+    border: 1px solid var(--map-button-border);
+    border-radius: var(--map-button-radius);
+    background: var(--map-button-bg);
+    color: var(--map-button-text);
+    box-shadow: var(--map-button-shadow);
+  }
+
+  .map-shell .app-search input,
+  .map-shell .app-search-map {
+    color: var(--map-control-text);
+  }
+
+  .map-shell .app-search input::placeholder {
+    color: var(--map-control-muted);
+  }
+
+  .map-shell .app-search {
+    border: 1px solid var(--map-button-border);
+    border-radius: var(--radius-pill);
+    background: var(--map-button-bg);
+    box-shadow: var(--shadow-raised);
+  }
+
+  .map-shell .app-search:focus-within {
+    outline: var(--focus-outline);
+    outline-offset: 2px;
+  }
+}

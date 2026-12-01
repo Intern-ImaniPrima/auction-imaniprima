@@ -8,6 +8,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
   viewChild,
@@ -18,16 +19,24 @@ import OlMap from 'ol/Map';
 import View from 'ol/View';
 import Feature from 'ol/Feature';
 import Point from 'ol/geom/Point';
-import TileLayer from 'ol/layer/Tile';
 import VectorLayer from 'ol/layer/Vector';
 import Cluster from 'ol/source/Cluster';
 import VectorSource from 'ol/source/Vector';
-import OSM from 'ol/source/OSM';
-import ImageTile from 'ol/ImageTile';
+import { MapServices } from '../../core/map-services';
 import { boundingExtent } from 'ol/extent';
 import { fromLonLat, transformExtent } from 'ol/proj';
-import { Circle, Fill, Icon, RegularShape, Stroke, Style } from 'ol/style';
-import { Observable, concatMap, forkJoin, from, map, mergeMap, of, toArray } from 'rxjs';
+import { Fill, Icon, RegularShape, Stroke, Style } from 'ol/style';
+import {
+  Observable,
+  Subscription,
+  concatMap,
+  forkJoin,
+  from,
+  map,
+  mergeMap,
+  of,
+  toArray,
+} from 'rxjs';
 
 import { ListingArea, listingArea } from '../../core/listing-location';
 import { Asset } from '../../core/models';
@@ -39,6 +48,11 @@ import {
 } from '../../core/rental-api.service';
 import { ThemeService } from '../../core/theme.service';
 import { CatalogTrackingUnit, TrackingApiService } from '../../core/tracking-api.service';
+import {
+  TrackingVehicleKind,
+  drawTrackingVehicleIcon,
+  resolveTrackingVehicleKind,
+} from '../../core/tracking-marker-icon';
 import { pollWhileVisible } from '../../core/visible-polling';
 import { RentalListingCard } from '../rental-listing-card/rental-listing-card';
 import { Spinner } from '../spinner/spinner';
@@ -48,6 +62,7 @@ export interface MapListing {
   price: number;
   currency?: string;
   availableFrom: string;
+  slots: RentalCatalogListing['slots'];
 }
 
 interface AreaGroup {
@@ -100,6 +115,7 @@ const FLEET_PAGE_LIMIT = 50;
 const FLEET_MAX_PAGES = 4;
 const FLEET_POLL_SECONDS = 5;
 const WIDE_MAP = '(min-width: 760px)';
+const FOCUS_PRIMARY_AREA = '(max-width: 1023px)';
 
 export function markerRadius(total: number): number {
   return Math.min(30, 16 + Math.log2(total) * 3);
@@ -127,8 +143,11 @@ export function ringArcs(counts: number[]): [number, number][] {
   encapsulation: ViewEncapsulation.None,
 })
 export class ListingMap {
+  readonly categoryChange = output<string | null>();
   // Catalog filters of the page around the map; paging is handled here.
   readonly filters = input<RentalCatalogFilters>({});
+  readonly publicCatalog = input(false);
+  readonly allowFleet = input(true);
 
   private readonly rentalApi = inject(RentalApiService);
   private readonly trackingApi = inject(TrackingApiService);
@@ -142,6 +161,7 @@ export class ListingMap {
   readonly listings = signal<MapListing[]>([]);
   readonly total = signal(0);
   readonly selectedCodes = signal<string[]>([]);
+  readonly searchResultsOpen = signal(false);
   readonly activeCategory = signal<string | null>(null);
   // From 760px the categories are a drawer on the left of the map, closed by default; phones
   // keep the scrolling chip row. Opening it never changes the category filter.
@@ -154,9 +174,14 @@ export class ListingMap {
   readonly fleetStale = signal(false);
   readonly visibleFleet = computed(() => {
     const category = this.activeCategory();
-    return category
-      ? this.fleet().filter((unit) => (unit.asset.category?.id ?? NO_CATEGORY) === category)
-      : this.fleet();
+    const matchingIds = this.filters().query?.trim()
+      ? new Set(this.listings().map((listing) => listing.asset.id))
+      : null;
+    return this.fleet().filter(
+      (unit) =>
+        (!category || (unit.asset.category?.id ?? NO_CATEGORY) === category) &&
+        (!matchingIds || matchingIds.has(unit.assetId)),
+    );
   });
 
   readonly areas = computed(() => groupByArea(this.listings()));
@@ -218,18 +243,29 @@ export class ListingMap {
       : names.join(' dan ');
   });
 
+  readonly panelOpen = computed(
+    () => this.selectedListings().length > 0 || this.searchResultsOpen(),
+  );
+  readonly panelListings = computed(() => {
+    if (this.selectedCodes().length > 0) return this.selectedListings();
+    if (!this.searchResultsOpen()) return [];
+    const category = this.activeCategory();
+    return category
+      ? this.listings().filter((listing) => categoryKey(listing.asset) === category)
+      : this.listings();
+  });
+  readonly panelTitle = computed(() =>
+    this.selectedCodes().length > 0
+      ? this.selectedTitle()
+      : `Hasil pencarian "${this.filters().query?.trim() || ''}"`,
+  );
+
   private map: OlMap | null = null;
+  readonly maps = inject(MapServices);
+  private cleanupProvider = () => {};
   // OpenStreetMap's tile policy requires a Referer; the production nginx sends none by default,
   // so each tile request opts back in to the origin-only referrer.
-  private readonly baseSource = new OSM({
-    attributions:
-      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    tileLoadFunction: (tile, src) => {
-      const image = (tile as ImageTile).getImage() as HTMLImageElement;
-      image.referrerPolicy = 'strict-origin-when-cross-origin';
-      image.src = src;
-    },
-  });
+  private readonly basemap = this.maps.basemap();
   // One feature per area and category; a marker adds up the features it covers.
   private readonly categorySource = new VectorSource<Feature<Point>>();
   // Areas close together on screen share one marker until zoomed in; nearby markers may overlap
@@ -245,7 +281,7 @@ export class ListingMap {
   private readonly fleetSource = new VectorSource<Feature<Point>>();
   private readonly fleetLayer = new VectorLayer({
     source: this.fleetSource,
-    style: () => this.fleetStyle(),
+    style: (feature) => this.fleetStyle(feature as Feature<Point>),
     zIndex: 5,
   });
   // The Seller's pin of a fixed listing, as the API gives it to the public: snapped to a
@@ -261,7 +297,50 @@ export class ListingMap {
   private ring = { fill: '#ffffff', text: '#142421', font: 'sans-serif' };
   // Marker images by their look; a map shows few distinct ones.
   private readonly icons = new Map<string, Icon>();
+  private readonly fleetIcons = new Map<string, Icon>();
   private keepIndonesiaFramed = true;
+  private loadSequence = 0;
+  private loadSubscription: Subscription | null = null;
+  private hasLoadedOnce = false;
+  private lastServerKey = '';
+  private lastLoadWasCategoryFiltered = false;
+
+  private frameListings(): void {
+    if (!this.keepIndonesiaFramed || !this.map?.getSize()) return;
+    const areas = this.visibleAreas();
+    // Phones and portrait tablets are too narrow to frame the whole archipelago legibly, so they
+    // open on the province with the most listings; wide screens show all of Indonesia.
+    const narrow =
+      !this.drawerMode() ||
+      (typeof window.matchMedia === 'function' && window.matchMedia(FOCUS_PRIMARY_AREA).matches);
+    if (narrow && areas.length) {
+      const primary = [...areas].sort((a, b) => b.listings.length - a.listings.length)[0];
+      const local = areas.filter(
+        ({ area }) => area.code.slice(0, 2) === primary.area.code.slice(0, 2),
+      );
+      this.map
+        .getView()
+        .fit(boundingExtent(local.map(({ area }) => fromLonLat([area.lon, area.lat]))), {
+          padding: this.framePadding(this.panelOpen()),
+          maxZoom: 8,
+        });
+      return;
+    }
+    const coordinates = [
+      ...this.visibleAreas().map(({ area }) => fromLonLat([area.lon, area.lat])),
+      ...this.visibleAreas()
+        .flatMap(({ listings }) => listings)
+        .filter(({ asset }) => asset.mapPoint)
+        .map(({ asset }) => fromLonLat([asset.mapPoint!.longitude, asset.mapPoint!.latitude])),
+      ...this.visibleFleet().map(({ position }) =>
+        fromLonLat([position.longitude, position.latitude]),
+      ),
+    ];
+    this.map.getView().fit(coordinates.length ? boundingExtent(coordinates) : INDONESIA, {
+      padding: this.framePadding(this.panelOpen()),
+      maxZoom: 10,
+    });
+  }
 
   constructor() {
     const destroyRef = inject(DestroyRef);
@@ -276,20 +355,16 @@ export class ListingMap {
     afterNextRender(() => {
       const olMap = new OlMap({
         target: this.mapElement().nativeElement,
-        layers: [
-          new TileLayer({ source: this.baseSource, className: 'basemap-layer' }),
-          this.markerLayer,
-          this.pinLayer,
-          this.fleetLayer,
-        ],
+        layers: [this.basemap, this.markerLayer, this.pinLayer, this.fleetLayer],
         view: new View({ center: fromLonLat([118, -2.5]), zoom: 4.6, minZoom: 2, maxZoom: 17 }),
       });
       this.map = olMap;
+      this.cleanupProvider = this.maps.attach(olMap, this.basemap);
       // The canvas settles its size after fonts load; keep Indonesia framed until the buyer
       // moves the map themselves.
       const frameIndonesia = () => {
         if (this.keepIndonesiaFramed && olMap.getSize()) {
-          olMap.getView().fit(INDONESIA, { padding: this.framePadding() });
+          this.frameListings();
         }
       };
       frameIndonesia();
@@ -336,7 +411,7 @@ export class ListingMap {
                   y: event.pixel[1],
                   title: pin.get('name') as string,
                   detail: pin.get('exact')
-                    ? 'Titik lokasi listing'
+                    ? 'Titik lokasi produk'
                     : 'Lokasi perkiraan, sekitar ±1 km dari titik asli',
                 }
               : hit
@@ -351,10 +426,18 @@ export class ListingMap {
       this.applyTheme();
       this.renderMarkers();
     });
-    destroyRef.onDestroy(() => this.map?.setTarget(undefined));
+    destroyRef.onDestroy(() => {
+      this.loadSubscription?.unsubscribe();
+      this.cleanupProvider();
+      this.map?.setTarget(undefined);
+    });
 
     const fleetPolling = pollWhileVisible(() => this.fetchFleet(), FLEET_POLL_SECONDS).subscribe(
       (result) => {
+        if (!this.allowFleet()) {
+          this.fleet.set([]);
+          return;
+        }
         // A failed refresh leaves the last positions in place and marks them as not updated.
         if (!result.ok) {
           this.fleetStale.set(true);
@@ -368,7 +451,10 @@ export class ListingMap {
 
     effect(() => {
       const units = this.visibleFleet();
-      untracked(() => this.renderFleet(units));
+      untracked(() => {
+        this.renderFleet(units);
+        this.frameListings();
+      });
     });
 
     effect(() => {
@@ -379,33 +465,61 @@ export class ListingMap {
 
     effect(() => {
       const filters = this.filters();
-      untracked(() => this.load(filters));
+      untracked(() => {
+        const key = this.serverFilterKey(filters);
+        const category = filters.categoryId || null;
+        if (this.hasLoadedOnce && key === this.lastServerKey && !this.lastLoadWasCategoryFiltered) {
+          this.activeCategory.set(category);
+          return;
+        }
+        this.load(filters);
+      });
     });
 
     effect(() => {
       this.visibleAreas();
       this.categoryColors();
       this.selectedCodes();
-      untracked(() => this.renderMarkers());
+      this.panelOpen();
+      untracked(() => {
+        this.renderMarkers();
+        this.frameListings();
+      });
     });
   }
 
+  private serverFilterKey(filters: RentalCatalogFilters): string {
+    const rest = { ...filters };
+    delete rest.categoryId;
+    return JSON.stringify(rest);
+  }
+
   load(filters = this.filters()): void {
+    const sequence = ++this.loadSequence;
+    this.hasLoadedOnce = true;
+    this.lastServerKey = this.serverFilterKey(filters);
+    this.lastLoadWasCategoryFiltered = Boolean(filters.categoryId);
+    this.loadSubscription?.unsubscribe();
     this.loading.set(true);
     this.error.set(null);
     this.closePanel();
-    this.activeCategory.set(null);
-    this.fetchAll(filters).subscribe({
+    this.map?.getView().cancelAnimations();
+    this.keepIndonesiaFramed = true;
+    this.activeCategory.set(filters.categoryId || null);
+    this.loadSubscription = this.fetchAll(filters).subscribe({
       next: ({ items, total }) => {
+        if (sequence !== this.loadSequence) return;
         this.listings.set(items.filter((item) => item.slots.length > 0).map(toMapListing));
         this.total.set(total);
+        this.searchResultsOpen.set(Boolean(filters.query?.trim()));
         this.loading.set(false);
       },
       error: (error) => {
+        if (sequence !== this.loadSequence) return;
         this.listings.set([]);
         this.total.set(0);
         this.loading.set(false);
-        this.error.set(error?.error?.message || 'Peta listing belum dapat dimuat.');
+        this.error.set(error?.error?.message || 'Peta produk belum dapat dimuat.');
       },
     });
   }
@@ -418,6 +532,7 @@ export class ListingMap {
   chooseCategory(key: string | null): void {
     const next = key === this.activeCategory() ? null : key;
     this.activeCategory.set(next);
+    this.categoryChange.emit(next);
     const areas = this.visibleAreas();
     const codes = new Set(areas.map((group) => group.area.code));
     this.selectedCodes.update((current) => current.filter((code) => codes.has(code)));
@@ -431,6 +546,15 @@ export class ListingMap {
   }
 
   selectArea(code: string): void {
+    if (!code) {
+      this.selectedCodes.set([]);
+      this.searchResultsOpen.set(Boolean(this.filters().query?.trim()));
+      this.hoverTip.set(null);
+      this.map?.getView().cancelAnimations();
+      this.keepIndonesiaFramed = true;
+      this.frameListings();
+      return;
+    }
     const group = this.visibleAreas().find((item) => item.area.code === code);
     if (!group) {
       this.selectedCodes.set([]);
@@ -442,6 +566,7 @@ export class ListingMap {
 
   closePanel(): void {
     this.selectedCodes.set([]);
+    this.searchResultsOpen.set(false);
   }
 
   toggleCategories(): void {
@@ -482,7 +607,7 @@ export class ListingMap {
       x: pixel[0],
       y: pixel[1],
       title: names.length > 1 ? `${names.length} kabupaten/kota` : names[0] || '',
-      detail: `${total} listing · ${categories} kategori`,
+      detail: `${total} produk · ${categories} kategori`,
     };
   }
 
@@ -499,18 +624,31 @@ export class ListingMap {
   }
 
   // Leaves room for the category list and, when open, the listing panel: on the right of wider
-  // screens, as a sheet over the lower 62% on phones.
+  // screens, as a sheet over the lower part of the map on phones.
   private framePadding(panel = false): number[] {
     const size = this.map?.getSize() ?? [0, 0];
-    if (!this.drawerMode()) {
-      return [120, 32, panel ? size[1] * 0.62 + 24 : 120, 32];
+    const style = getComputedStyle(this.mapElement().nativeElement);
+    const header = parseFloat(style.getPropertyValue('--map-header-inset')) || 0;
+    const tabs = parseFloat(style.getPropertyValue('--map-bottom-inset')) || 0;
+    const compact = !this.drawerMode();
+    if (compact && panel && size[0] > size[1] && size[1] <= 500) {
+      const top = Math.min(header + 56, Math.max(0, size[1] - tabs - 104));
+      const bottom = Math.min(tabs + 56, Math.max(0, size[1] - top - 48));
+      return [top, size[0] / 2 + 16, bottom, 16];
     }
-    const left = Math.min(300, size[0] / 4);
+    const top = Math.min((compact ? 120 : 96) + header, Math.max(0, size[1] - 96));
+    const baseBottom = compact ? (panel ? size[1] * 0.42 + 24 : 120) : 96;
+    const bottom = Math.min(baseBottom + tabs, Math.max(0, size[1] - top - 96));
+    if (!this.drawerMode()) {
+      return [top, 32, bottom, 32];
+    }
+    const left = this.categoriesOpen() ? Math.min(300, size[0] / 4) : 64;
     const right = panel ? Math.min(400, size[0] / 2) + 64 : 64;
-    return [96, right, 96, left];
+    return [top, right, bottom, left];
   }
 
   private fetchFleet(): Observable<CatalogTrackingUnit[]> {
+    if (!this.allowFleet()) return of([]);
     const page = (number: number) =>
       this.trackingApi.catalog({ page: number, limit: FLEET_PAGE_LIMIT });
     return page(1).pipe(
@@ -531,7 +669,12 @@ export class ListingMap {
         const feature = new Feature({
           geometry: new Point(fromLonLat([unit.position.longitude, unit.position.latitude])),
         });
-        feature.setProperties({ assetId: unit.assetId, name: unit.asset.name });
+        const vehicleKind = resolveTrackingVehicleKind({
+          categorySlug: unit.asset.category?.slug,
+          categoryName: unit.asset.category?.name,
+          assetName: unit.asset.name,
+        });
+        feature.setProperties({ assetId: unit.assetId, name: unit.asset.name, vehicleKind });
         return feature;
       }),
     );
@@ -586,22 +729,34 @@ export class ListingMap {
     );
   }
 
-  // A small solid dot in the text colour, unlike the ringed area markers.
-  private fleetStyle(): Style {
-    return new Style({
-      image: new Circle({
-        radius: 7,
-        fill: new Fill({ color: this.ring.text }),
-        stroke: new Stroke({ color: this.ring.fill, width: 3 }),
-      }),
-    });
+  // Distinct vehicle icons for simulated ships and trucks, with a clean fallback badge.
+  private fleetStyle(feature: Feature<Point>): Style {
+    const kind = (feature.get('vehicleKind') as TrackingVehicleKind | undefined) ?? 'default';
+    const fill = kind === 'ship' ? '#0b6b8a' : this.ring.text;
+    const iconColor = kind === 'ship' ? '#ffffff' : this.ring.fill;
+    const key = `${kind}|${fill}|${this.ring.fill}|${iconColor}`;
+    let icon = this.fleetIcons.get(key);
+    if (!icon) {
+      icon = drawTrackingVehicleIcon({
+        kind,
+        fill,
+        stroke: this.ring.fill,
+        iconColor,
+        size: kind === 'default' ? 20 : 30,
+      });
+      this.fleetIcons.set(key, icon);
+    }
+    return new Style({ image: icon });
   }
 
   private fetchAll(
     filters: RentalCatalogFilters,
   ): Observable<{ items: RentalCatalogListing[]; total: number }> {
     const page = (number: number) =>
-      this.rentalApi.listCatalog({ ...filters, page: number, limit: PAGE_LIMIT, sort: 'SOONEST' });
+      this.rentalApi.listCatalog(
+        { ...filters, page: number, limit: PAGE_LIMIT, sort: 'SOONEST' },
+        this.publicCatalog(),
+      );
     return page(1).pipe(
       concatMap((first) => {
         const pages = Math.min(first.meta.totalPages, MAX_PAGES);
@@ -683,6 +838,7 @@ export class ListingMap {
       font: styles.fontFamily || this.ring.font,
     };
     this.icons.clear();
+    this.fleetIcons.clear();
     this.markerLayer.changed();
     this.pinLayer.changed();
     this.fleetLayer.changed();
@@ -789,5 +945,6 @@ function toMapListing(listing: RentalCatalogListing): MapListing {
     price: cheapest.priceAmount || 0,
     currency: earliest.currency,
     availableFrom: earliest.startAt,
+    slots: listing.slots,
   };
 }

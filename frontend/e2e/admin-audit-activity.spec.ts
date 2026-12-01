@@ -133,14 +133,15 @@ test('admin filters activity and inspects sanitized audit metadata', async ({ pa
 
   await loginAsAdmin(page);
   await page.getByRole('tab', { name: 'Aktivitas', exact: true }).click();
-  await expect(page.getByRole('tab', { name: 'Aktivitas', exact: true })).toHaveCSS(
-    'background-color',
-    'rgb(255, 255, 255)',
+  // Page tabs are underline tabs since 2026-11-11: the active one is marked, not filled.
+  await expect(page.getByRole('tab', { name: 'Aktivitas', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
   );
 
   await expect(page.getByRole('heading', { name: 'Riwayat aktivitas sistem' })).toBeVisible();
   await expect(page.getByText('Pesanan ditandai selesai', { exact: true })).toBeVisible();
-  await expect(page.getByText('Listing diajukan untuk ditinjau', { exact: true })).toBeVisible();
+  await expect(page.getByText('Produk diajukan untuk ditinjau', { exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
   await page.evaluate(() => document.fonts.ready);
@@ -157,7 +158,7 @@ test('admin filters activity and inspects sanitized audit metadata', async ({ pa
   expect(capturedAction).toBe('ORDER_COMPLETE');
   expect(capturedEntityType).toBe('ORDER');
   await expect(page.getByText('Pesanan ditandai selesai', { exact: true })).toBeVisible();
-  await expect(page.getByText('Listing diajukan untuk ditinjau', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Produk diajukan untuk ditinjau', { exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Periksa aktivitas ORDER_COMPLETE' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();

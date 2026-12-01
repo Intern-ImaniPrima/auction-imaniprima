@@ -1,9 +1,6 @@
-// Full bleed: the map takes the whole Buyer workspace below the two-row header, cancelling
-// the workspace padding (app.scss .buyer-content). The footer follows below it.
 :host {
-  height: calc(100dvh - 129px);
+  height: 100%;
   display: block;
-  margin: calc(var(--space-8) * -1) calc(var(--space-12) * -1) calc(var(--space-12) * -1);
 }
 
 app-listing-map {
@@ -11,22 +8,28 @@ app-listing-map {
 }
 
 .list-link {
-  min-height: var(--control-height);
+  width: 208px;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
   gap: var(--space-2);
   padding: 0 var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-raised);
-  color: var(--color-text);
-  font-size: var(--text-md);
+  border: 1px solid var(--map-button-border, var(--color-brand));
+  border-radius: var(--map-button-radius, var(--radius-sm));
+  background: var(--map-button-bg, #ffffff);
+  box-shadow: var(--map-button-shadow);
+  color: var(--map-button-text, var(--color-brand));
+  font-size: var(--map-action-font-size, var(--text-md));
   font-weight: var(--weight-semibold);
   text-decoration: none;
 }
 
 .list-link:hover {
-  background: var(--color-surface-muted);
+  background: var(--map-button-hover, #edf5f2);
+  border-color: var(--map-button-border, var(--color-brand));
+  color: var(--map-button-text, var(--color-brand));
 }
 
 .list-link:focus-visible {
@@ -34,19 +37,7 @@ app-listing-map {
   outline-offset: 2px;
 }
 
-@media (max-width: 900px) {
-  :host {
-    height: calc(100dvh - 176px);
-    margin: -20px -16px -36px;
-  }
-}
-
 @media (max-width: 760px) {
-  :host {
-    height: calc(100dvh - 65px - 64px);
-    margin: -22px -16px calc(-98px - env(safe-area-inset-bottom, 0px));
-  }
-
   // The bottom navigation already links to the list
   .list-link {
     display: none;

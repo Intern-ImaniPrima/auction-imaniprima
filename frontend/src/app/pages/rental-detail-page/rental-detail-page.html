@@ -8,7 +8,7 @@
   } @else if (loadFailed()) {
     <section class="not-found load-failure" role="alert">
       <span class="state-icon"><svg iconRefresh size="28"></svg></span>
-      <h1>Detail listing belum dapat dimuat</h1>
+      <h1>Detail produk belum dapat dimuat</h1>
       <p>{{ error() }}</p>
       <button type="button" (click)="retryLoad()">Coba lagi</button>
       <a routerLink="/rentals">Kembali ke katalog</a>
@@ -70,7 +70,7 @@
         </div>
 
         @if (galleryMedia().length > 1) {
-          <div class="gallery-thumbnails" aria-label="Galeri foto listing">
+          <div class="gallery-thumbnails" aria-label="Galeri foto produk">
             @for (media of galleryMedia(); track media.id; let index = $index) {
               <button
                 type="button"
@@ -92,14 +92,35 @@
             }
           </div>
         }
+
+        @if (photoCredit(); as credit) {
+          <p class="photo-credit">
+            Foto:
+            @if (credit.sourceUrl) {
+              <a [href]="credit.sourceUrl" target="_blank" rel="noopener noreferrer">{{
+                credit.author || 'sumber foto'
+              }}</a>
+            } @else {
+              {{ credit.author || 'sumber foto' }}
+            }
+            ·
+            @if (credit.licenceUrl) {
+              <a [href]="credit.licenceUrl" target="_blank" rel="noopener noreferrer license">{{
+                credit.licence
+              }}</a>
+            } @else {
+              {{ credit.licence }}
+            }
+          </p>
+        }
       </div>
 
-      <aside class="booking-configurator" id="booking-form" aria-label="Pesan listing">
+      <aside class="booking-configurator" id="booking-form" aria-label="Pesan produk">
         <header class="listing-heading">
           <p class="listing-category">
             {{ listing.category?.name || assetTypeLabel(listing.assetType) }}
           </p>
-          <h1>{{ listing.name }}</h1>
+          <h1>{{ headingName(listing.name) }}</h1>
           @if (listing.trackingMode) {
             <p>
               {{
@@ -144,6 +165,25 @@
         </div>
 
         <form [formGroup]="form" (ngSubmit)="createBooking()" id="booking-form-element">
+          <div class="availability-tools">
+            <span role="status">{{
+              refreshingAvailability()
+                ? 'Memperbarui ketersediaan...'
+                : availabilityStale()
+                  ? 'Ketersediaan belum dapat diperbarui.'
+                  : 'Ketersediaan diperbarui otomatis.'
+            }}</span>
+            <button
+              type="button"
+              class="availability-refresh"
+              (click)="refreshAvailability()"
+              [disabled]="refreshingAvailability() || booking() || !!createdRentalId()"
+              aria-label="Perbarui ketersediaan"
+              title="Perbarui ketersediaan"
+            >
+              <svg iconRefresh size="18"></svg>
+            </button>
+          </div>
           <app-availability-calendar
             [slots]="calendarSlots()"
             [startAt]="form.controls.startAt.value"
@@ -183,9 +223,7 @@
                   +
                 </button>
               </div>
-              @if (quantityError(); as message) {
-                <small class="field-error" role="alert">{{ message }}</small>
-              } @else if (selectedSlot()) {
+              @if (selectedSlot()) {
                 <small
                   >{{ freeUnits() }} dari {{ stock() }} unit tersedia sepanjang jadwal yang
                   dipilih.</small
@@ -230,8 +268,8 @@
               <p>{{ emptyAvailabilityMessage() }}</p>
               @if (lastPublishedWindow(); as lastWindow) {
                 <small
-                  >Periode terakhir: {{ lastWindow.startAt | date: 'dd MMM y, HH:mm' : '+0700' }} –
-                  {{ lastWindow.endAt | date: 'dd MMM y, HH:mm' : '+0700' }} WIB</small
+                  >Periode terakhir: {{ lastWindow.startAt | date: 'd MMM y, HH.mm' : '+0700' }} –
+                  {{ lastWindow.endAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB</small
                 >
               }
             </div>
@@ -239,6 +277,9 @@
 
           @if (bookingRangeError()) {
             <small class="field-error">{{ bookingRangeError() }}</small>
+          }
+          @if (quantityError(); as capacityError) {
+            <p class="field-error" role="alert">{{ capacityError }}</p>
           }
 
           @if (bookingEstimate(); as estimate) {
@@ -250,9 +291,11 @@
               <div>
                 <span>Tarif sewa</span>
                 <strong>
-                  {{ estimate.unitPriceAmount | money: selectedSlot()?.currency }} per
-                  {{ stock() > 1 ? 'unit per' : '' }}
-                  {{ durationUnitLabel(estimate.durationUnit) }}
+                  {{ estimate.unitPriceAmount | money: selectedSlot()?.currency }}
+                  <span class="rate-unit"
+                    >per {{ stock() > 1 ? 'unit per' : '' }}
+                    {{ durationUnitLabel(estimate.durationUnit) }}</span
+                  >
                 </strong>
               </div>
               <div>
@@ -291,6 +334,35 @@
             }
           }
 
+          @if (needsVerification()) {
+            <div class="booking-error" role="status">
+              Verifikasi identitas diperlukan untuk total pesanan ini, termasuk deposit.
+              <a routerLink="/verifications">Verifikasi sekarang</a>
+            </div>
+          }
+          @if (asset()?.locationMode === 'MOVING' && session.isActiveSession()) {
+            <label class="notes-field">
+              <span
+                ><input
+                  type="checkbox"
+                  [checked]="useBuyerLocation()"
+                  (change)="toggleBuyerLocation($event)"
+                />
+                Gunakan di lokasi saya</span
+              >
+              <small
+                >Opsional. Lokasi penggunaan berbeda dari alamat aset; biaya tetap mengikuti rincian
+                pesanan.</small
+              >
+            </label>
+            @if (useBuyerLocation()) {
+              <app-address-picker
+                label="Lokasi penggunaan"
+                [initial]="usageAddress()"
+                (changed)="usageAddress.set($event)"
+              />
+            }
+          }
           <label class="notes-field" for="booking-notes">
             <span>Catatan untuk seller <small>(opsional)</small></span>
             <textarea
@@ -330,7 +402,7 @@
                 ? 'Memproses...'
                 : createdRentalId()
                   ? 'Lanjutkan ke checkout'
-                  : 'Tinjau pesanan'
+                  : 'Periksa pesanan'
             }}</span>
             <svg iconArrowRight size="18"></svg>
           </button>
@@ -340,8 +412,8 @@
         </form>
       </aside>
 
-      <section class="listing-information" aria-label="Informasi listing">
-        <nav class="detail-tabs" role="tablist" aria-label="Informasi listing">
+      <section class="listing-information" aria-label="Informasi produk">
+        <nav class="detail-tabs" role="tablist" aria-label="Informasi produk">
           <button
             type="button"
             role="tab"
@@ -399,10 +471,12 @@
                   <dt>Lokasi utama</dt>
                   <dd>{{ listing.baseLocation }}</dd>
                 </div>
-                <div>
-                  <dt>Area layanan</dt>
-                  <dd>{{ listing.serviceArea || listing.baseLocation }}</dd>
-                </div>
+                @if (listing.serviceArea && listing.serviceArea !== listing.baseLocation) {
+                  <div>
+                    <dt>Area layanan</dt>
+                    <dd>{{ listing.serviceArea }}</dd>
+                  </div>
+                }
                 <div>
                   <dt>Seller</dt>
                   <dd>{{ listing.owner?.name || 'Seller terverifikasi' }}</dd>
@@ -505,8 +579,8 @@
                 />
                 <span class="slot-copy">
                   <strong>
-                    {{ slot.startAt | date: 'dd MMM y, HH.mm' }} –
-                    {{ slot.endAt | date: 'dd MMM y, HH.mm' }}
+                    {{ slot.startAt | date: 'd MMM y, HH.mm' }} –
+                    {{ slot.endAt | date: 'd MMM y, HH.mm' }}
                   </strong>
                   <small
                     >{{ slot.priceAmount || 0 | money: slot.currency }} per
@@ -536,6 +610,13 @@
 
     <div class="mobile-booking-bar" [class.desktop-visible]="bookingEstimate() && !submitInView()">
       @if (bookingEstimate(); as estimate) {
+        <!-- Desktop only: what is being booked, so the bar is not an empty strip with a button. -->
+        <div class="bar-context">
+          <strong>{{ listing.name }}</strong>
+          @if (selectedPeriodLabel(); as period) {
+            <small>{{ period }}</small>
+          }
+        </div>
         <div class="bar-copy">
           <small>{{ depositDue() ? 'Total dibayar, termasuk deposit' : 'Total estimasi' }}</small>
           <strong>
@@ -547,10 +628,11 @@
           form="booking-form-element"
           [disabled]="
             booking() ||
-            (!createdRentalId() && (!bookingTimeAllowed() || form.controls.notes.invalid))
+            (!createdRentalId() &&
+              (!bookingTimeAllowed() || !!quantityError() || form.controls.notes.invalid))
           "
         >
-          {{ createdRentalId() ? 'Lanjutkan ke checkout' : 'Tinjau pesanan' }}
+          {{ createdRentalId() ? 'Lanjutkan ke checkout' : 'Periksa pesanan' }}
         </button>
       } @else {
         <div class="bar-copy">
@@ -569,8 +651,8 @@
     </div>
   } @else {
     <section class="not-found">
-      <h1>Listing tidak ditemukan</h1>
-      <p>{{ error() || 'Listing mungkin sudah tidak aktif.' }}</p>
+      <h1>Produk tidak ditemukan</h1>
+      <p>{{ error() || 'Produk mungkin sudah tidak aktif.' }}</p>
       <a routerLink="/rentals">Kembali ke katalog</a>
     </section>
   }

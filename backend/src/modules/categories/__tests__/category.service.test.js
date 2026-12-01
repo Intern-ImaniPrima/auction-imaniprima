@@ -358,4 +358,28 @@ describe('Category service', () => {
 
     expect(prisma.categoryAttribute.update).not.toHaveBeenCalled();
   });
+
+  it('translates explicit null options and validation to Prisma.DbNull when updating an attribute', async () => {
+    const { Prisma } = require('@prisma/client');
+    const existing = createCategoryAttribute({
+      attributeType: createAttributeType({ valueType: 'NUMBER' }),
+      validation: { min: 10, max: 100 }
+    });
+    prisma.categoryAttribute.findFirst.mockResolvedValue(existing);
+    prisma.categoryAttribute.update.mockResolvedValue({ ...existing, options: null, validation: null });
+
+    await categoryService.updateAttribute(categoryId, attributeId, adminAuth, {
+      options: null,
+      validation: null
+    });
+
+    expect(prisma.categoryAttribute.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          options: Prisma.DbNull,
+          validation: Prisma.DbNull
+        }
+      })
+    );
+  });
 });

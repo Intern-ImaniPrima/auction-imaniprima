@@ -1,0 +1,54 @@
+// Fixed-size markers must not inherit the surrounding paragraph's line box or shrink in rows.
+:is(
+  .creation-progress li b,
+  .listing-creator-steps button > span,
+  .workflow li > span,
+  .auction-flow li > span,
+  .order-flow li > span,
+  .verification-progress li > span,
+  .confirmation-timeline li > span,
+  .listing-terms-list li > span,
+  .step-marker,
+  .bid-rank,
+  .calendar-day time,
+  .created-state-icon,
+  .modal-success-icon,
+  .processing-mark,
+  .payment-error-mark,
+  .unavailable-icon,
+  .success-icon,
+  .confirmation-icon,
+  .payment-confirmation-icon,
+  .dialog-warning-icon,
+  .status-banner-icon,
+  .action-panel-icon,
+  .status-icon,
+  .result-icon,
+  .listing-icon,
+  .applicant-icon,
+  .failure-icon,
+  .empty-icon,
+  .state-icon,
+  .state-mark,
+  .winner-intro > span,
+  .confirmation-banner > span,
+  .seller-status > span,
+  .empty-bids > span,
+  .queue-empty > span,
+  .detail-empty > span,
+  .media-placeholder > span,
+  .orders-state > span,
+  .empty-state > span
+) {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  line-height: 1;
+  text-align: center;
+
+  > svg {
+    display: block;
+    flex: none;
+    margin: 0;
+  }
+}

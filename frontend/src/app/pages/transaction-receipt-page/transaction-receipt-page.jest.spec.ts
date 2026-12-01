@@ -7,7 +7,6 @@ import { of } from 'rxjs';
 import { FinanceApiService } from '../../core/finance-api.service';
 import { PaymentReceipt, User } from '../../core/models';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { TransactionReceiptPage } from './transaction-receipt-page';
 
 const orderId = '33333333-3333-4333-8333-333333333333';
@@ -72,22 +71,15 @@ describe('TransactionReceiptPage', () => {
       roles: ['BUYER'],
     };
     const session = {
-      mode: signal<'api' | 'demo'>('api'),
+      mode: signal<'api' | 'guest'>('api'),
       user: signal(user),
       hasRole: (role: string) => user.roles.includes(role as User['roles'][number]),
     };
-    const store = {
-      payments: signal([]),
-      orders: signal([]),
-      rentals: signal([]),
-    };
-
     await TestBed.configureTestingModule({
       imports: [TransactionReceiptPage],
       providers: [
         { provide: FinanceApiService, useValue: financeApi },
         { provide: SessionService, useValue: session },
-        { provide: WorkspaceStoreService, useValue: store },
         {
           provide: ActivatedRoute,
           useValue: {

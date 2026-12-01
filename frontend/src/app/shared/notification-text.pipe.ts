@@ -4,6 +4,11 @@ import { formatMoney } from './money.pipe';
 
 // Phrases produced by older backend templates, mapped to the product vocabulary.
 const PHRASES: Array<[RegExp, string]> = [
+  [/\bVerification approved\b/gi, 'Verifikasi disetujui'],
+  [/\bVerification rejected\b/gi, 'Verifikasi perlu diperbaiki'],
+  [/\bverified\b/gi, 'terverifikasi'],
+  [/\bPersonal Id\b/gi, 'Identitas pribadi'],
+  [/\bUploaded document:\s*/gi, 'Dokumen terunggah: '],
   [/\bAuction winner selected\b/g, 'Pemenang lelang dipilih'],
   [/\bWallet top up\b/g, 'Isi saldo wallet'],
   [/\bDirect rental\b/g, 'Sewa langsung'],

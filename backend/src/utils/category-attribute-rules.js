@@ -1,6 +1,8 @@
 const { ATTRIBUTE_VALUE_TYPES } = require('../constants/marketplace');
 const HttpError = require('./http-error');
 
+const MAX_ATTRIBUTE_NUMBER = 999999999999.99;
+
 function optionalFiniteNumber(value, fieldName) {
   if (value === undefined || value === null) {
     return null;
@@ -8,6 +10,10 @@ function optionalFiniteNumber(value, fieldName) {
 
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     throw new HttpError(400, `${fieldName} must be a finite number`);
+  }
+
+  if (Math.abs(value) > MAX_ATTRIBUTE_NUMBER) {
+    throw new HttpError(400, `${fieldName} must be within supported numeric bounds`);
   }
 
   return value;
@@ -87,6 +93,10 @@ function normalizeAndValidateNumericAttributeValue(categoryAttribute, value) {
 
   if (!Number.isFinite(numberValue)) {
     throw new HttpError(400, 'Numeric attribute value must be a valid number');
+  }
+
+  if (Math.abs(numberValue) > MAX_ATTRIBUTE_NUMBER) {
+    throw new HttpError(400, `Attribute "${categoryAttribute.label}" exceeds supported numeric bounds`);
   }
 
   const { minimum, maximum } = numericConstraints(categoryAttribute.validation);

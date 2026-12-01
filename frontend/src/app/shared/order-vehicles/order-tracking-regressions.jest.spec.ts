@@ -10,7 +10,6 @@ import { OperationsApiService } from '../../core/operations-api.service';
 import { RentalApiService } from '../../core/rental-api.service';
 import { SessionService } from '../../core/session.service';
 import { AssignedTrackingPage, TrackingApiService } from '../../core/tracking-api.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { Order, RentalOrder } from '../../core/models';
 import { AuctionOrderDetailPage } from '../../pages/auction-order-detail-page/auction-order-detail-page';
 import { RentalOrderDetailPage } from '../../pages/rental-order-detail-page/rental-order-detail-page';
@@ -106,7 +105,6 @@ describe('Regressions from the Claude tracking review', () => {
           { provide: RentalApiService, useValue: {} },
           { provide: OperationsApiService, useValue: {} },
           { provide: FinanceApiService, useValue: {} },
-          { provide: WorkspaceStoreService, useValue: {} },
         ],
       });
       TestBed.overrideComponent(Component, { set: { template: '', imports: [] } });

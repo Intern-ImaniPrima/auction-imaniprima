@@ -6,8 +6,8 @@
       <h2>Sewa alat berat dan armada logistik dari seller terverifikasi</h2>
       @if (facets(); as facts) {
         <p>
-          {{ total() }} listing aktif di {{ facts.locationCount }} lokasi, siap dipesan sesuai
-          jadwal Anda.
+          {{ total() }} produk aktif di {{ facts.locationCount }} lokasi, siap dipesan sesuai jadwal
+          Anda.
         </p>
       }
       <div class="hero-actions">
@@ -27,11 +27,13 @@
   <div class="hero-side">
     <h2>Belum ada unit yang cocok?</h2>
     <p>Pasang kebutuhan Anda. Seller terverifikasi mengirim penawaran, Anda yang memilih.</p>
-    <a class="pill-button dark" routerLink="/buyer/requests/new">
-      <svg iconAdd size="17"></svg>
-      Buat permintaan
-    </a>
-    <img src="/images/marketplace/truck-ranger-cargo.jpg" alt="" />
+    @if (!session.isActiveSession() || session.hasRole('BUYER')) {
+      <a class="pill-button dark" routerLink="/buyer/requests/new">
+        <svg iconAdd size="17"></svg>
+        Buat kebutuhan
+      </a>
+    }
+    <img src="/images/marketplace/truck-box-canter.jpg" alt="" />
   </div>
 </section>
 
@@ -47,7 +49,7 @@
     <header class="section-head">
       <h2 id="categories-title">Jelajahi kategori</h2>
       <a routerLink="/rentals">
-        Semua listing
+        Semua produk
         <svg iconArrowRight size="16"></svg>
       </a>
     </header>
@@ -59,7 +61,7 @@
           [queryParams]="{ category: shelf.category.id }"
         >
           <span class="tile-name">{{ shelf.category.name }}</span>
-          <span class="tile-count">{{ shelf.count }} listing</span>
+          <span class="tile-count">{{ shelf.count }} produk</span>
           <span class="tile-media">
             @if (shelf.imageUrl; as url) {
               <img [src]="url" alt="" loading="lazy" />
@@ -73,13 +75,13 @@
   @if (activeShelf(); as shelf) {
     <section class="home-section popular" aria-labelledby="popular-title">
       <header class="section-head">
-        <h2 id="popular-title">Listing populer</h2>
+        <h2 id="popular-title">Produk populer</h2>
         <a routerLink="/rentals" [queryParams]="{ category: shelf.category.id }">
           Lihat semua
           <svg iconArrowRight size="16"></svg>
         </a>
       </header>
-      <div class="shelf-pills" role="group" aria-label="Kategori listing populer">
+      <div class="shelf-pills" role="group" aria-label="Kategori produk populer">
         @for (item of shelves(); track item.category.id) {
           <button
             type="button"
@@ -96,6 +98,7 @@
             class="flat-on-phone"
             [headingLevel]="3"
             [asset]="listing.asset"
+            [slots]="listing.slots"
             [price]="cheapest(listing)"
             [currency]="listing.slots[0]?.currency"
             [availableFrom]="earliest(listing)"
@@ -116,7 +119,7 @@
             <span class="seller-avatar" aria-hidden="true">{{ initials(seller.name) }}</span>
             <span class="seller-copy">
               <strong>
-                {{ seller.name }}
+                <span class="seller-name" [title]="seller.name">{{ seller.name }}</span>
                 <svg iconVerifiedBadge size="15" aria-label="Terverifikasi"></svg>
               </strong>
               <span>{{ seller.area }}</span>
@@ -131,7 +134,7 @@
   <section class="map-banner" aria-labelledby="map-banner-title">
     <div>
       <h2 id="map-banner-title">Cari unit terdekat dari lokasi proyek</h2>
-      <p>Peta menunjukkan sebaran listing di setiap kabupaten dan kota.</p>
+      <p>Peta menunjukkan sebaran produk di setiap kabupaten dan kota.</p>
     </div>
     <a class="pill-button light" routerLink="/peta">
       <svg iconMap2 size="17"></svg>

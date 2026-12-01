@@ -189,6 +189,15 @@ describe('PostgreSQL money and schedule invariants under concurrent requests', (
       ...rentals.map((rental) => pay(buyerAuth, rental.id)),
       ...topUps.map((amount) => walletService.topUp(buyerAuth, { amount, currency: 'IDR' }, randomUUID()))
     ]);
+    expect(
+      results
+        .filter((result) => result.status === 'rejected')
+        .map((result) => ({
+          code: result.reason.code,
+          meta: result.reason.meta,
+          message: result.reason.message
+        }))
+    ).toEqual([]);
     expect(fulfilled(results)).toHaveLength(7);
 
     const expected = 1000000 - 6 * RATE + topUps.reduce((sum, amount) => sum + amount, 0);

@@ -4,7 +4,7 @@ const { Prisma } = require('@prisma/client');
 const prisma = require('../../config/prisma');
 const { IDEMPOTENCY_OPERATIONS } = require('../../constants/idempotency');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
-const { ORDER_STATUSES } = require('../../constants/orders');
+const { ORDER_STATUSES, ORDER_TYPES } = require('../../constants/orders');
 const {
   PAYMENT_SIMULATION_MODES,
   PAYMENT_STATUSES,
@@ -76,7 +76,15 @@ function assertTargetCanBePaid(target, now = new Date()) {
   if (target.paymentExpiresAt && target.paymentExpiresAt <= now) {
     throw new HttpError(409, 'Payment deadline has expired');
   }
-  if (target.entity.bookingStartAt && target.entity.bookingStartAt <= now) {
+  const isForwardOrder = target.entity.orderType === ORDER_TYPES.FORWARD_AUCTION;
+  if (isForwardOrder) {
+    if (target.entity.bookingEndAt && target.entity.bookingEndAt <= now) {
+      throw new HttpError(
+        409,
+        'Waktu layanan sudah berakhir. Pembayaran pesanan ini tidak lagi dapat diproses.'
+      );
+    }
+  } else if (target.entity.bookingStartAt && target.entity.bookingStartAt <= now) {
     throw new HttpError(
       409,
       'Waktu layanan sudah dimulai. Pembayaran pesanan ini tidak lagi dapat diproses.'

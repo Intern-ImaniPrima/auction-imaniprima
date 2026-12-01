@@ -2,13 +2,12 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 
 import { Order, RentalOrder, RoleName, User } from '../../core/models';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
 import { OperationsApiService, OrderWorkspaceFilters } from '../../core/operations-api.service';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { OrdersPage } from './orders-page';
 
 const BUYER: User = {
@@ -226,7 +225,6 @@ async function render(user: User, orders: Order[], rentals: RentalOrder[]) {
         },
       },
       { provide: SessionService, useValue: session },
-      { provide: WorkspaceStoreService, useValue: {} },
     ],
   }).compileComponents();
 
@@ -258,7 +256,7 @@ describe('OrdersPage', () => {
     expect(fixture.nativeElement.textContent).toContain('Distribusi dokumen regional');
   });
 
-  it('renders a buyer transaction summary, listing media, and receipt action', async () => {
+  it('renders a buyer transaction summary, produk media, and receipt action', async () => {
     const rentalWithImage: RentalOrder = {
       ...RENTAL_ORDER,
       asset: {
@@ -370,7 +368,7 @@ describe('OrdersPage', () => {
       completedRental.id,
     ]);
     expect(component.sellerFulfillmentPosition(component.items()[2])).toBe(4);
-    expect(component.sellerDetailActionLabel(component.items()[1])).toBe('Tinjau pesanan');
+    expect(component.sellerDetailActionLabel(component.items()[1])).toBe('Periksa pesanan');
     expect(component.sellerDetailActionLabel(component.items()[2])).toBe('Lihat hasil');
     expect(fixture.nativeElement.textContent).toContain(
       'Pesanan yang perlu tindakan ditampilkan lebih dulu.',
@@ -411,5 +409,28 @@ describe('OrdersPage', () => {
     expect(component.needsSellerReadiness(component.items()[0])).toBe(true);
     expect(component.canComplete(component.items()[0])).toBe(false);
     expect(fixture.nativeElement.textContent).toContain('Konfirmasi kesiapan');
+  });
+
+  it('prevents Seller from cancelling a grouped auction order and cancels prior load on filter switch', async () => {
+    const groupedOrder: Order = { ...AUCTION_ORDER, orderGroupId: 'group-1' };
+    const { fixture, operations } = await render(SELLER, [groupedOrder], []);
+    const component = fixture.componentInstance;
+
+    expect(component.canCancel(component.items()[0])).toBe(false);
+
+    const inflight = new Subject<ReturnType<typeof pageResult>>();
+    operations.listMyOrderWorkspace.mockReturnValueOnce(inflight.asObservable() as never);
+    component.setFilter('IN_PROGRESS');
+    expect(inflight.observed).toBe(true);
+
+    operations.listMyOrderWorkspace.mockReturnValueOnce(
+      of({
+        items: [],
+        meta: { page: 1, limit: 6, total: 0, totalPages: 0 },
+        facets: { all: 0, actionRequired: 0, inProgress: 0, completed: 0, cancelled: 0 },
+      }),
+    );
+    component.setFilter('COMPLETED');
+    expect(inflight.observed).toBe(false);
   });
 });

@@ -569,4 +569,24 @@ describe('Auth service', () => {
     expect(prisma.passwordResetToken.update).not.toHaveBeenCalled();
     expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
   });
+
+  it('maps concurrent duplicate email registration P2002 errors to 409 Conflict', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+    prisma.role.findUnique.mockResolvedValue(buyerRole);
+    bcrypt.hash.mockResolvedValue('hashed');
+    const p2002 = new Error('Unique violation');
+    p2002.code = 'P2002';
+    prisma.user.create.mockRejectedValue(p2002);
+
+    await expect(
+      authService.register({
+        name: 'Test User',
+        email: 'test@example.com',
+        password: 'ValidPassword1!'
+      })
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Email is already registered'
+    });
+  });
 });

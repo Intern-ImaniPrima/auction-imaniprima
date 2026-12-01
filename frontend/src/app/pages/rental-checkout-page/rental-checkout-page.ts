@@ -1,40 +1,46 @@
+import { TopUpForm } from '../../shared/top-up-form/top-up-form';
+import { AppModal } from '../../shared/modal/modal';
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AppIcon } from '../../shared/icon/icon';
-import { forkJoin } from 'rxjs';
+import { Subscription, catchError, distinctUntilChanged, forkJoin, map, of } from 'rxjs';
 
 import { FinanceApiService } from '../../core/finance-api.service';
+import { RetryIntent } from '../../core/retry-intent';
 import { listingThumbnailUrl } from '../../core/listing-media';
-import { Payment, RentalOrder, Wallet } from '../../core/models';
+import { Payment, PaymentSimulationMode, RentalOrder, Wallet } from '../../core/models';
 import { rentalDurationUnitLabel } from '../../core/rental-booking';
 import { rentalAmountDue, subtractMoney } from '../../core/money';
 import { RentalApiService } from '../../core/rental-api.service';
-import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { RentalFlowSteps } from '../../shared/rental-flow-steps/rental-flow-steps';
 
 import { MoneyPipe } from '../../shared/money.pipe';
+import { transactionAddress } from '../../core/region-address';
 
 @Component({
   selector: 'app-rental-checkout-page',
-  imports: [MoneyPipe, DatePipe, ReactiveFormsModule, RouterLink, AppIcon, RentalFlowSteps],
+  imports: [AppModal, MoneyPipe, DatePipe, RouterLink, AppIcon, RentalFlowSteps, TopUpForm],
   templateUrl: './rental-checkout-page.html',
   styleUrl: './rental-checkout-page.scss',
 })
 export class RentalCheckoutPage implements OnInit {
-  private readonly fb = inject(FormBuilder);
+  private readonly topUpIntent = new RetryIntent();
+  readonly transactionAddress = transactionAddress;
+  private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly financeApi = inject(FinanceApiService);
   private readonly rentalApi = inject(RentalApiService);
-  private readonly session = inject(SessionService);
-  private readonly store = inject(WorkspaceStoreService);
 
   readonly rental = signal<RentalOrder | null>(null);
   readonly wallet = signal<Wallet | null>(null);
   readonly payment = signal<Payment | null>(null);
+  readonly paymentMode = signal<PaymentSimulationMode>('WALLET');
+  readonly isMarkAsPaidMode = computed(() => this.paymentMode() === 'MARK_AS_PAID');
+  private readonly nowMs = signal(Date.now());
+  private loadSubscription: Subscription | null = null;
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
   readonly action = signal<'TOP_UP' | 'PAY' | null>(null);
@@ -50,10 +56,6 @@ export class RentalCheckoutPage implements OnInit {
   readonly listingImageUrl = computed(() => {
     const imageUrl = listingThumbnailUrl(this.rental()?.asset);
     return imageUrl && imageUrl !== this.brokenListingImageUrl() ? imageUrl : null;
-  });
-
-  readonly topUpForm = this.fb.nonNullable.group({
-    amount: [100000, [Validators.required, Validators.min(0.01), Validators.max(999999999999.99)]],
   });
 
   // Rent plus the simulated deposit; the wallet must cover both.
@@ -76,16 +78,30 @@ export class RentalCheckoutPage implements OnInit {
     return Math.max(0, subtractMoney(this.wallet()?.balance || 0, this.amountDue()));
   });
 
+  constructor() {
+    const timer = setInterval(() => this.nowMs.set(Date.now()), 30_000);
+    this.destroyRef.onDestroy(() => {
+      clearInterval(timer);
+      this.loadSubscription?.unsubscribe();
+    });
+  }
+
   ngOnInit(): void {
-    const rentalId = this.route.snapshot.paramMap.get('id');
-
-    if (!rentalId) {
-      this.error.set('Pesanan tidak ditemukan.');
-      this.loading.set(false);
-      return;
-    }
-
-    this.load(rentalId);
+    const paramMap$ = this.route.paramMap ?? of(this.route.snapshot.paramMap);
+    paramMap$
+      .pipe(
+        map((params) => params.get('id')),
+        distinctUntilChanged(),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((rentalId) => {
+        if (!rentalId) {
+          this.error.set('Pesanan tidak ditemukan.');
+          this.loading.set(false);
+          return;
+        }
+        this.load(rentalId);
+      });
   }
 
   retryLoad(): void {
@@ -93,36 +109,44 @@ export class RentalCheckoutPage implements OnInit {
     if (rentalId) this.load(rentalId);
   }
 
-  topUp(): void {
-    if (this.topUpForm.invalid || this.action() || this.paymentExpired()) {
-      this.topUpForm.markAllAsTouched();
+  // The shared top-up form already refuses an amount that leaves the order unpaid; recheck here.
+  topUp(amount: number): void {
+    if (this.isMarkAsPaidMode()) {
+      this.error.set(
+        'Pembayaran dikonfirmasi langsung oleh Admin (mode MARK_AS_PAID); saldo wallet tidak digunakan.',
+      );
+      return;
+    }
+    const balance = this.wallet()?.balance || 0;
+    if (
+      !(amount > 0) ||
+      this.action() ||
+      this.paymentExpired() ||
+      subtractMoney(this.amountDue(), subtractMoney(balance, -amount)) > 0
+    ) {
+      this.error.set('Nominal isi saldo belum cukup untuk membayar pesanan ini.');
       return;
     }
 
-    const amount = this.topUpForm.controls.amount.value;
     this.lastTopUpAmount.set(amount);
     this.action.set('TOP_UP');
     this.notice.set(null);
     this.error.set(null);
 
-    if (this.session.mode() === 'demo') {
-      this.wallet.set(
-        this.store.topUpWallet(this.session.user(), {
-          amount,
-          currency: this.rental()?.currency || 'IDR',
-          description: 'Top up untuk pembayaran sewa',
-        }),
-      );
-      this.notice.set('Saldo berhasil ditambahkan.');
-      this.topUpCompleted.set(true);
-      this.action.set(null);
-      return;
-    }
-
     this.financeApi
-      .topUp(amount, this.rental()?.currency || 'IDR', 'Top up untuk pembayaran sewa')
+      .topUp(
+        amount,
+        this.rental()?.currency || 'IDR',
+        'Isi saldo untuk pembayaran sewa',
+        this.topUpIntent.forPayload({
+          amount,
+          rentalId: this.rental()?.id,
+          currency: this.rental()?.currency || 'IDR',
+        }),
+      )
       .subscribe({
         next: (wallet) => {
+          this.topUpIntent.clear();
           this.wallet.set(wallet);
           this.notice.set('Saldo berhasil ditambahkan.');
           this.topUpCompleted.set(true);
@@ -136,6 +160,13 @@ export class RentalCheckoutPage implements OnInit {
   }
 
   pay(): void {
+    if (this.isMarkAsPaidMode()) {
+      this.error.set(
+        'Pembayaran dikonfirmasi langsung oleh Admin (mode MARK_AS_PAID); saldo wallet tidak digunakan.',
+      );
+      return;
+    }
+
     const rental = this.rental();
 
     if (!rental || rental.status !== 'PENDING_PAYMENT' || this.shortfall() > 0 || this.action()) {
@@ -150,21 +181,6 @@ export class RentalCheckoutPage implements OnInit {
     this.action.set('PAY');
     this.notice.set(null);
     this.error.set(null);
-
-    if (this.session.mode() === 'demo') {
-      try {
-        this.payment.set(this.store.payRentalOrder(this.session.user(), rental.id));
-        this.rental.set(this.store.rentals().find((item) => item.id === rental.id) || rental);
-        this.wallet.set(this.store.ensureWallet(this.session.user()));
-        this.paymentModalOpen.set(false);
-        this.paymentCompleted.set(true);
-      } catch (error) {
-        this.error.set(error instanceof Error ? error.message : 'Pembayaran belum berhasil.');
-      } finally {
-        this.action.set(null);
-      }
-      return;
-    }
 
     this.financeApi.pay('RENTAL_ORDER', rental.id).subscribe({
       next: (payment) => {
@@ -184,11 +200,10 @@ export class RentalCheckoutPage implements OnInit {
   }
 
   openTopUpModal(): void {
-    if (this.action()) return;
+    if (this.action() || this.isMarkAsPaidMode() || this.paymentExpired()) return;
 
     this.error.set(null);
     this.topUpCompleted.set(false);
-    this.syncSuggestedAmount();
     this.topUpModalOpen.set(true);
   }
 
@@ -204,24 +219,9 @@ export class RentalCheckoutPage implements OnInit {
     this.topUpCompleted.set(false);
   }
 
-  setTopUpAmount(amount: number): void {
-    this.topUpForm.controls.amount.setValue(Math.max(1, Math.round(amount)));
-  }
-
-  selectedTopUpAmount(): number {
-    const amount = Number(this.topUpForm.controls.amount.value);
-    return Number.isFinite(amount) ? Math.max(0, amount) : 0;
-  }
-
-  balanceAfterTopUp(): number {
-    return subtractMoney(this.wallet()?.balance || 0, -this.selectedTopUpAmount());
-  }
-
-  balanceAfterTopUpAndPayment(): number {
-    return Math.max(0, subtractMoney(this.balanceAfterTopUp(), this.amountDue()));
-  }
-
   openPaymentConfirmation(): void {
+    if (this.isMarkAsPaidMode()) return;
+
     const rental = this.rental();
 
     if (
@@ -261,45 +261,33 @@ export class RentalCheckoutPage implements OnInit {
     if (!expiresAt) return false;
 
     const timestamp = Date.parse(expiresAt);
-    return Number.isFinite(timestamp) && timestamp <= Date.now();
+    return Number.isFinite(timestamp) && timestamp <= this.nowMs();
   }
 
   markListingImageBroken(imageUrl: string): void {
     this.brokenListingImageUrl.set(imageUrl);
   }
 
-  useSuggestedTopUp(): void {
-    this.topUpForm.controls.amount.setValue(this.suggestedTopUp());
-  }
-
   private load(rentalId: string): void {
+    this.loadSubscription?.unsubscribe();
     this.loading.set(true);
     this.loadFailed.set(false);
     this.error.set(null);
 
-    if (this.session.mode() === 'demo') {
-      const rental = this.store.rentals().find((item) => item.id === rentalId) || null;
-      this.rental.set(rental);
+    const policy$ = (
+      this.rentalApi.getBookingPolicy?.() ??
+      this.financeApi.getBookingPolicy?.() ??
+      of(null)
+    ).pipe(catchError(() => of(null)));
 
-      if (rental && rental.status !== 'PENDING_PAYMENT') {
-        this.loading.set(false);
-        this.openTracking(rental.id);
-        return;
-      }
-
-      if (rental && this.paymentExpired()) {
-        this.loading.set(false);
-        return;
-      }
-
-      this.wallet.set(this.store.ensureWallet(this.session.user()));
-      this.syncSuggestedAmount();
-      this.loading.set(false);
-      return;
-    }
-
-    this.rentalApi.getRental(rentalId).subscribe({
-      next: (rental) => {
+    this.loadSubscription = forkJoin({
+      rental: this.rentalApi.getRental(rentalId),
+      policy: policy$,
+    }).subscribe({
+      next: ({ rental, policy }) => {
+        if (policy?.paymentSimulationMode) {
+          this.paymentMode.set(policy.paymentSimulationMode);
+        }
         this.rental.set(rental);
 
         if (rental.status !== 'PENDING_PAYMENT') {
@@ -308,7 +296,7 @@ export class RentalCheckoutPage implements OnInit {
           return;
         }
 
-        if (this.paymentExpired()) {
+        if (this.paymentExpired() || this.isMarkAsPaidMode()) {
           this.loading.set(false);
           return;
         }
@@ -316,7 +304,6 @@ export class RentalCheckoutPage implements OnInit {
         this.financeApi.getWallet().subscribe({
           next: (wallet) => {
             this.wallet.set(wallet);
-            this.syncSuggestedAmount();
             this.loading.set(false);
           },
           error: (error) => {
@@ -330,7 +317,7 @@ export class RentalCheckoutPage implements OnInit {
         this.rental.set(null);
         this.wallet.set(null);
         this.loadFailed.set(true);
-        this.error.set(error?.error?.message || 'Checkout belum dapat dimuat.');
+        this.error.set(error?.error?.message || 'Pembayaran belum dapat dimuat.');
         this.loading.set(false);
       },
     });
@@ -373,9 +360,5 @@ export class RentalCheckoutPage implements OnInit {
       replaceUrl: true,
       queryParams: paymentCompleted ? { payment: 'success' } : undefined,
     });
-  }
-
-  private syncSuggestedAmount(): void {
-    this.topUpForm.controls.amount.setValue(this.suggestedTopUp());
   }
 }

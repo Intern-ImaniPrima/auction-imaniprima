@@ -30,7 +30,7 @@ describe('SellerApiService', () => {
     service = TestBed.inject(SellerApiService);
   });
 
-  it('builds seller listing filters into the request query', () => {
+  it('builds seller produk filters into the request query', () => {
     service.listMyListings({
       limit: 25,
       status: 'ACTIVE',
@@ -44,7 +44,7 @@ describe('SellerApiService', () => {
     );
   });
 
-  it('uses the listing lifecycle endpoints and preserves the create payload', () => {
+  it('uses the produk lifecycle endpoints and preserves the create payload', () => {
     const payload: CreateListingPayload = {
       name: 'Ruang Rapat Jakarta',
       description: 'Ruang rapat untuk penggunaan harian.',
@@ -101,7 +101,7 @@ describe('SellerApiService', () => {
     );
   });
 
-  it('uploads, reorders, and removes listing media through the listing resource', () => {
+  it('uploads, reorders, and removes produk media through the produk resource', () => {
     const file = new File(['image'], 'listing.png', { type: 'image/png' });
 
     service.uploadListingImage('listing-1', file);

@@ -4,6 +4,7 @@ const { findMember, memberSelect, serializeMember } = require('../members/member
 const { emitChatChanged } = require('../../realtime/socket');
 
 const participants = { buyer: { select: memberSelect }, seller: { select: memberSelect } };
+const transactionOptions = { maxWait: 10000 };
 
 function membership(auth) {
   return { OR: [{ buyerId: auth.userId }, { sellerId: auth.userId }] };
@@ -40,6 +41,9 @@ function serializeMessage(row) {
     body: row.body,
     listingId: row.listingId,
     listingName: row.listingName,
+    orderType: row.orderType || null,
+    orderId: row.orderId || null,
+    orderLabel: row.orderLabel || null,
     createdAt: row.createdAt,
     readAt: row.readAt
   };
@@ -56,6 +60,18 @@ async function lockConversation(tx, id, auth) {
   const row = await tx.chatConversation.findUnique({ where: { id }, include: participants });
   assertParticipant(row, auth);
   return row;
+}
+
+// An order can only be attached when this Buyer and Seller are its two parties.
+async function resolveOrderContext(tx, conversation, reference) {
+  const where = { id: reference.id, buyerId: conversation.buyerId, vendorId: conversation.sellerId };
+  const row =
+    reference.type === 'RENTAL_ORDER'
+      ? await tx.rentalOrder.findFirst({ where, select: { id: true, asset: { select: { name: true } } } })
+      : await tx.order.findFirst({ where, select: { id: true, auction: { select: { title: true } } } });
+  if (!row) throw new HttpError(400, 'Pesanan tidak terkait dengan percakapan ini.');
+  const name = reference.type === 'RENTAL_ORDER' ? row.asset?.name : row.auction?.title;
+  return { type: reference.type, id: row.id, label: (name || 'Pesanan').slice(0, 180) };
 }
 
 async function canSellerInitiate(tx, buyerId, sellerId) {
@@ -81,32 +97,50 @@ async function canSellerInitiate(tx, buyerId, sellerId) {
 async function start(auth, payload) {
   if (payload.memberId === auth.userId)
     throw new HttpError(400, 'Tidak dapat mengirim chat ke akun sendiri.');
-  const result = await prisma.$transaction(async (tx) => {
-    await lockUser(tx, auth.userId);
-    const me = serializeMember(await findMember(auth.userId, tx));
-    const peer = serializeMember(await findMember(payload.memberId, tx));
-    if (me.role === peer.role) throw new HttpError(403, 'Chat tersedia antara Buyer dan Seller.');
-    const buyerId = me.role === 'BUYER' ? me.id : peer.id;
-    const sellerId = me.role === 'VENDOR' ? me.id : peer.id;
-    const existing = await tx.chatConversation.findUnique({
-      where: { buyerId_sellerId: { buyerId, sellerId } },
+  let result;
+  try {
+    result = await prisma.$transaction(async (tx) => {
+      const lockOrder = [auth.userId, payload.memberId].sort();
+      for (const userId of lockOrder) {
+        await lockUser(tx, userId);
+      }
+      const me = serializeMember(await findMember(auth.userId, tx));
+      const peer = serializeMember(await findMember(payload.memberId, tx));
+      if (me.role === peer.role) throw new HttpError(403, 'Chat tersedia antara Buyer dan Seller.');
+      const buyerId = me.role === 'BUYER' ? me.id : peer.id;
+      const sellerId = me.role === 'VENDOR' ? me.id : peer.id;
+      const existing = await tx.chatConversation.findUnique({
+        where: { buyerId_sellerId: { buyerId, sellerId } },
+        include: participants
+      });
+      if (existing) return existing;
+      if (me.role === 'VENDOR' && !(await canSellerInitiate(tx, buyerId, sellerId))) {
+        throw new HttpError(403, 'Mulai chat dari kebutuhan Buyer yang relevan atau pesanan Anda.');
+      }
+      const newChats = await tx.chatConversation.count({
+        where: { ...membership(auth), createdAt: { gte: new Date(Date.now() - 86400000) } }
+      });
+      if (newChats >= 15) throw new HttpError(429, 'Batas percakapan baru tercapai. Coba kembali besok.');
+      return tx.chatConversation.upsert({
+        where: { buyerId_sellerId: { buyerId, sellerId } },
+        update: {},
+        create: { buyerId, sellerId },
+        include: participants
+      });
+    }, transactionOptions);
+  } catch (error) {
+    if (error?.code !== 'P2002') throw error;
+    result = await prisma.chatConversation.findFirst({
+      where: {
+        OR: [
+          { buyerId: auth.userId, sellerId: payload.memberId },
+          { buyerId: payload.memberId, sellerId: auth.userId }
+        ]
+      },
       include: participants
     });
-    if (existing) return existing;
-    if (me.role === 'VENDOR' && !(await canSellerInitiate(tx, buyerId, sellerId))) {
-      throw new HttpError(403, 'Mulai chat dari kebutuhan Buyer yang relevan atau pesanan Anda.');
-    }
-    const newChats = await tx.chatConversation.count({
-      where: { ...membership(auth), createdAt: { gte: new Date(Date.now() - 86400000) } }
-    });
-    if (newChats >= 15) throw new HttpError(429, 'Batas percakapan baru tercapai. Coba kembali besok.');
-    return tx.chatConversation.upsert({
-      where: { buyerId_sellerId: { buyerId, sellerId } },
-      update: {},
-      create: { buyerId, sellerId },
-      include: participants
-    });
-  });
+    if (!result) throw error;
+  }
   return serializeConversation(result, auth);
 }
 
@@ -114,13 +148,22 @@ async function list(auth, query) {
   const page = query.page || 1;
   const where = {
     ...membership(auth),
+    ...(query.unread === 'true'
+      ? { messages: { some: { senderId: { not: auth.userId }, readAt: null } } }
+      : {}),
     ...(query.q
       ? {
           AND: [
             {
               OR: [
-                { buyer: { name: { contains: query.q, mode: 'insensitive' } } },
-                { seller: { name: { contains: query.q, mode: 'insensitive' } } }
+                {
+                  buyerId: auth.userId,
+                  seller: { name: { contains: query.q, mode: 'insensitive' } }
+                },
+                {
+                  sellerId: auth.userId,
+                  buyer: { name: { contains: query.q, mode: 'insensitive' } }
+                }
               ]
             }
           ]
@@ -187,7 +230,12 @@ async function send(auth, id, payload) {
       }
     });
     if (previous) {
-      if (previous.body !== payload.body || previous.listingId !== (payload.listingId || null))
+      if (
+        previous.body !== payload.body ||
+        previous.listingId !== (payload.listingId || null) ||
+        previous.orderId !== (payload.order?.id || null) ||
+        (previous.orderType || null) !== (payload.order?.type || null)
+      )
         throw new HttpError(409, 'ID pengiriman sudah digunakan untuk pesan lain.');
       return { conversation, row: previous };
     }
@@ -212,6 +260,7 @@ async function send(auth, id, payload) {
       });
       if (!listing) throw new HttpError(400, 'Listing tidak tersedia di toko ini.');
     }
+    const order = payload.order ? await resolveOrderContext(tx, conversation, payload.order) : null;
     const row = await tx.chatMessage.create({
       data: {
         conversationId: id,
@@ -220,12 +269,15 @@ async function send(auth, id, payload) {
         clientMessageId: payload.clientMessageId,
         body: payload.body,
         listingId: listing?.id || null,
-        listingName: listing?.name || null
+        listingName: listing?.name || null,
+        orderType: order?.type || null,
+        orderId: order?.id || null,
+        orderLabel: order?.label || null
       }
     });
     await tx.chatConversation.update({ where: { id }, data: { lastMessageAt: row.createdAt } });
     return { conversation, row };
-  });
+  }, transactionOptions);
   emitChatChanged(message.conversation, 'message');
   return serializeMessage(message.row);
 }
@@ -240,7 +292,7 @@ async function markRead(auth, id, through) {
       data: { readAt: new Date() }
     });
     return conversation;
-  });
+  }, transactionOptions);
   emitChatChanged(result, 'read');
   return { through };
 }
@@ -253,13 +305,14 @@ async function block(auth, id, blocked) {
       data: conversation.buyerId === auth.userId ? { buyerBlocked: blocked } : { sellerBlocked: blocked },
       include: participants
     });
-  });
+  }, transactionOptions);
   emitChatChanged(row, 'block');
   return serializeConversation(row, auth);
 }
 
 module.exports = {
   assertParticipant,
+  resolveOrderContext,
   block,
   list,
   markRead,

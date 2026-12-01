@@ -1,5 +1,5 @@
 <article
-  class="requirement-card"
+  class="requirement-card clickable-card"
   [attr.data-status]="request().status"
   [class.has-order]="hasOrder()"
 >
@@ -10,7 +10,7 @@
         <span class="category-badge">{{ request().category?.name || 'Tanpa kategori' }}</span>
         <span class="updated-copy">
           <span class="updated-label">Diperbarui</span>
-          {{ request().updatedAt || request().createdAt | date: 'dd MMM, HH.mm' : '+0700' }}
+          {{ request().updatedAt || request().createdAt | date: 'd MMM, HH.mm' : '+0700' }}
         </span>
       </div>
 
@@ -18,41 +18,28 @@
       @if (request().description) {
         <p>{{ request().description }}</p>
       }
-
-      <dl class="requirement-facts">
-        <div class="schedule-fact">
-          <dt><svg iconCalendar size="15" aria-hidden="true"></svg><span>Jadwal</span></dt>
-          <dd>
-            <span class="schedule-date">{{
-              request().startAt | date: 'dd MMM yyyy' : '+0700'
-            }}</span>
-            <span class="schedule-time">
-              {{ request().startAt | date: 'HH.mm' : '+0700' }}–
-              @if (
-                (request().startAt | date: 'yyyy-MM-dd' : '+0700') !==
-                (request().endAt | date: 'yyyy-MM-dd' : '+0700')
-              ) {
-                {{ request().endAt | date: 'dd MMM yyyy' : '+0700' }},
-              }
-              {{ request().endAt | date: 'HH.mm' : '+0700' }} WIB
-            </span>
-          </dd>
-        </div>
-        <div class="location-fact">
-          <dt><svg iconMapPin size="15" aria-hidden="true"></svg><span>Lokasi</span></dt>
-          <dd>{{ request().originLocation || 'Lokasi fleksibel' }}</dd>
-        </div>
-        <div class="budget-fact">
-          <dt>Anggaran maksimum</dt>
-          <dd>
-            {{ request().maxBudget || 0 | money: request().currency }}
-            <small class="quantity-note"
-              >untuk {{ quantityRangeLabel(request().quantity, request().maxQuantity) }}</small
-            >
-          </dd>
-        </div>
-      </dl>
     </div>
+
+    <dl class="requirement-facts">
+      <div class="schedule-fact">
+        <dt><svg iconCalendar size="15" aria-hidden="true"></svg><span>Jadwal</span></dt>
+        <dd>{{ request().startAt | bookingRange: request().endAt }}</dd>
+      </div>
+      <div class="location-fact">
+        <dt><svg iconMapPin size="15" aria-hidden="true"></svg><span>Lokasi</span></dt>
+        <dd>{{ request().originLocation || 'Lokasi fleksibel' }}</dd>
+      </div>
+    </dl>
+
+    <dl class="requirement-budget">
+      <dt>Anggaran maksimum</dt>
+      <dd>
+        {{ request().maxBudget || 0 | money: request().currency }}
+        <small class="quantity-note"
+          >untuk {{ quantityRangeLabel(request().quantity, request().maxQuantity) }}</small
+        >
+      </dd>
+    </dl>
 
     <div class="requirement-side">
       @if (hasOrder()) {
@@ -62,7 +49,7 @@
             ><svg iconCheck size="15"></svg
             >{{ selectedBid()?.bidder?.name || 'Seller terpilih' }}</strong
           >
-          <span>{{ selectedBid()?.asset?.name || 'Listing layanan terpilih' }}</span>
+          <span>{{ selectedBid()?.asset?.name || 'Produk layanan terpilih' }}</span>
           <b>{{
             selectedBid()?.amount || auction()?.order?.amount || 0
               | money: selectedBid()?.currency || auction()?.order?.currency || request().currency
@@ -70,7 +57,7 @@
         </div>
       } @else if (request().status === 'DRAFT') {
         <div class="draft-completeness">
-          <small>Draft</small>
+          <small>Draf</small>
           <p>Spesifikasi tersimpan. Periksa lalu buka ke seller.</p>
         </div>
       } @else if (request().status === 'CANCELLED') {
@@ -94,7 +81,7 @@
 
       <a
         [routerLink]="actionRoute()"
-        class="request-detail-link"
+        class="request-detail-link card-target"
         [attr.aria-label]="actionAriaLabel()"
       >
         {{ actionLabel() }}

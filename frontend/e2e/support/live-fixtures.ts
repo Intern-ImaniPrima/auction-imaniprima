@@ -16,7 +16,7 @@ export async function findFreeWindow(
         `${api}/assets/${source.assetId}/availabilities?limit=100&page=${page}`,
         { headers: source.headers },
       );
-      expect(response.ok(), `Listing availability: ${response.status()}`).toBeTruthy();
+      expect(response.ok(), `Produk availability: ${response.status()}`).toBeTruthy();
       const result = (await response.json()).data as PageResult<Availability>;
       ranges.push(...result.items.filter((slot) => slot.status !== 'CANCELLED'));
       if (page >= result.meta.totalPages) break;

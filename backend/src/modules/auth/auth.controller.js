@@ -125,7 +125,22 @@ async function resetPassword(req, res, next) {
   }
 }
 
+async function changePassword(req, res, next) {
+  try {
+    let data = await authService.changePassword(req.auth, req.body);
+    if (req.browserSession) data = setBrowserSession(res, data);
+
+    return successResponse(res, {
+      message: 'Password changed successfully',
+      data
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 module.exports = {
+  changePassword,
   confirmEmailVerification,
   forgotPassword,
   login,

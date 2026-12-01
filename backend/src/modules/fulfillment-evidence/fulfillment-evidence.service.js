@@ -1,5 +1,3 @@
-const path = require('path');
-
 const env = require('../../config/env');
 const prisma = require('../../config/prisma');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
@@ -8,6 +6,7 @@ const { PAYMENT_TARGET_TYPES } = require('../../constants/payments');
 const {
   createStoredFileDownload,
   deleteStoredFile,
+  normalizeOriginalName,
   saveFulfillmentEvidence
 } = require('../../utils/file-storage');
 const HttpError = require('../../utils/http-error');
@@ -154,7 +153,22 @@ async function list(targetType, targetId, auth) {
     }
   });
 
-  return evidence.map(serializeFulfillmentEvidence);
+  return evidence.map((item) => serializeFulfillmentEvidence(item, auth));
+}
+
+async function preflightUpload(targetType, targetId, auth) {
+  const evidenceLimit = resolveEvidenceLimit();
+  const initialTarget = await findTarget(prisma, targetType, targetId);
+  assertTargetExists(initialTarget, targetType);
+  assertCanUpload(initialTarget, auth);
+
+  const evidenceCount = await prisma.fulfillmentEvidence.count({
+    where: evidenceWhere(targetType, targetId)
+  });
+
+  if (evidenceCount >= evidenceLimit) {
+    throw new HttpError(409, `An order can contain at most ${evidenceLimit} fulfillment evidence files`);
+  }
 }
 
 async function upload(targetType, targetId, auth, payload, file) {
@@ -227,7 +241,7 @@ async function upload(targetType, targetId, auth, payload, file) {
       return created;
     });
 
-    return serializeFulfillmentEvidence(evidence);
+    return serializeFulfillmentEvidence(evidence, auth);
   } catch (error) {
     await cleanupStoredFile(storedFile.storageUrl, {
       operation: 'UPLOAD_ROLLBACK',
@@ -263,7 +277,7 @@ async function getDocument(targetType, targetId, evidenceId, auth) {
     throw new HttpError(404, 'Fulfillment evidence not found');
   }
 
-  const downloadName = path.basename(evidence.originalName) || `fulfillment-evidence-${evidence.id}`;
+  const downloadName = normalizeOriginalName(evidence.originalName) || `fulfillment-evidence-${evidence.id}`;
 
   return createStoredFileDownload(evidence.storageUrl, {
     disposition: 'attachment',
@@ -323,6 +337,7 @@ async function remove(targetType, targetId, evidenceId, auth) {
 module.exports = {
   getDocument,
   list,
+  preflightUpload,
   remove,
   upload
 };

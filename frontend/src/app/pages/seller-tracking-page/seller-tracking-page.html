@@ -1,16 +1,22 @@
 <section class="tracking-page">
-  <header class="page-head">
+  @if (requestedAssetId) {
+    <a
+      class="back-link"
+      [routerLink]="['/assets', requestedAssetId]"
+      [queryParams]="{ setup: returnToSetup ? '1' : null }"
+    >
+      <svg iconArrowLeftS size="17"></svg> Kembali ke produk
+    </a>
+  }
+  <header class="page-head page-heading-surface">
     <div>
       <h1>Pelacakan armada</h1>
-      <p class="simulation-note">
-        Posisi di halaman ini adalah <strong>simulasi</strong> yang bergerak di rute contoh. Belum
-        ada perangkat GPS atau AIS yang tersambung.
-      </p>
     </div>
     @if (!formOpen() && !loading() && !loadError()) {
       <button
         type="button"
         class="primary-action"
+        appButton
         [disabled]="trackableListings().length === 0"
         (click)="openForm()"
       >
@@ -18,6 +24,10 @@
       </button>
     }
   </header>
+
+  @if (contextError(); as message) {
+    <p class="page-state" role="alert">{{ message }}</p>
+  }
 
   @if (notice(); as message) {
     <p class="page-notice" role="status">
@@ -31,7 +41,9 @@
   } @else if (loadError(); as message) {
     <div class="page-state" role="alert">
       <p>{{ message }}</p>
-      <button type="button" class="secondary-action" (click)="load()">Coba lagi</button>
+      <button type="button" class="secondary-action" appButton="secondary" (click)="load()">
+        Coba lagi
+      </button>
     </div>
   } @else {
     <div class="tracking-layout">
@@ -41,12 +53,18 @@
           [routes]="mapRoutes()"
           [selectedId]="selectedUnitId()"
           [drawing]="drawing()"
+          [editableRouteId]="formOpen() ? 'draft' : null"
           [ariaLabel]="
             drawing() ? 'Peta: klik untuk menambah titik rute' : 'Peta simulasi posisi unit Anda'
           "
           (pointSelected)="selectedUnitId.set($event)"
           (mapClicked)="addRoutePoint($event)"
+          (routePointRemoved)="removeMapRoutePoint($event)"
         />
+        <!-- Honest about the prototype: a caption on the map, not a subtitle under the title. -->
+        <p class="simulation-note">
+          Posisi pada peta adalah simulasi di rute contoh; belum ada GPS atau AIS yang tersambung.
+        </p>
         @if (pollFailed()) {
           <p class="map-warning" role="alert">
             Pembaruan posisi gagal; peta menampilkan posisi terakhir.
@@ -109,7 +127,7 @@
 
           @if (!editingUnit()) {
             <label class="field">
-              <span>Listing</span>
+              <span>Produk</span>
               <select
                 name="assetId"
                 [ngModel]="draft().assetId"
@@ -139,19 +157,128 @@
             </label>
           }
 
-          <fieldset class="field">
-            <legend>Rute contoh</legend>
+          <fieldset class="field" [disabled]="creating()">
+            <legend>Rute simulasi</legend>
+            <app-place-search
+              label="Tambahkan titik rute"
+              [disabled]="creating()"
+              (selected)="addPlace($event)"
+            />
             <div class="route-actions">
-              <button type="button" [disabled]="!draftArea()" (click)="useCityRoute()">
-                Dalam kota (±3 km)
+              <button
+                type="button"
+                [class.active]="drawing()"
+                [attr.aria-pressed]="drawing()"
+                (click)="startDrawing()"
+              >
+                <svg iconRoute size="15"></svg>
+                {{ drawing() ? 'Selesai memilih titik' : 'Gambar di peta' }}
               </button>
-              <button type="button" [disabled]="!draftTownRoute()" (click)="useTownRoute()">
-                Ke kota terdekat
+              <button
+                type="button"
+                [disabled]="draft().route.length === 0"
+                (click)="undoRoutePoint()"
+                title="Urungkan titik terakhir"
+                aria-label="Urungkan titik terakhir"
+              >
+                <svg iconArrowGoBack size="18"></svg>
               </button>
-              <button type="button" [class.active]="drawing()" (click)="startDrawing()">
-                <svg iconRoute size="15"></svg> Gambar di peta
+              <button type="button" [disabled]="draft().route.length === 0" (click)="clearRoute()">
+                Kosongkan rute
               </button>
+              @if (drawing()) {
+                <button type="button" (click)="cancelDrawing()">
+                  <svg iconClose size="18"></svg> Batalkan gambar
+                </button>
+              }
             </div>
+            <details class="route-presets">
+              <summary>Rute contoh otomatis</summary>
+              <div class="route-actions">
+                <button
+                  type="button"
+                  [disabled]="!draftArea() || drawing()"
+                  (click)="useCityRoute()"
+                >
+                  Dalam kota (±3 km)
+                </button>
+                <button
+                  type="button"
+                  [disabled]="!draftTownRoute() || drawing()"
+                  (click)="useTownRoute()"
+                >
+                  Ke kota terdekat
+                </button>
+              </div>
+            </details>
+            <ol class="route-points" aria-label="Titik rute">
+              @for (point of draft().route; track $index; let index = $index) {
+                <li>
+                  <div class="route-point-heading">
+                    <strong>{{
+                      index === 0
+                        ? 'Awal'
+                        : index === draft().route.length - 1
+                          ? 'Tujuan'
+                          : 'Titik ' + (index + 1)
+                    }}</strong>
+                    <button
+                      type="button"
+                      (click)="focusRoutePoint(index)"
+                      [attr.aria-label]="'Lihat titik ' + (index + 1) + ' di peta'"
+                      title="Lihat titik di peta"
+                    >
+                      <svg iconMapPin size="18"></svg>
+                    </button>
+                    <button
+                      type="button"
+                      (click)="removeRoutePoint(index)"
+                      [attr.aria-label]="'Hapus titik ' + (index + 1)"
+                      title="Hapus titik"
+                    >
+                      <svg iconClose size="18"></svg>
+                    </button>
+                  </div>
+                  <details class="route-coordinate-editor">
+                    <summary>Koordinat manual</summary>
+                    <div class="route-coordinate-row">
+                      <label
+                        >Latitude<input
+                          #routeLat
+                          type="text"
+                          inputmode="decimal"
+                          [value]="point[1]"
+                          [attr.name]="'route-lat-' + index"
+                          (change)="updateRoutePoint(index, routeLat.value, routeLon.value)"
+                      /></label>
+                      <label
+                        >Longitude<input
+                          #routeLon
+                          type="text"
+                          inputmode="decimal"
+                          [value]="point[0]"
+                          [attr.name]="'route-lon-' + index"
+                          (change)="updateRoutePoint(index, routeLat.value, routeLon.value)"
+                      /></label>
+                      <button
+                        type="button"
+                        (click)="updateRoutePoint(index, routeLat.value, routeLon.value)"
+                      >
+                        Terapkan
+                      </button>
+                    </div>
+                  </details>
+                  @if (invalidRoutePoints().has(point)) {
+                    <p class="field-error" role="alert">
+                      Koordinat titik ini belum valid. Perbaiki atau hapus titik.
+                    </p>
+                  }
+                </li>
+              }
+            </ol>
+            @if (routeInputError()) {
+              <p class="field-error" role="alert">{{ routeInputError() }}</p>
+            }
             <small>
               @if (drawing()) {
                 Klik peta untuk menambah titik ({{ draft().route.length }} titik).
@@ -160,7 +287,7 @@
                 laut. Periksa di peta; bila melintasi laut atau tempat yang tidak dilalui unit,
                 gambar rute sendiri.
               } @else {
-                Alamat listing belum lengkap; gambar rute langsung di peta.
+                Alamat produk belum lengkap; gambar rute langsung di peta.
               }
               @if (draft().route.length >= 2) {
                 Panjang {{ draftRouteKm().toFixed(1) }} km.
@@ -169,7 +296,7 @@
           </fieldset>
 
           <label class="field">
-            <span>Waktu tempuh satu arah</span>
+            <span>Durasi perjalanan simulasi (satu arah)</span>
             <select
               name="duration"
               [ngModel]="draft().durationSeconds"
@@ -205,11 +332,25 @@
           }
 
           <div class="form-actions">
-            <button type="button" class="secondary-action" (click)="closeForm()">Batal</button>
+            <button
+              type="button"
+              class="secondary-action"
+              appButton="secondary"
+              (click)="closeForm()"
+            >
+              Batal
+            </button>
             <button
               type="submit"
               class="primary-action"
-              [disabled]="!!draftProblem() || creating()"
+              appButton
+              [disabled]="
+                !!draftProblem() ||
+                !!routeInputError() ||
+                hasInvalidRoutePoints() ||
+                drawing() ||
+                creating()
+              "
               [attr.aria-describedby]="draftProblem() ? 'draft-problem' : null"
             >
               @if (editingUnit()) {
@@ -229,23 +370,26 @@
           @if (units().length === 0) {
             <div class="page-state">
               @if (listings().length === 0) {
-                <p>Buat listing terlebih dahulu, lalu daftarkan unitnya di sini.</p>
-                <a class="secondary-action" routerLink="/assets">Kelola listing</a>
+                <p>Buat produk terlebih dahulu, lalu daftarkan unitnya di sini.</p>
+                <a class="secondary-action" appButton="secondary" routerLink="/assets"
+                  >Kelola produk</a
+                >
               } @else if (trackableListings().length === 0 && fixedInTrackedCategory().length) {
                 <p>
-                  Listing Anda di kategori yang mendukung pelacakan masih berjenis Lokasi tetap.
-                  Ubah jenis lokasinya menjadi Aset bergerak di halaman edit listing, lalu daftarkan
+                  Produk Anda di kategori yang mendukung pelacakan masih berjenis Lokasi tetap. Ubah
+                  jenis lokasinya menjadi Aset bergerak di halaman edit produk, lalu daftarkan
                   unitnya di sini.
                 </p>
                 <a
                   class="secondary-action"
+                  appButton="secondary"
                   [routerLink]="['/assets', fixedInTrackedCategory()[0].id]"
                   >Ubah {{ fixedInTrackedCategory()[0].name }}</a
                 >
               } @else if (trackableListings().length === 0) {
                 <p>
-                  Belum ada listing di kategori yang mendukung pelacakan. Admin mengizinkan
-                  pelacakan per kategori, misalnya untuk armada atau alat yang berpindah tempat.
+                  Belum ada produk di kategori yang mendukung pelacakan. Admin mengizinkan pelacakan
+                  per kategori, misalnya untuk armada atau alat yang berpindah tempat.
                 </p>
               } @else {
                 <p>

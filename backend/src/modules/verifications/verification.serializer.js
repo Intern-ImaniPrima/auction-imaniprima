@@ -1,3 +1,5 @@
+const { canViewPrivateData } = require('../../utils/authorization');
+
 function serializeUserSummary(user) {
   if (!user) {
     return null;
@@ -12,7 +14,7 @@ function serializeUserSummary(user) {
   };
 }
 
-function serializeReviewerSummary(reviewer) {
+function serializeReviewerSummary(reviewer, auth = null) {
   if (!reviewer) {
     return null;
   }
@@ -20,11 +22,11 @@ function serializeReviewerSummary(reviewer) {
   return {
     id: reviewer.id,
     name: reviewer.name,
-    email: reviewer.email
+    email: auth && canViewPrivateData(auth, reviewer.id) ? reviewer.email : null
   };
 }
 
-function serializeVerificationRequest(verificationRequest) {
+function serializeVerificationRequest(verificationRequest, auth = null) {
   return {
     id: verificationRequest.id,
     userId: verificationRequest.userId,
@@ -43,7 +45,7 @@ function serializeVerificationRequest(verificationRequest) {
     createdAt: verificationRequest.createdAt,
     updatedAt: verificationRequest.updatedAt,
     user: serializeUserSummary(verificationRequest.user),
-    reviewer: serializeReviewerSummary(verificationRequest.reviewer)
+    reviewer: serializeReviewerSummary(verificationRequest.reviewer, auth)
   };
 }
 

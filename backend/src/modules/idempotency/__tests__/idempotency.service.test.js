@@ -3,6 +3,7 @@ jest.mock('../../../config/prisma', () => ({
   idempotencyRecord: {
     create: jest.fn(),
     findUnique: jest.fn(),
+    deleteMany: jest.fn(),
     update: jest.fn()
   }
 }));
@@ -42,10 +43,20 @@ describe('Idempotency service', () => {
     prisma.idempotencyRecord.update.mockResolvedValue({});
   });
 
+  it('releases only the exact unfinished claim, never a completed replay', async () => {
+    const { Prisma } = require('@prisma/client');
+    prisma.idempotencyRecord.deleteMany.mockResolvedValue({ count: 0 });
+    await expect(idempotencyService.releaseClaim(recordId)).resolves.toEqual({ count: 0 });
+    expect(prisma.idempotencyRecord.deleteMany).toHaveBeenCalledWith({
+      where: { id: recordId, responseBody: { equals: Prisma.DbNull } }
+    });
+  });
+
   it('stores the request hash and response in the same transaction', async () => {
     const options = executeOptions();
 
     const result = await idempotencyService.execute(options);
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { maxWait: 10000 });
 
     expect(prisma.idempotencyRecord.create).toHaveBeenCalledWith({
       data: {
@@ -74,6 +85,17 @@ describe('Idempotency service', () => {
       },
       replayed: false
     });
+  });
+
+  it('reports transaction-acquisition exhaustion without retrying any money movement', async () => {
+    const options = executeOptions();
+    prisma.$transaction.mockRejectedValueOnce({
+      code: 'P2028',
+      meta: { error: 'Unable to start a transaction in the given time.' }
+    });
+    await expect(idempotencyService.execute(options)).rejects.toMatchObject({ statusCode: 503 });
+    expect(options.handler).not.toHaveBeenCalled();
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
   });
 
   it('replays the stored response without executing business logic again', async () => {

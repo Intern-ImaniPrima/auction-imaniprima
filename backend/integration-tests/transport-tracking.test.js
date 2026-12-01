@@ -580,6 +580,21 @@ describe('explicit tracking promise and order readiness', () => {
     const old = await prisma.rentalOrder.findUniqueOrThrow({ where: { id: direct.id } });
     const before = old.specificationSnapshot;
     await assets.update(direct.assetId, auth('seller'), user('seller'), { trackingMode: 'SIMULATED' });
+    const privateDetail = await http(app)
+      .get(`/api/v1/assets/${direct.assetId}`)
+      .set('Authorization', `Bearer ${tokens.seller}`)
+      .expect(200);
+    expect(privateDetail.body.data.trackingReadiness.ready).toBe(false);
+    expect(privateDetail.body.data.trackingReadiness.registeredQuantity).toBeLessThan(
+      privateDetail.body.data.trackingReadiness.requiredQuantity
+    );
+    for (const actor of ['buyer', 'outsider']) {
+      const publicDetail = await http(app)
+        .get(`/api/v1/assets/${direct.assetId}`)
+        .set('Authorization', `Bearer ${tokens[actor]}`)
+        .expect(200);
+      expect(publicDetail.body.data).not.toHaveProperty('trackingReadiness');
+    }
     expect(
       (await prisma.rentalOrder.findUniqueOrThrow({ where: { id: direct.id } })).specificationSnapshot
     ).toEqual(before);
@@ -594,6 +609,11 @@ describe('explicit tracking promise and order readiness', () => {
     };
     await expect(rentals.create(auth('buyer'), user('buyer'), payload)).rejects.toThrow('seluruh stok');
     await newUnit('Complete tracked stock');
+    const readyDetail = await assets.getById(direct.assetId, auth('seller'));
+    expect(readyDetail.trackingReadiness).toMatchObject({ ready: true });
+    expect(readyDetail.trackingReadiness.registeredQuantity).toBe(
+      readyDetail.trackingReadiness.requiredQuantity
+    );
     trackedUnits = await prisma.trackingUnit.findMany({
       where: { assetId: direct.assetId, retiredAt: null }
     });

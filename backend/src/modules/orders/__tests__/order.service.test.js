@@ -10,6 +10,7 @@ jest.mock('../../availabilities/availability-release.service', () => ({
 
 jest.mock('../../../config/prisma', () => ({
   $transaction: jest.fn(),
+  $queryRaw: jest.fn().mockResolvedValue([]),
   assetAvailability: {
     updateMany: jest.fn()
   },
@@ -525,6 +526,7 @@ describe('Order service', () => {
           status: ORDER_STATUSES.CONFIRMED
         })
       )
+      .mockResolvedValueOnce(createOrder({ status: ORDER_STATUSES.CONFIRMED }))
       .mockResolvedValueOnce(
         createOrder({
           status: ORDER_STATUSES.COMPLETED,
@@ -608,6 +610,9 @@ describe('Order service', () => {
         })
       )
       .mockResolvedValueOnce(
+        createOrder({ status: ORDER_STATUSES.CONFIRMED, bookingEndAt: new Date('2099-07-01T03:00:00.000Z') })
+      )
+      .mockResolvedValueOnce(
         createOrder({
           status: ORDER_STATUSES.COMPLETED,
           bookingEndAt: new Date('2099-07-01T03:00:00.000Z'),
@@ -644,6 +649,24 @@ describe('Order service', () => {
     });
 
     expect(prisma.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('checks the locked schedule again instead of completing a concurrently moved order', async () => {
+    prisma.order.findUnique
+      .mockResolvedValueOnce(createOrder({ status: ORDER_STATUSES.CONFIRMED }))
+      .mockResolvedValueOnce(
+        createOrder({
+          status: ORDER_STATUSES.CONFIRMED,
+          bookingStartAt: new Date('2099-07-01T01:00:00Z'),
+          bookingEndAt: new Date('2099-07-01T03:00:00Z')
+        })
+      );
+    await expect(
+      orderService.complete(orderId, adminAuth, { completionNote: 'Pelaksanaan diperiksa oleh Admin.' })
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(prisma.$queryRaw).toHaveBeenCalled();
+    expect(prisma.order.updateMany).not.toHaveBeenCalled();
+    expect(prisma.notification.create).not.toHaveBeenCalled();
   });
 
   it('rejects buyer completion even when the order is confirmed', async () => {

@@ -6,6 +6,7 @@ const { authenticate, authorizeRoles } = require('../../middlewares/auth.middlew
 const { uploadFulfillmentEvidence } = require('../../middlewares/upload.middleware');
 const { validateBody, validateParams, validateQuery } = require('../../middlewares/validate.middleware');
 const fulfillmentEvidenceController = require('../fulfillment-evidence/fulfillment-evidence.controller');
+const fulfillmentEvidenceService = require('../fulfillment-evidence/fulfillment-evidence.service');
 const {
   fulfillmentEvidenceParamsSchema,
   fulfillmentTargetParamsSchema,
@@ -55,10 +56,24 @@ router.get(
   validateParams(fulfillmentTargetParamsSchema),
   fulfillmentEvidenceController.list(PAYMENT_TARGET_TYPES.RENTAL_ORDER)
 );
+async function preflightRentalEvidenceUpload(req, res, next) {
+  try {
+    await fulfillmentEvidenceService.preflightUpload(
+      PAYMENT_TARGET_TYPES.RENTAL_ORDER,
+      req.params.id,
+      req.auth
+    );
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
 router.post(
   '/:id/evidence',
   authorizeRoles(ROLES.VENDOR, ROLES.ADMIN),
   validateParams(fulfillmentTargetParamsSchema),
+  preflightRentalEvidenceUpload,
   uploadFulfillmentEvidence,
   validateBody(uploadFulfillmentEvidenceSchema),
   fulfillmentEvidenceController.upload(PAYMENT_TARGET_TYPES.RENTAL_ORDER)

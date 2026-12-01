@@ -67,7 +67,19 @@ const resetPasswordSchema = z.object({
   password
 });
 
+const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Masukkan password saat ini').max(72),
+    newPassword: password
+  })
+  .strict()
+  .refine((value) => value.currentPassword !== value.newPassword, {
+    path: ['newPassword'],
+    message: 'Password baru harus berbeda dari password saat ini'
+  });
+
 module.exports = {
+  changePasswordSchema,
   mfaSetupSchema,
   mfaConfirmSchema,
   mfaChangeSchema,

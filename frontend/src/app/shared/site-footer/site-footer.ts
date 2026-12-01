@@ -1,5 +1,7 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { filter, map } from 'rxjs';
 
 import { CatalogCategoriesService, CatalogCategory } from '../../core/catalog-categories.service';
 
@@ -22,12 +24,23 @@ interface FooterColumn {
   imports: [RouterLink],
   templateUrl: './site-footer.html',
   styleUrl: './site-footer.scss',
+  // The map is a full-screen app surface; a page footer under it read as a website.
+  host: { '[class.hidden-on-map]': 'onMap()' },
 })
 export class SiteFooter {
   readonly audience = input.required<FooterRole>();
   readonly userId = input('');
 
   private readonly catalogCategories = inject(CatalogCategoriesService);
+  private readonly router = inject(Router);
+  private readonly url = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map(() => this.router.url),
+    ),
+    { initialValue: this.router.url },
+  );
+  readonly onMap = computed(() => this.url().split(/[?#]/)[0] === '/peta');
   readonly categories = signal<CatalogCategory[]>([]);
   readonly year = new Date().getFullYear();
 
@@ -39,20 +52,27 @@ export class SiteFooter {
     return [
       {
         title: 'Kategori',
-        links: this.categories().map(({ category }) => ({
-          label: category.name,
-          path: '/rentals',
-          queryParams: { category: category.id },
-        })),
+        // The largest categories plus a link to all, so this column is as long as the others.
+        links: [
+          ...this.categories()
+            .slice(0, 5)
+            .map(({ category }) => ({
+              label: category.name,
+              path: '/rentals',
+              queryParams: { category: category.id },
+            })),
+          { label: 'Semua kategori', path: '/rentals' },
+        ],
       },
       {
         title: 'Sewa',
         links: [
+          { label: 'Peta produk', path: '/peta' },
           { label: 'Beranda', path: '/beranda' },
           { label: 'Sewa langsung', path: '/rentals' },
-          { label: 'Peta listing', path: '/peta' },
-          { label: 'Lelang balik', path: '/buyer/requests' },
-          { label: 'Buat permintaan', path: '/buyer/requests/new' },
+          { label: 'Lelang balik', path: this.userId() ? '/buyer/requests' : '/lelang-balik' },
+          ...(this.userId() ? [{ label: 'Kebutuhan terbuka', path: '/lelang-balik' }] : []),
+          { label: 'Buat kebutuhan', path: '/buyer/requests/new' },
         ],
       },
       {

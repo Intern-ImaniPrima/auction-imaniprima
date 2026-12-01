@@ -192,7 +192,7 @@ describe('Auction routes', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(auctionService.create).not.toHaveBeenCalled();
   });
 
@@ -208,7 +208,7 @@ describe('Auction routes', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(auctionService.create).not.toHaveBeenCalled();
   });
 

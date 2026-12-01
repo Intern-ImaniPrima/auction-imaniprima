@@ -252,4 +252,9 @@ describe('file storage utility', () => {
       message: 'Listing image could not be decoded or exceeds processing limits'
     });
   });
+
+  it('strips interior ASCII control characters from normalized filenames', () => {
+    expect(fileStorage.normalizeOriginalName('bukti\tpengiriman\n\x00.pdf')).toBe('bukti pengiriman .pdf');
+    expect(fileStorage.normalizeOriginalName('\t\r\n')).toBe('upload');
+  });
 });

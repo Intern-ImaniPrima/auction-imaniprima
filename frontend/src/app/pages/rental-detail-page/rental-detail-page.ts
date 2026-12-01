@@ -21,7 +21,18 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AppIcon } from '../../shared/icon/icon';
-import { forkJoin, interval, map } from 'rxjs';
+import {
+  EMPTY,
+  Subscription,
+  distinctUntilChanged,
+  finalize,
+  forkJoin,
+  interval,
+  map,
+  of,
+} from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { pollWhileVisible } from '../../core/visible-polling';
 
 import {
   Asset,
@@ -29,11 +40,13 @@ import {
   AssetType,
   Availability,
   ListingAttributeValue,
+  BookingPolicy,
 } from '../../core/models';
 import {
   listingImageUrl,
   listingMediaThumbnailUrl,
   listingMediaUrl,
+  listingPhotoCredit,
 } from '../../core/listing-media';
 import {
   calculateRentalBookingEstimate,
@@ -49,19 +62,23 @@ import { RentalApiService } from '../../core/rental-api.service';
 import { reportNavigationFailure } from '../../core/navigation-result';
 import { SessionService } from '../../core/session.service';
 import { attributeOptionLabel } from '../../core/category-attributes';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import {
   AvailabilityCalendar,
   CalendarRange,
 } from '../../shared/availability-calendar/availability-calendar';
 
 import { MoneyPipe } from '../../shared/money.pipe';
+import { AddressPicker } from '../../shared/address-picker/address-picker';
+import { RegionAddress } from '../../core/region-address';
+import { BookingRangePipe } from '../../shared/booking-range.pipe';
+import { buyerNeedsVerification } from '../../core/booking-policy';
 
 type ListingInformationTab = 'summary' | 'specification' | 'terms';
 
 @Component({
   selector: 'app-rental-detail-page',
   imports: [
+    AddressPicker,
     MoneyPipe,
     MemberActions,
     DateTimeField,
@@ -76,6 +93,16 @@ type ListingInformationTab = 'summary' | 'specification' | 'terms';
   styleUrl: './rental-detail-page.scss',
 })
 export class RentalDetailPage implements OnInit {
+  readonly bookingPolicy = signal<BookingPolicy | null>(null);
+  readonly needsVerification = computed(() =>
+    buyerNeedsVerification(this.bookingPolicy(), this.amountDue()),
+  );
+  readonly useBuyerLocation = signal(false);
+  readonly usageAddress = signal<RegionAddress | null>(null);
+  toggleBuyerLocation(event: Event): void {
+    this.useBuyerLocation.set((event.target as HTMLInputElement).checked);
+    if (!this.useBuyerLocation()) this.usageAddress.set(null);
+  }
   @ViewChild(AvailabilityCalendar) private calendar?: AvailabilityCalendar;
   // On desktop the booking bar appears only while the main button is off screen.
   readonly submitInView = signal(true);
@@ -110,8 +137,10 @@ export class RentalDetailPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly rentalApi = inject(RentalApiService);
-  private readonly session = inject(SessionService);
-  private readonly store = inject(WorkspaceStoreService);
+  readonly session = inject(SessionService);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly refreshingAvailability = signal(false);
+  readonly availabilityStale = signal(false);
 
   readonly asset = signal<Asset | null>(null);
   readonly slots = signal<Availability[]>([]);
@@ -166,6 +195,19 @@ export class RentalDetailPage implements OnInit {
     initialValue: this.form.controls.endAt.value,
   });
 
+  /** Keeps " - Kota" attached to the word before it, so a title never starts a line with "-". */
+  headingName(name: string): string {
+    return name.replace(/ - /g, ' - ');
+  }
+
+  /** The chosen period as one readable line, for the desktop booking bar. */
+  readonly selectedPeriodLabel = computed(() => {
+    const start = parseWibDateTime(this.bookingStartValue() || '');
+    const end = parseWibDateTime(this.bookingEndValue() || '');
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) return '';
+    return new BookingRangePipe().transform(start.toISOString(), end.toISOString());
+  });
+
   readonly selectedSlot = computed(
     () => this.bookableSlots().find((slot) => slot.id === this.selectedSlotId()) || null,
   );
@@ -181,8 +223,9 @@ export class RentalDetailPage implements OnInit {
     ),
   );
   readonly quantityError = computed(() => {
-    if (this.stock() <= 1 || !this.selectedSlot()) return null;
-    if (this.freeUnits() === 0) return 'Semua unit sudah dipesan pada jadwal ini. Pilih jam lain.';
+    if (!this.selectedSlot() || !this.bookingEstimate()) return null;
+    if (this.freeUnits() === 0)
+      return 'Unit tidak tersedia sepanjang jadwal ini. Pilih waktu lain.';
     return this.quantity() > this.freeUnits()
       ? `Hanya ${this.freeUnits()} unit tersedia sepanjang jadwal ini. Kurangi jumlah atau pilih jam lain.`
       : null;
@@ -269,6 +312,7 @@ export class RentalDetailPage implements OnInit {
   readonly selectedMedia = computed(
     () => this.galleryMedia()[this.selectedMediaIndex()] ?? this.galleryMedia()[0] ?? null,
   );
+  readonly photoCredit = computed(() => listingPhotoCredit(this.asset()));
   readonly displayImageUrl = computed(() => {
     const asset = this.asset();
     const media = this.selectedMedia();
@@ -281,16 +325,57 @@ export class RentalDetailPage implements OnInit {
     return media ? listingMediaUrl(media) : listingImageUrl(asset);
   });
 
+  private currentAssetId: string | null = null;
+  private loadSubscription: Subscription | null = null;
+
   ngOnInit(): void {
-    const assetId = this.route.snapshot.paramMap.get('assetId');
-
-    if (!assetId) {
-      this.error.set('Listing tidak ditemukan.');
-      this.loading.set(false);
-      return;
+    this.destroyRef.onDestroy(() => this.loadSubscription?.unsubscribe());
+    if (this.session.isActiveSession()) {
+      this.rentalApi
+        .getBookingPolicy()
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (policy) => this.bookingPolicy.set(policy),
+          error: () => {
+            /* The server still enforces verification if this advisory read fails. */
+          },
+        });
     }
+    const paramMap$ = this.route.paramMap ?? of(this.route.snapshot.paramMap);
+    paramMap$
+      .pipe(
+        map((params) => params.get('assetId')),
+        distinctUntilChanged(),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((assetId) => {
+        this.currentAssetId = assetId;
+        if (!assetId) {
+          this.error.set('Produk tidak ditemukan.');
+          this.loading.set(false);
+          return;
+        }
+        this.load(assetId);
+      });
 
-    this.load(assetId);
+    pollWhileVisible(() => {
+      const activeId = this.currentAssetId;
+      if (
+        !activeId ||
+        this.loading() ||
+        this.refreshingAvailability() ||
+        this.booking() ||
+        this.createdRentalId()
+      )
+        return EMPTY;
+      return this.availabilityRequest(activeId);
+    }, 15)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((result) => {
+        if (result.ok)
+          this.applyRefreshedAvailability(result.data.asset, result.data.availabilities.items);
+        else this.availabilityStale.set(true);
+      });
   }
 
   selectSlot(id: string): void {
@@ -306,6 +391,54 @@ export class RentalDetailPage implements OnInit {
   retryLoad(): void {
     const assetId = this.route.snapshot.paramMap.get('assetId');
     if (assetId) this.load(assetId);
+  }
+
+  refreshAvailability(): void {
+    const id = this.asset()?.id;
+    if (
+      !id ||
+      this.loading() ||
+      this.refreshingAvailability() ||
+      this.booking() ||
+      this.createdRentalId()
+    )
+      return;
+
+    this.availabilityRequest(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result) =>
+          this.applyRefreshedAvailability(result.asset, result.availabilities.items),
+        error: () => this.availabilityStale.set(true),
+      });
+  }
+
+  private availabilityRequest(id: string) {
+    this.refreshingAvailability.set(true);
+    return forkJoin({
+      asset: this.rentalApi.getAsset(id, !this.session.isActiveSession()),
+      availabilities: this.rentalApi.listAssetAvailabilities(id, !this.session.isActiveSession()),
+    }).pipe(finalize(() => this.refreshingAvailability.set(false)));
+  }
+
+  private applyRefreshedAvailability(asset: Asset, slots: Availability[]): void {
+    this.asset.set(asset);
+    this.calendarSlots.set(slots);
+    const active = slots.filter(
+      (slot) => slot.status === 'AVAILABLE' && Date.parse(slot.endAt) > Date.now(),
+    );
+    this.slots.set(active);
+    const start = parseWibDateTime(this.form.controls.startAt.value);
+    const end = parseWibDateTime(this.form.controls.endAt.value);
+    const covering = active.find(
+      (slot) => Date.parse(slot.startAt) <= +start && Date.parse(slot.endAt) >= +end,
+    );
+    if (this.selectedSlotId() && !active.some((slot) => slot.id === this.selectedSlotId())) {
+      this.selectedSlotId.set(covering?.id || null);
+      if (!covering)
+        this.error.set('Jadwal pilihan Anda tidak lagi tersedia. Pilih jadwal lain pada kalender.');
+    }
+    this.availabilityStale.set(false);
   }
 
   selectMedia(index: number): void {
@@ -339,6 +472,25 @@ export class RentalDetailPage implements OnInit {
 
   createBooking(): void {
     if (this.booking()) return;
+    if (!this.session.isActiveSession()) {
+      const target = this.router
+        .createUrlTree(['/rentals', this.asset()?.id], {
+          queryParams: {
+            slot: this.selectedSlotId(),
+            start: this.form.controls.startAt.value,
+            end: this.form.controls.endAt.value,
+            quantity: this.quantity(),
+          },
+        })
+        .toString();
+      reportNavigationFailure(
+        this.router.navigate(['/auth'], { queryParams: { returnUrl: target } }),
+        () => {
+          this.error.set('Halaman masuk belum dapat dibuka. Coba lagi.');
+        },
+      );
+      return;
+    }
     const existingRentalId = this.createdRentalId();
     if (existingRentalId) {
       this.booking.set(true);
@@ -374,26 +526,16 @@ export class RentalDetailPage implements OnInit {
     }
 
     const notes = this.form.controls.notes.value.trim();
-    this.booking.set(true);
-    this.error.set(null);
-
-    if (this.session.mode() === 'demo') {
-      const rental = this.store.createRental(this.session.user(), {
-        availabilityId: selectedSlot.id,
-        startAt: estimate.startAt,
-        endAt: estimate.endAt,
-        notes: notes || undefined,
-      });
-
-      if (!rental) {
-        this.error.set('Jadwal tidak dapat dipesan.');
-        this.booking.set(false);
-        return;
-      }
-
-      this.openCheckout(rental.id);
+    if (this.needsVerification()) {
+      this.error.set('Verifikasi identitas diperlukan sebelum memesan dengan total ini.');
       return;
     }
+    if (this.useBuyerLocation() && !this.usageAddress()) {
+      this.error.set('Lengkapi lokasi penggunaan dari provinsi hingga alamat lengkap.');
+      return;
+    }
+    this.booking.set(true);
+    this.error.set(null);
 
     this.rentalApi
       .create({
@@ -401,6 +543,9 @@ export class RentalDetailPage implements OnInit {
         startAt: estimate.startAt,
         endAt: estimate.endAt,
         ...(this.stock() > 1 ? { quantity: estimate.quantity } : {}),
+        ...(this.useBuyerLocation() && this.usageAddress()
+          ? { usageAddress: this.usageAddress()! }
+          : {}),
         notes: notes || undefined,
       })
       .subscribe({
@@ -411,6 +556,7 @@ export class RentalDetailPage implements OnInit {
               'Pemesanan belum berhasil. Periksa kembali jadwal yang dipilih.',
           );
           this.booking.set(false);
+          if (error?.status === 409) this.refreshAvailability();
         },
       });
   }
@@ -498,29 +644,24 @@ export class RentalDetailPage implements OnInit {
   }
 
   private load(assetId: string): void {
+    this.loadSubscription?.unsubscribe();
     this.loading.set(true);
     this.loadFailed.set(false);
     this.error.set(null);
 
-    if (this.session.mode() === 'demo') {
-      const asset = this.store.assets().find((item) => item.id === assetId) || null;
-      const slots = this.store
-        .availabilities()
-        .filter((slot) => slot.assetId === assetId && slot.status !== 'CANCELLED');
-      this.setLoadedData(asset, slots);
-      return;
-    }
-
-    forkJoin({
-      asset: this.rentalApi.getAsset(assetId),
-      availabilities: this.rentalApi.listAssetAvailabilities(assetId),
+    this.loadSubscription = forkJoin({
+      asset: this.rentalApi.getAsset(assetId, !this.session.isActiveSession()),
+      availabilities: this.rentalApi.listAssetAvailabilities(
+        assetId,
+        !this.session.isActiveSession(),
+      ),
     }).subscribe({
       next: ({ asset, availabilities }) => this.setLoadedData(asset, availabilities.items),
       error: (error) => {
         this.asset.set(null);
         this.slots.set([]);
         this.loadFailed.set(true);
-        this.error.set(error?.error?.message || 'Detail listing belum dapat dimuat.');
+        this.error.set(error?.error?.message || 'Detail produk belum dapat dimuat.');
         this.loading.set(false);
       },
     });
@@ -543,6 +684,30 @@ export class RentalDetailPage implements OnInit {
     this.slots.set(activeSlots);
     this.selectedSlotId.set(activeSlots[0]?.id || null);
     this.applySlotRange(activeSlots[0] || null);
+    const query = this.route.snapshot.queryParamMap;
+    const restoredSlot = activeSlots.find((slot) => slot.id === query.get('slot'));
+    const start = query.get('start'),
+      end = query.get('end');
+    if (
+      restoredSlot &&
+      start &&
+      end &&
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(start) &&
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(end)
+    ) {
+      const estimate = calculateRentalBookingEstimate(
+        restoredSlot,
+        parseWibDateTime(start),
+        parseWibDateTime(end),
+        asset?.category?.durationUnit,
+        !asset?.category,
+      );
+      if (estimate.estimate) {
+        this.selectedSlotId.set(restoredSlot.id);
+        this.form.patchValue({ startAt: start, endAt: end });
+        this.setQuantity(query.get('quantity') || 1);
+      }
+    }
     this.loading.set(false);
   }
 
@@ -641,7 +806,12 @@ export class RentalDetailPage implements OnInit {
             candidate > start &&
             candidate.getTime() <= last &&
             operatingRangeAllowed(slot, start, candidate);
-      if (allowed) result.push(toDatetimeLocalValue(candidate).slice(11, 16));
+      const capacity =
+        mode === 'start'
+          ? availableQuantity(slot, candidate, new Date(candidate.getTime() + 60_000))
+          : availableQuantity(slot, start, candidate);
+      if (allowed && capacity >= this.quantity())
+        result.push(toDatetimeLocalValue(candidate).slice(11, 16));
     }
     return result;
   }

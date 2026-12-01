@@ -82,6 +82,24 @@ function defineGroup(config, rows) {
 }
 
 const API_ENDPOINTS = Object.freeze([
+  ...defineGroup({ basePath: '/public', tag: 'Public Marketplace', ...PUBLIC }, [
+    [
+      'GET',
+      '/catalog',
+      'listPublicCatalog',
+      'Browse published listings without private address or reservation data'
+    ],
+    ['GET', '/categories', 'listPublicCategories', 'Browse active public categories'],
+    ['GET', '/listings/:assetId', 'getPublicListing', 'Read a published listing without private data'],
+    ['GET', '/listings/:assetId/availabilities', 'getPublicCalendar', 'Read anonymous availability states'],
+    ['GET', '/auctions', 'listPublicAuctions', 'Browse published open reverse auctions'],
+    [
+      'GET',
+      '/auctions/:id',
+      'getPublicAuction',
+      'Read a published reverse request without bids or private address'
+    ]
+  ]),
   ...defineGroup({ basePath: '/tracking', tag: 'Simulated fleet tracking', phase: PHASES.SUPPORTING }, [
     ['GET', '/catalog', 'listApproximateTracking', 'Read opt-in approximate simulated positions'],
     ['GET', '/me', 'listOwnTracking', 'Read owned simulated tracking units and future assignments', SELLER],
@@ -313,7 +331,18 @@ const API_ENDPOINTS = Object.freeze([
       { successStatus: 200 }
     ],
     ['POST', '/password/forgot', 'requestPasswordReset', 'Request a password reset', { successStatus: 200 }],
-    ['POST', '/password/reset', 'resetPassword', 'Reset an account password', { successStatus: 200 }]
+    ['POST', '/password/reset', 'resetPassword', 'Reset an account password', { successStatus: 200 }],
+    [
+      'POST',
+      '/password/change',
+      'changePassword',
+      'Change own password after verifying the current password',
+      {
+        successStatus: 200,
+        authentication: AUTHENTICATION.BEARER,
+        authorization: AUTHORIZATION.AUTHENTICATED
+      }
+    ]
   ]),
   ...defineGroup(
     {
@@ -477,6 +506,36 @@ const API_ENDPOINTS = Object.freeze([
     [
       ['GET', '/', 'getApiMetadata', 'Get API and product capability metadata'],
       ['GET', '/regions/:level', 'listRegions', 'List Indonesian administrative regions by parent'],
+      ['GET', '/maps/config', 'getMapsConfiguration', 'Get public map provider configuration'],
+      ['GET', '/upload-policy', 'getUploadPolicy', 'Get public upload size and file count limits'],
+      [
+        'GET',
+        '/booking-policy',
+        'getBookingPolicy',
+        'Get current account booking verification requirements',
+        { authentication: AUTHENTICATION.BEARER, authorization: AUTHORIZATION.AUTHENTICATED }
+      ],
+      [
+        'GET',
+        '/maps/resolve-link',
+        'resolveGoogleMapsLink',
+        'Resolve a shared Google Maps point link',
+        { authentication: AUTHENTICATION.BEARER, authorization: AUTHORIZATION.AUTHENTICATED }
+      ],
+      [
+        'GET',
+        '/maps/search',
+        'searchMapPlaces',
+        'Search places',
+        { authentication: AUTHENTICATION.BEARER, authorization: AUTHORIZATION.AUTHENTICATED }
+      ],
+      [
+        'GET',
+        '/maps/reverse',
+        'reverseMapPoint',
+        'Resolve point to verified administrative address',
+        { authentication: AUTHENTICATION.BEARER, authorization: AUTHORIZATION.AUTHENTICATED }
+      ],
       ['GET', '/contract', 'getApiContract', 'Get the machine-readable endpoint contract'],
       [
         'GET',

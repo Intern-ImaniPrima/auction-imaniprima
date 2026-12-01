@@ -3,7 +3,7 @@
 import type { IconPaths } from '../icon/draw-icon';
 
 export const SHELL_ICON_SELECTOR =
-  'svg[iconAdd],svg[iconApps2],svg[iconArrowDownS],svg[iconArrowLeft],svg[iconArrowRightS],svg[iconAuction],svg[iconAuctionFill],svg[iconBox3],svg[iconBox3Fill],svg[iconChat3],svg[iconChat3Fill],svg[iconClose],svg[iconContrast2],svg[iconDashboard],svg[iconDashboardFill],svg[iconEqualizer3],svg[iconEqualizer3Fill],svg[iconFileList3],svg[iconFileList3Fill],svg[iconHome5],svg[iconHome5Fill],svg[iconLogoutBoxR],svg[iconMailOpen],svg[iconMailOpenFill],svg[iconMap2],svg[iconMap2Fill],svg[iconMapPin],svg[iconMapPinFill],svg[iconMoon],svg[iconNotification3],svg[iconNotification3Fill],svg[iconPulse],svg[iconPulseFill],svg[iconSearch],svg[iconShakeHands],svg[iconShakeHandsFill],svg[iconShieldCheck],svg[iconShieldCheckFill],svg[iconStore2],svg[iconStore2Fill],svg[iconSun],svg[iconUser3],svg[iconUser3Fill],svg[iconVerifiedBadge],svg[iconVerifiedBadgeFill],svg[iconWallet3],svg[iconWallet3Fill]';
+  'svg[iconAdd],svg[iconApps2],svg[iconArrowDownS],svg[iconArrowLeft],svg[iconArrowRightS],svg[iconAuction],svg[iconAuctionFill],svg[iconBox3],svg[iconBox3Fill],svg[iconChat3],svg[iconChat3Fill],svg[iconCheckboxCircle],svg[iconClose],svg[iconCloseCircle],svg[iconContrast2],svg[iconDashboard],svg[iconDashboardFill],svg[iconEqualizer3],svg[iconEqualizer3Fill],svg[iconFileList3],svg[iconFileList3Fill],svg[iconHome5],svg[iconHome5Fill],svg[iconInformation],svg[iconLogoutBoxR],svg[iconMailOpen],svg[iconMailOpenFill],svg[iconMap2],svg[iconMap2Fill],svg[iconMapPin],svg[iconMapPinFill],svg[iconMoon],svg[iconNotification3],svg[iconNotification3Fill],svg[iconPulse],svg[iconPulseFill],svg[iconSearch],svg[iconShakeHands],svg[iconShakeHandsFill],svg[iconShieldCheck],svg[iconShieldCheckFill],svg[iconStore2],svg[iconStore2Fill],svg[iconSun],svg[iconUser3],svg[iconUser3Fill],svg[iconVerifiedBadge],svg[iconVerifiedBadgeFill],svg[iconWallet3],svg[iconWallet3Fill]';
 
 export const SHELL_ICONS: IconPaths = {
   add: { name: 'add-line', paths: ['M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2z'] },
@@ -61,10 +61,22 @@ export const SHELL_ICONS: IconPaths = {
       'M7.291 20.824L2 22l1.176-5.291A9.96 9.96 0 0 1 2 12C2 6.477 6.477 2 12 2s10 4.477 10 10s-4.477 10-10 10a9.96 9.96 0 0 1-4.709-1.176',
     ],
   },
+  checkboxcircle: {
+    name: 'checkbox-circle-line',
+    paths: [
+      'M4 12a8 8 0 1 1 16 0a8 8 0 0 1-16 0m8-10C6.477 2 2 6.477 2 12s4.477 10 10 10s10-4.477 10-10S17.523 2 12 2m5.457 7.457l-1.414-1.414L11 13.086l-2.793-2.793l-1.414 1.414L11 15.914z',
+    ],
+  },
   close: {
     name: 'close-line',
     paths: [
       'm12 10.587l4.95-4.95l1.414 1.414l-4.95 4.95l4.95 4.95l-1.415 1.414l-4.95-4.95l-4.949 4.95l-1.414-1.415l4.95-4.95l-4.95-4.95L7.05 5.638z',
+    ],
+  },
+  closecircle: {
+    name: 'close-circle-line',
+    paths: [
+      'M12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10s-4.477 10-10 10m0-2a8 8 0 1 0 0-16a8 8 0 0 0 0 16m0-9.414l2.828-2.829l1.415 1.415L13.414 12l2.829 2.828l-1.415 1.415L12 13.414l-2.828 2.829l-1.415-1.415L10.586 12L7.757 9.172l1.415-1.415z',
     ],
   },
   contrast2: {
@@ -115,6 +127,12 @@ export const SHELL_ICONS: IconPaths = {
     name: 'home-5-fill',
     paths: [
       'M21 20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.49a1 1 0 0 1 .386-.79l8-6.223a1 1 0 0 1 1.228 0l8 6.223a1 1 0 0 1 .386.79zm-10-7v6h2v-6z',
+    ],
+  },
+  information: {
+    name: 'information-line',
+    paths: [
+      'M12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10s-4.477 10-10 10m0-2a8 8 0 1 0 0-16a8 8 0 0 0 0 16M11 7h2v2h-2zm0 4h2v6h-2z',
     ],
   },
   logoutboxr: {

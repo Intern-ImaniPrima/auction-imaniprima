@@ -20,8 +20,9 @@ const {
   resolveMarketplaceCurrency
 } = require('../marketplace-config/marketplace-policy.service');
 const { serializeServiceRequest, serviceRequestInclude } = require('./service-request.serializer');
-const { validateAddress, addressLabel } = require('../regions/region.service');
+const { normalizeRequestAddresses } = require('./request-addresses');
 const { bindRequestLocation } = require('./request-location');
+const { isNoPreference } = require('../../utils/request-preference');
 const { assertRequestCategory } = require('./service-request-category.service');
 
 const CANCELLABLE_REVERSE_AUCTION_STATUSES = [AUCTION_STATUSES.SCHEDULED, AUCTION_STATUSES.OPEN];
@@ -106,6 +107,13 @@ function normalizeJobRequestAttributeValue(categoryAttribute, value) {
     normalizedNumber: null,
     normalizedBoolean: null
   };
+
+  if (isNoPreference(value)) {
+    if (![ATTRIBUTE_VALUE_TYPES.TEXT, ATTRIBUTE_VALUE_TYPES.SINGLE_SELECT].includes(valueType)) {
+      throw new HttpError(400, 'Pilihan tanpa preferensi hanya berlaku untuk spesifikasi teks atau pilihan.');
+    }
+    return { ...data, value: { preference: 'ANY' } };
+  }
 
   if (valueType === ATTRIBUTE_VALUE_TYPES.NUMBER) {
     data.normalizedNumber = normalizeAndValidateNumericAttributeValue(categoryAttribute, value);
@@ -322,14 +330,7 @@ async function upsertRequestedAttributeValues(client, serviceRequestId, requeste
 
 async function create(auth, user, payload) {
   assertBuyerRole(user);
-  if (payload.address) {
-    const address = await validateAddress(payload.address);
-    payload = {
-      ...payload,
-      originLocation: addressLabel(address),
-      metadata: { ...payload.metadata, address }
-    };
-  }
+  payload = await normalizeRequestAddresses(payload);
 
   const status = payload.status || SERVICE_REQUEST_STATUSES.DRAFT;
   const openedAt = status === SERVICE_REQUEST_STATUSES.OPEN ? new Date() : null;
@@ -510,20 +511,7 @@ async function update(id, auth, user, payload) {
 
   assertCanManageServiceRequest(auth, existingServiceRequest);
   assertEditableStatus(existingServiceRequest);
-  if (payload.metadata !== undefined && existingServiceRequest.metadata?.address) {
-    payload = {
-      ...payload,
-      metadata: { ...payload.metadata, address: existingServiceRequest.metadata.address }
-    };
-  }
-  if (payload.address) {
-    const address = await validateAddress(payload.address);
-    payload = {
-      ...payload,
-      originLocation: addressLabel(address),
-      metadata: { ...existingServiceRequest.metadata, ...payload.metadata, address }
-    };
-  }
+  payload = await normalizeRequestAddresses(payload, existingServiceRequest.metadata);
 
   const nextStartAt = payload.startAt || existingServiceRequest.startAt;
   const nextQuantity = payload.quantity ?? existingServiceRequest.quantity ?? 1;

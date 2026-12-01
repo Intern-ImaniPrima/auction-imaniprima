@@ -22,7 +22,6 @@ import {
 import { OperationsApiService } from '../../core/operations-api.service';
 import { SellerApiService } from '../../core/seller-api.service';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { DashboardPage } from './dashboard-page';
 import { CatalogIndexService } from '../../core/catalog-index.service';
 
@@ -175,7 +174,6 @@ describe('DashboardPage Seller API mode', () => {
             hasRole: (role: RoleName) => SELLER.roles.includes(role),
           },
         },
-        { provide: WorkspaceStoreService, useValue: {} },
       ],
     }).compileComponents();
 
@@ -303,17 +301,6 @@ describe('DashboardPage Admin API mode', () => {
             hasRole: (role: RoleName) => ADMIN.roles.includes(role),
           },
         },
-        {
-          provide: WorkspaceStoreService,
-          useValue: {
-            metrics: () => ({
-              pendingVerifications: 0,
-              pendingListings: 0,
-              runningAuctions: 0,
-              unreadNotifications: 0,
-            }),
-          },
-        },
       ],
     }).compileComponents();
 
@@ -352,6 +339,15 @@ describe('DashboardPage Buyer API mode', () => {
         baseLocation: 'Jakarta Selatan',
       },
     };
+    const pendingOrder = {
+      id: 'order-1',
+      buyerId: BUYER.id,
+      vendorId: SELLER.id,
+      amount: 900000,
+      currency: 'IDR',
+      status: 'PENDING_PAYMENT',
+      createdAt: '2026-09-02T00:00:00.000Z',
+    };
     const marketApi = {
       listAuctions: jest.fn<MarketApiService['listAuctions']>(),
       listMyServiceRequests: jest.fn<MarketApiService['listMyServiceRequests']>(),
@@ -361,7 +357,7 @@ describe('DashboardPage Buyer API mode', () => {
       listMyRentals: jest.fn<OperationsApiService['listMyRentals']>(),
     };
     const financeApi = { getWallet: jest.fn<FinanceApiService['getWallet']>() };
-    operationsApi.listMyOrders.mockReturnValue(of(pageResult([])));
+    operationsApi.listMyOrders.mockReturnValue(of(pageResult([pendingOrder as never])));
     operationsApi.listMyRentals.mockReturnValue(of(pageResult([pendingRental])));
     marketApi.listMyServiceRequests.mockReturnValue(of(pageResult([BUYER_REQUEST])));
     financeApi.getWallet.mockReturnValue(of(BUYER_WALLET));
@@ -400,7 +396,6 @@ describe('DashboardPage Buyer API mode', () => {
             hasRole: (role: RoleName) => BUYER.roles.includes(role),
           },
         },
-        { provide: WorkspaceStoreService, useValue: {} },
       ],
     }).compileComponents();
 
@@ -414,12 +409,13 @@ describe('DashboardPage Buyer API mode', () => {
     expect(fixture.componentInstance.buyerMetrics()).toEqual({
       activeRequests: 1,
       inProgress: 0,
-      pendingPayments: 1,
+      pendingPayments: 2,
       walletBalance: BUYER_WALLET.balance,
       walletCurrency: 'IDR',
     });
-    expect(fixture.nativeElement.textContent).toContain('1 pesanan menunggu pembayaran');
+    expect(fixture.nativeElement.textContent).toContain('2 pesanan menunggu pembayaran');
     expect(fixture.nativeElement.textContent).toContain('Ruang Meeting API');
     expect(fixture.nativeElement.textContent).toContain(BUYER_REQUEST.title);
+    expect(fixture.componentInstance.buyerActivities()[0]?.route).toEqual(['/orders', 'order-1']);
   });
 });

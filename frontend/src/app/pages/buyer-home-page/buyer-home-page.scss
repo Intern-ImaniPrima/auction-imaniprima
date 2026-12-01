@@ -108,13 +108,15 @@
   mask-image: linear-gradient(to right, transparent, #000 35%);
 }
 
+// Second panel is a quiet surface: one teal hero per screen, not two competing dark panels.
 .hero-side {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   padding: var(--space-8);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-card);
 }
 
 .hero-side h2 {
@@ -124,6 +126,7 @@
 .hero-side p {
   max-width: 260px;
   margin: 0 0 var(--space-5);
+  color: var(--color-text-secondary);
   font-size: var(--text-md);
 }
 
@@ -134,16 +137,16 @@
   z-index: 1;
 }
 
+/* Same treatment as the main hero: the photo fades into the card instead of a tilted sticker. */
 .hero-side img {
-  width: 56%;
-  aspect-ratio: 4 / 3;
+  width: 100%;
+  height: 48%;
   position: absolute;
-  right: -6%;
-  bottom: -12%;
-  border-radius: var(--radius-lg);
+  right: 0;
+  bottom: 0;
   object-fit: cover;
-  transform: rotate(-6deg);
-  box-shadow: var(--shadow-overlay);
+  object-position: center 60%;
+  mask-image: linear-gradient(to bottom, transparent, #000 60%);
 }
 
 .home-section {
@@ -241,13 +244,23 @@
 }
 
 // Category pills of the popular shelf
+/* One scrollable row, faded at the edge, instead of a second row with a lone chip. */
 .shelf-pills {
   display: flex;
-  flex-wrap: wrap;
   gap: var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+
+.shelf-pills::-webkit-scrollbar {
+  display: none;
 }
 
 .shelf-pills button {
+  flex: 0 0 auto;
+  white-space: nowrap;
   min-height: 40px;
   padding: 0 var(--space-4);
   border: 0;
@@ -337,6 +350,12 @@
 .seller-copy strong svg {
   flex: 0 0 auto;
   color: var(--color-brand-text);
+}
+
+.seller-copy strong .seller-name {
+  min-width: 0;
+  color: inherit;
+  font-size: inherit;
 }
 
 .seller-copy span {
@@ -433,7 +452,7 @@
   }
 
   .hero-side img {
-    width: 42%;
+    height: 40%;
   }
 
   .hero h2 {
@@ -525,8 +544,8 @@
     gap: var(--space-1) var(--space-3);
     padding: var(--space-4) var(--space-5);
     border-radius: var(--radius-lg);
-    background: var(--color-sidebar);
-    color: var(--color-text-inverse);
+    background: var(--color-surface);
+    color: var(--color-text);
   }
 
   .hero-side h2 {
@@ -545,8 +564,8 @@
     grid-row: 1;
     min-height: 40px;
     padding: 0 var(--space-4);
-    background: var(--color-surface);
-    color: var(--color-text);
+    background: var(--color-brand);
+    color: var(--color-text-inverse);
   }
 
   .hero-side img {

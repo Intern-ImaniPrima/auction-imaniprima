@@ -59,7 +59,19 @@ async function fixtures(page: Page, role: 'BUYER' | 'VENDOR', listing = asset, o
     else if (path === '/health') data = { status: 'ok' };
     else if (path === '/wallet/me')
       data = { id: 'wallet-fixture', userId: user.id, balance: 1000000, currency: 'IDR' };
-    else if (path === '/categories') data = paged([listing.category]);
+    else if (path === '/categories' || path === '/public/categories')
+      data = paged([listing.category]);
+    else if (path === '/meta/maps/config') data = { provider: 'NONE', addressSearchEnabled: false };
+    else if (path === '/meta/booking-policy')
+      data = {
+        userId: user.id,
+        verificationStatus: 'VERIFIED',
+        sellerKybRequired: false,
+        buyerKycRequired: false,
+        buyerKycThresholdAmount: null,
+        listingApprovalRequired: false,
+        defaultCurrency: 'IDR',
+      };
     else if (path.endsWith('/availabilities')) data = paged(openings);
     else if (path === '/assets/' + listing.id) data = listing;
     else if (path === '/assets/me' || path === '/assets') data = paged([listing]);
@@ -76,7 +88,7 @@ async function fixtures(page: Page, role: 'BUYER' | 'VENDOR', listing = asset, o
       data = regions[path.split('/').pop()!];
     } else if (['/notifications/me', '/orders/me', '/rentals/me', '/payments/me'].includes(path))
       data = paged([]);
-    else if (path === '/rentals/catalog') data = emptyCatalog();
+    else if (path === '/rentals/catalog' || path === '/public/catalog') data = emptyCatalog();
     else throw new Error(`Unexpected fixture request: ${path}`);
     await route.fulfill({ json: { success: true, message: 'Fixture', data } });
   });
@@ -91,7 +103,7 @@ async function fixtures(page: Page, role: 'BUYER' | 'VENDOR', listing = asset, o
   });
 }
 
-test('seller selects a searchable hierarchical address and listing tariff', async ({
+test('seller selects a searchable hierarchical address and produk tariff', async ({
   page,
 }, info) => {
   const errors: string[] = [];
@@ -99,14 +111,14 @@ test('seller selects a searchable hierarchical address and listing tariff', asyn
   await fixtures(page, 'VENDOR');
   await page.goto('/assets');
   await page
-    .getByRole('button', { name: /Listing baru|Tambah listing|Buat listing/i })
+    .getByRole('button', { name: /Produk baru|Tambah produk|Buat produk/i })
     .first()
     .click();
   await page.getByRole('radio', { name: /Ruang pertemuan/ }).click();
   await page.getByRole('button', { name: 'Lanjut', exact: true }).click();
   await page.getByRole('button', { name: 'Provinsi', exact: true }).click();
   const dialog = page.locator('dialog[open]');
-  await dialog.getByRole('searchbox').fill('jakarta');
+  await dialog.getByRole('searchbox', { name: 'Cari wilayah' }).fill('jakarta');
   await expect(dialog.getByRole('button', { name: 'Jawa Barat', exact: true })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('address-dialog.png'), fullPage: true });
   await dialog.getByRole('button', { name: 'DKI Jakarta', exact: true }).click();

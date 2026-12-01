@@ -24,40 +24,31 @@
         <strong>Akses aman untuk setiap transaksi.</strong>
         <div class="security-points" aria-label="Perlindungan akses akun">
           <span><svg iconShieldCheck size="19"></svg> Verifikasi kepemilikan akun</span>
-          <span><svg iconKey2 size="19"></svg> Token sekali pakai</span>
+          <span><svg iconKey2 size="19"></svg> Tautan keamanan sekali pakai</span>
         </div>
       </div>
 
       <footer class="brand-footer">
-        <div
-          class="backend-state"
-          [class.offline]="api.apiStatus() === 'offline'"
-          aria-live="polite"
-        >
-          <svg iconServer size="16"></svg>
-          <span>
-            @if (api.apiStatus() === 'online') {
-              Sistem siap digunakan
-            } @else if (api.apiStatus() === 'offline') {
-              Sistem tidak dapat dijangkau
-            } @else {
-              Memeriksa koneksi sistem
-            }
-          </span>
-        </div>
+        <!-- Only a real problem is announced; "system ready" was noise. -->
+        @if (api.apiStatus() === 'offline') {
+          <div class="backend-state offline" role="alert">
+            <svg iconServer size="16"></svg>
+            <span>Sistem tidak dapat dijangkau. Periksa koneksi lalu coba lagi.</span>
+          </div>
+        }
         <span>PT Imani Prima</span>
       </footer>
     </div>
   </aside>
 
-  <main class="access-main">
+  <div class="access-main">
     <section class="access-workspace" aria-labelledby="access-title">
       <a class="back-link" [routerLink]="backRoute()">
         <svg iconArrowLeft size="17"></svg>
         <span>{{ backLabel() }}</span>
       </a>
 
-      <div class="access-heading">
+      <div class="access-heading" [class.page-heading-surface]="!isGuestLayout()">
         <p class="access-kicker">
           @if (operation() === 'forgot-password') {
             <svg iconKey2 size="17"></svg>
@@ -92,11 +83,11 @@
               <p>
                 Backend development menampilkan tautan ini sebagai pengganti layanan email.
                 @if (devExpiresAt()) {
-                  Berlaku sampai {{ devExpiresAt() | date: 'dd MMM yyyy, HH:mm' }}.
+                  Berlaku sampai {{ devExpiresAt() | date: 'd MMM y, HH.mm' }}.
                 }
               </p>
             </div>
-            <a class="primary-button" [routerLink]="devActionUrl()">
+            <a class="primary-button" appButton [routerLink]="devActionUrl()">
               <span>Buka tautan uji</span>
               <svg iconArrowRight size="18"></svg>
             </a>
@@ -109,13 +100,13 @@
           }
 
           @if (operation() === 'reset-password') {
-            <a class="primary-button" routerLink="/auth">
+            <a class="primary-button" appButton routerLink="/auth">
               <span>Masuk dengan password baru</span>
               <svg iconArrowRight size="18"></svg>
             </a>
           } @else if (isEmailVerification() && hasToken()) {
-            <a class="primary-button" [routerLink]="backRoute()">
-              <span>{{ session.isActiveSession() ? 'Buka workspace' : 'Kembali ke login' }}</span>
+            <a class="primary-button" appButton [routerLink]="backRoute()">
+              <span>{{ backLabel() }}</span>
               <svg iconArrowRight size="18"></svg>
             </a>
           }
@@ -147,7 +138,7 @@
             }
           </div>
 
-          <button type="submit" class="primary-button full" [disabled]="busy()">
+          <button type="submit" class="primary-button full" appButton [disabled]="busy()">
             <span>{{ busy() ? 'Mengirim...' : 'Kirim tautan reset' }}</span>
             <svg iconArrowRight size="18"></svg>
           </button>
@@ -157,7 +148,7 @@
           <div class="missing-token">
             <strong>Tautan reset tidak lengkap</strong>
             <p>Minta tautan baru melalui halaman pemulihan akun.</p>
-            <a class="primary-button" routerLink="/auth/forgot-password">
+            <a class="primary-button" appButton routerLink="/auth/forgot-password">
               <span>Minta tautan baru</span>
               <svg iconArrowRight size="18"></svg>
             </a>
@@ -256,7 +247,7 @@
               }
             </div>
 
-            <button type="submit" class="primary-button full" [disabled]="busy()">
+            <button type="submit" class="primary-button full" appButton [disabled]="busy()">
               <span>{{ busy() ? 'Memperbarui...' : 'Perbarui password' }}</span>
               <svg iconArrowRight size="18"></svg>
             </button>
@@ -273,6 +264,7 @@
         <button
           type="button"
           class="primary-button full"
+          appButton
           [disabled]="busy()"
           (click)="confirmEmail()"
         >
@@ -307,12 +299,12 @@
             }
           </div>
 
-          <button type="submit" class="primary-button full" [disabled]="busy()">
+          <button type="submit" class="primary-button full" appButton [disabled]="busy()">
             <span>{{ busy() ? 'Mengirim...' : 'Kirim tautan verifikasi' }}</span>
             <svg iconArrowRight size="18"></svg>
           </button>
         </form>
       }
     </section>
-  </main>
+  </div>
 </div>

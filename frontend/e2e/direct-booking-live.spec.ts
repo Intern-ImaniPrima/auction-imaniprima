@@ -46,7 +46,7 @@ async function loginBuyer(page: Page, account: 'buyer1' | 'buyer2'): Promise<Aut
   );
   await form.getByRole('button', { name: 'Masuk', exact: true }).click();
   const session = (await (await response).json()).data as AuthData;
-  await expect(page).toHaveURL(/\/beranda$/);
+  await expect(page).toHaveURL(/\/peta$/);
   return session;
 }
 
@@ -188,7 +188,7 @@ test('buyer completes a real direct booking and wallet payment', async ({ page }
   await expect(page).toHaveURL(new RegExp(`/orders/rentals/${rental.id}\\?payment=success$`));
   await expect(page.locator('.order-status')).toHaveText('Dikonfirmasi');
   await expect(
-    page.getByText('Pembayaran berhasil. Booking Anda sudah dikonfirmasi.'),
+    page.getByText('Pembayaran berhasil. Pesanan Anda sudah dikonfirmasi.'),
   ).toBeVisible();
 
   const supplyQuery = new URLSearchParams({

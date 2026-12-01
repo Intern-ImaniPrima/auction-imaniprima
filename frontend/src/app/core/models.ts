@@ -127,7 +127,14 @@ export interface MapPoint {
 }
 
 export interface Asset {
+  sharedInventory?: boolean;
   trackingMode?: ListingTrackingMode | null;
+  /** Owner/Admin detail only. Shared inventory is counted by the server, not by visible map markers. */
+  trackingReadiness?: {
+    requiredQuantity: number;
+    registeredQuantity: number;
+    ready: boolean;
+  };
   id: string;
   ownerId: string;
   categoryId?: string | null;
@@ -224,6 +231,17 @@ export interface MarketplaceConfig {
   updatedAt?: string;
 }
 
+export interface BookingPolicy {
+  paymentSimulationMode?: 'WALLET' | 'MARK_AS_PAID';
+  userId: string;
+  verificationStatus: VerificationStatus;
+  sellerKybRequired: boolean;
+  buyerKycRequired: boolean;
+  buyerKycThresholdAmount: number | null;
+  listingApprovalRequired: boolean;
+  defaultCurrency: string;
+}
+
 export interface ListingAttributeValue {
   id: string;
   assetId: string;
@@ -261,6 +279,10 @@ export interface Availability {
   totalQuantity?: number;
   /** Remaining units over time inside an AVAILABLE source window of a multi-unit listing. */
   capacitySegments?: CapacitySegment[];
+  /** Capacity around usage, including preparation/cleanup when configured. */
+  inventorySegments?: CapacitySegment[];
+  bufferBeforeMinutes?: number;
+  bufferAfterMinutes?: number;
   startAt: string;
   endAt: string;
   priceAmount?: number | null;
@@ -362,6 +384,8 @@ export interface Bid {
   unitOfferAmount?: number | null;
   currency: string;
   status: BidStatus;
+  /** Offers of the same Seller that this submission replaced (one active offer per Seller). */
+  revisedBidIds?: string[];
   notes?: string | null;
   offeredStartAt?: string | null;
   offeredEndAt?: string | null;
@@ -542,6 +566,7 @@ export interface SpecificationSnapshotAvailability {
 }
 
 export interface OrderSpecificationSnapshot {
+  usageAddress?: import('./region-address').RegionAddress;
   version: number;
   capturedAt: string;
   listing?: SpecificationSnapshotListing | null;

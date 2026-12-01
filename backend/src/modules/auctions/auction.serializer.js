@@ -66,35 +66,54 @@ function serializeOrderSummary(order, auth) {
   };
 }
 
+function sortedOrders(auction) {
+  return [...(auction.orders || [])].sort(
+    (left, right) =>
+      new Date(left.createdAt || 0).getTime() - new Date(right.createdAt || 0).getTime() ||
+      String(left.id).localeCompare(String(right.id))
+  );
+}
+
 // The order a viewer may open from the auction: the single award, or a Seller's own share of a
 // multi-Seller award. The Buyer of a group opens the group instead.
 function visibleOrder(auction, auth) {
-  const orders = auction.orders || [];
+  const orders = sortedOrders(auction);
   const single = orders.find((order) => !order.orderGroupId);
   if (single) return single;
   return orders.find((order) => order.vendorId === auth?.userId) || null;
 }
 
+function visibleOrders(auction, auth) {
+  const orders = sortedOrders(auction);
+  return orders
+    .filter((order) => canViewPrivateData(auth, order.buyerId) || canViewPrivateData(auth, order.vendorId))
+    .map((order) => serializeOrderSummary(order, auth));
+}
+
 function serializeOrderGroupSummary(group, auth) {
   if (!group) return null;
+  const orders = sortedOrders(group);
   if (canViewPrivateData(auth, group.buyerId)) {
     return {
       id: group.id,
       status: group.status,
       totalAmount: decimalToNumber(group.totalAmount),
       // totalAmount is the rent only (it is checked against the budget); deposits are charged too.
-      depositAmount: (group.orders || []).reduce(
-        (sum, order) => sum + (decimalToNumber(order.depositAmount) || 0),
-        0
-      ),
+      depositAmount: orders.reduce((sum, order) => sum + (decimalToNumber(order.depositAmount) || 0), 0),
       currency: group.currency,
       paymentExpiresAt: group.paymentExpiresAt,
-      orders: (group.orders || []).map((order) => serializeOrderSummary(order, auth))
+      orders: orders.map((order) => serializeOrderSummary(order, auth))
     };
   }
-  // A chosen Seller learns that the award is shared, never the other Sellers' prices.
-  if ((group.orders || []).some((order) => order.vendorId === auth?.userId)) {
-    return { id: group.id, status: group.status, paymentExpiresAt: group.paymentExpiresAt };
+  // A chosen Seller sees their own shares without learning other Sellers' prices.
+  const myOrders = orders.filter((order) => order.vendorId === auth?.userId);
+  if (myOrders.length) {
+    return {
+      id: group.id,
+      status: group.status,
+      paymentExpiresAt: group.paymentExpiresAt,
+      orders: myOrders.map((order) => serializeOrderSummary(order, auth))
+    };
   }
   return null;
 }
@@ -125,6 +144,7 @@ function serializeAuction(auction, auth) {
     availability: serializeAvailabilitySummary(auction.availability),
     serviceRequest: auction.serviceRequest ? serializeServiceRequest(auction.serviceRequest, auth) : null,
     order: serializeOrderSummary(visibleOrder(auction, auth), auth),
+    myOrders: visibleOrders(auction, auth),
     orderGroup: serializeOrderGroupSummary(
       auction.orderGroup && { ...auction.orderGroup, orders: auction.orders },
       auth

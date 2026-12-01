@@ -371,6 +371,9 @@ model ChatMessage {
   body            String   @db.VarChar(2000)
   listingId       String?  @map("listing_id") @db.Uuid
   listingName     String?  @map("listing_name") @db.VarChar(180)
+  orderType       PaymentTargetType? @map("order_type")
+  orderId         String?  @map("order_id") @db.Uuid
+  orderLabel      String?  @map("order_label") @db.VarChar(180)
   createdAt       DateTime @default(now()) @map("created_at")
   readAt          DateTime? @map("read_at")
   conversation    ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)

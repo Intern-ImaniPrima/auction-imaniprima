@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ListingLocationMode, MapPoint } from '../../core/models';
 import { RegionAddress } from '../../core/region-address';
 import { LocationPicker, parsePoint, samePoint } from './location-picker';
+import { MapServices } from '../../core/map-services';
 
 const jakarta: RegionAddress = {
   provinceCode: '31',
@@ -57,6 +58,34 @@ describe('location point helpers', () => {
 });
 
 describe('LocationPicker', () => {
+  it('ignores device coordinates arriving after the user selected another place', async () => {
+    const { component } = await render();
+    const previous = Object.getOwnPropertyDescriptor(navigator, 'geolocation');
+    let deliver!: PositionCallback;
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: (callback: PositionCallback) => {
+          deliver = callback;
+        },
+      },
+    });
+    try {
+      component.locateMe();
+      component.choosePlace({
+        id: 'manual',
+        label: 'Gudang dipilih',
+        address: 'Bandung',
+        point: { latitude: -6.9, longitude: 107.6 },
+      });
+      deliver({ coords: { latitude: -6.2, longitude: 106.8 } } as GeolocationPosition);
+      expect(component.draft()).toEqual({ latitude: -6.9, longitude: 107.6 });
+      expect(component.locating()).toBe(false);
+    } finally {
+      if (previous) Object.defineProperty(navigator, 'geolocation', previous);
+      else Reflect.deleteProperty(navigator, 'geolocation');
+    }
+  });
   afterEach(() => {
     TestBed.resetTestingModule();
   });
@@ -70,9 +99,49 @@ describe('LocationPicker', () => {
     fixture.detectChanges();
     expect(component.unconfirmed()).toBe(true);
     expect(points).toEqual([]);
-    expect(fixture.nativeElement.textContent).toContain('belum dikonfirmasi');
+    expect(fixture.nativeElement.textContent).toContain('belum disimpan');
     component.confirm();
     expect(points).toEqual([{ latitude: -6.175392, longitude: 106.827153 }]);
+  });
+  it('only autofills address after confirmation and drops a stale reverse-geocode result', async () => {
+    const { component, fixture } = await render();
+    const maps = TestBed.inject(MapServices);
+    maps.configuration.set({ provider: 'google', browserKey: 'test', searchEnabled: true });
+    let resolve!: (value: Awaited<ReturnType<MapServices['reverse']>>) => void;
+    const reverse = jest.spyOn(maps, 'reverse').mockImplementation(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    const emit = jest.spyOn(component.addressSuggested, 'emit');
+    component.choosePlace({
+      id: 'a',
+      label: 'Gudang',
+      address: 'Jakarta',
+      point: { latitude: -6.2, longitude: 106.8 },
+    });
+    expect(reverse).not.toHaveBeenCalled();
+    component.confirm();
+    expect(reverse).toHaveBeenCalledTimes(1);
+    component.choosePlace({
+      id: 'b',
+      label: 'Lain',
+      address: 'Bandung',
+      point: { latitude: -6.9, longitude: 107.6 },
+    });
+    resolve({ point: { latitude: -6.2, longitude: 106.8 }, label: 'Lama', address: jakarta });
+    await Promise.resolve();
+    fixture.detectChanges();
+    expect(emit).not.toHaveBeenCalled();
+    reverse.mockResolvedValue({
+      point: { latitude: -6.9, longitude: 107.6 },
+      label: 'Baru',
+      address: bandung,
+    });
+    component.confirm();
+    await Promise.resolve();
+    expect(emit).toHaveBeenCalledWith(bandung);
   });
 
   it('explains an invalid coordinate instead of moving the pin', async () => {

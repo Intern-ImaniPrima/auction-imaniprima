@@ -28,6 +28,7 @@ const COOKIE_PATHS = new Set([
   '/auth/session',
   '/auth/refresh',
   '/auth/logout',
+  '/auth/password/change',
 ]);
 
 type ApiMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
@@ -286,7 +287,13 @@ export class ApiClientService {
           const actualPath = changed ? '/auth/session' : path;
           const response = await firstValueFrom(
             this.http.post<ApiResponse<T>>(this.url(actualPath), body, {
-              headers: new HttpHeaders({ 'X-Session-Transport': 'cookie' }),
+              // A signed-in password change also proves the current session with its bearer token.
+              headers: new HttpHeaders({
+                'X-Session-Transport': 'cookie',
+                ...(path === '/auth/password/change' && this.token()
+                  ? { Authorization: `Bearer ${this.token()}` }
+                  : {}),
+              }),
               withCredentials: true,
             }),
           );

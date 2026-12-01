@@ -42,12 +42,11 @@ function buildSlotWhere(query) {
 }
 
 async function buildAssetWhere(auth, query) {
-  const attributeFilterConditions = await buildAttributeFilterConditions(query);
+  const publicView = !auth;
+  const attributeFilterConditions = await buildAttributeFilterConditions(query, { publicView });
   const where = {
     ...publicListingWhere(await configService.ensureConfig()),
-    ownerId: {
-      not: auth.userId
-    }
+    ...(auth?.userId ? { ownerId: { not: auth.userId } } : {})
   };
 
   if (query.categoryId) where.categoryId = query.categoryId;
@@ -57,8 +56,12 @@ async function buildAssetWhere(auth, query) {
     where.OR = [
       { name: { contains: query.q, mode: 'insensitive' } },
       { description: { contains: query.q, mode: 'insensitive' } },
-      { baseLocation: { contains: query.q, mode: 'insensitive' } },
-      { serviceArea: { contains: query.q, mode: 'insensitive' } },
+      ...(publicView
+        ? []
+        : [
+            { baseLocation: { contains: query.q, mode: 'insensitive' } },
+            { serviceArea: { contains: query.q, mode: 'insensitive' } }
+          ]),
       { owner: { name: { contains: query.q, mode: 'insensitive' } } },
       { category: { is: { name: { contains: query.q, mode: 'insensitive' } } } }
     ];
@@ -109,10 +112,18 @@ async function listWithClient(client, auth, query) {
   const slotWhere = buildSlotWhere(query);
   // Province choices narrow the results; their own counts keep every province of the other filters.
   const unplacedWhere = await buildAssetWhere(auth, query);
+  const priceSlotWhere = { ...slotWhere, priceAmount: { gt: 0 } };
+  const priceAssetWhere = { ...unplacedWhere };
   if (query.bookingStartAt && query.bookingEndAt) {
     const discoveryWhere = { ...unplacedWhere };
     delete discoveryWhere.categoryId;
     const matching = await matchingInventory(client, discoveryWhere, slotWhere, query);
+    const priceMatching =
+      query.minPrice !== undefined || query.maxPrice !== undefined
+        ? await matchingInventory(client, discoveryWhere, priceSlotWhere, query)
+        : matching;
+    priceAssetWhere.id = { in: priceMatching.assetIds };
+    priceSlotWhere.id = { in: priceMatching.slotIds };
     unplacedWhere.id = { in: matching.assetIds };
     slotWhere.id = { in: matching.slotIds };
   }
@@ -194,7 +205,7 @@ async function listWithClient(client, auth, query) {
   // price choice itself is left out so the Buyer still sees the whole spread.
   const priceRows = await client.assetAvailability.groupBy({
     by: ['assetId'],
-    where: { ...slotWhere, priceAmount: { gt: 0 }, asset: assetWhere },
+    where: { ...priceSlotWhere, asset: withProvinces(priceAssetWhere, query.provinceCodes) },
     _min: { priceAmount: true }
   });
   const assetsById = new Map(enriched.map((asset) => [asset.id, asset]));
@@ -207,7 +218,7 @@ async function listWithClient(client, auth, query) {
       return [
         {
           asset: serializeAsset(asset),
-          slots: asset.availabilities.map(serializeAvailability)
+          slots: asset.availabilities.map((slot) => serializeAvailability(slot, { includeNotes: false }))
         }
       ];
     }),

@@ -18,7 +18,12 @@ const updateMarketplaceConfigSchema = z
     buyerKycRequired: z.boolean().optional(),
     buyerKycThresholdAmount: positiveMoneySchema.nullable().optional(),
     marketplaceMode: z.enum(marketplaceModeValues).optional(),
-    defaultCurrency: z.string().trim().length(3).transform(normalizeCurrency).optional(),
+    defaultCurrency: z
+      .string()
+      .trim()
+      .regex(/^[a-z]{3}$/i)
+      .transform(normalizeCurrency)
+      .optional(),
     paymentSimulationMode: z.enum(paymentSimulationModeValues).optional()
   })
   .refine((value) => Object.keys(value).length > 0, {

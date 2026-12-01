@@ -1,25 +1,33 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { PageNavigation } from '../../shared/page-navigation/page-navigation';
+import { TopUpForm, TopUpSubmission } from '../../shared/top-up-form/top-up-form';
+import { AppModal } from '../../shared/modal/modal';
+import { AppFeedback } from '../../shared/feedback/feedback';
+import { DatePipe } from '@angular/common';
+import { BookingRangePipe } from '../../shared/booking-range.pipe';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AppIcon } from '../../shared/icon/icon';
-import { forkJoin, map } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 
 import { FinanceApiService } from '../../core/finance-api.service';
+import { RetryIntent } from '../../core/retry-intent';
 import {
   Availability,
   AvailabilityAsset,
   Order,
+  PageResult,
   Payment,
+  PaymentSimulationMode,
   PaymentTargetType,
   RentalOrder,
   Wallet,
   WalletTransaction,
 } from '../../core/models';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { MoneyPipe } from '../../shared/money.pipe';
+import { addMoney, rentalAmountDue, subtractMoney } from '../../core/money';
+import { reportNavigationFailure } from '../../core/navigation-result';
 
 interface PaymentReview {
   targetType: PaymentTargetType;
@@ -41,25 +49,41 @@ interface LoadOptions {
   successMessage?: string;
 }
 
+const bookingRange = new BookingRangePipe();
+
 @Component({
   selector: 'app-finance-page',
-  imports: [MoneyPipe, DatePipe, DecimalPipe, ReactiveFormsModule, AppIcon],
+  imports: [PageNavigation, AppFeedback, AppModal, MoneyPipe, DatePipe, AppIcon, TopUpForm],
   templateUrl: './finance-page.html',
   styleUrls: ['./finance-page.scss', './finance-mobile.scss'],
 })
 export class FinancePage implements OnInit {
-  private readonly fb = inject(FormBuilder);
+  private readonly topUpIntent = new RetryIntent();
   private readonly financeApi = inject(FinanceApiService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  readonly rentalAmountDue = rentalAmountDue;
+  auctionAmountDue(order: Order): number {
+    return addMoney(order.amount, order.depositAmount || 0);
+  }
   readonly session = inject(SessionService);
-  readonly store = inject(WorkspaceStoreService);
 
   readonly wallet = signal<Wallet | null>(null);
+  readonly paymentMode = signal<PaymentSimulationMode>('WALLET');
+  readonly isMarkAsPaidMode = computed(() => this.paymentMode() === 'MARK_AS_PAID');
   readonly orders = signal<Order[]>([]);
   readonly rentals = signal<RentalOrder[]>([]);
   readonly payments = signal<Payment[]>([]);
   readonly transactions = signal<WalletTransaction[]>([]);
+  readonly paymentPage = signal(1);
+  readonly paymentPages = signal(1);
+  readonly transactionPage = signal(1);
+  readonly transactionPages = signal(1);
+  readonly historyBusy = signal(false);
+  readonly confirmedPayments = signal(0);
   readonly selectedPayable = signal<PaymentReview | null>(null);
+  readonly topUpAmountDue = signal(0);
+  readonly topUpDescription = signal('Isi saldo wallet');
   readonly loading = signal(false);
   readonly loadFailed = signal(false);
   readonly actionBusy = signal(false);
@@ -85,12 +109,6 @@ export class FinancePage implements OnInit {
     { initialValue: null },
   );
 
-  readonly topUpForm = this.fb.nonNullable.group({
-    amount: [1000000, [Validators.required, Validators.min(1)]],
-    currency: ['IDR', [Validators.required, Validators.minLength(3), Validators.maxLength(3)]],
-    description: ['Isi saldo wallet'],
-  });
-
   readonly pendingAuctionOrders = computed(() =>
     this.moveHighlightedFirst(
       this.orders().filter(
@@ -108,13 +126,14 @@ export class FinancePage implements OnInit {
       'RENTAL_ORDER',
     ),
   );
-  readonly totalPendingAmount = computed(
-    () =>
-      this.pendingAuctionOrders().reduce((total, order) => total + order.amount, 0) +
-      this.pendingRentals().reduce((total, rental) => total + rental.priceAmount, 0),
-  );
-  readonly confirmedPayments = computed(
-    () => this.payments().filter((payment) => payment.status === 'SUCCEEDED').length,
+  readonly totalPendingAmount = computed(() =>
+    addMoney(
+      this.pendingAuctionOrders().reduce(
+        (total, order) => addMoney(total, this.auctionAmountDue(order)),
+        0,
+      ),
+      this.pendingRentals().reduce((total, rental) => addMoney(total, rentalAmountDue(rental)), 0),
+    ),
   );
   readonly selectedBalanceAfter = computed(() => {
     const wallet = this.wallet();
@@ -124,7 +143,7 @@ export class FinancePage implements OnInit {
       return null;
     }
 
-    return wallet.balance - payable.amount;
+    return subtractMoney(wallet.balance, payable.amount);
   });
   readonly selectedShortfall = computed(() => {
     const balanceAfter = this.selectedBalanceAfter();
@@ -168,28 +187,31 @@ export class FinancePage implements OnInit {
     this.error.set(null);
     this.loadFailed.set(false);
 
-    if (this.session.mode() === 'demo') {
-      this.loadDemoData(options.autoOpenTarget ?? true);
-      if (options.successMessage) {
-        this.notice.set(options.successMessage);
-      }
-      return;
-    }
-
     this.loading.set(true);
+    const policy$ = (this.financeApi.getBookingPolicy?.() ?? of(null)).pipe(
+      catchError(() => of(null)),
+    );
     forkJoin({
       wallet: this.financeApi.getWallet(),
       orders: this.financeApi.listMyOrders(),
       rentals: this.financeApi.listMyRentals(),
-      payments: this.financeApi.listMyPayments(),
-      transactions: this.financeApi.listWalletTransactions(),
+      payments: this.financeApi.listMyPayments(this.paymentPage()),
+      transactions: this.financeApi.listWalletTransactions(this.transactionPage()),
+      confirmed: this.financeApi.listMyPayments(1, 'SUCCEEDED'),
+      policy: policy$,
     }).subscribe({
-      next: ({ wallet, orders, rentals, payments, transactions }) => {
+      next: ({ wallet, orders, rentals, payments, transactions, confirmed, policy }) => {
+        if (policy?.paymentSimulationMode) {
+          this.paymentMode.set(policy.paymentSimulationMode);
+        }
         this.wallet.set(wallet);
         this.orders.set(orders.items);
         this.rentals.set(rentals.items);
         this.payments.set(payments.items);
         this.transactions.set(transactions.items);
+        this.paymentPages.set(Math.max(1, payments.meta.totalPages));
+        this.transactionPages.set(Math.max(1, transactions.meta.totalPages));
+        this.confirmedPayments.set(confirmed.meta.total);
         if (options.autoOpenTarget ?? true) {
           this.openHighlightedPayable();
         }
@@ -212,40 +234,73 @@ export class FinancePage implements OnInit {
     });
   }
 
-  topUp(): void {
-    if (this.topUpForm.invalid) {
-      return;
-    }
-
-    const value = this.topUpForm.getRawValue();
-    const currency = value.currency.toUpperCase();
-
-    if (this.session.mode() === 'demo') {
-      this.demoTopUp(value.amount, currency, value.description);
-      return;
-    }
-
-    this.actionBusy.set(true);
-    this.notice.set(null);
+  changeHistoryPage(delta: number): void {
+    if (this.historyBusy()) return;
+    const isPayments = this.historyView() === 'PAYMENTS';
+    const page = (isPayments ? this.paymentPage() : this.transactionPage()) + delta;
+    if (page < 1 || page > (isPayments ? this.paymentPages() : this.transactionPages())) return;
+    this.historyBusy.set(true);
     this.error.set(null);
-    this.financeApi.topUp(value.amount, currency, value.description).subscribe({
-      next: (wallet) => {
-        this.wallet.set(wallet);
-        this.actionBusy.set(false);
-        this.load({
-          successMessage: 'Saldo wallet berhasil ditambahkan.',
-          autoOpenTarget: true,
-        });
+    const request: Observable<PageResult<Payment | WalletTransaction>> = isPayments
+      ? this.financeApi.listMyPayments(page)
+      : this.financeApi.listWalletTransactions(page);
+    request.subscribe({
+      next: (result) => {
+        if (isPayments) {
+          this.payments.set(result.items as Payment[]);
+          this.paymentPage.set(page);
+          this.paymentPages.set(Math.max(1, result.meta.totalPages));
+        } else {
+          this.transactions.set(result.items as WalletTransaction[]);
+          this.transactionPage.set(page);
+          this.transactionPages.set(Math.max(1, result.meta.totalPages));
+        }
+        this.historyBusy.set(false);
       },
       error: () => {
-        this.error.set('Pengisian saldo wallet gagal.');
-        this.actionBusy.set(false);
+        this.error.set('Riwayat belum dapat dimuat. Coba lagi.');
+        this.historyBusy.set(false);
       },
     });
   }
 
-  chooseTopUpAmount(amount: number): void {
-    this.topUpForm.patchValue({ amount });
+  topUp({ amount, description }: TopUpSubmission): void {
+    if (this.isMarkAsPaidMode()) {
+      this.error.set(
+        'Pembayaran dikonfirmasi langsung oleh Admin (mode MARK_AS_PAID); saldo wallet tidak digunakan.',
+      );
+      return;
+    }
+    if (!(amount > 0) || this.actionBusy()) return;
+    const currency = (this.wallet()?.currency || 'IDR').toUpperCase();
+
+    this.actionBusy.set(true);
+    this.notice.set(null);
+    this.error.set(null);
+    this.financeApi
+      .topUp(
+        amount,
+        currency,
+        description,
+        this.topUpIntent.forPayload({ amount, currency, description }),
+      )
+      .subscribe({
+        next: (wallet) => {
+          this.topUpIntent.clear();
+          this.wallet.set(wallet);
+          this.topUpAmountDue.set(0);
+          this.topUpDescription.set('Isi saldo wallet');
+          this.actionBusy.set(false);
+          this.load({
+            successMessage: 'Saldo wallet berhasil ditambahkan.',
+            autoOpenTarget: true,
+          });
+        },
+        error: (error) => {
+          this.error.set(error?.error?.message || 'Pengisian saldo wallet gagal.');
+          this.actionBusy.set(false);
+        },
+      });
   }
 
   shortReference(reference?: string | null): string {
@@ -261,15 +316,8 @@ export class FinancePage implements OnInit {
   }
 
   payAuctionOrder(order: Order): void {
-    if (this.session.mode() === 'demo') {
-      const success = this.runDemoAction(
-        () => this.store.payAuctionOrder(this.session.user(), order.id),
-        'Pembayaran lelang demo berhasil.',
-        { autoOpenTarget: false },
-      );
-      if (success) {
-        this.selectedPayable.set(null);
-      }
+    if (order.orderGroupId) {
+      this.openGroupCheckout(order.orderGroupId);
       return;
     }
 
@@ -277,18 +325,6 @@ export class FinancePage implements OnInit {
   }
 
   payRentalOrder(rental: RentalOrder): void {
-    if (this.session.mode() === 'demo') {
-      const success = this.runDemoAction(
-        () => this.store.payRentalOrder(this.session.user(), rental.id),
-        'Pembayaran sewa demo berhasil.',
-        { autoOpenTarget: false },
-      );
-      if (success) {
-        this.selectedPayable.set(null);
-      }
-      return;
-    }
-
     this.pay('RENTAL_ORDER', rental.id);
   }
 
@@ -347,11 +383,14 @@ export class FinancePage implements OnInit {
       return '-';
     }
 
-    if (description.startsWith('Seeded initial top up for ')) {
-      return `Saldo awal untuk ${description.replace('Seeded initial top up for ', '')}`;
+    const initialPrefix = ['Seeded initial top up for ', 'Seeded initial isi saldo for '].find(
+      (prefix) => description.startsWith(prefix),
+    );
+    if (initialPrefix) {
+      return `Saldo awal untuk ${description.slice(initialPrefix.length)}`;
     }
 
-    if (description === 'Simulated wallet top up') {
+    if (['Simulated wallet top up', 'Simulated wallet isi saldo'].includes(description)) {
       return 'Isi saldo wallet';
     }
 
@@ -371,20 +410,26 @@ export class FinancePage implements OnInit {
   }
 
   openAuctionReview(order: Order): void {
+    if (this.actionBusy()) return;
+    this.error.set(null);
+    if (order.orderGroupId) {
+      this.openGroupCheckout(order.orderGroupId);
+      return;
+    }
     this.selectedPayable.set({
       targetType: 'AUCTION_ORDER',
       targetId: order.id,
       title: 'Pesanan Lelang',
       subtitle: this.orderTypeLabel(order.orderType),
       status: order.status,
-      amount: order.amount,
+      amount: this.auctionAmountDue(order),
       currency: order.currency,
       assetName: this.assetName(order.assetId, order.asset),
       vendorLabel: order.vendor?.name || order.vendorId,
       scheduleLabel: this.scheduleLabel(
         order.availability,
-        order.auction?.startAt,
-        order.auction?.endAt,
+        order.bookingStartAt,
+        order.bookingEndAt,
       ),
       referenceLabel: order.auction?.title || order.id,
       source: order,
@@ -392,30 +437,43 @@ export class FinancePage implements OnInit {
   }
 
   openRentalReview(rental: RentalOrder): void {
+    if (this.actionBusy()) return;
+    this.error.set(null);
     this.selectedPayable.set({
       targetType: 'RENTAL_ORDER',
       targetId: rental.id,
-      title: 'Sewa Langsung',
+      title: 'Sewa langsung',
       subtitle: 'Pesanan sewa',
       status: rental.status,
-      amount: rental.priceAmount,
+      amount: rentalAmountDue(rental),
       currency: rental.currency,
       assetName: this.assetName(rental.assetId, rental.asset),
       vendorLabel: rental.vendor?.name || rental.asset?.owner?.name || rental.vendorId,
-      scheduleLabel: this.scheduleLabel(rental.availability),
+      scheduleLabel: this.scheduleLabel(
+        rental.availability,
+        rental.bookingStartAt,
+        rental.bookingEndAt,
+      ),
       referenceLabel: rental.notes || rental.id,
       source: rental,
     });
   }
 
   closeReview(): void {
+    if (this.actionBusy()) return;
     this.selectedPayable.set(null);
+  }
+
+  private openGroupCheckout(groupId: string): void {
+    reportNavigationFailure(this.router.navigate(['/orders/groups', groupId]), () =>
+      this.error.set('Pembayaran bersama belum dapat dibuka. Coba melalui halaman Pesanan.'),
+    );
   }
 
   paySelected(): void {
     const payable = this.selectedPayable();
 
-    if (!payable) {
+    if (!payable || this.actionBusy()) {
       return;
     }
 
@@ -435,16 +493,22 @@ export class FinancePage implements OnInit {
       return;
     }
 
-    this.topUpForm.patchValue({
-      amount: shortfall,
-      currency: payable.currency,
-      description: `Isi saldo untuk ${this.paymentTargetLabel(payable.targetType)} ${payable.targetId}`,
-    });
+    // The shared form then starts at the rounded shortfall and shows what remains after paying.
+    this.topUpAmountDue.set(payable.amount);
+    this.topUpDescription.set(
+      `Isi saldo untuk ${this.paymentTargetLabel(payable.targetType)} ${payable.targetId}`,
+    );
     this.closeReview();
     this.notice.set('Nominal isi saldo sudah disiapkan untuk target pembayaran yang dipilih.');
   }
 
   private pay(targetType: PaymentTargetType, targetId: string): void {
+    if (this.isMarkAsPaidMode()) {
+      this.error.set(
+        'Pembayaran dikonfirmasi langsung oleh Admin (mode MARK_AS_PAID); saldo wallet tidak digunakan.',
+      );
+      return;
+    }
     this.actionBusy.set(true);
     this.notice.set(null);
     this.error.set(null);
@@ -457,56 +521,13 @@ export class FinancePage implements OnInit {
           autoOpenTarget: false,
         });
       },
-      error: () => {
-        this.error.set('Pembayaran gagal. Periksa saldo wallet dan status pesanan.');
+      error: (error) => {
+        this.error.set(
+          error?.error?.message || 'Pembayaran gagal. Periksa saldo wallet dan status pesanan.',
+        );
         this.actionBusy.set(false);
       },
     });
-  }
-
-  private loadDemoData(autoOpenTarget = true): void {
-    const user = this.session.user();
-
-    this.wallet.set(this.store.ensureWallet(user));
-    this.orders.set(this.store.ordersForUser(user));
-    this.rentals.set(this.store.rentalsForUser(user));
-    this.payments.set(this.store.paymentsForUser(user));
-    this.transactions.set(this.store.walletTransactionsForUser(user));
-
-    if (autoOpenTarget) {
-      this.openHighlightedPayable();
-    }
-  }
-
-  private demoTopUp(amount: number, currency: string, description: string): void {
-    this.runDemoAction(
-      () =>
-        this.store.topUpWallet(this.session.user(), {
-          amount,
-          currency,
-          description,
-        }),
-      'Saldo wallet demo berhasil ditambahkan.',
-      { autoOpenTarget: true },
-    );
-  }
-
-  private runDemoAction(
-    action: () => unknown,
-    successMessage: string,
-    options: LoadOptions = {},
-  ): boolean {
-    try {
-      this.notice.set(null);
-      this.error.set(null);
-      action();
-      this.loadDemoData(options.autoOpenTarget ?? true);
-      this.notice.set(successMessage);
-      return true;
-    } catch (error) {
-      this.error.set(error instanceof Error ? error.message : 'Tindakan demo gagal.');
-      return false;
-    }
   }
 
   private moveHighlightedFirst<T extends { id: string }>(
@@ -561,7 +582,7 @@ export class FinancePage implements OnInit {
       return '-';
     }
 
-    return this.store.assets().find((item) => item.id === assetId)?.name || assetId;
+    return assetId;
   }
 
   private scheduleLabel(
@@ -569,13 +590,13 @@ export class FinancePage implements OnInit {
     fallbackStart?: string | null,
     fallbackEnd?: string | null,
   ): string {
-    const start = availability?.startAt || fallbackStart;
-    const end = availability?.endAt || fallbackEnd;
+    const start = fallbackStart || availability?.startAt;
+    const end = fallbackEnd || availability?.endAt;
 
     if (!start || !end) {
       return '-';
     }
 
-    return `${new Date(start).toLocaleString('id-ID')} - ${new Date(end).toLocaleString('id-ID')}`;
+    return bookingRange.transform(start, end);
   }
 }

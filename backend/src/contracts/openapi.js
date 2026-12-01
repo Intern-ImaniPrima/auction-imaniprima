@@ -59,6 +59,37 @@ function buildSuccessResponse(endpoint) {
 
 function buildOperation(endpoint) {
   const parameters = getPathParameters(endpoint.path);
+  if (endpoint.path.endsWith('/meta/maps/resolve-link'))
+    parameters.push({
+      name: 'url',
+      in: 'query',
+      required: true,
+      schema: { type: 'string', maxLength: 2000 }
+    });
+  if (endpoint.path.endsWith('/meta/maps/search')) {
+    parameters.push({
+      name: 'query',
+      in: 'query',
+      required: true,
+      schema: { type: 'string', minLength: 3, maxLength: 200 }
+    });
+  }
+  if (endpoint.path.endsWith('/meta/maps/reverse')) {
+    parameters.push(
+      {
+        name: 'latitude',
+        in: 'query',
+        required: true,
+        schema: { type: 'number', minimum: -90, maximum: 90 }
+      },
+      {
+        name: 'longitude',
+        in: 'query',
+        required: true,
+        schema: { type: 'number', minimum: -180, maximum: 180 }
+      }
+    );
+  }
   if (endpoint.path.endsWith('/meta/regions/:level')) {
     parameters.push({
       name: 'parent',

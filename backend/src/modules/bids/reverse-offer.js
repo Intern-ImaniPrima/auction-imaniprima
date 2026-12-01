@@ -1,6 +1,7 @@
 const { Prisma } = require('@prisma/client');
 const HttpError = require('../../utils/http-error');
 const { trackingMode } = require('../tracking/tracking-policy');
+const { isNoPreference } = require('../../utils/request-preference');
 
 function text(value) {
   return String(value ?? '')
@@ -14,8 +15,8 @@ function compareOfferAttributes(asset, request) {
   return (request.requestedAttributeValues || []).map((required) => {
     const offered = values.get(required.categoryAttributeId);
     const type = required.categoryAttribute?.attributeType?.valueType;
-    let matches = false;
-    if (offered) {
+    let matches = isNoPreference(required.value);
+    if (offered && !matches) {
       if (type === 'NUMBER') {
         const left = Number(offered.normalizedNumber ?? offered.value);
         const right = Number(required.normalizedNumber ?? required.value);
@@ -25,7 +26,11 @@ function compareOfferAttributes(asset, request) {
       } else {
         const left = text(offered.normalizedText ?? offered.value);
         const right = text(required.normalizedText ?? required.value);
-        matches = Boolean(left && right && (left.includes(right) || right.includes(left)));
+        matches = Boolean(
+          left &&
+          right &&
+          (type === 'SINGLE_SELECT' ? left === right : left.includes(right) || right.includes(left))
+        );
       }
     }
     return {

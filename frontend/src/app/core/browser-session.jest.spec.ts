@@ -70,6 +70,16 @@ describe('Browser session memory and cookie transport', () => {
     expect(localStorage.getItem('auction_access_token')).toBeNull();
     expect(localStorage.getItem('auction_refresh_token')).toBeNull();
   });
+  it('defaults Buyer to the map while keeping Seller and Administrator workspaces', () => {
+    for (const [role, home] of [
+      ['BUYER', '/peta'],
+      ['VENDOR', '/assets'],
+      ['ADMIN', '/admin'],
+    ] as const) {
+      session.user.set({ ...auth.user, roles: [role] });
+      expect(session.homeRoute()).toBe(home);
+    }
+  });
   it('uses an empty credentialed cookie request for reload and shares concurrent restorations', async () => {
     const first = firstValueFrom(session.ensureRestored());
     const second = firstValueFrom(session.ensureRestored());
@@ -91,6 +101,24 @@ describe('Browser session memory and cookie transport', () => {
     expect(localStorage.getItem('auction_refresh_token')).toBeNull();
     expect(JSON.stringify(Object.values(localStorage))).not.toContain('memory-access');
   });
+  it('changes the password over the cookie transport with the current bearer token', async () => {
+    await login();
+    const result = firstValueFrom(session.changePassword('Old-password#1', 'New-password#2'));
+    const request = await pending('/auth/password/change');
+    expect(request.request.headers.get('X-Session-Transport')).toBe('cookie');
+    expect(request.request.headers.get('Authorization')).toBe('Bearer memory-access');
+    expect(request.request.withCredentials).toBe(true);
+    expect(request.request.body).toEqual({
+      currentPassword: 'Old-password#1',
+      newPassword: 'New-password#2',
+    });
+    request.flush(
+      response({ ...auth, tokens: { accessToken: 'fresh-access', tokenType: 'Bearer' } }),
+    );
+    await result;
+    expect(api.getAccessToken()).toBe('fresh-access');
+    expect(session.mode()).toBe('api');
+  });
   it('does not issue an active session for an MFA challenge', async () => {
     const result = firstValueFrom(session.login(auth.user.email, 'fixture-password'));
     (await pending('/auth/login')).flush(response({ mfaRequired: true }));
@@ -109,11 +137,13 @@ describe('Browser session memory and cookie transport', () => {
   it('does not overwrite a newer active session when an older restoration is rejected late', async () => {
     const result = firstValueFrom(session.ensureRestored());
     const request = await pending('/auth/session');
-    session.useDemo('BUYER');
+    // A session established elsewhere (for example another tab) while restoration is pending.
+    session.user.set(auth.user);
+    session.mode.set('api');
     request.flush({}, { status: 401, statusText: 'Unauthorized' });
     expect(await result).toBe(true);
-    expect(session.mode()).toBe('demo');
-    expect(session.user().id).toBe('demo-buyer');
+    expect(session.mode()).toBe('api');
+    expect(session.user().id).toBe('browser-user');
     expect(session.restorationIssue()).toBeNull();
   });
   it('retains a retryable restoration state for 429 without marking credentials expired', async () => {

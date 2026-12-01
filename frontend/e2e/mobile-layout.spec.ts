@@ -1,73 +1,69 @@
 import { expect, Page, test } from '@playwright/test';
-import type {
-  Asset,
-  Auction,
-  Availability,
-  Bid,
-  Category,
-  MarketplaceConfig,
-  Notification,
-  RoleName,
-  ServiceRequest,
-} from '../src/app/core/models';
+import type { Notification, RoleName, ServiceRequest, User } from '../src/app/core/models';
+import * as layout from './fixtures/layout-data';
 
-// Layout coverage uses the development demo session and listing fixtures, without backend writes.
+const LAYOUT_USERS: Record<RoleName, User> = {
+  BUYER: {
+    id: 'demo-buyer',
+    name: 'Buyer Demo',
+    email: 'buyer.demo@imaniprima.local',
+    verificationStatus: 'VERIFIED',
+    status: 'ACTIVE',
+    roles: ['BUYER'],
+  },
+  VENDOR: {
+    id: 'demo-vendor',
+    name: 'Vendor Demo',
+    email: 'vendor.demo@imaniprima.local',
+    verificationStatus: 'VERIFIED',
+    status: 'ACTIVE',
+    roles: ['VENDOR'],
+  },
+  ADMIN: {
+    id: 'demo-admin',
+    name: 'Admin Demo',
+    email: 'admin.demo@imaniprima.local',
+    verificationStatus: 'VERIFIED',
+    status: 'ACTIVE',
+    roles: ['ADMIN'],
+  },
+};
+
+// Layout coverage signs in through a mocked API session and static listing fixtures
+// (e2e/fixtures/layout-data.ts), without a backend. Unknown requests answer 503.
 async function enterWorkspace(
   page: Page,
   role: RoleName,
   path: string,
   requests?: ServiceRequest[],
+  notifications?: Notification[],
 ): Promise<void> {
-  await page.goto('/auth');
-  // The demo store loads lazily for a demo session only; borrow one in memory to read its data.
-  // Nothing is persisted, and the next navigation reloads the page as a guest.
-  const fixtures = await page.evaluate(async () => {
-    type DemoStore = {
-      assets(): Asset[];
-      categories(): Category[];
-      availabilities(): Availability[];
-      auctions(): Auction[];
-      bids(): Bid[];
-      serviceRequests(): ServiceRequest[];
-      marketplaceConfig(): MarketplaceConfig;
-    };
-    const root = (
-      window as unknown as {
-        ng: {
-          getComponent(element: Element | null): {
-            session: { useDemo(role: RoleName): void };
-            demoStore(): DemoStore | null;
-          };
-        };
-      }
-    ).ng.getComponent(document.querySelector('app-root'));
-    root.session.useDemo('BUYER');
-    let loaded = root.demoStore();
-    for (let attempt = 0; !loaded && attempt < 100; attempt++) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      loaded = root.demoStore();
-    }
-    if (!loaded) throw new Error('Demo store did not load.');
-    const app = { store: loaded };
-    return {
-      assets: app.store.assets(),
-      categories: app.store.categories(),
-      slots: app.store.availabilities(),
-      auctions: app.store
-        .auctions()
-        .filter((auction) => auction.auctionType === 'REVERSE')
-        .map((auction) => ({
-          ...auction,
-          serviceRequest: app.store
-            .serviceRequests()
-            .find((request) => request.id === auction.serviceRequestId),
-        })),
-      bids: app.store.bids(),
-      requests: app.store.serviceRequests(),
-      config: app.store.marketplaceConfig(),
-    };
+  const user = LAYOUT_USERS[role];
+  const fixtures = {
+    assets: layout.assets,
+    categories: layout.categories,
+    slots: layout.availabilities,
+    auctions: layout.auctions
+      .filter((auction) => auction.auctionType === 'REVERSE')
+      .map((auction) => ({
+        ...auction,
+        serviceRequest: layout.serviceRequests.find(
+          (request) => request.id === auction.serviceRequestId,
+        ),
+      })),
+    bids: layout.bids,
+    requests: requests ?? layout.serviceRequests,
+    config: layout.marketplaceConfig,
+  };
+  const inbox = (
+    notifications ?? layout.notifications.filter((item) => item.userId === user.id)
+  ).map((item) => ({ ...item }));
+  await page.routeWebSocket(/\/socket\.io\//, (socket) => {
+    socket.onMessage((message) => {
+      if (typeof message === 'string' && message.startsWith('40'))
+        socket.send('40{"sid":"layout-fixture"}');
+    });
   });
-  if (requests) fixtures.requests = requests;
   await page.route('**/api/v1/**', async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace('/api/v1', '');
@@ -77,7 +73,84 @@ async function enterWorkspace(
       meta: { page: 1, limit: 100, total: items.length, totalPages: 1 },
     });
     let data: unknown;
-    if (path.startsWith('/assets')) {
+    if (path === '/auth/session') {
+      data = { user, tokens: { accessToken: 'nonsecret-layout-fixture', tokenType: 'Bearer' } };
+    } else if (path === '/users/me') {
+      data = user;
+    } else if (path === '/health') {
+      data = { status: 'ok' };
+    } else if (path === '/chat/unread-count') {
+      data = { unread: 0 };
+    } else if (path === '/wallet/me') {
+      data = layout.wallets.find((wallet) => wallet.userId === user.id) || {
+        id: `wallet-${user.id}`,
+        userId: user.id,
+        balance: 0,
+        currency: 'IDR',
+      };
+    } else if (path === '/meta/booking-policy') {
+      data = {
+        userId: user.id,
+        verificationStatus: 'VERIFIED',
+        sellerKybRequired: false,
+        buyerKycRequired: false,
+        buyerKycThresholdAmount: null,
+        listingApprovalRequired: false,
+        defaultCurrency: 'IDR',
+      };
+    } else if (path === '/auth/logout') {
+      data = { revoked: true };
+    } else if (path === '/orders/me') {
+      data = paginated(
+        layout.orders.filter((order) => [order.buyerId, order.vendorId].includes(user.id)),
+      );
+    } else if (path === '/rentals/me') {
+      data = paginated(
+        layout.rentals.filter((rental) => [rental.buyerId, rental.vendorId].includes(user.id)),
+      );
+    } else if (path === '/attribute-types') {
+      data = layout.attributeTypes;
+    } else if (path === '/verifications') {
+      data = paginated(layout.verifications);
+    } else if (path === '/meta/maps/config') {
+      data = { provider: 'NONE', addressSearchEnabled: false };
+    } else if (path === '/notifications/me') {
+      const read = url.searchParams.get('read');
+      const items = inbox.filter((item) =>
+        read === 'UNREAD' ? !item.readAt : read === 'READ' ? !!item.readAt : true,
+      );
+      const unread = inbox.filter((item) => !item.readAt).length;
+      data = {
+        ...paginated(items),
+        counts: { all: inbox.length, unread, read: inbox.length - unread },
+      };
+    } else if (path === '/notifications/read-all') {
+      inbox.forEach((item) => (item.readAt ||= new Date().toISOString()));
+      data = { updatedCount: inbox.length };
+    } else if (/^\/notifications\/[^/]+\/read$/.test(path)) {
+      const item = inbox.find((entry) => entry.id === path.split('/')[2]);
+      if (item) item.readAt ||= new Date().toISOString();
+      data = item;
+    } else if (path === '/rentals/catalog' || path === '/public/catalog') {
+      const listings = fixtures.assets
+        .filter((asset) => asset.status === 'ACTIVE')
+        .map((asset) => ({
+          asset,
+          slots: fixtures.slots.filter((slot) => slot.assetId === asset.id),
+        }))
+        .filter((listing) => listing.slots.length);
+      data = {
+        ...paginated(listings),
+        facets: {
+          availableSlotCount: listings.reduce((sum, listing) => sum + listing.slots.length, 0),
+          verifiedListingCount: listings.length,
+          locationCount: listings.length,
+          categoryCounts: {},
+        },
+      };
+    } else if (path === '/public/categories') {
+      data = paginated(fixtures.categories);
+    } else if (path.startsWith('/assets')) {
       data = path.endsWith('/availabilities')
         ? paginated(fixtures.slots.filter((slot) => slot.assetId === assetId))
         : path === '/assets/me' || path === '/assets'
@@ -140,23 +213,7 @@ async function enterWorkspace(
       });
     }
   });
-  await page.evaluate(
-    async ({ role, path }) => {
-      const app = (
-        window as unknown as {
-          ng: {
-            getComponent(element: Element | null): {
-              session: { useDemo(role: RoleName): void };
-              router: { navigateByUrl(path: string): Promise<boolean> };
-            };
-          };
-        }
-      ).ng.getComponent(document.querySelector('app-root'));
-      app.session.useDemo(role);
-      await app.router.navigateByUrl(path);
-    },
-    { role, path },
-  );
+  await page.goto(path);
 }
 
 async function noOverflow(page: Page): Promise<void> {
@@ -301,7 +358,7 @@ for (const workspace of workspaces) {
       }
       if (path === '/admin/configuration') {
         const tabs = page.getByRole('tablist', { name: 'Bagian konfigurasi' });
-        for (const name of ['Kategori & atribut', 'Pustaka tipe', 'Kebijakan']) {
+        for (const name of ['Kategori & atribut', 'Jenis atribut', 'Kebijakan']) {
           const tab = tabs.getByRole('tab', { name, exact: true });
           await tab.click();
           await expect(tab).toHaveAttribute('aria-selected', 'true');
@@ -362,6 +419,8 @@ test('buyer uses mobile catalog filters without losing two-column browsing', asy
   await enterWorkspace(page, 'BUYER', '/rentals');
   await expect(page.getByRole('complementary', { name: 'Filter pencarian' })).toBeHidden();
   const cards = page.locator('.listing-grid .listing-card');
+  // The catalogue arrives from the API, so wait for the cards before measuring them.
+  await expect(cards.nth(1)).toBeVisible();
   expect(await cards.count()).toBeGreaterThanOrEqual(2);
   const first = await cards.nth(0).boundingBox();
   const second = await cards.nth(1).boundingBox();
@@ -422,13 +481,13 @@ test('buyer request card hierarchy and order summary stay balanced', async ({ pa
   await expect(card).toHaveCount(1);
   await expect(card.getByRole('heading', { name: request.title })).toBeVisible();
   await expect(card.locator('.offer-summary.is-empty strong')).toHaveText('Belum ada penawaran');
-  await expect(card.locator('.budget-fact dd')).toContainText('9.000.000');
-  await expect(card.locator('.schedule-time')).toContainText('23');
+  await expect(card.locator('.requirement-budget dd')).toContainText('9.000.000');
+  await expect(card.locator('.schedule-fact dd')).toContainText('23');
   await noOverflow(page);
   const mobile = info.project.name.startsWith('mobile');
   if (mobile) {
     const budget = await card
-      .locator('.budget-fact dd')
+      .locator('.requirement-budget dd')
       .evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
     const offer = await card
       .locator('.offer-summary.is-empty strong')
@@ -501,39 +560,26 @@ test('seller recent listings show real photos and compact clickable rows', async
 
 for (const role of ['BUYER', 'VENDOR', 'ADMIN'] as const) {
   test(`${role} notifications keep aligned edges and touch actions`, async ({ page }, info) => {
-    await enterWorkspace(page, role, '/notifications');
-    await page.evaluate(() => {
-      const component = (
-        window as unknown as {
-          ng: {
-            getComponent(element: Element | null): {
-              session: { user(): { id: string } };
-              store: { notifications: { set(items: Notification[]): void } };
-            };
-          };
-        }
-      ).ng.getComponent(document.querySelector('app-notifications-page'));
-      const notification: Notification = {
-        id: 'seller-notification-layout',
-        userId: component.session.user().id,
-        type: 'RENTAL_EXPIRED',
-        title: 'Booking kedaluwarsa',
-        message: 'Slot tersedia kembali karena buyer tidak menyelesaikan pembayaran tepat waktu.',
-        referenceType: 'RENTAL_ORDER',
-        referenceId: 'rental-layout',
-        readAt: null,
-        createdAt: '2026-09-30T04:09:00.000Z',
-      };
-      component.store.notifications.set([
-        notification,
-        {
-          ...notification,
-          id: 'seller-notification-read-layout',
-          title: 'Booking alat berat untuk instalasi mesin sudah dikonfirmasi',
-          readAt: '2026-09-30T04:10:00.000Z',
-        },
-      ]);
-    });
+    const notification: Notification = {
+      id: 'seller-notification-layout',
+      userId: LAYOUT_USERS[role].id,
+      type: 'RENTAL_EXPIRED',
+      title: 'Booking kedaluwarsa',
+      message: 'Slot tersedia kembali karena buyer tidak menyelesaikan pembayaran tepat waktu.',
+      referenceType: 'RENTAL_ORDER',
+      referenceId: 'rental-layout',
+      readAt: null,
+      createdAt: '2026-09-30T04:09:00.000Z',
+    };
+    await enterWorkspace(page, role, '/notifications', undefined, [
+      notification,
+      {
+        ...notification,
+        id: 'seller-notification-read-layout',
+        title: 'Booking alat berat untuk instalasi mesin sudah dikonfirmasi',
+        readAt: '2026-09-30T04:10:00.000Z',
+      },
+    ]);
     const inbox = page.locator('.notification-inbox');
     const rows = inbox.locator('.notification-item');
     await expect(rows).toHaveCount(2);
@@ -541,7 +587,10 @@ for (const role of ['BUYER', 'VENDOR', 'ADMIN'] as const) {
     const readButton = first.getByRole('button', { name: 'Tandai dibaca: Booking kedaluwarsa' });
     await expect(readButton).toBeVisible();
     await expect(first).toHaveCSS('box-shadow', 'none');
-    await expect(first).toHaveCSS('background-color', 'rgb(228, 239, 236)');
+    // Unread is marked by the dot and a stronger border, not by tinting every card (2026-11-11).
+    await expect(first).toHaveClass(/unread/);
+    await expect(first.locator('.unread-dot')).toBeVisible();
+    await expect(first).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await expect(rows.nth(1)).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     await page.evaluate(() => document.fonts.ready);
     await noOverflow(page);

@@ -13,6 +13,7 @@ const { assertCompletionWindow } = require('../../utils/completion-window');
 const HttpError = require('../../utils/http-error');
 const { isAdmin } = require('../../utils/authorization');
 const { assertBuyerRole } = require('../marketplace-config/marketplace-policy.service');
+const { validateAddress } = require('../regions/region.service');
 const notificationService = require('../notifications/notification.service');
 const { refundDeposit } = require('../payments/deposit-refund.service');
 const {
@@ -135,19 +136,29 @@ async function create(auth, user, payload) {
   assertBuyerRole(user);
 
   const initial = await getAvailabilityForRental(payload.availabilityId);
+  const usageAddress = payload.usageAddress ? await validateAddress(payload.usageAddress) : null;
   const rental = await prisma.$transaction(async (tx) => {
     await assertListingCommitment(tx, initial.assetId);
     const availability = await getAvailabilityForRental(payload.availabilityId, tx);
+    if (usageAddress && availability.asset.locationMode !== 'MOVING') {
+      throw new HttpError(
+        400,
+        'Produk ini digunakan di lokasi Seller. Lokasi penggunaan lain tidak tersedia.'
+      );
+    }
     await assertTrackingSupply(tx, availability.asset);
     const now = new Date();
     assertAvailabilityCanBeRented(auth, availability, payload.startAt || availability.startAt, now);
     await assertUnpaidRentalLimit(tx, auth.userId, now);
     const pricing = calculateRentalPricing(availability, payload);
+    const depositAmount = new Prisma.Decimal(
+      availability.asset.metadata?.rentalPricing?.depositAmount ?? 0
+    ).mul(pricing.quantity);
     await assertBookingActors(
       tx,
       auth.userId,
       availability.asset.ownerId,
-      pricing.totalPriceAmount,
+      new Prisma.Decimal(pricing.totalPriceAmount).plus(depositAmount),
       availability.currency
     );
     const reservedAvailability = await reserveAvailabilityRange(
@@ -180,15 +191,14 @@ async function create(auth, user, payload) {
         quantity: pricing.quantity,
         priceAmount: pricing.totalPriceAmount,
         // The listing deposit per unit, frozen for this booking like its price.
-        depositAmount: new Prisma.Decimal(availability.asset.metadata?.rentalPricing?.depositAmount ?? 0).mul(
-          pricing.quantity
-        ),
+        depositAmount,
         currency: availability.currency,
         notes: payload.notes || null,
         specificationSnapshot: buildOrderSpecificationSnapshot({
           listing: snapshotAvailability.asset,
           availability: snapshotAvailability,
-          capturedAt: now
+          capturedAt: now,
+          usageAddress
         }),
         paymentExpiresAt,
         timeline: {
@@ -219,7 +229,7 @@ async function create(auth, user, payload) {
     });
   });
 
-  return serializeRentalOrder(rental);
+  return serializeRentalOrder(rental, auth);
 }
 
 async function listMine(auth, query) {
@@ -256,7 +266,7 @@ async function listMine(auth, query) {
   ]);
 
   return {
-    items: rentals.map(serializeRentalOrder),
+    items: rentals.map((item) => serializeRentalOrder(item, auth)),
     meta: {
       page,
       limit,
@@ -443,7 +453,7 @@ async function list(query) {
   ]);
 
   return {
-    items: rentals.map(serializeRentalOrder),
+    items: rentals.map((item) => serializeRentalOrder(item, { roles: ['ADMIN'] })),
     meta: {
       page,
       limit,
@@ -467,7 +477,7 @@ async function getById(id, auth) {
 
   assertCanViewRental(auth, rental);
 
-  return serializeRentalOrder(rental);
+  return serializeRentalOrder(rental, auth);
 }
 
 async function listTimeline(id, auth) {
@@ -486,7 +496,7 @@ async function listTimeline(id, auth) {
 
   assertCanViewRental(auth, rental);
 
-  return rental.timeline.map(serializeOrderTimelineEvent);
+  return rental.timeline.map((item) => serializeOrderTimelineEvent(item, auth));
 }
 
 async function cancel(id, auth, input = {}) {
@@ -598,7 +608,7 @@ async function cancel(id, auth, input = {}) {
     return cancelledRental;
   });
 
-  return serializeRentalOrder(rental);
+  return serializeRentalOrder(rental, auth);
 }
 
 async function complete(id, auth, input = {}) {
@@ -711,7 +721,7 @@ async function complete(id, auth, input = {}) {
       : completedRental;
   });
 
-  return serializeRentalOrder(rental);
+  return serializeRentalOrder(rental, auth);
 }
 
 // Readiness is operational acknowledgement, not a second payment or reservation approval.
@@ -776,7 +786,7 @@ async function acknowledge(id, auth, input = {}) {
     }
     return current;
   });
-  return serializeRentalOrder(rental);
+  return serializeRentalOrder(rental, auth);
 }
 
 module.exports = {

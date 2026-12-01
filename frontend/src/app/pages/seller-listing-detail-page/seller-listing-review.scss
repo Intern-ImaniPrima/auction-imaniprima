@@ -46,7 +46,7 @@
 .listing-submit-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1200;
+  z-index: var(--z-dialog);
   display: grid;
   place-items: center;
   overflow-y: auto;
@@ -57,6 +57,9 @@
 
 .listing-submit-dialog {
   width: min(620px, 100%);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 48px);
   overflow: hidden;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
@@ -64,7 +67,52 @@
   box-shadow: var(--shadow-overlay);
 }
 
+.submit-dialog-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.tracking-setup-action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px 20px;
+}
+
+.tracking-setup-action p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
+.tracking-setup-action a {
+  text-decoration: none;
+}
+
+.submit-error {
+  display: flex;
+  gap: 10px;
+  margin: 0 20px 16px;
+  padding: 12px;
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
+}
+
+.submit-error svg {
+  flex: 0 0 auto;
+}
+.submit-error p {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
 .listing-submit-dialog > header {
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
@@ -228,6 +276,7 @@
 }
 
 .listing-submit-dialog > footer {
+  flex-shrink: 0;
   display: flex;
   justify-content: flex-end;
   gap: 10px;
@@ -260,7 +309,6 @@
 
   .listing-submit-dialog {
     max-height: calc(100dvh - 24px);
-    overflow-y: auto;
   }
 
   .listing-submit-dialog > header {

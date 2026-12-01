@@ -1,14 +1,47 @@
+import { ButtonDirective } from '../../shared/button/button.directive';
 import { DatePipe } from '@angular/common';
-import { requestReferenceImages } from '../../core/request-reference-images';
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { CatalogIndexService } from '../../core/catalog-index.service';
-import { Showcase, ShowcaseSide, ShowcaseSlide } from '../../shared/showcase/showcase';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  HostListener,
+  OnDestroy,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Observable, Subscription, finalize, forkJoin, map, of, switchMap, tap } from 'rxjs';
+import { buyerNeedsVerification } from '../../core/booking-policy';
+import { CatalogIndexService } from '../../core/catalog-index.service';
+import {
+  clearFormDraft,
+  draftAddress,
+  draftFormValues,
+  readFormDraft,
+  saveFormDraft,
+} from '../../core/form-draft';
+import { focusFormError } from '../../core/form-error-focus';
+import { NotificationRealtimeService } from '../../core/notification-realtime.service';
+import { isNoPreference } from '../../core/request-preference';
+import { requestReferenceImages } from '../../core/request-reference-images';
+import { UnsavedChangesService } from '../../core/unsaved-changes.service';
+import { AppFeedback } from '../../shared/feedback/feedback';
 import { AppIcon } from '../../shared/icon/icon';
-import { Observable, finalize, forkJoin, map, of, switchMap } from 'rxjs';
+import { AppModal } from '../../shared/modal/modal';
+import { Showcase, ShowcaseSide, ShowcaseSlide } from '../../shared/showcase/showcase';
 
+import {
+  attributeOptionLabel,
+  isPrimaryLocationAttribute,
+  locationAttributeFallback,
+  activeCategoryAttributes as selectActiveCategoryAttributes,
+} from '../../core/category-attributes';
 import {
   BuyerRequestWorkspaceFacets,
   BuyerRequestWorkspaceFilters,
@@ -19,38 +52,41 @@ import {
 import {
   Auction,
   Bid,
+  BookingPolicy,
   Category,
   CategoryAttribute,
-  OrderStatus,
   RequestedAttributeValue,
   ReverseFulfillmentMode,
   ServiceRequest,
   ServiceRequestStatus,
 } from '../../core/models';
-import { activeCategoryAttributes as selectActiveCategoryAttributes } from '../../core/category-attributes';
-import {
-  attributeOptionLabel,
-  locationAttributeFallback,
-  isPrimaryLocationAttribute,
-} from '../../core/category-attributes';
-import { BuyerRequestCard } from './buyer-request-card/buyer-request-card';
-import { AddressPicker } from '../../shared/address-picker/address-picker';
-import { DateTimeField } from '../../shared/date-time-field/date-time-field';
 import { RegionAddress, regionAddressLabel } from '../../core/region-address';
-import { serviceDurationLabel } from '../../core/service-pricing';
 import { quantityRangeLabel } from '../../core/rental-capacity';
-import { BookingRangePipe } from '../../shared/booking-range.pipe';
+import { serviceDurationLabel } from '../../core/service-pricing';
 import {
   nextWibMinute,
   parseWibDateTime,
   shiftWibMinute,
   wibDateTime,
 } from '../../core/wib-date-time';
+import { AddressPicker } from '../../shared/address-picker/address-picker';
+import { BookingRangePipe } from '../../shared/booking-range.pipe';
+import { DateTimeField } from '../../shared/date-time-field/date-time-field';
+import { BuyerRequestCard } from './buyer-request-card/buyer-request-card';
 
-import { MoneyPipe } from '../../shared/money.pipe';
-import { MoneyInputDirective } from '../../shared/money-input.directive';
 import { LoadMore } from '../../shared/load-more/load-more';
+import { MoneyInputDirective } from '../../shared/money-input.directive';
+import { MoneyPipe } from '../../shared/money.pipe';
 import { Spinner } from '../../shared/spinner/spinner';
+import {
+  attributeDisplay,
+  auctionStatusLabel,
+  bidStatusLabel,
+  offeredValue,
+  orderStatusLabel,
+  requestStatusLabel,
+  workflowStage,
+} from './buyer-requests-format';
 
 type RequestFilter = 'ALL' | 'ACTIVE' | 'HISTORY' | 'BIDDING' | 'SELECTED' | ServiceRequestStatus;
 
@@ -68,6 +104,8 @@ function localDateTime(daysFromNow: number, hour: number): string {
 @Component({
   selector: 'app-buyer-requests-page',
   imports: [
+    AppFeedback,
+    AppModal,
     Showcase,
     Spinner,
     LoadMore,
@@ -82,6 +120,7 @@ function localDateTime(daysFromNow: number, hour: number): string {
     ReactiveFormsModule,
     RouterLink,
     BuyerRequestCard,
+    ButtonDirective,
   ],
   templateUrl: './buyer-requests-page.html',
   styleUrls: [
@@ -92,6 +131,69 @@ function localDateTime(daysFromNow: number, hour: number): string {
   ],
 })
 export class BuyerRequestsPage implements OnInit, OnDestroy {
+  private readonly host = inject(ElementRef<HTMLElement>);
+  readonly isNoPreference = isNoPreference;
+  canChooseNoPreference(attribute: CategoryAttribute): boolean {
+    return ['TEXT', 'SINGLE_SELECT'].includes(attribute.attributeType?.valueType || '');
+  }
+  setNoPreference(attribute: CategoryAttribute, event: Event): void {
+    this.attributeValues.update((values) => {
+      const next = { ...values };
+      if ((event.target as HTMLInputElement).checked) next[attribute.id] = { preference: 'ANY' };
+      else delete next[attribute.id];
+      return next;
+    });
+  }
+  private readonly realtime = inject(NotificationRealtimeService);
+  private readonly destroyRef = inject(DestroyRef);
+  private wasConnected = false;
+  private offerRefreshRevision = 0;
+  readonly bookingPolicy = signal<BookingPolicy | null>(null);
+  private get draftKey(): string {
+    return `imani.request-draft.${this.bookingPolicy()?.userId}`;
+  }
+  needsVerification(): boolean {
+    return buyerNeedsVerification(
+      this.bookingPolicy(),
+      Number(this.requestForm.controls.maxBudget.value),
+    );
+  }
+  private readonly unsavedChanges = inject(UnsavedChangesService);
+  private requestBaseline = '';
+  private requestSaved = false;
+
+  private requestFingerprint(): string {
+    return JSON.stringify([
+      this.requestForm.getRawValue(),
+      this.address(),
+      this.destinationAddress(),
+      this.hasDestination(),
+      this.attributeValues(),
+    ]);
+  }
+
+  hasUnsavedChanges(): boolean {
+    return (
+      this.createMode() &&
+      !this.requestSaved &&
+      Boolean(this.requestBaseline) &&
+      this.requestBaseline !== this.requestFingerprint()
+    );
+  }
+
+  canLeave(): boolean | Promise<boolean> {
+    if (this.requestSaved) return true;
+    if (this.action() === 'CREATE_REQUEST') return false;
+    return this.hasUnsavedChanges() ? this.unsavedChanges.confirm() : true;
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  protectUnsavedInput(event: BeforeUnloadEvent): void {
+    if (this.hasUnsavedChanges()) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  }
   readonly serviceDurationLabel = serviceDurationLabel;
   readonly wibDateTime = wibDateTime;
   readonly shiftWibMinute = shiftWibMinute;
@@ -107,6 +209,13 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   readonly address = signal<RegionAddress | null>(null);
   readonly addressEdited = signal(false);
   readonly hasDestination = signal(false);
+  readonly destinationAddress = signal<RegionAddress | null>(null);
+  setDestinationAddress(address: RegionAddress | null): void {
+    this.destinationAddress.set(address);
+    this.requestForm.controls.destinationLocation.setValue(
+      address ? regionAddressLabel(address) : '',
+    );
+  }
   setAddress(address: RegionAddress | null): void {
     this.addressEdited.set(true);
     this.address.set(address);
@@ -115,7 +224,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   toggleDestination(event: Event): void {
     const enabled = (event.target as HTMLInputElement).checked;
     this.hasDestination.set(enabled);
-    if (!enabled) this.requestForm.controls.destinationLocation.setValue('');
+    if (!enabled) this.setDestinationAddress(null);
   }
   readonly pageSize = 6;
   private readonly fb = inject(FormBuilder);
@@ -123,6 +232,11 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
+  private workspaceSubscription: Subscription | null = null;
+  private requestPageSubscription: Subscription | null = null;
+  private detailSubscription: Subscription | null = null;
+  private workspaceSequence = 0;
+  private fetchedDetailId: string | null = null;
 
   readonly requests = signal<ServiceRequest[]>([]);
   readonly auctions = signal<Auction[]>([]);
@@ -186,6 +300,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     destinationLocation: ['', [Validators.maxLength(180)]],
     startAt: [localDateTime(4, 9), Validators.required],
     endAt: [localDateTime(4, 17), Validators.required],
+    biddingEndAt: [localDateTime(3, 9), Validators.required],
     maxBudget: [0, [Validators.required, Validators.min(1)]],
     quantity: [
       1,
@@ -199,6 +314,133 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     fulfillmentMode: this.fb.nonNullable.control<ReverseFulfillmentMode>('SINGLE_SELLER'),
     currency: ['IDR', [Validators.required, Validators.minLength(3), Validators.maxLength(3)]],
   });
+  private readonly requestFormValue = toSignal(this.requestForm.valueChanges, {
+    initialValue: this.requestForm.value,
+  });
+
+  private resetCreateComposer(): void {
+    this.requestSaved = false;
+    this.requestFormSubmitted.set(false);
+    this.createStep.set(1);
+    this.scheduleSeen.set(false);
+    this.selectedCategoryId.set('');
+    this.address.set(null);
+    this.addressEdited.set(false);
+    this.destinationAddress.set(null);
+    this.hasDestination.set(false);
+    this.attributeValues.set({});
+    this.requestForm.reset({
+      categoryId: '',
+      title: '',
+      description: '',
+      originLocation: '',
+      destinationLocation: '',
+      startAt: localDateTime(4, 9),
+      endAt: localDateTime(4, 17),
+      biddingEndAt: localDateTime(3, 9),
+      maxBudget: 0,
+      quantity: 1,
+      maxQuantity: null,
+      fulfillmentMode: 'SINGLE_SELLER',
+      currency: this.bookingPolicy()?.defaultCurrency || 'IDR',
+    });
+    this.requestBaseline = this.requestFingerprint();
+  }
+
+  constructor() {
+    effect(() => {
+      if (this.createMode()) {
+        untracked(() => {
+          if (this.requestSaved) this.resetCreateComposer();
+        });
+      }
+    });
+    effect(() => {
+      const detailId = this.detailMode() ? this.selectedRequestId() : null;
+      const isLoading = this.loading();
+      untracked(() => {
+        if (!detailId || isLoading) return;
+        if (this.requests().some((request) => request.id === detailId)) {
+          this.fetchedDetailId = detailId;
+          return;
+        }
+        if (this.fetchedDetailId === detailId) return;
+        this.fetchedDetailId = detailId;
+        this.detailSubscription?.unsubscribe();
+        this.detailSubscription = this.api.getServiceRequest(detailId).subscribe({
+          next: (request) => {
+            if (!request || this.selectedRequestId() !== detailId) return;
+            this.requests.update((current) =>
+              current.some((item) => item.id === request.id) ? current : [...current, request],
+            );
+          },
+          error: () => {},
+        });
+      });
+    });
+    effect(() => {
+      this.requestFormValue();
+      if (this.bookingPolicy() && this.createMode() && !this.requestSaved) {
+        saveFormDraft(this.draftKey, {
+          form: this.requestForm.getRawValue(),
+          address: this.address(),
+          destinationAddress: this.destinationAddress(),
+          hasDestination: this.hasDestination(),
+          attributes: this.attributeValues(),
+        });
+      }
+    });
+    effect(() => {
+      const notification = this.realtime.latestNotification();
+      if (notification && !this.createMode()) {
+        untracked(() => {
+          const auctions = this.auctions();
+          if (
+            notification.referenceType === 'BID' ||
+            (notification.type === 'AUCTION_WINNER_SELECTED' &&
+              ['REVERSE_AUCTION', 'ORDER_GROUP'].includes(notification.referenceType || '')) ||
+            auctions.some(
+              (auction) =>
+                notification.referenceId === auction.id ||
+                notification.referenceId === auction.order?.id ||
+                auction.orderGroup?.orders?.some((order) => order?.id === notification.referenceId),
+            )
+          )
+            this.refreshOffers();
+        });
+      }
+    });
+    effect(() => {
+      const connected = this.realtime.connected();
+      if (connected && !this.wasConnected) untracked(() => this.refreshOffers());
+      this.wasConnected = connected;
+    });
+  }
+
+  @HostListener('window:focus')
+  refreshOffers(): void {
+    if (this.createMode() || this.loading()) return;
+    const revision = ++this.offerRefreshRevision;
+    this.api
+      .listMyAuctions({ auctionType: 'REVERSE' })
+      .pipe(
+        switchMap((result) =>
+          this.loadBidMap(result.items).pipe(map((bids) => ({ result, bids }))),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: ({ result, bids }) => {
+          if (revision !== this.offerRefreshRevision) return;
+          this.auctions.set(result.items);
+          this.bidsByAuction.set(bids);
+        },
+        error: () => {
+          if (revision === this.offerRefreshRevision)
+            this.notice.set('Penawaran belum dapat diperbarui. Coba muat ulang halaman.');
+        },
+      });
+  }
 
   readonly auctionForm = this.fb.nonNullable.group({
     title: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(180)]],
@@ -269,7 +511,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     image: [...this.categoryPhotos().values()][0] ?? null,
     title: 'Butuh unit dengan jadwal Anda sendiri?',
     subtitle: 'Seller terverifikasi menawar, Anda yang memilih pemenangnya.',
-    action: 'Buat permintaan',
+    action: 'Buat kebutuhan',
     link: ['/buyer/requests/new'],
   }));
   readonly remainingRequestCount = computed(() =>
@@ -277,14 +519,45 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   );
 
   ngOnInit(): void {
+    this.api.getBookingPolicy().subscribe({
+      next: (policy) => {
+        this.bookingPolicy.set(policy);
+        const saved = this.createMode() ? readFormDraft(this.draftKey) : null;
+        if (saved) {
+          this.requestForm.patchValue(
+            draftFormValues(this.requestForm.getRawValue(), saved['form']),
+          );
+          this.selectedCategoryId.set(this.requestForm.controls.categoryId.value);
+          this.address.set(draftAddress(saved['address']));
+          this.destinationAddress.set(draftAddress(saved['destinationAddress']));
+          this.hasDestination.set(saved['hasDestination'] === true);
+          if (saved['attributes'] && typeof saved['attributes'] === 'object')
+            this.attributeValues.set(saved['attributes'] as Record<string, unknown>);
+          this.notice.set('Draf terakhir dipulihkan. Periksa kembali jadwal dan anggaran.');
+        }
+      },
+      error: () =>
+        this.notice.set(
+          'Ketentuan verifikasi belum dapat dimuat. Server akan memeriksanya saat disimpan.',
+        ),
+    });
+    this.requestBaseline = this.requestFingerprint();
     this.loadWorkspace();
   }
 
   ngOnDestroy(): void {
+    ++this.offerRefreshRevision;
+    ++this.workspaceSequence;
     if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.workspaceSubscription?.unsubscribe();
+    this.requestPageSubscription?.unsubscribe();
+    this.detailSubscription?.unsubscribe();
   }
 
   loadWorkspace(): void {
+    const sequence = ++this.workspaceSequence;
+    this.workspaceSubscription?.unsubscribe();
+    this.requestPageSubscription?.unsubscribe();
     this.loading.set(true);
     this.loadFailed.set(false);
     this.requestPage.set(1);
@@ -292,7 +565,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     this.clearFeedback();
 
     const detailRequestId = this.detailMode() ? this.selectedRequestId() : null;
-    forkJoin({
+    this.workspaceSubscription = forkJoin({
       requests: this.api.listMyRequestWorkspace(this.toWorkspaceFilters(1)),
       auctions: this.api.listMyAuctions({ auctionType: 'REVERSE' }),
       categories: this.api.listCategories(),
@@ -304,10 +577,13 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
             map((bidsByAuction) => ({ ...result, bidsByAuction })),
           ),
         ),
-        finalize(() => this.loading.set(false)),
+        finalize(() => {
+          if (sequence === this.workspaceSequence) this.loading.set(false);
+        }),
       )
       .subscribe({
         next: ({ requests, auctions, categories, detailRequest, bidsByAuction }) => {
+          if (sequence !== this.workspaceSequence) return;
           this.applyRequestPage(requests, false);
           if (detailRequest && !requests.items.some((request) => request.id === detailRequest.id)) {
             this.requests.update((current) => [...current, detailRequest]);
@@ -317,6 +593,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
           this.bidsByAuction.set(bidsByAuction);
         },
         error: (error) => {
+          if (sequence !== this.workspaceSequence) return;
           this.requests.set([]);
           this.requestTotal.set(0);
           this.requestFacets.set({
@@ -364,10 +641,12 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   }
 
   openRequestForm(): void {
+    this.requestSaved = false;
     this.scheduleSeen.set(false);
     this.address.set(null);
     this.addressEdited.set(false);
     this.hasDestination.set(false);
+    this.destinationAddress.set(null);
     this.requestForm.reset({
       categoryId: '',
       title: '',
@@ -386,6 +665,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     this.attributeValues.set({});
     this.createStep.set(1);
     this.requestFormSubmitted.set(false);
+    this.requestBaseline = this.requestFingerprint();
     this.clearFeedback();
     void this.router.navigate(['/buyer/requests', 'new']);
   }
@@ -441,8 +721,13 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
       return;
     }
 
-    if (step === 2 && !this.serviceDetailsValid()) return;
-    if (step === 3 && (!this.serviceDetailsValid() || !this.scheduleBudgetValid())) return;
+    if (
+      (step === 2 && !this.serviceDetailsValid()) ||
+      (step === 3 && (!this.serviceDetailsValid() || !this.scheduleBudgetValid()))
+    ) {
+      focusFormError(this.host.nativeElement);
+      return;
+    }
 
     // The schedule is only the Buyer's once they have seen step 2.
     this.scheduleSeen.set(true);
@@ -459,20 +744,37 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     else if (this.createStep() === 2) this.createStep.set(1);
   }
 
-  createRequest(): void {
+  createRequest(publish = false): void {
+    if (this.action() || this.requestSaved) return;
     this.requestFormSubmitted.set(true);
     this.requestForm.markAllAsTouched();
     if (this.addressEdited() && !this.address()) {
       this.error.set('Lengkapi wilayah dan alamat jalan sebelum menyimpan kebutuhan.');
       return;
     }
+    if (this.hasDestination() && !this.destinationAddress()) {
+      this.error.set('Lengkapi wilayah dan alamat lokasi tujuan.');
+      return;
+    }
 
     const category = this.selectedCategory();
-    if (this.requestForm.invalid || !category || !this.dynamicAttributesValid(category)) return;
+    if (this.requestForm.invalid || !category || !this.dynamicAttributesValid(category)) {
+      this.error.set('Periksa kembali isian wajib sebelum menyimpan permintaan.');
+      focusFormError(this.host.nativeElement);
+      return;
+    }
 
     const value = this.requestForm.getRawValue();
     const startAt = parseWibDateTime(value.startAt);
     const endAt = parseWibDateTime(value.endAt);
+    const biddingEnd = parseWibDateTime(value.biddingEndAt);
+    if (
+      publish &&
+      (!Number.isFinite(+biddingEnd) || +biddingEnd <= Date.now() || +biddingEnd >= +startAt)
+    ) {
+      this.error.set('Batas penawaran harus setelah sekarang dan sebelum layanan dimulai.');
+      return;
+    }
 
     if (startAt.getTime() <= Date.now()) {
       this.error.set('Jadwal layanan harus dimulai di masa mendatang.');
@@ -499,6 +801,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
 
     this.action.set('CREATE_REQUEST');
     this.clearFeedback();
+    let createdRequest: ServiceRequest | null = null;
     this.api
       .createServiceRequest({
         categoryId: category.id,
@@ -508,6 +811,9 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
         originLocation: value.originLocation.trim() || undefined,
         address: this.address() || undefined,
         destinationLocation: value.destinationLocation.trim() || undefined,
+        destinationAddress: this.hasDestination()
+          ? this.destinationAddress() || undefined
+          : undefined,
         startAt: startAt.toISOString(),
         endAt: endAt.toISOString(),
         maxBudget: value.maxBudget,
@@ -517,21 +823,60 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
         // One unit cannot be split, so a single-unit need always goes to one Seller.
         fulfillmentMode: value.quantity > 1 ? value.fulfillmentMode : 'SINGLE_SELLER',
         currency: value.currency.toUpperCase(),
-        status: 'DRAFT',
+        status: publish ? 'OPEN' : 'DRAFT',
         requestedAttributeValues,
       })
-      .pipe(finalize(() => this.action.set(null)))
+      .pipe(
+        tap((request) => {
+          createdRequest = request;
+          this.requestSaved = true;
+          clearFormDraft(this.draftKey);
+          this.requests.update((items) => [request, ...items]);
+        }),
+        switchMap((request) =>
+          publish
+            ? this.api
+                .createAuction({
+                  serviceRequestId: request.id,
+                  title: request.title,
+                  description: request.description || undefined,
+                  auctionType: 'REVERSE',
+                  startAt: new Date().toISOString(),
+                  endAt: biddingEnd.toISOString(),
+                  startingPrice: value.maxBudget,
+                  currency: value.currency.toUpperCase(),
+                })
+                .pipe(
+                  tap((auction) => this.auctions.update((items) => [auction, ...items])),
+                  switchMap((auction) => this.api.publishAuction(auction.id)),
+                  tap((auction) => this.replaceAuction(auction)),
+                  map(() => request),
+                )
+            : of(request),
+        ),
+        finalize(() => this.action.set(null)),
+      )
       .subscribe({
         next: (request) => {
-          this.requests.update((requests) => [request, ...requests]);
+          clearFormDraft(this.draftKey);
+          this.requestSaved = true;
           this.statusFilter.set('ALL');
           this.notice.set(
-            'Draft kebutuhan berhasil dibuat. Periksa detailnya sebelum dibuka ke seller.',
+            publish
+              ? 'Permintaan sudah diterbitkan dan siap menerima penawaran Seller.'
+              : 'Draf permintaan berhasil dibuat. Periksa detailnya sebelum dibuka ke seller.',
           );
           void this.router.navigate(['/buyer/requests', request.id]);
         },
-        error: (error) =>
-          this.error.set(this.errorMessage(error, 'Draft kebutuhan belum berhasil dibuat.')),
+        error: (error) => {
+          this.error.set(this.errorMessage(error, 'Permintaan belum berhasil disimpan.'));
+          if (createdRequest) {
+            this.notice.set(
+              'Kebutuhan sudah tersimpan, tetapi lelang belum terbit. Lanjutkan dari detail kebutuhan ini; tidak perlu membuat ulang.',
+            );
+            void this.router.navigate(['/buyer/requests', createdRequest.id]);
+          }
+        },
       });
   }
 
@@ -640,11 +985,11 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
           this.bidsByAuction.update((map) => ({ ...map, [auction.id]: [] }));
           this.showAuctionDialog.set(false);
           this.notice.set(
-            'Draft lelang balik berhasil dibuat. Terbitkan saat periode penawaran sudah benar.',
+            'Draf lelang balik berhasil dibuat. Terbitkan saat periode penawaran sudah benar.',
           );
         },
         error: (error) =>
-          this.error.set(this.errorMessage(error, 'Draft lelang belum berhasil dibuat.')),
+          this.error.set(this.errorMessage(error, 'Draf lelang belum berhasil dibuat.')),
       });
   }
 
@@ -678,6 +1023,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   }
 
   cancelWinnerSelection(): void {
+    if (this.action()) return;
     this.winnerConfirmationId.set(null);
   }
 
@@ -791,25 +1137,9 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     return auction ? this.bidsByAuction()[auction.id] || [] : [];
   }
 
-  bidStatusLabel(status: Bid['status']): string {
-    const labels: Record<Bid['status'], string> = {
-      ACTIVE: 'Aktif',
-      WITHDRAWN: 'Ditarik',
-      WINNING: 'Terpilih',
-      REJECTED: 'Tidak dipilih',
-    };
-    return labels[status];
-  }
+  readonly bidStatusLabel = bidStatusLabel;
 
-  orderStatusLabel(status: OrderStatus): string {
-    const labels: Record<OrderStatus, string> = {
-      PENDING_PAYMENT: 'Menunggu pembayaran',
-      CONFIRMED: 'Pesanan dikonfirmasi',
-      COMPLETED: 'Pesanan selesai',
-      CANCELLED: 'Pesanan dibatalkan',
-    };
-    return labels[status];
-  }
+  readonly orderStatusLabel = orderStatusLabel;
 
   // Shown in the comparison list so the Buyer sees deviations before opening a bid.
   specDifferences(bid: Bid): string[] {
@@ -818,60 +1148,19 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
       .map((attribute) => attribute.label);
   }
 
-  offeredValue(value: unknown, options?: unknown): string {
-    if (value === null || value === undefined) return 'Belum dicantumkan';
-    if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
-    return attributeOptionLabel(String(value), options);
-  }
+  readonly offeredValue = offeredValue;
 
-  requestStatusLabel(status: ServiceRequestStatus): string {
-    const labels: Record<ServiceRequestStatus, string> = {
-      DRAFT: 'Draft',
-      OPEN: 'Terbuka',
-      ON_AUCTION: 'Dalam lelang',
-      CLOSED: 'Penawaran ditutup',
-      CANCELLED: 'Dibatalkan',
-    };
-    return labels[status];
-  }
+  readonly requestStatusLabel = requestStatusLabel;
 
-  auctionStatusLabel(auction: Auction): string {
-    const labels: Record<Auction['status'], string> = {
-      DRAFT: 'Draft',
-      SCHEDULED: 'Terjadwal',
-      OPEN: 'Menerima penawaran',
-      CLOSED: 'Ditutup',
-      CANCELLED: 'Dibatalkan',
-    };
+  readonly auctionStatusLabel = auctionStatusLabel;
 
-    if (auction.status === 'OPEN' && new Date(auction.endAt).getTime() <= Date.now()) {
-      return 'Menunggu pemenang';
-    }
-
-    return labels[auction.status];
-  }
-
-  attributeDisplay(attribute: RequestedAttributeValue): string {
-    const value = attribute.value;
-    if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
-    if (value && typeof value === 'object') return JSON.stringify(value);
-    if (typeof value === 'string') {
-      return attributeOptionLabel(value, attribute.categoryAttribute?.options);
-    }
-    return String(value ?? '-');
-  }
+  readonly attributeDisplay = attributeDisplay;
 
   canSelectWinner(auction: Auction): boolean {
     return auction.status === 'OPEN' && new Date(auction.startAt).getTime() <= Date.now();
   }
 
-  workflowStage(request: ServiceRequest, auction: Auction | null): number {
-    if (request.status === 'CLOSED' || auction?.order) return 4;
-    if (request.status === 'ON_AUCTION' || ['OPEN', 'SCHEDULED'].includes(auction?.status || ''))
-      return 3;
-    if (request.status === 'OPEN' || auction?.status === 'DRAFT') return 2;
-    return 1;
-  }
+  readonly workflowStage = workflowStage;
 
   readonly quantityRangeLabel = quantityRangeLabel;
 
@@ -913,22 +1202,29 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   }
 
   private loadRequestPage(page: number, append = false): void {
+    const sequence = ++this.workspaceSequence;
+    this.requestPageSubscription?.unsubscribe();
     if (append) this.loadingMore.set(true);
     else this.loading.set(true);
     this.loadMoreFailed.set(false);
     this.error.set(null);
 
-    this.api
+    this.requestPageSubscription = this.api
       .listMyRequestWorkspace(this.toWorkspaceFilters(page))
       .pipe(
         finalize(() => {
+          if (sequence !== this.workspaceSequence) return;
           if (append) this.loadingMore.set(false);
           else this.loading.set(false);
         }),
       )
       .subscribe({
-        next: (result) => this.applyRequestPage(result, append),
+        next: (result) => {
+          if (sequence !== this.workspaceSequence) return;
+          this.applyRequestPage(result, append);
+        },
         error: (error) => {
+          if (sequence !== this.workspaceSequence) return;
           if (append) this.loadMoreFailed.set(true);
           this.error.set(this.errorMessage(error, 'Daftar kebutuhan belum dapat diperbarui.'));
         },
@@ -999,6 +1295,10 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   // Step 2 holds the place as well as the time: location, schedule and budget.
   private scheduleBudgetValid(): boolean {
     this.requestFormSubmitted.set(true);
+    if (this.hasDestination() && !this.destinationAddress()) {
+      this.error.set('Lengkapi wilayah dan alamat lokasi tujuan.');
+      return false;
+    }
     const category = this.selectedCategory();
     if (
       category &&
@@ -1066,12 +1366,6 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     this.auctions.update((auctions) =>
       auctions.map((auction) => (auction.id === updated.id ? updated : auction)),
     );
-  }
-
-  private clearConfirmations(): void {
-    this.winnerConfirmationId.set(null);
-    this.cancelRequestConfirmationId.set(null);
-    this.cancelAuctionConfirmationId.set(null);
   }
 
   private clearFeedback(): void {

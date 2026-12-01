@@ -96,7 +96,7 @@ export class NotificationRealtimeService {
           if (current()) this.unreadCount.set(result.meta.total);
         },
         error: () => {
-          if (current()) this.unreadCount.set(0);
+          // A failed refresh is not evidence that all notifications were read.
         },
       });
   }
@@ -149,6 +149,7 @@ export class NotificationRealtimeService {
       this.socket.on('connect', () => {
         if (current()) {
           this.connected.set(true);
+          this.refreshUnreadCount();
           this.chatChange.set({ conversationId: '', revision: Date.now() });
           this.refreshChatCount();
         }
@@ -176,19 +177,19 @@ export class NotificationRealtimeService {
           this.finance.invalidateWallet();
         }
         this.latestNotification.set(notification);
-        this.unreadCount.update((count) => count + 1);
+        this.refreshUnreadCount();
       });
       this.socket.on('notifications:read', (notification: Notification) => {
         if (!current()) return;
         this.latestReadNotification.set(notification);
-        this.unreadCount.update((count) => Math.max(0, count - 1));
+        this.refreshUnreadCount();
       });
       this.socket.on(
         'notifications:read-all',
         (payload: { readAt: string; updatedCount: number }) => {
           if (!current()) return;
           this.latestReadAll.set(payload);
-          this.unreadCount.set(0);
+          this.refreshUnreadCount();
         },
       );
     } catch {

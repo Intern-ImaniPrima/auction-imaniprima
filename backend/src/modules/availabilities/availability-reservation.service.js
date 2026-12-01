@@ -172,13 +172,8 @@ async function reserveReverseOfferRange(
       where: { assetId: asset.id, status: 'AVAILABLE', startAt: { lt: endAt }, endAt: { gt: startAt } }
     });
     for (const slot of calendar) assertOperatingRange(slot.operatingHours, startAt, endAt);
-    const rules = new Set(calendar.map((slot) => JSON.stringify(slot.operatingHours || null)));
-    const rates = new Set(calendar.map((slot) => String(slot.priceAmount)));
-    if (rules.size > 1 || rates.size > 1 || calendar.some((slot) => slot.currency !== currency)) {
-      throw new HttpError(
-        409,
-        'Seller perlu menyamakan tarif dan jam operasional pada rentang penawaran ini.'
-      );
+    if (calendar.some((slot) => slot.currency !== currency)) {
+      throw new HttpError(409, 'Seller perlu menyamakan mata uang kalender pada rentang penawaran ini.');
     }
     try {
       return await reservePooledRange(
@@ -229,13 +224,9 @@ async function reserveReverseOfferRange(
       assertOperatingRange(slot.operatingHours, startAt, endAt);
     }
     const rules = overlaps.filter((slot) => slot.operatingHours).map((slot) => slot.operatingHours);
-    if (new Set(rules.map((rule) => JSON.stringify(rule))).size > 1) {
-      throw new HttpError(409, 'Seller perlu menyamakan aturan jam operasional untuk rentang penawaran ini.');
-    }
     const defaultRate = asset.defaultPriceAmount ?? asset.metadata?.rentalPricing?.unitPriceAmount ?? null;
-    const rates = new Set(overlaps.map((slot) => String(slot.priceAmount ?? defaultRate)));
-    if (rates.size > 1 || overlaps.some((slot) => slot.currency && slot.currency !== currency)) {
-      throw new HttpError(409, 'Seller perlu menyamakan tarif kalender pada rentang penawaran ini.');
+    if (overlaps.some((slot) => slot.currency && slot.currency !== currency)) {
+      throw new HttpError(409, 'Seller perlu menyamakan mata uang kalender pada rentang penawaran ini.');
     }
     const supplySnapshot = captureSupply(overlaps, startAt, endAt);
     for (const slot of overlaps) {

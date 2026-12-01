@@ -1,6 +1,5 @@
 const path = require('path');
 
-const env = require('../../config/env');
 const prisma = require('../../config/prisma');
 const { VERIFICATION_DECISIONS, VERIFICATION_REQUEST_STATUSES } = require('../../constants/verifications');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
@@ -14,8 +13,8 @@ const { isAdmin } = require('../../utils/authorization');
 const notificationService = require('../notifications/notification.service');
 const { serializeVerificationRequest, verificationRequestInclude } = require('./verification.serializer');
 
-async function assertCanSubmit(userId) {
-  const user = await prisma.user.findUnique({
+async function assertCanSubmit(userId, client = prisma) {
+  const user = await client.user.findUnique({
     where: {
       id: userId
     }
@@ -26,10 +25,10 @@ async function assertCanSubmit(userId) {
   }
 
   if (user.verificationStatus === 'VERIFIED') {
-    throw new HttpError(409, 'User is already verified');
+    throw new HttpError(409, 'Akun sudah terverifikasi.', { code: 'VERIFICATION_ALREADY_VERIFIED' });
   }
 
-  const pendingRequest = await prisma.verificationRequest.findFirst({
+  const pendingRequest = await client.verificationRequest.findFirst({
     where: {
       userId,
       status: VERIFICATION_REQUEST_STATUSES.PENDING
@@ -37,23 +36,27 @@ async function assertCanSubmit(userId) {
   });
 
   if (pendingRequest) {
-    throw new HttpError(409, 'A pending verification request already exists');
+    throw new HttpError(409, 'Pengajuan verifikasi masih menunggu peninjauan Admin.', {
+      code: 'VERIFICATION_PENDING'
+    });
   }
 
   return user;
 }
 
 async function createSubmittedRequest(userId, payload) {
-  const [, verificationRequest] = await prisma.$transaction([
-    prisma.user.update({
+  const verificationRequest = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = CAST(${userId} AS uuid) FOR UPDATE`;
+    await assertCanSubmit(userId, tx);
+    await tx.user.update({
       where: {
         id: userId
       },
       data: {
         verificationStatus: 'PENDING'
       }
-    }),
-    prisma.verificationRequest.create({
+    });
+    return tx.verificationRequest.create({
       data: {
         userId,
         documentType: payload.documentType,
@@ -66,18 +69,37 @@ async function createSubmittedRequest(userId, payload) {
         submittedNote: payload.submittedNote || null
       },
       include: verificationRequestInclude
-    })
-  ]);
+    });
+  });
 
-  return serializeVerificationRequest(verificationRequest);
+  return serializeVerificationRequest(verificationRequest, { userId, roles: [] });
 }
 
-async function submit(userId, payload) {
-  if (env.nodeEnv === 'production') {
-    throw new HttpError(410, 'Verification by document URL is disabled. Upload the document instead');
+async function submit() {
+  throw new HttpError(
+    410,
+    'Pengajuan melalui tautan dokumen tidak tersedia. Unggah dokumen verifikasi Anda.'
+  );
+}
+
+function assertUploadedDocument(request) {
+  const extensions = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png' };
+  const extension = extensions[request.documentMimeType];
+  const valid =
+    extension &&
+    typeof request.documentOriginalName === 'string' &&
+    request.documentOriginalName.trim() &&
+    Number.isSafeInteger(request.documentSizeBytes) &&
+    request.documentSizeBytes > 0 &&
+    new RegExp(`^storage://verifications/[a-zA-Z0-9_-]+\\.${extension}$`).test(request.documentUrl);
+  // URL-only submissions never received these server-written upload fields.
+  if (!valid) {
+    throw new HttpError(
+      409,
+      'Dokumen lama belum memiliki bukti unggahan yang valid. Tolak pengajuan lama bila masih menunggu, lalu unggah ulang dokumen.',
+      { code: 'VERIFICATION_REUPLOAD_REQUIRED' }
+    );
   }
-  await assertCanSubmit(userId);
-  return createSubmittedRequest(userId, payload);
 }
 
 async function submitWithUpload(userId, payload, file) {
@@ -92,7 +114,8 @@ async function submitWithUpload(userId, payload, file) {
       documentOriginalName: storedDocument.originalName,
       documentMimeType: storedDocument.mimetype,
       documentSizeBytes: storedDocument.size,
-      submittedNote: payload.submittedNote || `Uploaded document: ${storedDocument.originalName}`
+      // The file name is stored separately; an empty note stays empty instead of an English filler.
+      submittedNote: payload.submittedNote || null
     });
   } catch (error) {
     await deleteStoredFile(storedDocument.storageUrl);
@@ -111,7 +134,7 @@ async function getMine(userId) {
     include: verificationRequestInclude
   });
 
-  return verificationRequests.map(serializeVerificationRequest);
+  return verificationRequests.map((item) => serializeVerificationRequest(item, { userId, roles: [] }));
 }
 
 async function list(query) {
@@ -122,6 +145,16 @@ async function list(query) {
         status: query.status
       }
     : {};
+
+  if (query.q) {
+    const contains = { contains: query.q, mode: 'insensitive' };
+    where.OR = [
+      { companyName: contains },
+      { documentNumber: contains },
+      { documentOriginalName: contains },
+      { user: { is: { OR: [{ name: contains }, { email: contains }] } } }
+    ];
+  }
 
   const [total, verificationRequests] = await prisma.$transaction([
     prisma.verificationRequest.count({
@@ -139,7 +172,7 @@ async function list(query) {
   ]);
 
   return {
-    items: verificationRequests.map(serializeVerificationRequest),
+    items: verificationRequests.map((item) => serializeVerificationRequest(item, { roles: ['ADMIN'] })),
     meta: {
       page,
       limit,
@@ -172,16 +205,25 @@ async function review(id, reviewerId, payload) {
   const userVerificationStatus =
     payload.decision === VERIFICATION_DECISIONS.APPROVE ? 'VERIFIED' : 'REJECTED';
 
-  const [, verificationRequest] = await prisma.$transaction([
-    prisma.user.update({
+  const verificationRequest = await prisma.$transaction(async (tx) => {
+    // Submissions and reviews serialize on the same account before changing its verification.
+    await tx.$queryRaw`SELECT id FROM users WHERE id = CAST(${existingRequest.userId} AS uuid) FOR UPDATE`;
+    const current = await tx.verificationRequest.findUnique({ where: { id } });
+    if (!current || current.status !== VERIFICATION_REQUEST_STATUSES.PENDING) {
+      throw new HttpError(409, 'Pengajuan verifikasi ini sudah ditinjau.', {
+        code: 'VERIFICATION_ALREADY_REVIEWED'
+      });
+    }
+    if (payload.decision === VERIFICATION_DECISIONS.APPROVE) assertUploadedDocument(current);
+    await tx.user.update({
       where: {
         id: existingRequest.userId
       },
       data: {
         verificationStatus: userVerificationStatus
       }
-    }),
-    prisma.verificationRequest.update({
+    });
+    const reviewed = await tx.verificationRequest.update({
       where: {
         id
       },
@@ -192,28 +234,29 @@ async function review(id, reviewerId, payload) {
         reviewedAt: new Date()
       },
       include: verificationRequestInclude
-    })
-  ]);
+    });
 
-  await notificationService.createForUser(prisma, {
-    userId: verificationRequest.userId,
-    type:
-      requestStatus === VERIFICATION_REQUEST_STATUSES.APPROVED
-        ? NOTIFICATION_TYPES.VERIFICATION_APPROVED
-        : NOTIFICATION_TYPES.VERIFICATION_REJECTED,
-    title:
-      requestStatus === VERIFICATION_REQUEST_STATUSES.APPROVED
-        ? 'Verification approved'
-        : 'Verification rejected',
-    message:
-      requestStatus === VERIFICATION_REQUEST_STATUSES.APPROVED
-        ? 'Dokumen verifikasi disetujui. Akun sudah berstatus verified.'
-        : 'Dokumen verifikasi ditolak. Periksa catatan review dan ajukan ulang bila diperlukan.',
-    referenceType: 'VERIFICATION_REQUEST',
-    referenceId: verificationRequest.id
+    await notificationService.createForUser(tx, {
+      userId: reviewed.userId,
+      type:
+        requestStatus === VERIFICATION_REQUEST_STATUSES.APPROVED
+          ? NOTIFICATION_TYPES.VERIFICATION_APPROVED
+          : NOTIFICATION_TYPES.VERIFICATION_REJECTED,
+      title:
+        requestStatus === VERIFICATION_REQUEST_STATUSES.APPROVED
+          ? 'Verification approved'
+          : 'Verification rejected',
+      message:
+        requestStatus === VERIFICATION_REQUEST_STATUSES.APPROVED
+          ? 'Dokumen verifikasi disetujui. Akun sudah berstatus verified.'
+          : 'Dokumen verifikasi ditolak. Periksa catatan review dan ajukan ulang bila diperlukan.',
+      referenceType: 'VERIFICATION_REQUEST',
+      referenceId: reviewed.id
+    });
+    return reviewed;
   });
 
-  return serializeVerificationRequest(verificationRequest);
+  return serializeVerificationRequest(verificationRequest, { userId: reviewerId, roles: ['ADMIN'] });
 }
 
 async function getDocument(id, auth) {
@@ -231,6 +274,7 @@ async function getDocument(id, auth) {
     throw new HttpError(403, 'Verification document access is not allowed');
   }
 
+  assertUploadedDocument(verificationRequest);
   const extension = path.extname(verificationRequest.documentUrl);
   const downloadName = `${verificationRequest.documentType.toLowerCase()}-${verificationRequest.id}${extension}`;
 

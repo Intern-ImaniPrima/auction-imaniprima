@@ -8,7 +8,6 @@ import { Notification, User } from '../../core/models';
 import { NotificationApiService } from '../../core/notification-api.service';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { NotificationsPage } from './notifications-page';
 
 const BUYER: User = {
@@ -78,7 +77,6 @@ async function render(
       { provide: NotificationApiService, useValue: notificationApi },
       { provide: NotificationRealtimeService, useValue: realtime },
       { provide: SessionService, useValue: session },
-      { provide: WorkspaceStoreService, useValue: {} },
     ],
   }).compileComponents();
 

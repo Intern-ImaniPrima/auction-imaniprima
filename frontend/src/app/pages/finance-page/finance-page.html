@@ -1,5 +1,5 @@
 <div class="finance-page" [class.load-failed]="loadFailed()">
-  <header class="finance-header">
+  <header class="finance-header page-heading-surface">
     <div>
       <h1>Wallet dan pembayaran</h1>
     </div>
@@ -8,7 +8,7 @@
   @if (notice()) {
     <div class="finance-alert success" role="status">{{ notice() }}</div>
   }
-  @if (error() && !loadFailed()) {
+  @if (error() && !loadFailed() && !selectedPayable()) {
     <div class="finance-alert error" role="alert">{{ error() }}</div>
   }
   @if (loadFailed()) {
@@ -31,10 +31,7 @@
 
       <div class="balance-copy">
         <span>Saldo tersedia</span>
-        <strong>
-          <small>{{ currencyLabel(wallet()?.currency) }}</small>
-          {{ wallet()?.balance || 0 | number: '1.0-2' }}
-        </strong>
+        <strong>{{ wallet()?.balance || 0 | money: wallet()?.currency }}</strong>
       </div>
 
       <footer>
@@ -54,52 +51,30 @@
     <section class="top-up-panel" aria-labelledby="top-up-title">
       <header>
         <div>
-          <h2 id="top-up-title">Isi saldo</h2>
-          <p>Tambahkan saldo sebelum membayar pesanan.</p>
+          <h2 id="top-up-title">{{ isMarkAsPaidMode() ? 'Mode Pembayaran' : 'Isi saldo' }}</h2>
+          <p>
+            {{
+              isMarkAsPaidMode()
+                ? 'Marketplace menggunakan konfirmasi pembayaran oleh Admin (mode MARK_AS_PAID).'
+                : 'Tambahkan saldo sebelum membayar pesanan.'
+            }}
+          </p>
         </div>
-        <svg iconCoins size="21"></svg>
       </header>
 
-      <form [formGroup]="topUpForm" (ngSubmit)="topUp()">
-        <div class="quick-amounts" aria-label="Pilihan nominal cepat">
-          @for (amount of [500000, 1000000, 2000000]; track amount) {
-            <button type="button" (click)="chooseTopUpAmount(amount)">
-              {{ amount | money }}
-            </button>
-          }
-        </div>
-
-        <div class="amount-fields">
-          <label class="amount-field">
-            <span>Nominal isi saldo</span>
-            <div>
-              <span>{{ currencyLabel(topUpForm.controls.currency.value) }}</span>
-              <input
-                id="top-up-amount"
-                type="number"
-                min="1"
-                formControlName="amount"
-                aria-label="Nominal isi saldo"
-              />
-            </div>
-          </label>
-
-          <label class="currency-field">
-            <span>Mata uang</span>
-            <input id="top-up-currency" type="text" maxlength="3" formControlName="currency" />
-          </label>
-        </div>
-
-        <label class="description-field">
-          <span>Keterangan</span>
-          <input id="top-up-description" type="text" formControlName="description" />
-        </label>
-
-        <button type="submit" class="top-up-button" [disabled]="topUpForm.invalid || actionBusy()">
-          <svg iconCoins size="17"></svg>
-          Tambah saldo
-        </button>
-      </form>
+      @if (!isMarkAsPaidMode()) {
+        <app-top-up-form
+          inputId="top-up-amount"
+          [balance]="wallet()?.balance || 0"
+          [currency]="wallet()?.currency || 'IDR'"
+          [amountDue]="topUpAmountDue()"
+          [showDescription]="true"
+          [defaultDescription]="topUpDescription()"
+          [busy]="actionBusy()"
+          submitLabel="Tambah saldo"
+          (submitted)="topUp($event)"
+        />
+      }
     </section>
   </section>
 
@@ -133,7 +108,7 @@
             <div class="bill-amount">
               <span>Total pembayaran</span>
               <strong>
-                {{ order.amount | money: order.currency }}
+                {{ auctionAmountDue(order) | money: order.currency }}
               </strong>
             </div>
             <button
@@ -142,7 +117,7 @@
               [disabled]="actionBusy()"
               (click)="openAuctionReview(order)"
             >
-              Tinjau
+              {{ order.orderGroupId ? 'Bayar bersama' : 'Tinjau' }}
               <svg iconEye size="17"></svg>
             </button>
           </article>
@@ -170,7 +145,7 @@
             <div class="bill-amount">
               <span>Total pembayaran</span>
               <strong>
-                {{ rental.priceAmount | money: rental.currency }}
+                {{ rentalAmountDue(rental) | money: rental.currency }}
               </strong>
             </div>
             <button
@@ -249,7 +224,7 @@
                   </span>
                 </td>
                 <td data-label="Tanggal">
-                  {{ payment.paidAt || payment.createdAt | date: 'dd MMM yyyy, HH:mm' }}
+                  {{ payment.paidAt || payment.createdAt | date: 'd MMM y, HH.mm' }}
                 </td>
                 <td data-label="Nominal" class="align-right">
                   <strong>
@@ -285,7 +260,7 @@
                   <span>{{ transactionDescriptionLabel(transaction.description) }}</span>
                 </td>
                 <td data-label="Tanggal">
-                  {{ transaction.createdAt | date: 'dd MMM yyyy, HH:mm' }}
+                  {{ transaction.createdAt | date: 'd MMM y, HH.mm' }}
                 </td>
                 <td data-label="Saldo akhir">
                   {{ transaction.balanceAfter | money: transaction.currency }}
@@ -313,9 +288,20 @@
     }
   </section>
 
+  <app-page-navigation
+    label="Halaman riwayat keuangan"
+    [page]="historyView() === 'PAYMENTS' ? paymentPage() : transactionPage()"
+    [pages]="historyView() === 'PAYMENTS' ? paymentPages() : transactionPages()"
+    [busy]="historyBusy()"
+    (changed)="changeHistoryPage($event)"
+  />
+
   @if (selectedPayable(); as payable) {
     <div class="modal-backdrop" (click)="closeReview()">
-      <section
+      <dialog
+        appModal
+        (modalDismiss)="closeReview()"
+        [modalBusy]="actionBusy()"
         class="payment-drawer"
         role="dialog"
         aria-modal="true"
@@ -330,10 +316,20 @@
               <span class="ref-code">#{{ shortReference(payable.targetId) }}</span>
             </p>
           </div>
-          <button type="button" class="icon-button" title="Tutup" (click)="closeReview()">
+          <button
+            type="button"
+            class="icon-button"
+            title="Tutup"
+            [disabled]="actionBusy()"
+            (click)="closeReview()"
+          >
             <svg iconClose size="18"></svg>
           </button>
         </header>
+
+        @if (error(); as message) {
+          <app-feedback tone="error" [message]="message" [focusMessage]="true" />
+        }
 
         <div class="drawer-amount">
           <span>Total yang dibayar</span>
@@ -345,7 +341,7 @@
 
         <dl class="review-list">
           <div>
-            <dt>Listing</dt>
+            <dt>Produk</dt>
             <dd>{{ payable.assetName }}</dd>
           </div>
           <div>
@@ -362,47 +358,67 @@
           </div>
         </dl>
 
-        <section class="balance-preview" [class.insufficient]="selectedShortfall() > 0">
-          <div>
-            <span>Saldo wallet</span>
-            <strong>
-              {{ currencyLabel(wallet()?.currency || payable.currency) }}
-              {{ wallet()?.balance || 0 | number: '1.0-2' }}
-            </strong>
-          </div>
-          <div>
-            <span>Saldo setelah bayar</span>
-            <strong>
-              {{ selectedBalanceAfter() || 0 | money: payable.currency }}
-            </strong>
-          </div>
-        </section>
-
-        @if (selectedShortfall() > 0) {
-          <div class="shortfall-callout">
+        @if (isMarkAsPaidMode()) {
+          <div class="shortfall-callout" role="status">
             <div>
-              <strong>Saldo belum cukup</strong>
+              <strong>Menunggu konfirmasi Admin</strong>
               <span>
-                Tambahkan {{ selectedShortfall() | money: payable.currency }} untuk melanjutkan.
+                Pembayaran tagihan ini dikonfirmasi oleh Admin (mode MARK_AS_PAID); saldo wallet
+                tidak digunakan.
               </span>
             </div>
-            <button type="button" (click)="prepareShortfallTopUp()">Siapkan isi saldo</button>
           </div>
+        } @else {
+          <section class="balance-preview" [class.insufficient]="selectedShortfall() > 0">
+            <div>
+              <span>Saldo wallet</span>
+              <strong>{{
+                wallet()?.balance || 0 | money: wallet()?.currency || payable.currency
+              }}</strong>
+            </div>
+            <div>
+              <span>Saldo setelah bayar</span>
+              <strong>
+                {{ selectedBalanceAfter() || 0 | money: payable.currency }}
+              </strong>
+            </div>
+          </section>
+
+          @if (selectedShortfall() > 0) {
+            <div class="shortfall-callout">
+              <div>
+                <strong>Saldo belum cukup</strong>
+                <span>
+                  Tambahkan {{ selectedShortfall() | money: payable.currency }} untuk melanjutkan.
+                </span>
+              </div>
+              <button type="button" (click)="prepareShortfallTopUp()">Siapkan isi saldo</button>
+            </div>
+          }
         }
 
         <footer class="drawer-actions">
-          <button type="button" class="cancel-button" (click)="closeReview()">Batal</button>
           <button
             type="button"
-            class="pay-button"
-            [disabled]="actionBusy() || !canPaySelected()"
-            (click)="paySelected()"
+            class="cancel-button"
+            [disabled]="actionBusy()"
+            (click)="closeReview()"
           >
-            <svg iconBankCard size="17"></svg>
-            Bayar sekarang
+            Batal
           </button>
+          @if (!isMarkAsPaidMode()) {
+            <button
+              type="button"
+              class="pay-button"
+              [disabled]="actionBusy() || !canPaySelected()"
+              (click)="paySelected()"
+            >
+              <svg iconBankCard size="17"></svg>
+              Bayar sekarang
+            </button>
+          }
         </footer>
-      </section>
+      </dialog>
     </div>
   }
 </div>

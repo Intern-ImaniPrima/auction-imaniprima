@@ -35,22 +35,13 @@
       </div>
 
       <footer class="brand-footer">
-        <div
-          class="backend-state"
-          [class.offline]="api.apiStatus() === 'offline'"
-          aria-live="polite"
-        >
-          <svg iconServer size="16"></svg>
-          <span>
-            @if (api.apiStatus() === 'online') {
-              Sistem siap digunakan
-            } @else if (api.apiStatus() === 'offline') {
-              Sistem tidak dapat dijangkau
-            } @else {
-              Memeriksa koneksi sistem
-            }
-          </span>
-        </div>
+        <!-- Only a real problem is announced; "system ready" was noise. -->
+        @if (api.apiStatus() === 'offline') {
+          <div class="backend-state offline" role="alert">
+            <svg iconServer size="16"></svg>
+            <span>Sistem tidak dapat dijangkau. Periksa koneksi lalu coba lagi.</span>
+          </div>
+        }
         <span>PT Imani Prima</span>
       </footer>
     </div>
@@ -235,8 +226,7 @@
                   registerForm.controls.password.touched && registerForm.controls.password.invalid
                 "
                 [attr.aria-describedby]="
-                  registerForm.controls.password.touched &&
-                  registerForm.controls.password.hasError('passwordBytes')
+                  registerForm.controls.password.touched && registerForm.controls.password.invalid
                     ? 'register-password-requirements register-password-error'
                     : 'register-password-requirements'
                 "
@@ -263,13 +253,8 @@
               id="register-password-requirements"
               [password]="registerForm.controls.password.value"
             ></app-password-requirements>
-            @if (
-              registerForm.controls.password.touched &&
-              registerForm.controls.password.hasError('passwordBytes')
-            ) {
-              <small id="register-password-error"
-                >Password tidak dapat digunakan. Gunakan password lain.</small
-              >
+            @if (registerForm.controls.password.touched && registerForm.controls.password.invalid) {
+              <small id="register-password-error" role="alert">{{ registerPasswordError() }}</small>
             }
           </div>
 
@@ -303,7 +288,7 @@
       <div class="security-link">
         <svg iconShieldCheck size="17"></svg>
         <span>Sudah menerima tautan keamanan?</span>
-        <a routerLink="/auth/verify-email">Verifikasi email</a>
+        <a routerLink="/auth/verify-email" [queryParams]="verificationQuery()">Verifikasi email</a>
       </div>
 
       <p class="auth-owner">PT Imani Prima | Marketplace Layanan</p>

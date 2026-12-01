@@ -73,6 +73,17 @@ describe('Availability routes', () => {
     mockAuthState.verificationStatus = 'VERIFIED';
   });
 
+  it.each(['RESERVED', 'CANCELLED'])(
+    'rejects manual PATCH status %s at the HTTP boundary',
+    async (status) => {
+      const response = await request(app)
+        .patch(`/api/v1/assets/${assetId}/availabilities/${availabilityId}`)
+        .send({ status });
+      expect(response.status).toBe(400);
+      expect(availabilityService.update).not.toHaveBeenCalled();
+    }
+  );
+
   it('creates availability for vendor users', async () => {
     availabilityService.create.mockResolvedValue(createAvailability());
 
@@ -108,7 +119,7 @@ describe('Availability routes', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(availabilityService.create).not.toHaveBeenCalled();
   });
 

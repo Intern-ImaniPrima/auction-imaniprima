@@ -44,7 +44,7 @@ const message: ChatMessage = {
   readAt: null,
 };
 
-async function setup() {
+async function setup(query: Record<string, string> = {}) {
   const params = new BehaviorSubject(convertToParamMap({ id: 'room' }));
   const api = {
     list: jest
@@ -66,7 +66,7 @@ async function setup() {
       provideRouter([]),
       {
         provide: ActivatedRoute,
-        useValue: { paramMap: params, queryParamMap: of(convertToParamMap({})) },
+        useValue: { paramMap: params, queryParamMap: of(convertToParamMap(query)) },
       },
       { provide: ChatApiService, useValue: api },
       {
@@ -90,6 +90,29 @@ async function setup() {
 }
 
 describe('Private chat UI', () => {
+  it('requests unread filtering on the server and clears a recovered list error', async () => {
+    const { page, api } = await setup();
+    api.list.mockReturnValueOnce(throwError(() => new Error('offline')));
+    page.setInboxFilter('UNREAD');
+    expect(api.list).toHaveBeenLastCalledWith(1, '', true);
+    expect(page.error()).toBeTruthy();
+    page.loadList();
+    expect(page.error()).toBe('');
+  });
+
+  it('does not erase a newer draft when the previous send is acknowledged', async () => {
+    const { page, api } = await setup();
+    const response = new Subject<ChatMessage>();
+    api.send.mockReturnValue(response);
+    page.draft.set('Pesan pertama');
+    page.send(new Event('submit'));
+    page.useQuickReply('Balasan singkat');
+    expect(page.draft()).toBe('Pesan pertama');
+    page.draft.set('Pesan berikutnya');
+    response.next({ ...message, body: 'Pesan pertama' });
+    response.complete();
+    expect(page.draft()).toBe('Pesan berikutnya');
+  });
   afterEach(() => {
     TestBed.resetTestingModule();
   });
@@ -108,6 +131,49 @@ describe('Private chat UI', () => {
     );
     expect(page.draft()).toBe('');
     expect(page.messages()).toHaveLength(1);
+  });
+  it('sends a message about an order opened from the order page and links back to it', async () => {
+    const orderId = '7f3c1a2e-0b4d-4c55-9e21-3a6f0c9d8b11';
+    const { page, api, fixture } = await setup({
+      order: `RENTAL_ORDER:${orderId}`,
+      listing: 'ignored-listing',
+    });
+    expect(page.orderRef()).toEqual({ type: 'RENTAL_ORDER', id: orderId });
+    expect(page.listingId()).toBeNull();
+    api.send.mockReturnValue(
+      of({ ...message, orderType: 'RENTAL_ORDER', orderId, orderLabel: 'Truk CDD Box' }),
+    );
+    page.draft.set('Soal pesanan ini');
+    page.send(new Event('submit'));
+    const payload = api.send.mock.calls[0][1];
+    expect(payload.order).toEqual({ type: 'RENTAL_ORDER', id: orderId });
+    expect(payload.listingId).toBeUndefined();
+    expect(page.orderRef()).toBeNull();
+    fixture.detectChanges();
+    const card = fixture.nativeElement.querySelector('a.order-card') as HTMLAnchorElement;
+    expect(card.textContent).toContain('Truk CDD Box');
+    expect(card.getAttribute('href')).toBe(`/orders/rentals/${orderId}`);
+  });
+  it('ignores a malformed order reference', async () => {
+    const { page } = await setup({ order: 'WALLET:abc' });
+    expect(page.orderRef()).toBeNull();
+  });
+  it('ignores a 36-character string that is not a UUID', async () => {
+    const { page } = await setup({ order: `RENTAL_ORDER:${'-'.repeat(36)}` });
+    expect(page.orderRef()).toBeNull();
+  });
+  it('creates a new send identity when the order type changes after a failed send', async () => {
+    const id = '7f3c1a2e-0b4d-4c55-9e21-3a6f0c9d8b11';
+    const { page, api } = await setup({ order: `RENTAL_ORDER:${id}` });
+    api.send.mockReturnValue(throwError(() => ({ status: 0 })));
+    page.draft.set('Soal pesanan ini');
+    page.send(new Event('submit'));
+    page.orderRef.set({ type: 'AUCTION_ORDER', id });
+    page.send(new Event('submit'));
+    expect(api.send.mock.calls[1][1].clientMessageId).not.toBe(
+      api.send.mock.calls[0][1].clientMessageId,
+    );
+    expect(api.send.mock.calls[1][1].order?.type).toBe('AUCTION_ORDER');
   });
   it('renders message markup as text and never executes HTML', async () => {
     const { fixture, page } = await setup();

@@ -1,7 +1,7 @@
 function assertFixtureDatabase(env = process.env) {
   const database = new URL(env.DATABASE_URL);
   const localIntegration =
-    database.port === '5435' && database.pathname === '/auction_imaniprima_integration';
+    ['5435', '5436'].includes(database.port) && database.pathname === '/auction_imaniprima_integration';
   const isolatedCodex = database.port === '5434' && database.pathname === '/auction_imaniprima_codex';
   const trackingQa =
     database.port === '5435' && database.pathname === '/auction_tracking_workflow_integration';

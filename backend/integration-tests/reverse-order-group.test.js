@@ -283,7 +283,7 @@ describe('PostgreSQL multi-Seller award group lifecycle', () => {
     await wallets.topUp(auth(f.buyer), { amount: 20000000, currency: 'IDR' }, randomUUID());
     const results = await Promise.allSettled([pay(orderGroupId), pay(orderGroupId)]);
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
-    expect(results.find((result) => result.status === 'rejected').reason.statusCode).toBe(409);
+    expect(results.find((result) => result.status === 'rejected').reason).toMatchObject({ statusCode: 409 });
     expect(await balance()).toBe(14500000);
     expect(await prisma.payment.count({ where: { order: { orderGroupId } } })).toBe(2);
   });
@@ -316,6 +316,50 @@ describe('PostgreSQL multi-Seller award group lifecycle', () => {
     expect(await prisma.orderGroup.count({ where: { auctionId: f.auction } })).toBe(0);
     expect(await reservedUnits(f.asset)).toBe(0);
     expect((await prisma.auction.findUnique({ where: { id: f.auction } })).status).toBe('OPEN');
+  });
+
+  it('completes the parent group only when every Seller has completed its share', async () => {
+    const { selections } = await quotes();
+    const { orderGroupId } = await confirm(selections);
+    const group = { id: orderGroupId };
+    await wallets.topUp(auth(f.buyer), { amount: 6000000, currency: 'IDR' }, randomUUID());
+    await pay(group.id);
+    const children = await prisma.order.findMany({
+      where: { orderGroupId: group.id },
+      orderBy: { id: 'asc' }
+    });
+    // Advance Date only in this test; paid order snapshots stay immutable in PostgreSQL.
+    jest.useFakeTimers({
+      doNotFake: [
+        'nextTick',
+        'queueMicrotask',
+        'setImmediate',
+        'clearImmediate',
+        'setTimeout',
+        'clearTimeout',
+        'setInterval',
+        'clearInterval',
+        'performance',
+        'hrtime'
+      ]
+    });
+    jest.setSystemTime(new Date('2100-01-01T00:00:00Z'));
+    try {
+      const note = { completionNote: 'Layanan fixture telah dipenuhi sesuai pesanan.' };
+      await orders.complete(children[0].id, auth(children[0].vendorId, 'VENDOR'), note);
+      expect((await prisma.orderGroup.findUniqueOrThrow({ where: { id: group.id } })).status).toBe(
+        'CONFIRMED'
+      );
+      await orders.complete(children[1].id, auth(children[1].vendorId, 'VENDOR'), note);
+      expect((await prisma.orderGroup.findUniqueOrThrow({ where: { id: group.id } })).status).toBe(
+        'COMPLETED'
+      );
+      await expect(
+        orders.complete(children[1].id, auth(children[1].vendorId, 'VENDOR'), note)
+      ).rejects.toMatchObject({ statusCode: 409 });
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('applies KYC to the group total even when every Seller share is below the threshold', async () => {
@@ -416,8 +460,11 @@ describe('PostgreSQL multi-Seller award group lifecycle', () => {
     expect(sellerView.body.data.orderGroup).toEqual({
       id: groupId,
       status: 'PENDING_PAYMENT',
-      paymentExpiresAt: expect.any(String)
+      paymentExpiresAt: expect.any(String),
+      orders: [sellerView.body.data.order]
     });
+    expect(sellerView.body.data.orderGroup.totalAmount).toBeUndefined();
+    expect(JSON.stringify(sellerView.body.data.orderGroup)).not.toContain(f.seller2);
     expect(JSON.stringify(sellerView.body)).not.toContain('1500000');
 
     await wallets.topUp(auth(f.buyer), { amount: 6000000, currency: 'IDR' }, randomUUID());

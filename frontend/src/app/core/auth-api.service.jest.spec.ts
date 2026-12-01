@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
 
 import { ApiClientService } from './api-client.service';
 import { AuthApiService } from './auth-api.service';
@@ -17,7 +18,12 @@ describe('AuthApiService', () => {
   });
 
   it('requests an email verification delivery', () => {
-    service.requestEmailVerification('buyer@imaniprima.local');
+    api.post.mockReturnValue(of({ sent: true }));
+    service.requestEmailVerification('buyer@imaniprima.local').subscribe();
+    expect(service.verificationDelivery()).toEqual({
+      email: 'buyer@imaniprima.local',
+      delivery: { sent: true },
+    });
 
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(api.post).toHaveBeenCalledWith('/auth/email-verification/request', {

@@ -118,7 +118,7 @@ function serializeServiceRequestSummary(serviceRequest) {
   };
 }
 
-function serializeOrder(order) {
+function serializeOrder(order, auth = null) {
   return {
     trackingMode: orderTrackingMode(order),
     id: order.id,
@@ -160,9 +160,11 @@ function serializeOrder(order) {
     availability: serializeAvailabilitySummary(order.availability),
     serviceRequest: serializeServiceRequestSummary(order.serviceRequest),
     fulfillmentEvidence: order.fulfillmentEvidence
-      ? order.fulfillmentEvidence.map(serializeFulfillmentEvidence)
+      ? order.fulfillmentEvidence.map((item) => serializeFulfillmentEvidence(item, auth))
       : undefined,
-    timeline: order.timeline ? order.timeline.map(serializeOrderTimelineEvent) : undefined
+    timeline: order.timeline
+      ? order.timeline.map((item) => serializeOrderTimelineEvent(item, auth))
+      : undefined
   };
 }
 

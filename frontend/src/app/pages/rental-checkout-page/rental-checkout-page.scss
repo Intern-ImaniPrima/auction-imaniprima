@@ -128,8 +128,8 @@ h2 {
 .usage-details,
 .wallet-payment,
 .payment-summary,
-.receipt-card,
-.next-steps-card {
+.booking-panel,
+.listing-panel {
   min-width: 0;
   border: 1px solid var(--ui-border);
   border-radius: var(--radius-lg);
@@ -148,7 +148,7 @@ h2 {
 }
 
 .listing-mark,
-.receipt-image {
+.listing-photo {
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -163,7 +163,7 @@ h2 {
 }
 
 .listing-mark img,
-.receipt-image img {
+.listing-photo img {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -229,12 +229,9 @@ h2 {
 }
 
 .usage-details dt,
-.receipt-rows dt,
 .payment-summary dt,
-.balance-preview dt,
 .payment-confirmation-summary dt,
-.modal-success dt,
-.confirmation-facts dt {
+.modal-success dt {
   color: var(--ui-text-secondary);
   font-size: var(--text-sm);
 }
@@ -330,8 +327,6 @@ h2 {
 }
 
 .payment-summary dl > div,
-.receipt-rows > div,
-.balance-preview > div,
 .payment-confirmation-summary > div,
 .modal-success dl > div,
 .summary-total {
@@ -342,8 +337,6 @@ h2 {
 }
 
 .payment-summary dd,
-.receipt-rows dd,
-.balance-preview dd,
 .payment-confirmation-summary dd,
 .modal-success dd {
   font-size: var(--text-sm);
@@ -421,7 +414,7 @@ h2 {
 
 .modal-overlay {
   position: fixed;
-  z-index: 100;
+  z-index: var(--z-overlay);
   inset: 0;
   display: grid;
   place-items: center;
@@ -461,8 +454,8 @@ h2 {
 }
 
 .modal-header span,
-.payment-modal > span,
-.modal-success > span {
+.payment-modal > span:not([class$='-icon']),
+.modal-success > span:not(.modal-success-icon) {
   display: block;
   margin-top: var(--space-1);
   color: var(--ui-text-secondary);
@@ -483,97 +476,6 @@ h2 {
   cursor: pointer;
 }
 
-.top-up-form {
-  display: grid;
-  gap: var(--space-4);
-  margin-top: var(--space-5);
-}
-
-.amount-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.amount-heading h3 {
-  font-size: var(--text-md);
-}
-
-.amount-heading span {
-  color: var(--ui-text-secondary);
-  font-size: var(--text-sm);
-}
-
-.quick-amounts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-
-.quick-amounts button {
-  min-height: 44px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius-sm);
-  padding: 0 var(--space-2);
-  background: var(--ui-surface);
-  color: var(--ui-ink);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-}
-
-.quick-amounts button.active {
-  border-color: var(--ui-brand);
-  background: var(--color-brand-soft);
-  box-shadow: inset 0 0 0 1px var(--ui-brand);
-}
-
-.quick-amounts small {
-  display: block;
-  color: var(--ui-text-secondary);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-regular);
-}
-
-.modal-amount {
-  display: grid;
-  gap: var(--space-2);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-}
-
-.amount-input {
-  height: 48px;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-2);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  padding: 0 var(--space-4);
-}
-
-.amount-input:focus-within {
-  border-color: var(--ui-brand);
-  box-shadow: var(--focus-ring);
-}
-
-.amount-input b {
-  color: var(--ui-text-secondary);
-}
-
-.amount-input input {
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--ui-ink);
-  font-size: var(--text-base);
-  font-weight: var(--weight-semibold);
-}
-
-.balance-preview,
 .payment-confirmation-summary,
 .modal-success dl {
   display: grid;
@@ -581,15 +483,6 @@ h2 {
   border-radius: var(--radius-md);
   padding: var(--space-4);
   background: var(--color-surface-muted);
-}
-
-.balance-preview dd.positive {
-  color: var(--color-success-text);
-}
-
-.preview-total {
-  border-top: 1px solid var(--ui-border);
-  padding-top: var(--space-2);
 }
 
 .payment-confirmation-summary {
@@ -650,8 +543,7 @@ h2 {
 .modal-success-icon,
 .processing-mark,
 .payment-error-mark,
-.unavailable-icon,
-.success-icon {
+.unavailable-icon {
   width: 56px;
   height: 56px;
   display: grid;
@@ -776,206 +668,262 @@ h2 {
   color: var(--color-brand-text);
 }
 
-/* Paid confirmation */
+/* Paid confirmation: a statement of what is booked, the booking details, then what happens next */
 
 .payment-success {
   display: grid;
   gap: var(--space-6);
+  max-width: 1040px;
+  margin: 0 auto;
 }
 
-.payment-success > app-rental-flow-steps {
-  justify-self: center;
-}
-
-.confirmation-hero {
+.confirm-head {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-5);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius-lg);
-  padding: var(--space-8);
-  background: var(--ui-surface);
+  gap: var(--space-2);
+  max-width: 680px;
 }
 
-.success-icon {
-  background: var(--color-success-soft);
+.confirm-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   color: var(--color-success-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
 }
 
-.confirmation-copy > p {
-  max-width: 640px;
-  margin-top: var(--space-2);
+.confirm-check {
+  width: 24px;
+  height: 24px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-success-text);
+  color: var(--color-text-inverse);
+}
+
+.confirm-head h1 {
+  font-size: var(--text-3xl);
+  line-height: var(--leading-tight);
+  text-wrap: balance;
+}
+
+.confirm-lead {
   color: var(--ui-text-secondary);
   font-size: var(--text-md);
   line-height: var(--leading-normal);
 }
 
-.confirmation-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--space-10);
-  margin-top: var(--space-5);
+.confirm-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
+  grid-template-areas:
+    'booking product'
+    'booking next';
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: var(--space-5) var(--space-6);
 }
 
-.confirmation-facts dd {
-  margin-top: var(--space-1);
+.booking-panel {
+  grid-area: booking;
+}
+
+.listing-panel {
+  grid-area: product;
+}
+
+.next-panel {
+  grid-area: next;
+  display: grid;
+  gap: var(--space-3);
+  padding: 0 var(--space-4);
+}
+
+.next-panel h2 {
   font-size: var(--text-md);
+}
+
+.booking-panel,
+.listing-panel {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.booking-panel h2 {
+  font-size: var(--text-lg);
+}
+
+.booking-period {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  border-radius: var(--radius-md);
+  padding: var(--space-4) var(--space-5);
+  background: var(--color-surface-muted);
+}
+
+.booking-period > svg {
+  color: var(--ui-text-secondary);
+}
+
+.booking-period > div {
+  display: grid;
+  gap: 2px;
+}
+
+.booking-period span,
+.booking-period small {
+  color: var(--ui-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.booking-period strong {
+  font-size: var(--text-lg);
+}
+
+.booking-rows {
+  display: grid;
+}
+
+.booking-rows > div {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: var(--space-4);
+  border-bottom: 1px solid var(--ui-border);
+  padding: var(--space-3) 0;
+}
+
+.booking-rows dt {
+  color: var(--ui-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.booking-rows dd {
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
 }
 
-.confirmation-facts dd.reference {
-  font-size: var(--text-md);
+.booking-rows .reference {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
 }
 
-.confirmation-details {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: var(--space-6);
-}
-
-.receipt-card > header {
+.booking-total {
   display: flex;
-  align-items: flex-start;
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--space-4);
 }
 
-.receipt-card header p,
-.next-steps-card > p {
-  margin-top: var(--space-1);
+.booking-total span {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.booking-total strong {
+  font-family: var(--font-figure);
+  font-size: var(--text-2xl);
+  font-variant-numeric: tabular-nums;
+}
+
+.booking-note {
+  margin-top: calc(-1 * var(--space-3));
   color: var(--ui-text-secondary);
   font-size: var(--text-sm);
 }
 
-.paid-pill {
-  border-radius: var(--radius-pill);
-  padding: var(--space-1) var(--space-3);
-  background: var(--color-success-soft);
-  color: var(--color-success-text);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
+.booking-panel .link-actions {
+  margin-top: var(--space-2);
 }
 
-.receipt-listing {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-4);
-  margin-top: var(--space-5);
+.listing-panel {
+  padding: var(--space-4);
 }
 
-.receipt-image {
-  width: 96px;
-  height: 72px;
+.listing-photo {
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-md);
 }
 
-.receipt-listing > div:last-child {
-  min-width: 0;
+.listing-copy {
   display: grid;
   gap: 2px;
 }
 
-.receipt-listing strong {
-  overflow-wrap: anywhere;
+.listing-copy strong {
   font-size: var(--text-md);
+  line-height: var(--leading-snug);
 }
 
-.receipt-listing span,
-.receipt-listing small {
+.listing-copy span {
   color: var(--ui-text-secondary);
   font-size: var(--text-sm);
 }
 
-.receipt-rows {
+// The three stages are a real sequence: a line runs through them and the current one is marked.
+.next-steps {
   display: grid;
-  margin-top: var(--space-4);
-}
-
-.receipt-rows > div {
-  border-top: 1px solid var(--ui-border);
-  padding: var(--space-3) 0;
-}
-
-.receipt-rows dd {
-  overflow-wrap: anywhere;
-}
-
-.receipt-total dt,
-.receipt-total dd {
-  color: var(--ui-ink);
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-}
-
-.confirmation-timeline {
-  display: grid;
-  margin: var(--space-5) 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.confirmation-timeline li {
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  gap: var(--space-3);
+.next-steps li {
   position: relative;
-  padding-bottom: var(--space-5);
+  display: grid;
+  gap: 2px;
+  padding: 0 0 var(--space-4) var(--space-6);
 }
 
-.confirmation-timeline li:last-child {
+.next-steps li:last-child {
   padding-bottom: 0;
 }
 
-.confirmation-timeline li:not(:last-child)::after {
+.next-steps li::before {
+  content: '';
+  width: 11px;
+  height: 11px;
+  position: absolute;
+  top: 5px;
+  left: 0;
+  border: 2px solid var(--ui-border);
+  border-radius: 50%;
+  background: var(--ui-surface);
+}
+
+.next-steps li:not(:last-child)::after {
   content: '';
   width: 2px;
   position: absolute;
-  top: 28px;
-  bottom: 4px;
-  left: 11px;
+  top: 20px;
+  bottom: 2px;
+  left: 6px;
   background: var(--ui-border);
 }
 
-.confirmation-timeline li.done::after {
-  background: var(--color-success-text);
-}
-
-.confirmation-timeline li > span {
-  width: 24px;
-  height: 24px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--ui-border);
-  border-radius: 50%;
-  background: var(--ui-surface);
-  color: var(--ui-text-secondary);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-}
-
-.confirmation-timeline li.done > span {
+.next-steps li.done::before {
   border-color: var(--color-success-text);
   background: var(--color-success-text);
-  color: var(--color-text-inverse);
 }
 
-.confirmation-timeline li.current > span {
+.next-steps li.done::after {
+  background: var(--color-success-text);
+}
+
+.next-steps li.current::before {
   border-color: var(--ui-brand);
-  background: var(--ui-brand);
-  color: var(--color-text-inverse);
+  box-shadow: 0 0 0 4px var(--color-brand-soft);
 }
 
-.confirmation-timeline li > div {
-  display: grid;
-  gap: 2px;
+.next-steps strong {
+  font-size: var(--text-sm);
 }
 
-.confirmation-timeline strong {
-  font-size: var(--text-md);
-}
-
-.confirmation-timeline small {
+.next-steps small {
   color: var(--ui-text-secondary);
   font-size: var(--text-sm);
   line-height: var(--leading-normal);
@@ -985,12 +933,30 @@ h2 {
 
 @media (max-width: 1080px) {
   .checkout-layout,
-  .confirmation-details {
+  .confirm-layout {
     grid-template-columns: 1fr;
   }
 
   .summary-column {
     position: static;
+  }
+
+  // Stacked: product as a compact row, then the booking details, then what happens next.
+  .confirm-layout {
+    grid-template-areas:
+      'product'
+      'booking'
+      'next';
+    grid-template-rows: none;
+  }
+
+  .listing-panel {
+    grid-template-columns: 112px minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .next-panel {
+    padding: 0;
   }
 }
 
@@ -1015,9 +981,46 @@ h2 {
   .usage-details,
   .wallet-payment,
   .payment-summary,
-  .receipt-card,
-  .next-steps-card {
+  .booking-panel,
+  .listing-panel {
     padding: var(--space-4);
+  }
+
+  .confirm-head h1 {
+    font-size: var(--text-2xl);
+  }
+
+  // Phone: start and end as two rows instead of squeezing them side by side
+  .booking-period {
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .booking-period > svg {
+    display: none;
+  }
+
+  .booking-period > div {
+    grid-template-columns: 56px minmax(0, 1fr);
+    align-items: baseline;
+    column-gap: var(--space-2);
+  }
+
+  .booking-period small {
+    grid-column: 2;
+  }
+
+  .booking-period strong {
+    font-size: var(--text-md);
+  }
+
+  .booking-rows > div {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .booking-rows dd {
+    text-align: right;
   }
 
   .order-snapshot {
@@ -1046,16 +1049,10 @@ h2 {
     grid-column: 1 / -1;
   }
 
-  .confirmation-hero {
-    grid-template-columns: 1fr;
-    padding: var(--space-5);
-  }
-
   .link-actions > * {
     flex: 1 1 100%;
   }
 
-  .quick-amounts,
   .modal-actions {
     grid-template-columns: 1fr;
   }

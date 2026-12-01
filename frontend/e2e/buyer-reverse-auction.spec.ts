@@ -44,7 +44,7 @@ async function loginAsBuyer(page: Page, email = 'buyer1@imaniprima.local'): Prom
   await form.getByLabel('Email').fill(email);
   await form.getByLabel('Password').fill('ImaniPrima@2026');
   await form.getByRole('button', { name: 'Masuk', exact: true }).click();
-  await expect(page).toHaveURL(/\/beranda$/);
+  await expect(page).toHaveURL(/\/peta$/);
 }
 
 async function mockBuyerWorkspace(page: Page): Promise<void> {
@@ -469,7 +469,7 @@ test('seeded buyer sees the real reverse-auction opportunity from PostgreSQL', a
   await capture(page, testInfo.outputPath('buyer-request-list.png'));
 
   await seededRequest
-    .getByRole('link', { name: 'Lihat detail Pickup Dokumen Harian - Reverse Auction' })
+    .getByRole('link', { name: / Pickup Dokumen Harian - Reverse Auction$/ })
     .click();
   await expect(
     page.getByRole('heading', { name: 'Pickup Dokumen Harian - Reverse Auction' }),
@@ -497,9 +497,7 @@ test('buyer selects a reverse-auction winner and completes simulated payment', a
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('buyer-request-list.png'));
 
-  await requestCard
-    .getByRole('link', { name: 'Lihat detail Distribusi dokumen kontrak regional' })
-    .click();
+  await requestCard.getByRole('link', { name: / Distribusi dokumen kontrak regional$/ }).click();
   await expect(page).toHaveURL(new RegExp(`/buyer/requests/${requestId}$`));
   await expect(
     page.getByRole('heading', { name: 'Distribusi dokumen kontrak regional' }),
@@ -543,7 +541,7 @@ test('buyer selects a reverse-auction winner and completes simulated payment', a
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('buyer-auction-checkout.png'));
 
-  await page.getByRole('button', { name: 'Top up saldo' }).click();
+  await page.getByRole('button', { name: 'Isi saldo' }).click();
   await expect(page.getByText('Saldo mencukupi')).toBeVisible();
   await page.getByRole('button', { name: 'Bayar sekarang' }).click();
   const paymentReview = page.getByRole('dialog', { name: 'Konfirmasi pembayaran' });
@@ -564,21 +562,23 @@ test('buyer can prepare a category-driven request and a new auction period', asy
   await mockBuyerWorkspace(page);
   await page.goto('/buyer/requests');
 
-  await page.getByRole('button', { name: 'Buat kebutuhan baru' }).first().click();
+  await page.getByRole('button', { name: 'Buat kebutuhan', exact: true }).first().click();
   await expect(page).toHaveURL(/\/buyer\/requests\/new$/);
   await expect(page.getByRole('heading', { name: 'Buat kebutuhan layanan' })).toBeVisible();
   const requestEditor = page.locator('form.request-editor');
   await requestEditor.getByLabel('Jenis layanan').selectOption(categoryId);
   await expect(requestEditor.getByLabel('Kapasitas Dokumen Harian')).toBeVisible();
-  await expect(requestEditor.getByLabel('Tingkat Penanganan')).toBeVisible();
+  // The select, not the "Tidak ada preferensi untuk Tingkat Penanganan" checkbox beside it.
+  const handlingLevel = requestEditor.getByRole('combobox', { name: 'Tingkat Penanganan' });
+  await expect(handlingLevel).toBeVisible();
   await expect(requestEditor.getByLabel('Metode Verifikasi Lama')).toHaveCount(0);
   await requestEditor.getByLabel('Kapasitas Dokumen Harian').fill('180');
-  await requestEditor.getByLabel('Tingkat Penanganan').selectOption('PRIORITY');
+  await handlingLevel.selectOption('PRIORITY');
   await requestEditor.getByLabel('Judul kebutuhan').fill('Distribusi arsip cabang baru');
   await requestEditor
     .getByLabel('Ruang lingkup')
     .fill('Pengambilan dan distribusi arsip ke kantor cabang dalam satu hari kerja.');
-  await expect(page.getByText('Ringkasan draft')).toBeVisible();
+  await expect(page.getByText('Ringkasan draf')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('buyer-request-form.png'));
 
@@ -597,7 +597,18 @@ test('buyer can prepare a category-driven request and a new auction period', asy
   await requestEditor
     .getByRole('checkbox', { name: 'Layanan memerlukan lokasi tujuan berbeda' })
     .check();
-  await requestEditor.getByLabel('Lokasi tujuan', { exact: true }).fill('Jakarta Pusat');
+  const destination = requestEditor.getByRole('group', { name: 'Lokasi tujuan', exact: true });
+  await destination.getByRole('button', { name: 'Provinsi', exact: true }).click();
+  const destinationDialog = destination.locator('dialog[open]');
+  await destinationDialog.getByRole('button', { name: 'DKI Jakarta', exact: true }).click();
+  await destinationDialog
+    .getByRole('button', { name: 'Kota Administrasi Jakarta Selatan', exact: true })
+    .click();
+  await destinationDialog.getByRole('button', { name: 'Kebayoran Baru', exact: true }).click();
+  await destinationDialog.getByRole('button', { name: 'Senayan', exact: true }).click();
+  await destination
+    .getByLabel('Alamat lengkap', { exact: true })
+    .fill('Jalan Asia Afrika 10, gedung tujuan');
   // Whole hours in WIB, as the hour and minute controls offer.
   const wib = (hoursAhead: number) => {
     const at = new Date(Date.now() + hoursAhead * 3_600_000);
@@ -607,15 +618,20 @@ test('buyer can prepare a category-driven request and a new auction period', asy
   await fillDateTime(requestEditor, 'Mulai layanan', wib(120));
   await fillDateTime(requestEditor, 'Selesai layanan', wib(128));
   await requestEditor.getByLabel('Anggaran maksimum').fill('750000');
-  await page.getByRole('button', { name: 'Review draft' }).click();
+  await page.getByRole('button', { name: 'Periksa draf' }).click();
   await expect(page.getByRole('heading', { name: 'Review kebutuhan' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Distribusi arsip cabang baru' })).toBeVisible();
   await expect(page.getByText('Rp750.000').first()).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('buyer-request-review.png'));
   await page.getByRole('link', { name: 'Kembali ke kebutuhan saya' }).click();
+  // The unsaved review asks before discarding the draft.
+  await page
+    .getByRole('dialog', { name: 'Keluar tanpa menyimpan?' })
+    .getByRole('button', { name: 'Keluar tanpa menyimpan' })
+    .click();
 
-  await page.getByRole('link', { name: 'Lihat detail Pengiriman arsip cabang berikutnya' }).click();
+  await page.getByRole('link', { name: / Pengiriman arsip cabang berikutnya$/ }).click();
   await page.locator('.detail-heading').getByRole('button', { name: 'Atur lelang balik' }).click();
   const auctionDialog = page.getByRole('dialog', { name: 'Atur lelang balik' });
   await expect(auctionDialog.getByLabel('Harga awal')).toHaveValue('500.000');

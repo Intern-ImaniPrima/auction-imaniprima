@@ -49,9 +49,9 @@ for (const role of ['BUYER', 'VENDOR', 'ADMIN'] satisfies RoleName[]) {
         data = { id: 'fixture-wallet', userId: user.id, balance: 100000, currency: 'IDR' };
       } else if (path === '/health' || path === '/users/me') {
         data = path === '/health' ? { status: 'ok' } : user;
-      } else if (path === '/categories') {
+      } else if (path === '/categories' || path === '/public/categories') {
         data = { items: [], meta: { page: 1, limit: 50, total: 0, totalPages: 0 } };
-      } else if (path === '/rentals/catalog') {
+      } else if (path === '/rentals/catalog' || path === '/public/catalog') {
         data = emptyCatalog();
       } else {
         throw new Error(`Unexpected API call in realtime fixture: ${path}`);

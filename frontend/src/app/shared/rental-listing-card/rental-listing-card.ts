@@ -2,10 +2,13 @@ import { Component, computed, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AppIcon } from '../icon/icon';
 
+import { attributeOptionLabel } from '../../core/category-attributes';
 import { listingImageUrl, listingMediaThumbnailUrl } from '../../core/listing-media';
-import { Asset, AssetType, Category } from '../../core/models';
+import { Asset, AssetType, Availability, Category } from '../../core/models';
 import { rentalDurationUnitLabel } from '../../core/rental-booking';
 import { MoneyPipe } from '../money.pipe';
+import { parseWibDateTime } from '../../core/wib-date-time';
+import { availableQuantity } from '../../core/rental-capacity';
 
 const ASSET_TYPE_LABELS: Record<AssetType, string> = {
   DOCUMENT_HANDLING: 'Penanganan Dokumen',
@@ -36,6 +39,20 @@ export class RentalListingCard {
   readonly currency = input<string | undefined>(undefined);
   // Start of the earliest open availability window.
   readonly availableFrom = input.required<string>();
+  readonly slots = input<Availability[]>([]);
+  readonly booking = input<{ start: string; end: string; quantity: number } | null>(null);
+  readonly bookingQuery = computed(() => {
+    const value = this.booking();
+    if (!value) return null;
+    const slot = this.slots().find(
+      (slot) =>
+        availableQuantity(slot, parseWibDateTime(value.start), parseWibDateTime(value.end)) >=
+        value.quantity,
+    );
+    return slot
+      ? { slot: slot.id, start: value.start, end: value.end, quantity: value.quantity }
+      : null;
+  });
   // Attribute definitions for listings whose values arrive without them.
   readonly categories = input<Category[]>([]);
   // `row` puts one photo beside the text, for narrow panels.
@@ -60,6 +77,39 @@ export class RentalListingCard {
   readonly unitLabel = computed(() => rentalDurationUnitLabel(this.asset().category?.durationUnit));
   readonly verified = computed(() => this.asset().owner?.verificationStatus === 'VERIFIED');
   readonly availabilityLabel = computed(() => availabilityDayLabel(this.availableFrom()));
+  readonly capacityState = computed(() => {
+    if (!this.slots().length)
+      return { status: 'unknown', label: `Tersedia ${this.availabilityLabel()}` };
+    const now = Date.now();
+    const windows = this.slots().filter(
+      (slot) => slot.status === 'AVAILABLE' && Date.parse(slot.endAt) > now,
+    );
+    const segments = windows
+      .flatMap((slot) => slot.capacitySegments || [])
+      .filter((segment) => Date.parse(segment.endAt) > now);
+    const reserved = segments.some((segment) => segment.reservedQuantity > 0);
+    const free = windows.some(
+      (slot) =>
+        !slot.capacitySegments?.length ||
+        slot.capacitySegments.some(
+          (segment) => Date.parse(segment.endAt) > now && segment.availableQuantity > 0,
+        ),
+    );
+    if (!free)
+      return {
+        status: 'full',
+        label: reserved ? 'Jadwal penuh dipesan' : 'Unit sementara tidak tersedia',
+      };
+    return reserved
+      ? {
+          status: 'partial',
+          label:
+            (this.asset().totalQuantity ?? 1) > 1
+              ? 'Sebagian unit sudah dipesan'
+              : 'Sebagian jadwal sudah dipesan',
+        }
+      : { status: 'open', label: 'Cek jadwal sewa' };
+  });
 
   // The first two category attributes as label and value, or capacity and service area.
   readonly highlights = computed<Highlight[]>(() => {
@@ -70,9 +120,22 @@ export class RentalListingCard {
         const definition =
           attributeValue.categoryAttribute ||
           definitions.find((attribute) => attribute.id === attributeValue.categoryAttributeId);
-        const value = formatAttributeValue(attributeValue.value);
+        const raw = attributeValue.value;
+        const labels = definition?.options as
+          { labels?: Record<string, unknown> } | null | undefined;
+        // A configured option label (for example the Indonesian name of a code) wins over the code.
+        const value =
+          typeof raw === 'string' && typeof labels?.labels?.[raw] === 'string'
+            ? attributeOptionLabel(raw, definition?.options)
+            : formatAttributeValue(raw);
         if (!definition || value === '' || definition.attributeType?.code === 'LOCATION') {
           return null;
+        }
+        // "Kapasitas maksimum (ton)" with 25 reads as "Kapasitas maksimum" with "25 ton", so the
+        // label stays on one line and every card's values line up.
+        const unit = /^(.*\S)\s*\(([^()]+)\)$/.exec(definition.label);
+        if (unit && /^[\d.,]+$/.test(value)) {
+          return { label: unit[1], value: `${value} ${unit[2]}`, sortOrder: definition.sortOrder };
         }
         return { label: definition.label, value, sortOrder: definition.sortOrder };
       })
@@ -105,6 +168,16 @@ export class RentalListingCard {
     const next = Math.min(last, Math.max(0, this.photoIndex() + step));
     this.photoIndex.set(next);
     track.scrollTo({ left: next * track.clientWidth, behavior: 'smooth' });
+  }
+
+  onPhotoKey(track: HTMLElement, event: KeyboardEvent): void {
+    const steps: Record<string, number> = {
+      ArrowLeft: -1,
+      ArrowRight: 1,
+      Home: -this.photos().length,
+      End: this.photos().length,
+    };
+    if (event.key in steps) this.showPhoto(track, steps[event.key], event);
   }
 }
 

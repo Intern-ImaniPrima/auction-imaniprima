@@ -137,7 +137,7 @@ describe('User routes', () => {
     const response = await request(app).patch('/api/v1/users/me').send({});
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(userService.updateMe).not.toHaveBeenCalled();
   });
 
@@ -145,7 +145,7 @@ describe('User routes', () => {
     const response = await request(app).get('/api/v1/users');
 
     expect(response.status).toBe(403);
-    expect(response.body.message).toBe('Insufficient role permission');
+    expect(response.body.message).toBe('Akun Anda tidak memiliki akses untuk tindakan ini.');
     expect(userService.list).not.toHaveBeenCalled();
   });
 
@@ -289,14 +289,14 @@ describe('User routes', () => {
     mockAuthState.roles = [ROLES.ADMIN];
     userService.updateRoles.mockResolvedValue(
       createUser({
-        roles: [ROLES.BUYER, ROLES.VENDOR]
+        roles: [ROLES.VENDOR]
       })
     );
 
     const response = await request(app)
       .patch(`/api/v1/users/${userId}/roles`)
       .send({
-        roles: [ROLES.BUYER, ROLES.VENDOR]
+        roles: [ROLES.VENDOR]
       });
 
     expect(response.status).toBe(200);
@@ -308,7 +308,7 @@ describe('User routes', () => {
         roles: mockAuthState.roles
       },
       {
-        roles: [ROLES.BUYER, ROLES.VENDOR]
+        roles: [ROLES.VENDOR]
       }
     );
   });
@@ -323,7 +323,16 @@ describe('User routes', () => {
       });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
+    expect(userService.updateRoles).not.toHaveBeenCalled();
+  });
+
+  it('rejects merged Buyer and Seller account types at the HTTP boundary', async () => {
+    mockAuthState.roles = [ROLES.ADMIN];
+    const response = await request(app)
+      .patch(`/api/v1/users/${userId}/roles`)
+      .send({ roles: [ROLES.BUYER, ROLES.VENDOR] });
+    expect(response.status).toBe(400);
     expect(userService.updateRoles).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,7 @@
 const prisma = require('../../config/prisma');
 const { assertTrackingSupply } = require('../tracking/tracking-policy');
-const { quantityOf, assertRequestedQuantity } = require('../../utils/rental-quantity');
+const { hasBuffer } = require('../availabilities/booking-buffer');
+const { quantityOf, assertRequestedQuantity, rethrowCapacityError } = require('../../utils/rental-quantity');
 const { assertRequestCategory } = require('../service-requests/service-request-category.service');
 const {
   assertBookingActors,
@@ -266,6 +267,14 @@ async function createForwardAuction(auth, user, payload) {
     throw new HttpError(409, 'Availability must be available before creating an auction');
   }
 
+  if (
+    quantityOf(availability.asset.totalQuantity) > 1 ||
+    availability.asset.inventoryPoolId ||
+    hasBuffer(availability.asset)
+  ) {
+    throw new HttpError(409, 'Lelang forward hanya didukung untuk listing 1 unit tanpa pool atau buffer.');
+  }
+
   assertAuctionCurrencyMatchesSource(currency, availability.currency, 'availability');
 
   assertAuctionInsideWindow(
@@ -304,6 +313,14 @@ async function createReverseAuction(auth, user, payload) {
 
   if (serviceRequest.status !== SERVICE_REQUEST_STATUSES.OPEN) {
     throw new HttpError(409, 'Service request must be open before creating a reverse auction');
+  }
+
+  if (
+    serviceRequest.maxBudget !== null &&
+    serviceRequest.maxBudget !== undefined &&
+    Number(payload.startingPrice) > Number(serviceRequest.maxBudget)
+  ) {
+    throw new HttpError(400, 'Harga batas atas lelang tidak boleh melebihi anggaran maksimal kebutuhan.');
   }
 
   const marketplaceConfig = await assertBuyerEligible(
@@ -497,6 +514,15 @@ async function update(id, auth, user, payload) {
     marketplaceConfig = await assertBuyerEligible(user, nextStartingPrice, nextCurrency);
   }
 
+  if (
+    existingAuction.auctionType === AUCTION_TYPES.REVERSE &&
+    existingAuction.serviceRequest?.maxBudget !== null &&
+    existingAuction.serviceRequest?.maxBudget !== undefined &&
+    Number(nextStartingPrice) > Number(existingAuction.serviceRequest.maxBudget)
+  ) {
+    throw new HttpError(400, 'Harga batas atas lelang tidak boleh melebihi anggaran maksimal kebutuhan.');
+  }
+
   const currency = await resolveMarketplaceCurrency(nextCurrency, marketplaceConfig);
   const currencySource =
     existingAuction.auctionType === AUCTION_TYPES.FORWARD
@@ -628,16 +654,47 @@ async function publish(id, auth, user) {
         throw new HttpError(409, 'Availability must be available before publishing an auction');
       }
 
-      const reservedAvailability = await tx.assetAvailability.updateMany({
-        where: {
-          id: existingAuction.availabilityId,
-          status: AVAILABILITY_STATUSES.AVAILABLE,
-          updatedAt: existingAuction.availability.updatedAt
-        },
-        data: {
-          status: AVAILABILITY_STATUSES.RESERVED
+      if (
+        quantityOf(existingAuction.asset.totalQuantity) > 1 ||
+        existingAuction.asset.inventoryPoolId ||
+        hasBuffer(existingAuction.asset)
+      ) {
+        throw new HttpError(
+          409,
+          'Lelang forward hanya didukung untuk listing 1 unit tanpa pool atau buffer.'
+        );
+      }
+
+      if (typeof tx.assetAvailability?.findFirst === 'function') {
+        const overlappingReserved = await tx.assetAvailability.findFirst({
+          where: {
+            assetId: existingAuction.assetId,
+            status: AVAILABILITY_STATUSES.RESERVED,
+            startAt: { lt: existingAuction.availability.endAt },
+            endAt: { gt: existingAuction.availability.startAt }
+          },
+          select: { id: true }
+        });
+        if (overlappingReserved) {
+          throw new HttpError(409, 'Availability must be available before publishing an auction');
         }
-      });
+      }
+
+      let reservedAvailability;
+      try {
+        reservedAvailability = await tx.assetAvailability.updateMany({
+          where: {
+            id: existingAuction.availabilityId,
+            status: AVAILABILITY_STATUSES.AVAILABLE,
+            updatedAt: existingAuction.availability.updatedAt
+          },
+          data: {
+            status: AVAILABILITY_STATUSES.RESERVED
+          }
+        });
+      } catch (error) {
+        rethrowCapacityError(error);
+      }
 
       if (reservedAvailability.count !== 1) {
         throw new HttpError(409, 'Availability must be available before publishing an auction');
@@ -645,6 +702,14 @@ async function publish(id, auth, user) {
     } else {
       if (existingAuction.serviceRequest.status !== SERVICE_REQUEST_STATUSES.OPEN) {
         throw new HttpError(409, 'Service request must be open before publishing a reverse auction');
+      }
+
+      if (
+        existingAuction.serviceRequest.maxBudget !== null &&
+        existingAuction.serviceRequest.maxBudget !== undefined &&
+        Number(existingAuction.startingPrice) > Number(existingAuction.serviceRequest.maxBudget)
+      ) {
+        throw new HttpError(400, 'Harga batas atas lelang tidak boleh melebihi anggaran maksimal kebutuhan.');
       }
 
       await assertRequestCategory(tx, existingAuction.serviceRequest.categoryId);
@@ -782,6 +847,23 @@ async function close(id, auth) {
       throw new HttpError(409, 'Reverse auction winner must be selected explicitly');
     }
 
+    const reserveMet =
+      existingAuction.auctionType !== AUCTION_TYPES.FORWARD ||
+      !winningBid ||
+      existingAuction.reservePrice === null ||
+      existingAuction.reservePrice === undefined ||
+      Number(winningBid.amount) >= Number(existingAuction.reservePrice);
+
+    const effectiveWinningBid = reserveMet ? winningBid : null;
+
+    if (
+      effectiveWinningBid &&
+      existingAuction.auctionType === AUCTION_TYPES.FORWARD &&
+      existingAuction.asset?.status === ASSET_STATUSES.ARCHIVED
+    ) {
+      throw new HttpError(409, 'Listing sudah diarsipkan dan tidak dapat dipesan.');
+    }
+
     if (existingAuction.auctionType === AUCTION_TYPES.REVERSE) {
       const closedServiceRequest = await tx.serviceRequest.updateMany({
         where: {
@@ -801,9 +883,20 @@ async function close(id, auth) {
 
     if (
       existingAuction.auctionType === AUCTION_TYPES.FORWARD &&
-      !winningBid &&
+      !effectiveWinningBid &&
       existingAuction.availabilityId
     ) {
+      if (winningBid) {
+        await tx.bid.updateMany({
+          where: {
+            auctionId: existingAuction.id,
+            status: BID_STATUSES.ACTIVE
+          },
+          data: {
+            status: BID_STATUSES.REJECTED
+          }
+        });
+      }
       await tx.assetAvailability.updateMany({
         where: {
           id: existingAuction.availabilityId,
@@ -818,10 +911,10 @@ async function close(id, auth) {
     let orderData = null;
     let createdOrderId = null;
 
-    if (winningBid) {
+    if (effectiveWinningBid) {
       orderData = buildOrderData(
         existingAuction,
-        winningBid,
+        effectiveWinningBid,
         existingAuction.availabilityId || null,
         createAuctionOrderPaymentDeadline(now)
       );
@@ -831,7 +924,7 @@ async function close(id, auth) {
           auctionId: existingAuction.id,
           status: BID_STATUSES.ACTIVE,
           id: {
-            not: winningBid.id
+            not: effectiveWinningBid.id
           }
         },
         data: {
@@ -841,7 +934,7 @@ async function close(id, auth) {
 
       await tx.bid.update({
         where: {
-          id: winningBid.id
+          id: effectiveWinningBid.id
         },
         data: {
           status: BID_STATUSES.WINNING
@@ -855,7 +948,7 @@ async function close(id, auth) {
             listing:
               existingAuction.auctionType === AUCTION_TYPES.FORWARD
                 ? existingAuction.asset
-                : winningBid.asset,
+                : effectiveWinningBid.asset,
             serviceRequest: existingAuction.serviceRequest,
             availability: existingAuction.availability,
             capturedAt: now
@@ -871,7 +964,7 @@ async function close(id, auth) {
               message: `Auction order dibuat dari auction ${existingAuction.title} dan menunggu pembayaran.`,
               metadata: {
                 auctionId: existingAuction.id,
-                winningBidId: winningBid.id,
+                winningBidId: effectiveWinningBid.id,
                 paymentExpiresAt: orderData.paymentExpiresAt.toISOString()
               }
             }
@@ -990,6 +1083,13 @@ async function selectWinner(id, auth, bidId) {
     }
 
     await assertRequestCategory(tx, existingAuction.serviceRequest?.categoryId, 409);
+    if (
+      existingAuction.serviceRequest?.maxBudget !== null &&
+      existingAuction.serviceRequest?.maxBudget !== undefined &&
+      Number(winningBid.amount) > Number(existingAuction.serviceRequest.maxBudget)
+    ) {
+      throw new HttpError(409, 'Nilai penawaran melebihi anggaran maksimal kebutuhan.');
+    }
     if (!winningBid.assetId) {
       throw new HttpError(
         409,
@@ -1207,12 +1307,77 @@ async function selectWinner(id, auth, bidId) {
   return serializeAuction(auction, auth);
 }
 
+// A reverse auction that can no longer end in an award closes without a winner (business decision
+// 2026-11-11, mentor ratification pending; docs/product/business-rules-and-ux-research.md).
+// Bidding end alone never closes an auction that still has awardable offers: as in sourcing tools,
+// the Buyer keeps the award decision until no offered start time is still in the future, because
+// selectWinner refuses offers whose service start has passed. Returns what the scheduler must do:
+//   'no_bids'  bidding has ended and nobody offered; the caller closes it with close()
+//   'expired'  every active offer starts in the past; closed here, offers not selected
+//   'skipped'  still awardable, already decided, or not a reverse auction
+async function expireUnawardableReverseAuction(id, now = new Date()) {
+  return withAuctionLock(prisma, id, async (tx) => {
+    const auction = await tx.auction.findUnique({
+      where: { id },
+      include: {
+        serviceRequest: true,
+        orders: { select: { id: true } },
+        orderGroup: { select: { id: true } }
+      }
+    });
+    if (
+      !auction ||
+      auction.auctionType !== AUCTION_TYPES.REVERSE ||
+      ![AUCTION_STATUSES.SCHEDULED, AUCTION_STATUSES.OPEN].includes(auction.status) ||
+      auction.orders.length ||
+      auction.orderGroup
+    ) {
+      return { action: 'skipped' };
+    }
+    const bids = await tx.bid.findMany({
+      where: { auctionId: id, status: BID_STATUSES.ACTIVE },
+      select: { id: true, bidderId: true, offeredStartAt: true }
+    });
+    if (!bids.length) return { action: auction.endAt <= now ? 'no_bids' : 'skipped' };
+    const requestStart = auction.serviceRequest?.startAt;
+    if (bids.some((bid) => (bid.offeredStartAt || requestStart) > now)) return { action: 'skipped' };
+
+    await tx.bid.updateMany({
+      where: { auctionId: id, status: BID_STATUSES.ACTIVE },
+      data: { status: BID_STATUSES.REJECTED }
+    });
+    await tx.serviceRequest.updateMany({
+      where: { id: auction.serviceRequestId, status: SERVICE_REQUEST_STATUSES.ON_AUCTION },
+      data: { status: SERVICE_REQUEST_STATUSES.CLOSED, closedAt: now }
+    });
+    await tx.auction.update({
+      where: { id },
+      data: { status: AUCTION_STATUSES.CLOSED, closedAt: now }
+    });
+    const message = `Kebutuhan "${auction.title}" ditutup otomatis tanpa pemenang karena waktu mulai layanan pada semua penawaran sudah lewat.`;
+    const recipients = [auction.creatorId, ...new Set(bids.map((bid) => bid.bidderId))];
+    await notificationService.createManyForUsers(
+      tx,
+      recipients.map((userId) => ({
+        userId,
+        type: NOTIFICATION_TYPES.AUCTION_CLOSED,
+        title: 'Kebutuhan ditutup tanpa pemenang',
+        message,
+        referenceType: 'AUCTION',
+        referenceId: id
+      }))
+    );
+    return { action: 'expired', rejectedBids: bids.length };
+  });
+}
+
 module.exports = {
   buildOrderData,
   createAuctionOrderPaymentDeadline,
   cancel,
   close,
   create,
+  expireUnawardableReverseAuction,
   getById,
   list,
   listMine,

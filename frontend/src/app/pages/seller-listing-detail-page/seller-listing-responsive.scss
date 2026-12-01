@@ -154,8 +154,11 @@
     gap: 2px;
   }
 
-  .calendar-grid {
-    min-width: 760px;
+  // A seven-column month grid cannot fit a phone; the agenda list below is the phone view of
+  // the same schedule (with edit and cancel actions), so the grid and its month arrows step aside.
+  .calendar-scroll,
+  .calendar-navigation {
+    display: none;
   }
 
   .agenda-section > .section-heading {
@@ -210,17 +213,6 @@
   font-size: var(--text-3xl);
 }
 
-.primary-button {
-  border-color: var(--ui-cta);
-  background: var(--ui-cta);
-  color: var(--ui-cta-text);
-}
-
-.primary-button:hover:not(:disabled) {
-  border-color: var(--ui-cta-hover);
-  background: var(--ui-cta-hover);
-}
-
 .status-band {
   min-height: 74px;
   border: 0;
@@ -272,9 +264,7 @@
     border-radius: 0 6px 6px 0;
   }
 }
-
-.profile-actions button,
-.section-heading .secondary-button {
+.profile-actions button {
   flex-shrink: 0;
   white-space: nowrap;
 }

@@ -152,7 +152,7 @@ function activeListing() {
     metadata: {
       imageUrl: '/images/marketplace/warehouse-transit.jpg',
     },
-    reviewNote: 'Informasi dan media listing lengkap.',
+    reviewNote: 'Informasi dan media produk lengkap.',
     reviewerId: '30000000-0000-4000-8000-000000000001',
     reviewedAt: '2026-07-27T08:30:00.000Z',
     submittedAt: '2026-07-27T07:30:00.000Z',
@@ -200,7 +200,7 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   expect(layout.overflow, JSON.stringify(layout.offenders)).toBeLessThanOrEqual(1);
 }
 
-test('admin inspects category details and approves a submitted listing', async ({
+test('admin inspects category details and approves a submitted produk', async ({
   page,
 }, testInfo) => {
   const assets = [pendingListing(), activeListing()];
@@ -234,7 +234,7 @@ test('admin inspects category details and approves a submitted listing', async (
   await loginAsAdmin(page);
   await page.goto('/admin/listings', { waitUntil: 'domcontentloaded' });
 
-  await expect(page.getByRole('heading', { name: 'Review listing', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Periksa produk', exact: true })).toBeVisible();
   // Phones show the queue first; tapping an item opens its detail.
   if (testInfo.project.name.startsWith('mobile')) {
     await page.getByRole('button', { name: /^Armada Kurir Korporat/ }).click();
@@ -272,7 +272,7 @@ test('admin inspects category details and approves a submitted listing', async (
   await expect(listingImage).toHaveAttribute('src', /warehouse-transit\.jpg$/);
   await expectNoHorizontalOverflow(page);
 
-  await page.getByRole('button', { name: 'Perbesar foto listing' }).click();
+  await page.getByRole('button', { name: 'Perbesar foto produk' }).click();
   const mediaInspector = page.getByRole('dialog');
   await expect(mediaInspector).toBeVisible();
   await expect(
@@ -295,8 +295,8 @@ test('admin inspects category details and approves a submitted listing', async (
   await page
     .getByLabel('Catatan untuk seller')
     .fill('Informasi layanan, atribut kategori, dan media sudah lengkap.');
-  await page.getByRole('button', { name: 'Setujui listing' }).click();
-  await expect(page.getByText('Tayangkan listing ini?')).toBeVisible();
+  await page.getByRole('button', { name: 'Setujui produk' }).click();
+  await expect(page.getByText('Tayangkan produk ini?')).toBeVisible();
 
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({
@@ -306,7 +306,7 @@ test('admin inspects category details and approves a submitted listing', async (
 
   await page.getByRole('button', { name: 'Konfirmasi tayangkan' }).click();
   await expect(
-    page.getByText('Listing Armada Kurir Korporat telah disetujui dan sekarang aktif.'),
+    page.getByText('Produk Armada Kurir Korporat telah disetujui dan sekarang aktif.'),
   ).toBeVisible();
   expect(reviewPayload).toEqual({
     decision: 'APPROVE',

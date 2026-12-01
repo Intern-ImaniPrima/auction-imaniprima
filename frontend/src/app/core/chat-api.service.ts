@@ -2,6 +2,29 @@ import { Injectable, inject } from '@angular/core';
 import { ApiClientService } from './api-client.service';
 import { MarketplaceMember } from './member-api.service';
 
+export type ChatOrderType = 'RENTAL_ORDER' | 'AUCTION_ORDER';
+export interface ChatOrderReference {
+  type: ChatOrderType;
+  id: string;
+}
+
+// "RENTAL_ORDER:<uuid>" as used in the ?order= link from an order page.
+export function parseChatOrderReference(
+  value: string | null | undefined,
+): ChatOrderReference | null {
+  const match =
+    /^(RENTAL_ORDER|AUCTION_ORDER):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(
+      value || '',
+    );
+  return match
+    ? { type: match[1].toUpperCase() as ChatOrderType, id: match[2].toLowerCase() }
+    : null;
+}
+
+export function chatOrderLink(type: ChatOrderType, id: string): string[] {
+  return type === 'RENTAL_ORDER' ? ['/orders/rentals', id] : ['/orders', id];
+}
+
 export interface ChatMessage {
   id: string;
   sequence: number;
@@ -11,6 +34,9 @@ export interface ChatMessage {
   body: string;
   listingId: string | null;
   listingName: string | null;
+  orderType?: ChatOrderType | null;
+  orderId?: string | null;
+  orderLabel?: string | null;
   createdAt: string;
   readAt: string | null;
 }
@@ -41,9 +67,9 @@ export class ChatApiService {
   unreadCount() {
     return this.api.get<{ unread: number }>('/chat/unread-count');
   }
-  list(page = 1, query = '') {
+  list(page = 1, query = '', unreadOnly = false) {
     return this.api.get<ConversationPage>(
-      `/chat?${new URLSearchParams({ page: String(page), q: query })}`,
+      `/chat?${new URLSearchParams({ page: String(page), q: query, ...(unreadOnly ? { unread: 'true' } : {}) })}`,
     );
   }
   start(memberId: string) {
@@ -52,7 +78,15 @@ export class ChatApiService {
   messages(id: string, before?: number) {
     return this.api.get<MessagePage>(`/chat/${id}/messages${before ? `?before=${before}` : ''}`);
   }
-  send(id: string, payload: { clientMessageId: string; body: string; listingId?: string }) {
+  send(
+    id: string,
+    payload: {
+      clientMessageId: string;
+      body: string;
+      listingId?: string;
+      order?: ChatOrderReference;
+    },
+  ) {
     return this.api.post<ChatMessage>(`/chat/${id}/messages`, payload);
   }
   read(id: string, through: number) {

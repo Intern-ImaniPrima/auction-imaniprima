@@ -311,7 +311,10 @@ async function confirm(id, auth, payload) {
       orders.push(order);
     }
 
-    const total = plan.totalAmount.toNumber();
+    const totalPayable = Number(charged);
+    const totalRent = plan.totalAmount.toNumber();
+    const totalDeposit = Math.max(0, Number((totalPayable - totalRent).toFixed(2)));
+    const depositNote = totalDeposit > 0 ? ` (termasuk deposit ${auction.currency} ${totalDeposit})` : '';
     const chosenSellers = new Set(orders.map((order) => order.vendorId));
     const otherBidders = await tx.bid.findMany({
       where: { auctionId: id, bidderId: { notIn: [...chosenSellers] } },
@@ -323,7 +326,7 @@ async function confirm(id, auth, payload) {
         userId: auction.creatorId,
         type: NOTIFICATION_TYPES.AUCTION_WINNER_SELECTED,
         title: 'Alokasi dikonfirmasi',
-        message: `${orders.length} Seller dipilih untuk ${auction.title}. Bayar ${auction.currency} ${total} sekaligus sebelum batas waktu.`,
+        message: `${orders.length} Seller dipilih untuk ${auction.title}. Bayar ${auction.currency} ${totalPayable}${depositNote} sekaligus sebelum batas waktu.`,
         referenceType: ORDER_GROUP_REFERENCE,
         referenceId: group.id
       },
@@ -354,7 +357,9 @@ async function confirm(id, auth, payload) {
         statusCode: 201,
         metadata: {
           auctionId: id,
-          totalAmount: total,
+          totalAmount: totalRent,
+          totalDeposit,
+          totalPayable,
           currency: auction.currency,
           allocations: orders.map((order) => ({
             orderId: order.id,

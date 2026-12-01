@@ -2,13 +2,12 @@ import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { MarketApiService } from '../../core/market-api.service';
 import { Asset, Availability, Category, PageResult, User } from '../../core/models';
 import { RentalApiService, RentalCatalogPage } from '../../core/rental-api.service';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { RentalsPage } from './rentals-page';
 import { CatalogIndexService } from '../../core/catalog-index.service';
 
@@ -29,8 +28,8 @@ function catalogAsset(index: number): Asset {
   return {
     id: `asset-${index}`,
     ownerId: 'seller-catalog',
-    name: `Listing sewa ${index}`,
-    description: `Deskripsi listing ${index}`,
+    name: `Produk sewa ${index}`,
+    description: `Deskripsi produk ${index}`,
     assetType: 'OTHER',
     status: 'ACTIVE',
     baseLocation: 'Jakarta',
@@ -82,8 +81,109 @@ function catalogPage(
 }
 
 describe('RentalsPage', () => {
+  it('applies dates, quantity, price and province together, not on each checkbox or slider change', async () => {
+    const catalog = {
+      listCatalog: jest.fn<RentalApiService['listCatalog']>(() => of(catalogPage([], [], 1, 0))),
+    };
+    await TestBed.configureTestingModule({
+      imports: [RentalsPage],
+      providers: [
+        provideRouter([]),
+        {
+          provide: CatalogIndexService,
+          useValue: { all: () => of([]), categoryPhotos: () => of(new Map()) },
+        },
+        {
+          provide: MarketApiService,
+          useValue: { listCategories: () => of(emptyPage<Category>()) },
+        },
+        { provide: RentalApiService, useValue: catalog },
+        {
+          provide: SessionService,
+          useValue: {
+            mode: signal('api'),
+            user: signal(BUYER),
+            isActiveSession: () => true,
+            hasRole: (role: string) => role === 'BUYER',
+          },
+        },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(RentalsPage);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const calls = catalog.listCatalog.mock.calls.length;
+    component.applyPrice({ min: 50000, max: 200000 });
+    component.toggleProvince('31');
+    expect(catalog.listCatalog).toHaveBeenCalledTimes(calls);
+    component.filterForm.patchValue({
+      startFrom: '2099-11-21T09:00',
+      endAt: '2099-11-21T12:00',
+      quantity: 3,
+    });
+    component.applyFilters();
+    expect(catalog.listCatalog).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        bookingStartAt: '2099-11-21T02:00:00.000Z',
+        bookingEndAt: '2099-11-21T05:00:00.000Z',
+        quantity: 3,
+        minPrice: 50000,
+        maxPrice: 200000,
+        provinceCodes: ['31'],
+      }),
+      false,
+    );
+    const applied = catalog.listCatalog.mock.calls.length;
+    component.filterForm.controls.endAt.setValue('2099-11-21T08:00');
+    component.applyFilters();
+    expect(component.filterError()).toBeTruthy();
+    expect(catalog.listCatalog).toHaveBeenCalledTimes(applied);
+  });
   afterEach(() => {
     TestBed.resetTestingModule();
+  });
+
+  it('keeps the latest results when an older catalogue response arrives later', async () => {
+    const first = new Subject<RentalCatalogPage>();
+    const latest = new Subject<RentalCatalogPage>();
+    const rentalApi = { listCatalog: jest.fn<RentalApiService['listCatalog']>() };
+    rentalApi.listCatalog.mockReturnValueOnce(first).mockReturnValueOnce(latest);
+    await TestBed.configureTestingModule({
+      imports: [RentalsPage],
+      providers: [
+        provideRouter([]),
+        {
+          provide: CatalogIndexService,
+          useValue: { all: () => of([]), categoryPhotos: () => of(new Map()) },
+        },
+        {
+          provide: MarketApiService,
+          useValue: { listCategories: () => of(emptyPage<Category>()) },
+        },
+        { provide: RentalApiService, useValue: rentalApi },
+        {
+          provide: SessionService,
+          useValue: {
+            mode: signal('api'),
+            user: signal(BUYER),
+            isActiveSession: () => true,
+            hasRole: (role: string) => role === 'BUYER',
+          },
+        },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(RentalsPage);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    page.filterForm.controls.query.setValue('truk');
+    page.applyFilters();
+    latest.next(catalogPage([catalogAsset(2)], [catalogAvailability(2)], 1, 1));
+    latest.complete();
+    first.next(catalogPage([catalogAsset(1)], [catalogAvailability(1)], 1, 1));
+    first.complete();
+    expect(page.catalogAssets().map((asset) => asset.id)).toEqual(['asset-2']);
+    expect(page.loading()).toBe(false);
+    expect(page.loadFailed()).toBe(false);
   });
 
   it('shows a retry state instead of an empty catalog when loading fails', async () => {
@@ -106,9 +206,13 @@ describe('RentalsPage', () => {
         { provide: RentalApiService, useValue: rentalApi },
         {
           provide: SessionService,
-          useValue: { mode: signal<'api'>('api'), user: signal(BUYER) },
+          useValue: {
+            mode: signal<'api'>('api'),
+            user: signal(BUYER),
+            isActiveSession: () => true,
+            hasRole: (role: string) => role === 'BUYER',
+          },
         },
-        { provide: WorkspaceStoreService, useValue: {} },
       ],
     }).compileComponents();
 
@@ -118,14 +222,14 @@ describe('RentalsPage', () => {
 
     expect(component.loadFailed()).toBe(true);
     expect(fixture.nativeElement.textContent).toContain('Katalog belum dapat dimuat');
-    expect(fixture.nativeElement.textContent).not.toContain('Belum ada listing yang cocok');
+    expect(fixture.nativeElement.textContent).not.toContain('Belum ada produk yang cocok');
 
     marketApi.listCategories.mockReturnValue(of(emptyPage<Category>()));
     fixture.nativeElement.querySelector('.load-failure button').click();
     fixture.detectChanges();
 
     expect(component.loadFailed()).toBe(false);
-    expect(fixture.nativeElement.textContent).toContain('Belum ada listing yang cocok');
+    expect(fixture.nativeElement.textContent).toContain('Belum ada produk yang cocok');
   });
 
   it('shows the catalog in batches and lets the buyer reveal more listings', async () => {
@@ -151,9 +255,13 @@ describe('RentalsPage', () => {
         { provide: RentalApiService, useValue: rentalApi },
         {
           provide: SessionService,
-          useValue: { mode: signal<'api'>('api'), user: signal(BUYER) },
+          useValue: {
+            mode: signal<'api'>('api'),
+            user: signal(BUYER),
+            isActiveSession: () => true,
+            hasRole: (role: string) => role === 'BUYER',
+          },
         },
-        { provide: WorkspaceStoreService, useValue: {} },
       ],
     }).compileComponents();
 
@@ -199,9 +307,13 @@ describe('RentalsPage', () => {
         { provide: RentalApiService, useValue: rentalApi },
         {
           provide: SessionService,
-          useValue: { mode: signal<'api'>('api'), user: signal(BUYER) },
+          useValue: {
+            mode: signal<'api'>('api'),
+            user: signal(BUYER),
+            isActiveSession: () => true,
+            hasRole: (role: string) => role === 'BUYER',
+          },
         },
-        { provide: WorkspaceStoreService, useValue: {} },
       ],
     }).compileComponents();
 
@@ -257,9 +369,13 @@ describe('RentalsPage', () => {
         { provide: RentalApiService, useValue: rentalApi },
         {
           provide: SessionService,
-          useValue: { mode: signal<'api'>('api'), user: signal(BUYER) },
+          useValue: {
+            mode: signal<'api'>('api'),
+            user: signal(BUYER),
+            isActiveSession: () => true,
+            hasRole: (role: string) => role === 'BUYER',
+          },
         },
-        { provide: WorkspaceStoreService, useValue: {} },
       ],
     }).compileComponents();
 
@@ -313,9 +429,13 @@ describe('RentalsPage', () => {
         { provide: RentalApiService, useValue: rentalApi },
         {
           provide: SessionService,
-          useValue: { mode: signal<'api'>('api'), user: signal(BUYER) },
+          useValue: {
+            mode: signal<'api'>('api'),
+            user: signal(BUYER),
+            isActiveSession: () => true,
+            hasRole: (role: string) => role === 'BUYER',
+          },
         },
-        { provide: WorkspaceStoreService, useValue: {} },
       ],
     }).compileComponents();
 
@@ -328,11 +448,14 @@ describe('RentalsPage', () => {
       ['31', 'Daerah Khusus Ibukota Jakarta', 2],
     ]);
     page.toggleProvince('64');
+    expect(rentalApi.listCatalog).toHaveBeenCalledTimes(1);
+    page.applyFilters();
     fixture.detectChanges();
 
     expect(rentalApi.listCatalog).toHaveBeenCalledTimes(2);
     expect(rentalApi.listCatalog).toHaveBeenLastCalledWith(
       expect.objectContaining({ page: 1, provinceCodes: ['64'] }),
+      false,
     );
     expect(page.listings().map((listing) => listing.asset.id)).toEqual([
       'asset-1',

@@ -46,15 +46,15 @@ test('admin reads isolated storage diagnostics and runs a non-destructive dry-ru
   expect(diagnostics.provider.name).toBe('local');
   expect(diagnostics.provider.status).toBe('ok');
   expect(diagnostics.namespaces.listings.inventory.available).toBe(true);
-  await expect(page.getByRole('heading', { name: 'Integritas penyimpanan' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Media listing', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pemeriksaan file' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Media produk', exact: true })).toBeVisible();
 
   const previewResponse = page.waitForResponse(
     (response) =>
       response.url() === `${API}/admin/dashboard/operations/storage/cleanup/dry-run` &&
       response.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: 'Jalankan dry-run' }).click();
+  await page.getByRole('button', { name: 'Periksa file' }).click();
   const response = await previewResponse;
   expect(response.status()).toBe(201);
   const preview = (await response.json()).data as StorageCleanupRun;
@@ -142,7 +142,7 @@ test('real cleanup preserves referenced and recent files; replay cannot delete a
         response.url() === `${API}/admin/dashboard/operations/storage/cleanup/dry-run` &&
         response.request().method() === 'POST',
     );
-    await page.getByRole('button', { name: 'Jalankan dry-run' }).click();
+    await page.getByRole('button', { name: 'Periksa file' }).click();
     const preview = (await (await previewResponse).json()).data as StorageCleanupRun;
     expect(preview.namespace).toBe('VERIFICATIONS');
     expect(preview.mode).toBe('DRY_RUN');

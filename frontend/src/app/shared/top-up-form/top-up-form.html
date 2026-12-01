@@ -1,0 +1,91 @@
+<form class="top-up-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <div class="amount-heading">
+    <h3>Pilih nominal</h3>
+    @if (minimum() > 0) {
+      <span>Minimum {{ minimum() | money: currency() }}</span>
+    }
+  </div>
+  <div class="quick-amounts" role="group" aria-label="Pilihan nominal cepat">
+    @for (amount of presets(); track amount) {
+      <button
+        type="button"
+        [class.active]="selectedAmount() === amount"
+        [attr.aria-pressed]="selectedAmount() === amount"
+        (click)="choose(amount)"
+      >
+        {{ amount | money: currency() }}
+        @if (amount === minimum()) {
+          <small>Minimum</small>
+        }
+      </button>
+    }
+  </div>
+
+  <label class="amount-field" [for]="inputId()">Nominal isi saldo</label>
+  <span class="amount-input"
+    ><b>Rp</b
+    ><input
+      [id]="inputId()"
+      type="text"
+      appMoneyInput
+      [formControl]="amountControl"
+      [attr.aria-invalid]="error() ? true : null"
+  /></span>
+
+  @if (showDescription()) {
+    <label class="description-field">
+      <span>Keterangan</span>
+      <input type="text" maxlength="160" [formControl]="descriptionControl" />
+    </label>
+  }
+
+  <dl class="balance-preview">
+    <div>
+      <dt>Saldo saat ini</dt>
+      <dd>{{ balance() || 0 | money: currency() }}</dd>
+    </div>
+    <div>
+      <dt>Isi saldo</dt>
+      <dd class="positive">+{{ selectedAmount() | money: currency() }}</dd>
+    </div>
+    @if (amountDue() > 0) {
+      <div>
+        <dt>Total pesanan</dt>
+        <dd>-{{ amountDue() | money: currency() }}</dd>
+      </div>
+      <div class="preview-total">
+        <dt>{{ stillShort() > 0 ? 'Masih kurang' : 'Sisa setelah pembayaran' }}</dt>
+        <dd>
+          {{ (stillShort() > 0 ? stillShort() : remainingAfterPayment()) | money: currency() }}
+        </dd>
+      </div>
+    } @else {
+      <div class="preview-total">
+        <dt>Saldo setelah isi</dt>
+        <dd>{{ balanceAfterTopUp() | money: currency() }}</dd>
+      </div>
+    }
+  </dl>
+
+  @if (error()) {
+    <p class="top-up-error" role="alert">{{ error() }}</p>
+  }
+
+  <div class="top-up-actions" [class.single]="!cancelLabel()">
+    @if (cancelLabel(); as label) {
+      <button type="button" class="btn secondary" [disabled]="busy()" (click)="cancelled.emit()">
+        {{ label }}
+      </button>
+    }
+    <button type="submit" class="btn primary" [disabled]="busy() || disabled()">
+      @if (busy()) {
+        Memproses isi saldo...
+      } @else {
+        {{ submitLabel() }}
+        @if (labelWithAmount()) {
+          {{ selectedAmount() | money: currency() }}
+        }
+      }
+    </button>
+  </div>
+</form>

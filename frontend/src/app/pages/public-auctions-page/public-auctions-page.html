@@ -1,0 +1,252 @@
+<section class="public-auctions">
+  @if (detailId()) {
+    <a class="back-link" routerLink="/lelang-balik"
+      ><svg iconArrowLeftS size="18"></svg>Kembali ke kebutuhan terbuka</a
+    >
+  }
+  <header class="page-heading page-heading-surface">
+    <div class="heading-copy">
+      @if (detailId()) {
+        @if (auction(); as item) {
+          <p class="category">{{ item.category?.name || 'Layanan' }}</p>
+        }
+      }
+      <h1>{{ detailId() ? auction()?.title || 'Detail kebutuhan' : 'Kebutuhan terbuka' }}</h1>
+    </div>
+    @if (detailId() && auction()) {
+      <span class="status detail-status"><svg iconAuction size="17"></svg>Menerima penawaran</span>
+    } @else if (!detailId()) {
+      <div class="heading-actions">
+        @if (session.isActiveSession() && session.hasRole('BUYER')) {
+          <a appButton="secondary" routerLink="/buyer/requests">
+            <svg iconFileList3 size="18"></svg>Kebutuhan saya
+          </a>
+        }
+        @if (!session.isActiveSession() || session.hasRole('BUYER')) {
+          <a appButton routerLink="/buyer/requests/new">
+            <svg iconAdd size="18"></svg>Buat kebutuhan
+          </a>
+        }
+      </div>
+    }
+  </header>
+  @if (!detailId()) {
+    <form class="catalog-tools" (ngSubmit)="search()">
+      <label class="search"
+        ><span class="visually-hidden">Cari kebutuhan</span><svg iconSearch size="20"></svg
+        ><input
+          type="search"
+          name="query"
+          [(ngModel)]="query"
+          placeholder="Cari kebutuhan layanan"
+          maxlength="200"
+      /></label>
+      <label
+        ><span class="visually-hidden">Kategori kebutuhan</span
+        ><select name="category" aria-label="Kategori kebutuhan" [(ngModel)]="categoryId">
+          <option value="">Semua kategori</option>
+          @for (category of categories(); track category.id) {
+            <option [value]="category.id">{{ category.name }}</option>
+          }
+        </select></label
+      >
+      <button type="submit" appButton [disabled]="loading()">
+        <svg iconSearch size="18"></svg>Cari
+      </button>
+    </form>
+  }
+  @if (error()) {
+    <div class="recovery" role="alert">
+      <svg iconErrorWarning size="28"></svg>
+      <h2>
+        {{ detailId() ? 'Detail kebutuhan belum dapat dimuat' : 'Kebutuhan belum dapat dimuat' }}
+      </h2>
+      <p>{{ error() }}</p>
+      <button type="button" appButton (click)="load()">
+        <svg iconRefresh size="18"></svg>Coba lagi
+      </button>
+    </div>
+  } @else if (detailId()) {
+    @if (auction(); as item) {
+      <div class="detail-layout">
+        <article class="request-detail">
+          @if (item.images.length) {
+            <div class="reference-images">
+              @for (photo of item.images; track photo.url) {
+                <img [src]="photo.url" [alt]="photo.alt" />
+              }
+            </div>
+          }
+          <h2>Ruang lingkup layanan</h2>
+          <p class="description">{{ item.description || item.title }}</p>
+          <dl class="request-facts">
+            <div class="schedule-fact">
+              <dt><svg iconCalendarEvent size="18"></svg>Jadwal layanan</dt>
+              <dd>{{ item.startAt | bookingRange: item.endAt }}</dd>
+            </div>
+            <div>
+              <dt><svg iconBox3 size="18"></svg>Jumlah unit</dt>
+              <dd>
+                {{ item.quantity
+                }}{{
+                  item.maxQuantity && item.maxQuantity !== item.quantity
+                    ? '–' + item.maxQuantity
+                    : ''
+                }}
+                unit
+              </dd>
+            </div>
+            @if (item.area) {
+              <div>
+                <dt><svg iconMapPin size="18"></svg>Wilayah pelaksanaan</dt>
+                <dd>{{ item.area }}</dd>
+              </div>
+            }
+          </dl>
+        </article>
+        <aside class="offer-summary" aria-labelledby="public-budget-title">
+          <h2 id="public-budget-title">Anggaran maksimum</h2>
+          <strong class="budget">{{ item.maxBudget | money: item.currency }}</strong>
+          <div class="offer-deadline">
+            <span class="deadline-icon" aria-hidden="true"><svg iconTime size="20"></svg></span>
+            <div>
+              <span>Batas penawaran</span>
+              <strong>{{ item.biddingEndAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} WIB</strong>
+            </div>
+          </div>
+          <div class="summary-actions">
+            @if (!session.isActiveSession() || session.hasRole('VENDOR')) {
+              <a
+                class="primary-action"
+                appButton
+                [routerLink]="offerLink(item.id)"
+                [queryParams]="offerQuery(item.id)"
+                ><svg iconSendPlane size="18"></svg>Ajukan penawaran</a
+              >
+            } @else if (session.hasRole('BUYER')) {
+              <a class="primary-action" appButton routerLink="/buyer/requests">
+                <svg iconFileList3 size="18"></svg>Buka kebutuhan saya
+              </a>
+              <a appButton="secondary" routerLink="/buyer/requests/new">
+                <svg iconAdd size="18"></svg>Buat kebutuhan
+              </a>
+            }
+          </div>
+        </aside>
+      </div>
+    }
+  } @else if (!loading() || items().length) {
+    <div class="result-summary">
+      <p class="result-count" role="status">
+        Menampilkan <strong>{{ items().length }}</strong> dari {{ total() }} kebutuhan terbuka
+      </p>
+      @if (query.trim() || categoryId) {
+        <button type="button" appButton="ghost" [disabled]="loading()" (click)="clearFilters()">
+          <svg iconResetLeft size="18"></svg>Hapus filter
+        </button>
+      }
+    </div>
+    @if (!items().length) {
+      <div class="empty-state">
+        <svg iconFileText size="28"></svg>
+        <h2>Belum ada kebutuhan yang sesuai</h2>
+        <p>Coba kata pencarian atau kategori lain.</p>
+      </div>
+    }
+    <div class="request-grid" [attr.aria-busy]="loading()">
+      @for (item of items(); track item.id) {
+        <article class="request-card" [class.has-photo]="item.images.length > 0">
+          @if (item.images[0]; as photo) {
+            <a
+              class="request-photo"
+              [routerLink]="['/lelang-balik', item.id]"
+              tabindex="-1"
+              aria-hidden="true"
+              ><img [src]="photo.url" alt="" loading="lazy"
+            /></a>
+          }
+          <div class="card-body">
+            <div class="card-heading">
+              <p class="category">{{ item.category?.name || 'Layanan' }}</p>
+              <span class="status">Menerima penawaran</span>
+            </div>
+            <div class="request-copy">
+              <h2>
+                <a [routerLink]="['/lelang-balik', item.id]">{{ item.title }}</a>
+              </h2>
+              @if (item.description) {
+                <p class="request-description">{{ item.description }}</p>
+              }
+            </div>
+            <dl class="card-facts">
+              <div>
+                <dt><svg iconCalendarEvent size="17"></svg>Jadwal layanan</dt>
+                <dd>{{ item.startAt | bookingRange: item.endAt }}</dd>
+              </div>
+              @if (item.area) {
+                <div>
+                  <dt><svg iconMapPin size="17"></svg>Wilayah pelaksanaan</dt>
+                  <dd>{{ item.area }}</dd>
+                </div>
+              }
+              <div>
+                <dt><svg iconBox3 size="17"></svg>Jumlah unit</dt>
+                <dd>
+                  {{ item.quantity
+                  }}{{
+                    item.maxQuantity && item.maxQuantity !== item.quantity
+                      ? ' - ' + item.maxQuantity
+                      : ''
+                  }}
+                  unit
+                </dd>
+              </div>
+            </dl>
+            <div class="card-aside">
+              <div class="card-budget">
+                <span>Anggaran maksimum</span>
+                <strong>{{ item.maxBudget | money: item.currency }}</strong>
+              </div>
+              <p class="deadline">
+                <svg iconTime size="17"></svg>
+                <span
+                  >Penawaran hingga<strong
+                    >{{ item.biddingEndAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} WIB</strong
+                  ></span
+                >
+              </p>
+              <a
+                class="detail-action"
+                appButton="secondary"
+                [routerLink]="['/lelang-balik', item.id]"
+              >
+                Lihat detail<svg iconArrowRight size="18"></svg>
+                <span class="visually-hidden"> {{ item.title }}</span>
+              </a>
+            </div>
+          </div>
+        </article>
+      }
+    </div>
+    @if (loadMoreError()) {
+      <p class="load-more-error" role="alert">{{ loadMoreError() }}</p>
+    }
+    @if (items().length < total()) {
+      <button
+        class="load-more"
+        type="button"
+        appButton="secondary"
+        [disabled]="loading()"
+        (click)="more()"
+      >
+        @if (loadMoreError()) {
+          <svg iconRefresh size="18"></svg>
+        }
+        {{ loading() ? 'Memuat...' : loadMoreError() ? 'Coba muat lagi' : 'Muat lagi' }}
+      </button>
+    }
+  }
+  @if (loading() && (!items().length || detailId())) {
+    <div class="loading"><app-spinner label="Memuat kebutuhan terbuka" /></div>
+  }
+</section>

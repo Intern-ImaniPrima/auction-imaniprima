@@ -1,6 +1,7 @@
 const { rateLimit } = require('express-rate-limit');
 
 const env = require('../config/env');
+const publicErrorMessage = require('../utils/public-error-message');
 
 function createRateLimiter({ windowMs, limit, message, skip }) {
   return rateLimit({
@@ -12,7 +13,7 @@ function createRateLimiter({ windowMs, limit, message, skip }) {
     handler: (req, res, next, options) =>
       res.status(options.statusCode).json({
         success: false,
-        message,
+        message: publicErrorMessage(message, options.statusCode),
         retryAfterSeconds: Math.max(1, Number(res.getHeader('Retry-After')) || Math.ceil(windowMs / 1000)),
         requestId: req.id || null
       })
@@ -44,10 +45,26 @@ const mutationRateLimiter = createRateLimiter({
   skip: (req) => !['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)
 });
 
+const regionRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  limit: 60,
+  message: 'Terlalu banyak permintaan daftar wilayah. Tunggu sebentar lalu coba lagi.',
+  skip: () => !env.rateLimitEnabled || env.nodeEnv === 'test'
+});
+
+const healthReadinessRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  limit: 30,
+  message: 'Terlalu banyak pemeriksaan kesiapan layanan. Coba lagi sebentar.',
+  skip: () => !env.rateLimitEnabled || env.nodeEnv === 'test'
+});
+
 module.exports = {
   authRateLimiter,
   sessionRateLimiter,
   isSessionRecoveryRequest,
   createRateLimiter,
-  mutationRateLimiter
+  healthReadinessRateLimiter,
+  mutationRateLimiter,
+  regionRateLimiter
 };

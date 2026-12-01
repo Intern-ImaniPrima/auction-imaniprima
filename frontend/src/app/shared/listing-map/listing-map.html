@@ -1,12 +1,15 @@
-<section class="listing-map">
+<section class="listing-map" [class.has-panel]="panelOpen()">
+  @if (maps.error()) {
+    <p class="map-provider-error" role="alert">{{ maps.error() }}</p>
+  }
   <div
     #mapCanvas
     class="map-canvas"
     role="region"
-    aria-label="Peta listing. Seret untuk menggeser, gulir untuk memperbesar. Pilih titik untuk melihat listing di wilayahnya, atau gunakan pilihan Area."
+    aria-label="Peta produk. Seret untuk menggeser, gulir untuk memperbesar. Pilih titik untuk melihat produk di wilayahnya, atau gunakan pilihan Area."
   ></div>
 
-  @if (categories().length > 0) {
+  @if (categories().length > 0 || activeCategory()) {
     <div
       class="category-drawer"
       [class.open]="categoriesOpen()"
@@ -98,54 +101,70 @@
       <p>{{ error() }}</p>
       <button type="button" (click)="load()">Coba lagi</button>
     </div>
-  } @else if (areas().length === 0) {
+  } @else if (areas().length === 0 && !panelOpen()) {
     <div class="map-state">
-      <p>Belum ada listing dengan wilayah yang dapat ditampilkan.</p>
+      <p>Belum ada produk dengan wilayah yang dapat ditampilkan.</p>
+      @if (activeCategory()) {
+        <button type="button" (click)="chooseCategory(null)">Hapus filter kategori</button>
+      }
     </div>
   }
 
   <p class="map-summary" role="status">
     @if (!loading() && !error()) {
-      {{ visibleCount() }} listing di {{ visibleAreas().length }} kabupaten/kota. Titik menandai
+      {{ visibleCount() }} produk di {{ visibleAreas().length }} kabupaten/kota. Titik menandai
       wilayah, bukan alamat.
       @if (unplacedCount() > 0) {
-        {{ unplacedCount() }} listing belum mencantumkan wilayah dan hanya tampil di daftar.
+        {{ unplacedCount() }} produk belum mencantumkan wilayah dan hanya tampil di daftar.
       }
       @if (visibleFleet().length > 0) {
         <span class="fleet-legend">
           <span class="fleet-dot" aria-hidden="true"></span>
           {{ visibleFleet().length }} posisi armada, simulasi perkiraan ±2 km{{
             fleetStale() ? ' (belum diperbarui)' : ''
-          }}. Ketersediaan tetap mengikuti kalender listing.
+          }}. Ketersediaan tetap mengikuti kalender produk.
         </span>
       }
       @if (total() > listings().length) {
-        Peta memuat {{ listings().length }} dari {{ total() }} listing.
+        Peta memuat {{ listings().length }} dari {{ total() }} produk.
       }
     }
   </p>
 
-  @if (selectedListings().length > 0) {
+  @if (panelOpen()) {
     <aside class="map-panel" aria-labelledby="map-panel-title">
       <header>
         <div>
-          <h2 id="map-panel-title">{{ selectedTitle() }}</h2>
-          <p>{{ selectedListings().length }} listing</p>
+          <h2 id="map-panel-title">{{ panelTitle() }}</h2>
+          <p>
+            {{ panelListings().length }} produk
+            @if (selectedCodes().length === 0) {
+              &middot; Semua wilayah
+            }
+          </p>
         </div>
-        <button type="button" aria-label="Tutup daftar wilayah" (click)="closePanel()">
+        <button type="button" aria-label="Tutup daftar produk" (click)="closePanel()">
           <svg iconClose size="18"></svg>
         </button>
       </header>
       <div class="map-panel-list">
-        @for (listing of selectedListings(); track listing.asset.id) {
+        @for (listing of panelListings(); track listing.asset.id) {
           <app-rental-listing-card
             layout="row"
             [headingLevel]="3"
             [asset]="listing.asset"
+            [slots]="listing.slots"
             [price]="listing.price"
             [currency]="listing.currency"
             [availableFrom]="listing.availableFrom"
           />
+        } @empty {
+          <p class="map-panel-empty">Belum ada produk yang cocok. Coba kata kunci lain.</p>
+          @if (activeCategory()) {
+            <button class="map-panel-reset" type="button" (click)="chooseCategory(null)">
+              <svg iconResetLeft size="18"></svg>Hapus filter kategori
+            </button>
+          }
         }
       </div>
     </aside>

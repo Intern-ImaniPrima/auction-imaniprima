@@ -1,4 +1,6 @@
-function serializeActor(actor) {
+const { canViewPrivateData } = require('../../utils/authorization');
+
+function serializeActor(actor, auth = null) {
   if (!actor) {
     return null;
   }
@@ -6,11 +8,11 @@ function serializeActor(actor) {
   return {
     id: actor.id,
     name: actor.name,
-    email: actor.email
+    email: auth && canViewPrivateData(auth, actor.id) ? actor.email : null
   };
 }
 
-function serializeOrderTimelineEvent(event) {
+function serializeOrderTimelineEvent(event, auth = null) {
   return {
     id: event.id,
     targetType: event.targetType,
@@ -25,7 +27,7 @@ function serializeOrderTimelineEvent(event) {
     metadata: event.metadata || null,
     occurredAt: event.occurredAt,
     createdAt: event.createdAt,
-    actor: serializeActor(event.actor)
+    actor: serializeActor(event.actor, auth)
   };
 }
 

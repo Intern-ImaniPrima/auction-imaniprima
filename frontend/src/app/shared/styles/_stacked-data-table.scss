@@ -1,0 +1,48 @@
+@mixin rows($selector) {
+  #{$selector} {
+    min-width: 0;
+  }
+
+  #{$selector} thead {
+    display: none;
+  }
+
+  #{$selector},
+  #{$selector} tbody,
+  #{$selector} tr {
+    width: 100%;
+    display: block;
+  }
+
+  #{$selector} tr {
+    border-bottom: 1px solid var(--color-border);
+    padding: 10px 16px;
+  }
+
+  #{$selector} td {
+    width: 100%;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(86px, 0.34fr) minmax(0, 1fr);
+    gap: 4px 12px;
+    border: 0;
+    padding: 8px 0;
+    white-space: normal;
+  }
+
+  #{$selector} td::before {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    content: attr(data-label);
+    color: var(--color-text-secondary);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-bold);
+    text-transform: none;
+  }
+
+  #{$selector} td > * {
+    min-width: 0;
+    grid-column: 2;
+    overflow-wrap: anywhere;
+  }
+}

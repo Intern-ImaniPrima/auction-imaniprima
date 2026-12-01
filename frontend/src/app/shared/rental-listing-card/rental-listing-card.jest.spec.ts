@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from '@jest/globals';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
-import { Asset } from '../../core/models';
+import { Asset, Availability } from '../../core/models';
 import { RentalListingCard } from './rental-listing-card';
 
 function asset(overrides: Partial<Asset> = {}): Asset {
@@ -81,7 +81,11 @@ describe('RentalListingCard', () => {
     expect(element.querySelector('.photo-step.previous')?.hasAttribute('disabled')).toBe(true);
     expect(
       Array.from(element.querySelectorAll('.listing-specs dd')).map((dd) => dd.textContent),
-    ).toEqual(['Excavator', '20']);
+    ).toEqual(['Excavator', '20 tons']);
+    // The unit moves from "Max Load (tons)" into the value, so the label stays on one line.
+    expect(
+      Array.from(element.querySelectorAll('.listing-specs dt')).map((dt) => dt.textContent),
+    ).toEqual(['Equipment Type', 'Max Load']);
     expect(element.querySelector('.price')?.textContent).toContain('per hari');
     expect(element.querySelector('.availability-summary')?.textContent).toContain('hari ini');
     expect(element.querySelector('.listing-title a')?.getAttribute('href')).toBe(
@@ -90,7 +94,64 @@ describe('RentalListingCard', () => {
     expect(element.querySelector('.verified-mark')).not.toBeNull();
   });
 
-  it('falls back to the listing image and to capacity when there are no attributes', () => {
+  it('shows the configured option label instead of the stored option code', () => {
+    const fixture = render(
+      asset({
+        attributeValues: [
+          {
+            categoryAttributeId: 'type',
+            value: 'FREIGHT_SERVICE',
+            categoryAttribute: {
+              label: 'Jenis layanan',
+              sortOrder: 1,
+              options: {
+                values: ['FREIGHT_SERVICE'],
+                labels: { FREIGHT_SERVICE: 'Angkutan barang antarkota' },
+              },
+            },
+          },
+        ],
+      } as unknown as Partial<Asset>),
+    );
+    const element: HTMLElement = fixture.nativeElement;
+
+    expect(element.querySelector('.listing-specs dd')?.textContent).toBe(
+      'Angkutan barang antarkota',
+    );
+  });
+  it('distinguishes full and partial reservations rather than promising availability today', () => {
+    const fixture = render(asset({ totalQuantity: 7 }));
+    const startAt = '2099-01-01T00:00:00Z',
+      endAt = '2099-01-02T00:00:00Z';
+    const slot: Availability = {
+      id: 'source',
+      assetId: 'asset-1',
+      status: 'AVAILABLE',
+      startAt,
+      endAt,
+      currency: 'IDR',
+      totalQuantity: 7,
+      capacitySegments: [{ startAt, endAt, reservedQuantity: 7, availableQuantity: 0 }],
+    };
+    fixture.componentRef.setInput('slots', [slot]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-capacity="full"]').textContent).toContain(
+      'Jadwal penuh dipesan',
+    );
+    fixture.componentRef.setInput('slots', [
+      {
+        ...slot,
+        capacitySegments: [{ startAt, endAt, reservedQuantity: 5, availableQuantity: 2 }],
+      },
+    ]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-capacity="partial"]').textContent).toContain(
+      'Sebagian unit sudah dipesan',
+    );
+    expect(fixture.nativeElement.textContent).not.toContain('Tersedia hari ini');
+  });
+
+  it('falls back to the produk image and to capacity when there are no attributes', () => {
     const fixture = render(
       asset({
         media: [],

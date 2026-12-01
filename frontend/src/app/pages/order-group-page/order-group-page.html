@@ -44,15 +44,15 @@
         <div>
           <dt>Jadwal layanan</dt>
           <dd>
-            {{ current.bookingStartAt | date: 'd MMM y, HH:mm' : '+0700' }} -
-            {{ current.bookingEndAt | date: 'd MMM y, HH:mm' : '+0700' }} WIB
+            {{ current.bookingStartAt | date: 'd MMM y, HH.mm' : '+0700' }} -
+            {{ current.bookingEndAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
           </dd>
         </div>
         @if (pending()) {
           <div>
             <dt>Bayar sebelum</dt>
             <dd [class.late]="expired()">
-              {{ current.paymentExpiresAt | date: 'd MMM y, HH:mm' : '+0700' }} WIB
+              {{ current.paymentExpiresAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
             </dd>
           </div>
         }
@@ -118,7 +118,7 @@
             </div>
           }
           <div class="checkout-total">
-            <span>{{ pending() ? 'Total pembayaran' : 'Total alokasi' }}</span>
+            <span>{{ pending() ? 'Total pembayaran' : 'Total pilihan' }}</span>
             <strong>{{ totalDue() | money: current.currency }}</strong>
           </div>
           <p class="checkout-note">
@@ -132,7 +132,13 @@
           </p>
         </section>
 
-        @if (pending() && isBuyer()) {
+        @if (pending() && isBuyer() && paymentMode() === 'MARK_AS_PAID') {
+          <section class="checkout">
+            <h2>Pembayaran</h2>
+            <p>Menunggu konfirmasi pembayaran simulasi dari Admin.</p>
+          </section>
+        }
+        @if (pending() && isBuyer() && paymentMode() === 'WALLET') {
           <section class="checkout" aria-labelledby="checkout-heading">
             <h2 id="checkout-heading">Pembayaran</h2>
             <div class="checkout-row">
@@ -164,14 +170,24 @@
           </section>
         }
 
-        @if (pending() && isAdmin()) {
+        @if (pending() && isAdmin() && paymentMode() === 'WALLET') {
+          <section class="checkout">
+            <p>Buyer membayar seluruh alokasi melalui wallet simulasi.</p>
+          </section>
+        }
+        @if (pending() && isAdmin() && paymentMode() === 'MARK_AS_PAID') {
           <section class="checkout" aria-labelledby="mark-paid-heading">
             <h2 id="mark-paid-heading">Tandai lunas</h2>
             <label class="field">
               Catatan bukti pembayaran
               <textarea rows="2" maxlength="1000" [(ngModel)]="markPaidNote"></textarea>
             </label>
-            <button type="button" class="command" [disabled]="!!action()" (click)="markPaid()">
+            <button
+              type="button"
+              class="command"
+              [disabled]="!!action() || expired()"
+              (click)="markPaid()"
+            >
               {{
                 action() === 'MARK_PAID'
                   ? 'Memproses...'

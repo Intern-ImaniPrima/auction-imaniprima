@@ -346,7 +346,66 @@ async function capture(page: Page, path: string): Promise<void> {
   await page.screenshot({ path, fullPage: true });
 }
 
-test('seller edits a listing and manages its availability calendar', async ({ page }, testInfo) => {
+test('seller can cancel a produk pin by selecting it again and autofill an OSM address', async ({
+  page,
+}, testInfo) => {
+  await page.route('**/api/v1/meta/maps/config', (route) =>
+    route.fulfill({ json: apiData({ provider: 'osm', browserKey: null, searchEnabled: true }) }),
+  );
+  await page.route('**/api/v1/meta/maps/reverse?*', (route) =>
+    route.fulfill({
+      json: apiData({
+        point: { latitude: -6.1754, longitude: 106.8272 },
+        label: 'Monumen Nasional, Gambir',
+        address: {
+          provinceCode: '31',
+          province: 'DKI Jakarta',
+          regencyCode: '31.71',
+          regency: 'Kota Administrasi Jakarta Pusat',
+          districtCode: '31.71.01',
+          district: 'Gambir',
+          villageCode: '31.71.01.1001',
+          village: 'Gambir',
+          street: 'Jalan Medan Merdeka Utara',
+        },
+      }),
+    }),
+  );
+  await loginAsSeller(page);
+  await mockListingWorkspace(page);
+  await page.goto(`/assets/${LISTING_ID}`);
+  await page.getByRole('button', { name: 'Edit produk', exact: true }).click();
+  const picker = page.locator('app-location-picker');
+  await picker.getByText('Koordinat manual', { exact: true }).click();
+  await picker.getByLabel('Latitude', { exact: true }).fill('-6.1754');
+  await picker.getByLabel('Longitude', { exact: true }).fill('106.8272');
+  await picker.getByRole('button', { name: 'Tampilkan di peta', exact: true }).click();
+  await picker.getByRole('button', { name: 'Konfirmasi titik', exact: true }).click();
+  await expect(
+    page.locator('app-address-picker').getByRole('button', { name: 'Provinsi', exact: true }),
+  ).toContainText('DKI Jakarta');
+  await expect(
+    page
+      .locator('app-address-picker')
+      .getByRole('button', { name: 'Kelurahan / Desa', exact: true }),
+  ).toContainText('Gambir');
+  const canvas = picker.locator('.ol-viewport');
+  await canvas.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(350);
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error('Produk location map missing');
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.click(x, y);
+  await expect(picker.locator('.pin-status')).toContainText('Belum ada titik');
+  await page.mouse.click(x, y);
+  await expect(picker.locator('.pin-status')).toContainText('belum disimpan');
+  await page.mouse.dblclick(x, y);
+  await expect(picker.locator('.pin-status')).toContainText('Belum ada titik');
+  await page.screenshot({ path: testInfo.outputPath('pin-reselect-cancel.png'), fullPage: true });
+});
+
+test('seller edits a produk and manages its availability calendar', async ({ page }, testInfo) => {
   await page.clock.setFixedTime(FIXED_NOW);
   await loginAsSeller(page);
   const requests = await mockListingWorkspace(page);
@@ -375,7 +434,7 @@ test('seller edits a listing and manages its availability calendar', async ({ pa
   });
   await expect(
     page.getByText(
-      'Foto ditambahkan. Listing kembali menjadi draft dan perlu dikirim untuk ditinjau.',
+      'Foto ditambahkan. Produk kembali menjadi draft dan perlu dikirim untuk ditinjau.',
     ),
   ).toBeVisible();
   await expect(page.getByText('2 dari 8 foto', { exact: false })).toBeVisible();
@@ -383,13 +442,13 @@ test('seller edits a listing and manages its availability calendar', async ({ pa
 
   const secondPhoto = page.locator('figure.media-item').filter({ hasText: 'Foto 2' });
   await secondPhoto.getByTitle('Jadikan foto sampul').click();
-  await expect(page.getByText('Foto utama listing berhasil diperbarui.')).toBeVisible();
+  await expect(page.getByText('Foto utama produk berhasil diperbarui.')).toBeVisible();
   expect(requests.mediaReorders).toEqual([[MEDIA_ID, EXISTING_MEDIA_ID]]);
   await capture(page, testInfo.outputPath('seller-listing-media.png'));
 
   await page.locator('figure.media-item').first().getByTitle('Hapus foto').click();
   await page.locator('figure.media-item').first().getByTitle('Konfirmasi hapus foto').click();
-  await expect(page.getByText('Foto listing berhasil dihapus.')).toBeVisible();
+  await expect(page.getByText('Foto produk berhasil dihapus.')).toBeVisible();
   await expect(page.getByText('1 dari 8 foto', { exact: false })).toBeVisible();
 
   await page.getByTitle('Hapus foto').click();
@@ -397,8 +456,8 @@ test('seller edits a listing and manages its availability calendar', async ({ pa
   await expect(page.locator('.media-empty')).toContainText('Belum ada foto');
   expect(requests.mediaRemovals).toEqual(['DELETE', 'DELETE']);
 
-  await page.getByRole('button', { name: 'Edit listing' }).click();
-  await page.getByLabel('Nama listing').fill('Kurir Dokumen Eksekutif Plus');
+  await page.getByRole('button', { name: 'Edit produk' }).click();
+  await page.getByLabel('Nama produk').fill('Kurir Dokumen Eksekutif Plus');
   await page.getByLabel('Area layanan', { exact: true }).fill('Jabodetabek dan Bandung');
   await expect(page.getByLabel('Kapasitas Dokumen Harian')).toHaveValue('40');
   // An older listing has no base rate; saving must say why instead of failing silently.
@@ -409,7 +468,7 @@ test('seller edits a listing and manages its availability calendar', async ({ pa
   await page.getByRole('button', { name: 'Simpan perubahan' }).click();
 
   await expect(
-    page.getByText('Perubahan tersimpan dan listing masuk antrean peninjauan.'),
+    page.getByText('Perubahan tersimpan dan produk masuk antrean peninjauan.'),
   ).toBeVisible();
   expect(requests.listingUpdates).toHaveLength(1);
   expect(requests.listingUpdates[0]).toEqual(
@@ -423,7 +482,12 @@ test('seller edits a listing and manages its availability calendar', async ({ pa
 
   await page.getByRole('tab', { name: /Jadwal & harga/ }).click();
   await expect(page.getByRole('heading', { name: 'Juli 2026' })).toBeVisible();
-  await expect(page.locator('.calendar-grid')).toBeVisible();
+  // Phones show the agenda list below as the schedule; the seven-column grid is desktop only.
+  if (testInfo.project.name.startsWith('mobile')) {
+    await expect(page.locator('.calendar-grid')).toBeHidden();
+  } else {
+    await expect(page.locator('.calendar-grid')).toBeVisible();
+  }
   const availableRow = page
     .locator('article.agenda-row')
     .filter({ hasText: 'Armada pagi tersedia.' });
@@ -523,7 +587,7 @@ test('seller completes draft setup and resumes saved progress', async ({ page },
     await route.fulfill({ json: apiData(listing) });
   });
   await page.goto(`/assets/${LISTING_ID}?setup=1`);
-  const guide = page.getByRole('region', { name: 'Lengkapi listing, selangkah demi selangkah' });
+  const guide = page.getByRole('region', { name: 'Lengkapi produk, selangkah demi selangkah' });
   await expect(guide).toContainText('0/4 langkah selesai');
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-setup-start.png'));
@@ -542,7 +606,7 @@ test('seller completes draft setup and resumes saved progress', async ({ page },
   await expect(guide).toContainText('1/4 langkah selesai');
   await guide.locator('footer').getByRole('button', { name: 'Atur jadwal & harga' }).click();
   await expect(page).toHaveURL(/setup=1.*tab=availability/);
-  await expect(page.getByRole('region', { name: 'Jadwal dan harga listing' })).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Jadwal dan harga produk' })).toBeFocused();
   await page.getByRole('button', { name: 'Tambah jadwal', exact: true }).first().click();
   const schedule = page.getByRole('dialog');
   await fillDateTime(schedule, 'Tersedia mulai', toDatetimeLocalValue('2026-07-29T02:00:00.000Z'));
@@ -555,16 +619,16 @@ test('seller completes draft setup and resumes saved progress', async ({ page },
   await guide.getByRole('button', { name: 'Lanjutkan nanti' }).click();
   await expect(guide).toHaveCount(0);
   expect(new URL(page.url()).searchParams.has('setup')).toBe(false);
-  await page.getByRole('button', { name: 'Lanjutkan persiapan listing' }).click();
-  await guide.locator('footer').getByRole('button', { name: 'Periksa kesiapan listing' }).click();
-  const readiness = page.getByRole('region', { name: 'Periksa kesiapan listing' });
+  await page.getByRole('button', { name: 'Lanjutkan persiapan produk' }).click();
+  await guide.locator('footer').getByRole('button', { name: 'Periksa kesiapan produk' }).click();
+  const readiness = page.getByRole('region', { name: 'Periksa kesiapan produk' });
   await expect(readiness).toBeFocused();
-  await readiness.getByRole('button', { name: 'Saya sudah memeriksa listing' }).click();
+  await readiness.getByRole('button', { name: 'Saya sudah memeriksa produk' }).click();
   await expect(guide).toContainText('3/4 langkah selesai');
   await expectNoHorizontalOverflow(page);
   await guide.screenshot({ path: testInfo.outputPath('seller-setup-ready.png') });
   await readiness.getByRole('button', { name: 'Lanjut ke pengiriman' }).click();
-  const confirm = page.getByRole('dialog', { name: 'Kirim listing?' });
+  const confirm = page.getByRole('dialog', { name: 'Kirim produk?' });
   expect(submissions).toBe(0);
   await expect(confirm).toContainText('5/5 lengkap');
   await capture(page, testInfo.outputPath('seller-setup-submit.png'));
@@ -577,7 +641,7 @@ test('seller completes draft setup and resumes saved progress', async ({ page },
   await completed.screenshot({ path: testInfo.outputPath('seller-setup-complete.png') });
 });
 
-test('seller follows admin feedback and confirms a rejected listing resubmission', async ({
+test('seller follows admin feedback and confirms a rejected produk resubmission', async ({
   page,
 }, testInfo) => {
   await page.clock.setFixedTime(FIXED_NOW);
@@ -598,7 +662,7 @@ test('seller follows admin feedback and confirms a rejected listing resubmission
   await page.getByRole('button', { name: 'Batal', exact: true }).click();
 
   await page.getByRole('button', { name: 'Kirim ulang untuk ditinjau' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Kirim ulang listing?' });
+  const dialog = page.getByRole('dialog', { name: 'Kirim ulang produk?' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('4/5 lengkap')).toBeVisible();
   await expect(dialog.getByText('Foto sampul tersedia')).toBeVisible();
@@ -609,7 +673,7 @@ test('seller follows admin feedback and confirms a rejected listing resubmission
   await dialog.getByRole('button', { name: 'Konfirmasi kirim ulang' }).click();
 
   await expect(
-    page.getByText('Listing berhasil dikirim untuk ditinjau Administrator.'),
+    page.getByText('Produk berhasil dikirim untuk ditinjau Administrator.'),
   ).toBeVisible();
   await expect(page.getByText('Menunggu tinjauan', { exact: true }).first()).toBeVisible();
   expect(requests.submissions()).toBe(1);

@@ -104,7 +104,7 @@ test('live internal asset registration, alternative WIB offer, Buyer award, paym
   const seller = await login(page, 'vendor1');
   await page.goto(`/seller/requests/${auction.id}/bid`);
   let offer = page.getByRole('dialog', { name: 'Ajukan penawaran' });
-  await offer.getByLabel('Harga total penawaran').fill('40000');
+  await offer.getByLabel('Total harga penawaran').fill('40000');
   await offer
     .getByLabel('Catatan penawaran')
     .fill('Data QA sintetis. Harga total termasuk kesiapan aset, bukan seluruh kalender.');
@@ -141,8 +141,8 @@ test('live internal asset registration, alternative WIB offer, Buyer award, paym
   const asset = await data<Asset>(await createdResponse);
   expect(asset.status).toBe('INVENTORY');
   offer = page.getByRole('dialog', { name: 'Ajukan penawaran' });
-  await expect(offer.getByLabel('Listing yang ditawarkan')).toHaveValue(asset.id);
-  await expect(offer.getByLabel('Harga total penawaran')).toHaveValue('40000');
+  await expect(offer.getByLabel('Produk yang ditawarkan')).toHaveValue(asset.id);
+  await expect(offer.getByLabel('Total harga penawaran')).toHaveValue('40000');
   await expect(offer.getByLabel('Catatan penawaran')).toHaveValue(
     'Data QA sintetis. Harga total termasuk kesiapan aset, bukan seluruh kalender.',
   );

@@ -1,4 +1,5 @@
-import { Component, Injector, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { formatMoney } from './shared/money.pipe';
 import { ViewportScroller } from '@angular/common';
 import {
   NavigationEnd,
@@ -19,23 +20,19 @@ import { reportNavigationFailure } from './core/navigation-result';
 import { Wallet } from './core/models';
 import { NotificationRealtimeService } from './core/notification-realtime.service';
 import { SessionService } from './core/session.service';
-import type { WorkspaceStoreService } from './core/workspace-store.service';
 import { FinanceApiService } from './core/finance-api.service';
 import { CategoryMenu } from './shared/category-menu/category-menu';
 import { MobileNavigation } from './shared/mobile-navigation/mobile-navigation';
 import { SiteFooter } from './shared/site-footer/site-footer';
-import { ThemePreference, ThemeService } from './core/theme.service';
-
-// Names the next step of the cycle; the icon shows the current preference.
-const THEME_LABELS: Record<ThemePreference, string> = {
-  system: 'Ganti ke tema terang',
-  light: 'Ganti ke tema gelap',
-  dark: 'Ikuti tema sistem',
-};
+import { ThemeService } from './core/theme.service';
+import { UnsavedChangesService } from './core/unsaved-changes.service';
+import { UnsavedChangesDialog } from './shared/unsaved-changes-dialog/unsaved-changes-dialog';
+import { ToastHost } from './shared/feedback/toast-host';
 
 @Component({
   selector: 'app-root',
   imports: [
+    UnsavedChangesDialog,
     ShellIcon,
     RouterOutlet,
     RouterLink,
@@ -43,13 +40,18 @@ const THEME_LABELS: Record<ThemePreference, string> = {
     MobileNavigation,
     CategoryMenu,
     SiteFooter,
+    ToastHost,
   ],
   templateUrl: './app.html',
-  styleUrls: ['./app.scss', './app-mobile.scss'],
+  styleUrls: ['./app.scss', './app-mobile.scss', './app-map.scss'],
 })
 export class App implements OnInit {
+  readonly unsavedChanges = inject(UnsavedChangesService);
   readonly theme = inject(ThemeService);
-  readonly themeLabel = computed(() => THEME_LABELS[this.theme.preference()]);
+  // Names what the button does to the theme on screen now.
+  readonly themeLabel = computed(() =>
+    this.theme.resolved() === 'dark' ? 'Ganti ke tema terang' : 'Ganti ke tema gelap',
+  );
   readonly session = inject(SessionService);
   readonly api = inject(ApiClientService);
   readonly notificationRealtime = inject(NotificationRealtimeService);
@@ -65,6 +67,26 @@ export class App implements OnInit {
   readonly headerQuery = computed(
     () => this.router.parseUrl(this.currentRoute()).queryParams['q'] ?? '',
   );
+  readonly isChatRoute = computed(() => /^\/chat(?:[/?#]|$)/.test(this.currentRoute()));
+  readonly isMapRoute = computed(() => this.currentRoute().split(/[?#]/)[0] === '/peta');
+  readonly reverseAuctionRoute = computed(() => {
+    if (this.session.isActiveSession() && this.session.hasRole('BUYER')) return '/buyer/requests';
+    if (this.session.isActiveSession() && this.session.hasRole('VENDOR')) return '/seller/requests';
+    return '/lelang-balik';
+  });
+  readonly isReverseAuctionRoute = computed(() =>
+    /^\/(buyer\/requests|seller\/requests|lelang-balik|auctions)(\/|$)/.test(
+      this.currentRoute().split(/[?#]/)[0],
+    ),
+  );
+  readonly hasDiscoverySearch = computed(() =>
+    ['/', '/peta', '/beranda', '/rentals'].includes(this.currentRoute().split(/[?#]/)[0]),
+  );
+  readonly hideMobileNavigation = computed(
+    () =>
+      (this.isBuyerMarketplace() && this.mobileBar() === 'detail') ||
+      /^\/rentals\/[^/]+$/.test(this.currentRoute().split(/[?#]/)[0]),
+  );
   // Phone header of the Buyer app: the home screen has location and search, top-level tabs a
   // compact bar, and every deeper screen a back button with its title.
   readonly mobileBar = computed<'home' | 'root' | 'detail'>(() => {
@@ -73,6 +95,7 @@ export class App implements OnInit {
     const roots = [
       '/rentals',
       '/peta',
+      '/lelang-balik',
       '/buyer/requests',
       '/orders',
       '/finance',
@@ -84,11 +107,13 @@ export class App implements OnInit {
   readonly mobileTitle = computed(() => {
     const path = this.currentRoute().split(/[?#]/)[0];
     const titles: [RegExp, string][] = [
-      [/^\/rentals\//, 'Detail listing'],
-      [/^\/checkout\//, 'Checkout'],
+      [/^\/rentals\//, 'Detail produk'],
+      [/^\/lelang-balik\//, 'Detail kebutuhan'],
+      [/^\/lelang-balik$/, 'Kebutuhan terbuka'],
+      [/^\/checkout\//, 'Pembayaran'],
       [/^\/orders\/.+\/receipt/, 'Bukti transaksi'],
       [/^\/orders\//, 'Detail pesanan'],
-      [/^\/buyer\/requests\/new/, 'Buat permintaan'],
+      [/^\/buyer\/requests\/new/, 'Buat kebutuhan'],
       [/^\/buyer\/requests\//, 'Detail kebutuhan'],
       [/^\/auctions\//, 'Penawaran seller'],
       [/^\/members\//, 'Profil'],
@@ -107,20 +132,19 @@ export class App implements OnInit {
       ['reset-password', 'verify-email'].includes(segments[1].path)
     );
   });
+  readonly isPublicMarketplaceRoute = computed(() =>
+    /^(\/peta|\/beranda|\/rentals(?:\/[^/]+)?|\/lelang-balik(?:\/[^/]+)?)$/.test(
+      this.currentRoute().split(/[?#]/)[0],
+    ),
+  );
   // The demo store only serves demo sessions, so it loads when one starts instead of joining the
   // initial bundle of every visitor.
-  private readonly injector = inject(Injector);
-  private readonly demoStore = signal<WorkspaceStoreService | null>(null);
   private readonly finance = inject(FinanceApiService);
   private readonly apiWallet = signal<Wallet | null>(null);
   private readonly apiWalletUnavailable = signal(false);
   readonly sessionError = signal<string | null>(null);
 
-  readonly unreadNotifications = computed(() =>
-    this.session.mode() === 'demo'
-      ? (this.demoStore()?.unreadNotificationsForUser(this.session.user()).length ?? 0)
-      : this.notificationRealtime.unreadCount(),
-  );
+  readonly unreadNotifications = computed(() => this.notificationRealtime.unreadCount());
   // The badge number is part of the visible text, so it is part of the name too.
   readonly notificationLabel = computed(() =>
     this.unreadNotifications() > 0
@@ -146,28 +170,18 @@ export class App implements OnInit {
   readonly buyerWallet = computed(() => {
     if (!this.isBuyerMarketplace()) return null;
 
-    if (this.session.mode() === 'demo') {
-      return (
-        this.demoStore()
-          ?.wallets()
-          .find((wallet) => wallet.userId === this.session.user().id) || null
-      );
-    }
-
     const shared = this.finance.currentWallet();
     return shared?.userId === this.session.user().id ? shared : this.apiWallet();
   });
   readonly buyerWalletLabel = computed(() => {
     const wallet = this.buyerWallet();
     if (!wallet) {
-      if (this.session.mode() !== 'api') return 'Rp 0';
-      return this.apiWalletUnavailable() ? 'Tidak tersedia' : 'Memuat...';
+      if (this.session.mode() !== 'api') return formatMoney(0);
+      // Empty while loading: the header draws a placeholder bar instead of the word "Memuat".
+      return this.apiWalletUnavailable() ? 'Tidak tersedia' : '';
     }
 
-    const currency = wallet.currency === 'IDR' ? 'Rp' : wallet.currency;
-    return `${currency} ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(
-      wallet.balance,
-    )}`;
+    return formatMoney(wallet.balance, wallet.currency);
   });
   readonly buyerInitials = computed(() => {
     const words = this.session.user().name.trim().split(/\s+/).filter(Boolean);
@@ -190,8 +204,6 @@ export class App implements OnInit {
     return 'Memeriksa sistem';
   });
   readonly buyerSystemContextLabel = computed(() => {
-    if (this.session.mode() === 'demo') return 'Mode demo - data lokal';
-
     const status = this.api.apiStatus();
     if (status === 'online') return 'API terhubung - lokal';
     if (status === 'offline') return 'Backend API tidak terhubung';
@@ -199,12 +211,6 @@ export class App implements OnInit {
   });
 
   constructor() {
-    effect(() => {
-      if (this.session.mode() !== 'demo' || this.demoStore()) return;
-      void import('./core/workspace-store.service').then(({ WorkspaceStoreService: store }) =>
-        this.demoStore.set(this.injector.get(store)),
-      );
-    });
     effect(() => {
       if (this.api.authExpired()) this.navigateToAuth(true);
     });
@@ -269,7 +275,7 @@ export class App implements OnInit {
 
   goBack(): void {
     if (window.history.length > 1) window.history.back();
-    else void this.router.navigateByUrl('/beranda');
+    else void this.router.navigateByUrl('/peta');
   }
 
   // Header search opens the catalogue with the words as its query.
@@ -277,7 +283,17 @@ export class App implements OnInit {
     event.preventDefault();
     const form = event.target as HTMLFormElement;
     const query = String(new FormData(form).get('q') || '').trim();
-    void this.router.navigate(['/rentals'], { queryParams: query ? { q: query } : {} });
+    const destination =
+      !this.session.isActiveSession() || this.isPublicMarketplaceRoute() ? '/peta' : '/rentals';
+    const path = this.currentRoute().split(/[?#]/)[0];
+    const discovery = path === '/peta' || path === '/rentals';
+    void this.router.navigate([discovery ? path : destination], {
+      queryParams: {
+        ...(discovery ? this.router.parseUrl(this.currentRoute()).queryParams : {}),
+        q: query || null,
+        page: null,
+      },
+    });
   }
 
   resetSession(): void {

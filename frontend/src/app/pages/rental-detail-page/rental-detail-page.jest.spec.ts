@@ -15,7 +15,6 @@ import {
 import { toDatetimeLocalValue } from '../../core/rental-booking';
 import { RentalApiService } from '../../core/rental-api.service';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { RentalDetailPage } from './rental-detail-page';
 
 const BUYER: User = {
@@ -91,12 +90,25 @@ describe('RentalDetailPage', () => {
   let fixture: ComponentFixture<RentalDetailPage>;
   let component: RentalDetailPage;
   let rentalApi: {
-    [K in 'getAsset' | 'listAssetAvailabilities' | 'create']: jest.Mock<RentalApiService[K]>;
+    [K in 'getAsset' | 'getBookingPolicy' | 'listAssetAvailabilities' | 'create']: jest.Mock<
+      RentalApiService[K]
+    >;
   };
   let router: Router;
 
   beforeEach(async () => {
     rentalApi = {
+      getBookingPolicy: jest.fn<RentalApiService['getBookingPolicy']>().mockReturnValue(
+        of({
+          userId: BUYER.id,
+          verificationStatus: 'VERIFIED',
+          buyerKycRequired: false,
+          buyerKycThresholdAmount: 5000000,
+          sellerKybRequired: true,
+          listingApprovalRequired: true,
+          defaultCurrency: 'IDR',
+        }),
+      ),
       getAsset: jest.fn<RentalApiService['getAsset']>(),
       listAssetAvailabilities: jest.fn<RentalApiService['listAssetAvailabilities']>(),
       create: jest.fn<RentalApiService['create']>(),
@@ -110,16 +122,18 @@ describe('RentalDetailPage', () => {
         provideRouter([]),
         {
           provide: ActivatedRoute,
-          useValue: { snapshot: { paramMap: { get: () => ASSET.id } } },
+          useValue: {
+            snapshot: { paramMap: { get: () => ASSET.id }, queryParamMap: { get: () => null } },
+          },
         },
         { provide: RentalApiService, useValue: rentalApi },
         {
           provide: SessionService,
-          useValue: { mode: signal<'api'>('api'), user: signal(BUYER) },
-        },
-        {
-          provide: WorkspaceStoreService,
-          useValue: { assets: signal<Asset[]>([]), availabilities: signal<Availability[]>([]) },
+          useValue: {
+            mode: signal<'api' | 'guest'>('api'),
+            user: signal(BUYER),
+            isActiveSession: jest.fn(() => true),
+          },
         },
       ],
     }).compileComponents();
@@ -133,6 +147,108 @@ describe('RentalDetailPage', () => {
 
   afterEach(() => {
     TestBed.resetTestingModule();
+  });
+  it('shows an actionable verification gate before creating a hold, including deposit in the threshold', () => {
+    component.bookingPolicy.set({
+      userId: BUYER.id,
+      verificationStatus: 'PENDING',
+      buyerKycRequired: false,
+      buyerKycThresholdAmount: 800000,
+      sellerKybRequired: true,
+      listingApprovalRequired: true,
+      defaultCurrency: 'IDR',
+    });
+    component.asset.set({ ...ASSET, depositAmount: 50000 });
+    component.selectSlot(SLOT.id);
+    component.form.patchValue({ startAt: '2099-08-10T09:00', endAt: '2099-08-10T10:00' });
+    fixture.detectChanges();
+    expect(component.amountDue()).toBe(800000);
+    expect(component.needsVerification()).toBe(true);
+    expect(fixture.nativeElement.querySelector('a[href="/verifications"]')).not.toBeNull();
+    component.createBooking();
+    expect(rentalApi.create).not.toHaveBeenCalled();
+  });
+  it('disables occupied manual hours and both booking actions, including a one-unit shared calendar', () => {
+    const slot: Availability = {
+      ...SLOT,
+      totalQuantity: 1,
+      capacitySegments: [
+        {
+          startAt: SLOT.startAt,
+          endAt: '2099-08-10T04:00:00Z',
+          availableQuantity: 0,
+          reservedQuantity: 1,
+        },
+        {
+          startAt: '2099-08-10T04:00:00Z',
+          endAt: SLOT.endAt,
+          availableQuantity: 1,
+          reservedQuantity: 0,
+        },
+      ],
+    };
+    component.slots.set([slot]);
+    component.calendarSlots.set([slot]);
+    component.selectSlot(slot.id);
+    component.form.patchValue({ startAt: '2099-08-10T10:00', endAt: '2099-08-10T11:00' });
+    fixture.detectChanges();
+    expect(component.quantityError()).toContain('Unit tidak tersedia');
+    expect(component.startTimeOptions()).not.toContain('10:00');
+    expect(component.endTimeOptions()).not.toContain('11:00');
+    expect(fixture.nativeElement.querySelector('button.submit-button').disabled).toBe(true);
+    expect(fixture.nativeElement.querySelector('.mobile-booking-bar button').disabled).toBe(true);
+    component.form.patchValue({ startAt: '2099-08-10T11:00', endAt: '2099-08-10T12:00' });
+    fixture.detectChanges();
+    expect(component.quantityError()).toBeNull();
+    expect(component.startTimeOptions()).toContain('11:00');
+    expect(component.endTimeOptions()).toContain('12:00');
+  });
+  it('refreshes a changed pool without silently resetting the chosen time or quantity', () => {
+    component.asset.set({ ...ASSET, totalQuantity: 7 });
+    component.setQuantity(3);
+    component.form.patchValue({ startAt: '2099-08-10T10:00', endAt: '2099-08-10T12:00' });
+    fixture.detectChanges();
+    rentalApi.getAsset.mockReturnValue(of({ ...ASSET, totalQuantity: 7 }));
+    rentalApi.listAssetAvailabilities.mockReturnValue(
+      of(
+        pageResult([
+          {
+            ...SLOT,
+            totalQuantity: 7,
+            capacitySegments: [
+              {
+                startAt: SLOT.startAt,
+                endAt: SLOT.endAt,
+                availableQuantity: 2,
+                reservedQuantity: 5,
+              },
+            ],
+          },
+        ]),
+      ),
+    );
+    component.refreshAvailability();
+    fixture.detectChanges();
+    expect(component.quantity()).toBe(3);
+    expect(component.form.controls.startAt.value).toBe('2099-08-10T10:00');
+    expect(component.freeUnits()).toBe(2);
+    expect(component.quantityError()).toContain('Hanya 2 unit');
+    expect(fixture.nativeElement.querySelector('button.submit-button').disabled).toBe(true);
+    expect(rentalApi.create).not.toHaveBeenCalled();
+  });
+
+  it('lets guests inspect the public detail but authenticates before reserving, preserving the selection', () => {
+    const session = TestBed.inject(SessionService);
+    jest.spyOn(session, 'isActiveSession').mockReturnValue(false);
+    rentalApi.getAsset.mockClear();
+    component.retryLoad();
+    expect(rentalApi.getAsset).toHaveBeenCalledWith(ASSET.id, true);
+    expect(rentalApi.listAssetAvailabilities).toHaveBeenCalledWith(ASSET.id, true);
+    component.createBooking();
+    expect(rentalApi.create).not.toHaveBeenCalled();
+    expect(router.navigate).toHaveBeenCalledWith(['/auth'], {
+      queryParams: { returnUrl: expect.stringContaining(`/rentals/${ASSET.id}?slot=slot-1`) },
+    });
   });
 
   it('shows the booking bar on desktop only while the main button is off screen', () => {
@@ -190,7 +306,7 @@ describe('RentalDetailPage', () => {
     expect(component.selectedMediaIndex()).toBe(1);
   });
 
-  it('shows listing highlights, a calendar-style slot, and an itemized price', () => {
+  it('shows produk highlights, a calendar-style slot, and an itemized price', () => {
     const pageText = fixture.nativeElement.textContent as string;
     const priceBreakdown = fixture.nativeElement.querySelector(
       '[aria-label="Rincian harga booking"]',
@@ -219,7 +335,7 @@ describe('RentalDetailPage', () => {
     expect(component.attributeValue(attribute({ length: 8, width: 5 }))).toBe('8 x 5');
   });
 
-  it('switches listing information tabs and exposes the matching panel', () => {
+  it('switches produk information tabs and exposes the matching panel', () => {
     const tab = (name: string): HTMLButtonElement =>
       Array.from(
         (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('[role="tab"]'),
@@ -251,6 +367,36 @@ describe('RentalDetailPage', () => {
     expect(component.galleryMedia()).toEqual([]);
     expect(component.displayImageUrl()).toBe('/images/marketplace/warehouse-transit.jpg');
     expect(fixture.nativeElement.querySelector('.gallery-thumbnails')).toBeNull();
+  });
+
+  it('credits a reused photo with author and licence links', () => {
+    component.asset.set({
+      ...ASSET,
+      metadata: {
+        ...ASSET.metadata,
+        photoCredit: {
+          author: 'Jane Doe',
+          licence: 'CC BY-SA 4.0',
+          source: 'https://commons.wikimedia.org/wiki/File:Warehouse.jpg',
+          licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
+        },
+      },
+    });
+    fixture.detectChanges();
+
+    const credit: HTMLElement = fixture.nativeElement.querySelector('.photo-credit');
+    const links = Array.from(credit.querySelectorAll('a')).map((link) => [
+      link.textContent?.trim(),
+      link.getAttribute('href'),
+    ]);
+    expect(links).toEqual([
+      ['Jane Doe', 'https://commons.wikimedia.org/wiki/File:Warehouse.jpg'],
+      ['CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0'],
+    ]);
+  });
+
+  it('shows no photo credit when the produk has none', () => {
+    expect(fixture.nativeElement.querySelector('.photo-credit')).toBeNull();
   });
 
   it('calculates rounded hourly pricing and sends the selected range to the API', () => {
@@ -518,7 +664,7 @@ describe('RentalDetailPage', () => {
     }
   });
 
-  it('separates an API load failure from a missing listing and can recover', () => {
+  it('separates an API load failure from a missing produk and can recover', () => {
     rentalApi.getAsset.mockReturnValue(
       throwError(() => ({ error: { message: 'Layanan katalog sedang tidak tersedia.' } })),
     );
@@ -527,8 +673,8 @@ describe('RentalDetailPage', () => {
     fixture.detectChanges();
 
     expect(component.loadFailed()).toBe(true);
-    expect(fixture.nativeElement.textContent).toContain('Detail listing belum dapat dimuat');
-    expect(fixture.nativeElement.textContent).not.toContain('Listing tidak ditemukan');
+    expect(fixture.nativeElement.textContent).toContain('Detail produk belum dapat dimuat');
+    expect(fixture.nativeElement.textContent).not.toContain('Produk tidak ditemukan');
 
     rentalApi.getAsset.mockReturnValue(of(ASSET));
     fixture.nativeElement.querySelector('.load-failure button').click();

@@ -1,3 +1,5 @@
+import { AppModal } from '../modal/modal';
+import { DatePipe } from '@angular/common';
 import { Component, computed, input, output, signal } from '@angular/core';
 import { AppIcon } from '../icon/icon';
 
@@ -9,9 +11,14 @@ export interface AdminOrderActionConfirmation {
   completionNote?: string;
 }
 
+export interface AdminOrderCompletionBlock {
+  message: string;
+  allowedAt: Date | null;
+}
+
 @Component({
   selector: 'app-admin-order-action-dialog',
-  imports: [AppIcon],
+  imports: [AppModal, AppIcon, DatePipe],
   templateUrl: './admin-order-action-dialog.html',
   styleUrl: './admin-order-action-dialog.scss',
 })
@@ -21,6 +28,10 @@ export class AdminOrderActionDialog {
   readonly busy = input(false);
   readonly reasonRequired = input(true);
   readonly completionNoteRequired = input(true);
+  readonly completionBlock = input<AdminOrderCompletionBlock | null>(null);
+  readonly blocked = computed(
+    () => this.action() === 'COMPLETE' && this.completionBlock() !== null,
+  );
   readonly confirmed = output<AdminOrderActionConfirmation>();
   readonly dismissed = output<void>();
 
@@ -36,7 +47,7 @@ export class AdminOrderActionDialog {
     if (this.noteRequired() && length === 0) {
       return this.action() === 'CANCEL'
         ? 'Alasan pembatalan wajib diisi.'
-        : 'Catatan pemenuhan wajib diisi.';
+        : 'Catatan pelaksanaan wajib diisi.';
     }
     if (length > 0 && length < 10) return 'Catatan minimal 10 karakter.';
     if (length > this.noteMaxLength()) {
@@ -55,7 +66,7 @@ export class AdminOrderActionDialog {
   }
 
   confirm(): void {
-    if (this.busy()) return;
+    if (this.busy() || this.blocked()) return;
 
     this.noteTouched.set(true);
     if (this.noteError()) return;

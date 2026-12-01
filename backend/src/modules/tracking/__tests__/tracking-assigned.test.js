@@ -109,3 +109,44 @@ it('supports reverse orders but not a forward-auction order', async () => {
   prisma.order.findUnique.mockResolvedValue({ ...order, orderType: 'FORWARD_AUCTION' });
   await expect(assigned(auth, reverse, query)).rejects.toMatchObject({ statusCode: 409 });
 });
+it('keeps a unit resumed when unpausing together with updating duration', async () => {
+  const trackingService = require('../tracking.service');
+  const existingUnit = {
+    id: 'unit-1',
+    assetId: 'asset-1',
+    label: 'Truck 1',
+    source: 'SIMULATED',
+    routeCoordinates: [
+      [106.8, -6.2],
+      [106.9, -6.2]
+    ],
+    durationSeconds: 300,
+    startedAt: new Date('2026-12-01T01:00:00.000Z'),
+    pausedAt: new Date('2026-12-01T01:02:00.000Z'),
+    catalogVisible: true,
+    retiredAt: null,
+    asset: { id: 'asset-1', name: 'Truck', ownerId: auth.userId, inventoryPoolId: null },
+    assignments: []
+  };
+  prisma.trackingUnit.findUnique = jest.fn().mockResolvedValue(existingUnit);
+  prisma.trackingUnit.update = jest.fn().mockImplementation(async ({ data }) => ({
+    ...existingUnit,
+    ...data
+  }));
+  prisma.auditLog = {
+    create: jest.fn().mockResolvedValue({ id: 'audit-1', createdAt: new Date(), metadata: {} })
+  };
+  prisma.$queryRaw = jest.fn().mockResolvedValue([]);
+  prisma.$transaction = jest.fn().mockImplementation((fn) => fn(prisma));
+
+  const updated = await trackingService.update('unit-1', auth, {
+    paused: false,
+    durationSeconds: 600
+  });
+  expect(prisma.trackingUnit.update).toHaveBeenCalledWith(
+    expect.objectContaining({
+      data: expect.objectContaining({ durationSeconds: 600, pausedAt: null })
+    })
+  );
+  expect(updated.simulationState).toBe('RUNNING');
+});

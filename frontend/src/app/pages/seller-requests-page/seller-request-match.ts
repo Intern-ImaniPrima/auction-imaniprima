@@ -6,6 +6,7 @@ import {
   ServiceRequest,
 } from '../../core/models';
 import { operatingRangeAllowed } from '../../core/operating-hours';
+import { isNoPreference } from '../../core/request-preference';
 
 export interface SellerAssetMatch {
   asset: Asset;
@@ -43,7 +44,11 @@ function attributeMatches(
   const available = comparableText(listingValue.normalizedText ?? listingValue.value);
   const required = comparableText(requestedValue.normalizedText ?? requestedValue.value);
   return Boolean(
-    available && required && (available.includes(required) || required.includes(available)),
+    available &&
+    required &&
+    (valueType === 'SINGLE_SELECT'
+      ? available === required
+      : available.includes(required) || required.includes(available)),
   );
 }
 
@@ -74,13 +79,14 @@ export function evaluateSellerAssetMatch(
   if (!request.categoryId) {
     issues.push('Kebutuhan buyer belum memiliki kategori.');
   } else if (!categoryMatches) {
-    issues.push('Kategori listing berbeda dari kebutuhan buyer.');
+    issues.push('Kategori produk berbeda dari kebutuhan buyer.');
   }
 
   const listingValues = new Map(
     (asset.attributeValues || []).map((value) => [value.categoryAttributeId, value]),
   );
   const unmatchedAttributes = (request.requestedAttributeValues || []).filter((requestedValue) => {
+    if (isNoPreference(requestedValue.value)) return false;
     const listingValue = listingValues.get(requestedValue.categoryAttributeId);
     return !listingValue || !attributeMatches(listingValue, requestedValue);
   });
@@ -98,7 +104,7 @@ export function evaluateSellerAssetMatch(
   const required = request.fulfillmentMode === 'MULTI_SELLER' ? 1 : (request.quantity ?? 1);
   const quantityMatches = stock >= required;
   if (!quantityMatches) {
-    issues.push(`Stok listing ${stock} unit, buyer membutuhkan minimal ${required} unit.`);
+    issues.push(`Stok produk ${stock} unit, buyer membutuhkan minimal ${required} unit.`);
   }
 
   const scheduleMatches = availabilities.some((availability) =>
@@ -128,4 +134,21 @@ export function sortMatchesByFit(matches: SellerAssetMatch[]): SellerAssetMatch[
       Number(right.eligible) - Number(left.eligible) ||
       left.unmatchedLabels.length - right.unmatchedLabels.length,
   );
+}
+
+/**
+ * Showcase slides for the Seller: pictured requests first (their own photo, or the Seller's
+ * listing photo of the same category). Without any picture there is nothing to showcase.
+ */
+export function pickShowcaseSlides<T extends { image: string | null }>(
+  slides: T[],
+  limit = 5,
+): T[] {
+  return slides.filter((slide) => Boolean(slide.image)).slice(0, limit);
+}
+
+/** Side card image: a Seller listing photo that the showcase slides do not already show. */
+export function pickSideImage(photos: string[], slides: { image: string | null }[]): string | null {
+  const shown = new Set(slides.map((slide) => slide.image));
+  return photos.find((photo) => !shown.has(photo)) ?? null;
 }

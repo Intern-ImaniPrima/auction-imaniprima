@@ -1,13 +1,19 @@
 // Detailed listing card. The title link covers the whole card; the photo arrows sit above it.
 
 :host {
-  display: block;
+  display: flex;
   min-width: 0;
+}
+.availability-summary[data-capacity='full'] {
+  color: var(--color-danger-text, #a32b28);
+}
+.availability-summary[data-capacity='partial'] {
+  color: var(--color-warning-text, #815400);
 }
 
 .listing-card {
   position: relative;
-  height: 100%;
+  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -36,11 +42,18 @@
 }
 
 .photo-track {
+  position: relative;
+  z-index: 2;
   height: 100%;
   display: flex;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
+}
+
+.photo-track:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: -4px;
 }
 
 .photo-track::-webkit-scrollbar {
@@ -177,10 +190,14 @@
   margin: 0;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
   font-size: var(--text-base);
   font-weight: var(--weight-bold);
   line-height: var(--leading-snug);
+}
+
+.listing-card:not(.row) .listing-title {
+  min-height: calc(2em * 1.35);
 }
 
 .listing-title a {
@@ -231,40 +248,62 @@
 .listing-specs {
   margin: var(--space-1) 0 0;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
+  /* One spec per row, label left and value right: long labels and long values both fit, and
+     every card's rows line up. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
   padding: var(--space-3);
   border-radius: var(--radius-md);
   background: var(--color-surface-muted);
 }
 
-.listing-specs dt {
-  color: var(--color-text-secondary);
-  font-size: var(--text-xs);
+.listing-specs > div {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
-.listing-specs dd {
-  margin: 2px 0 0;
+.listing-specs dt {
+  min-width: 0;
+  flex: 0 0 auto;
+  max-width: 58%;
   overflow: hidden;
-  color: var(--color-text);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.listing-specs dd {
+  min-width: 0;
+  flex: 1 1 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Price, then availability, always in the same two rows so cards in one grid row line up.
 .listing-footer {
   margin-top: auto;
-  padding-top: var(--space-2);
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-2);
+  padding-top: var(--space-3);
+  display: grid;
+  gap: var(--space-1);
+  border-top: 1px solid var(--color-border);
 }
 
 .price {
   margin: 0;
-  display: grid;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: var(--space-1);
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
 }
@@ -280,30 +319,42 @@
 
 .availability-summary {
   margin: 0;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   color: var(--color-success-text);
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
-// Looks like a button; the title link around the card is the real target
-.schedule-action {
-  min-height: 42px;
+.availability-summary span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.availability-summary svg {
+  flex-shrink: 0;
+}
+
+// Pinned under the price in every card so the buttons of one grid row line up.
+.detail-action {
+  min-height: 40px;
+  margin-top: var(--space-1);
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
   background: var(--color-brand);
   color: var(--color-text-inverse);
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
 
-.listing-card:hover .schedule-action {
+.listing-card:hover .detail-action {
   background: var(--color-brand-hover);
 }
 
@@ -331,6 +382,7 @@
 
 .row .listing-footer {
   padding-top: var(--space-1);
+  border-top: 0;
 }
 
 .row .price strong {
@@ -351,11 +403,12 @@
       padding: var(--space-2) var(--space-3) var(--space-3);
     }
 
-    .meta-location,
-    .listing-specs,
-    .availability-summary,
-    .schedule-action {
+    .listing-specs {
       display: none;
+    }
+
+    .detail-action {
+      min-height: 36px;
     }
 
     .listing-title {
@@ -376,6 +429,15 @@
     }
   }
 
+  .listing-card:not(.row) .listing-meta {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .listing-card:not(.row) .listing-footer {
+    padding-top: var(--space-2);
+  }
+
   // App grid on the home screen: no card around the photo
   :host(.flat-on-phone) .listing-card {
     border-radius: 0;
@@ -391,7 +453,11 @@
     padding: var(--space-2) var(--space-1) 0;
   }
 
-  :host(.flat-on-phone) .listing-meta {
+  :host(.flat-on-phone) .listing-footer {
+    border-top: 0;
+  }
+
+  :host(.flat-on-phone) .meta-category {
     display: none;
   }
 }

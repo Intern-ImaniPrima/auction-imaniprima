@@ -29,21 +29,27 @@ describe('ThemeService', () => {
     expect(localStorage.getItem('imani-theme')).toBeNull();
   });
 
-  it('cycles system, light and dark and remembers explicit choices', () => {
+  it('flips the visible theme on every press and stores a choice matching the OS as system', () => {
     systemDark = false;
     const theme = TestBed.inject(ThemeService);
-    theme.cycle();
-    TestBed.tick();
-    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
-    expect(localStorage.getItem('imani-theme')).toBe('light');
     theme.cycle();
     TestBed.tick();
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     expect(localStorage.getItem('imani-theme')).toBe('dark');
     theme.cycle();
     TestBed.tick();
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
     expect(theme.preference()).toBe('system');
     expect(localStorage.getItem('imani-theme')).toBeNull();
+  });
+
+  it('flips a stale explicit choice that already matches the OS instead of doing nothing', () => {
+    localStorage.setItem('imani-theme', 'light');
+    systemDark = false;
+    const theme = TestBed.inject(ThemeService);
+    theme.cycle();
+    TestBed.tick();
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
   });
 
   it('restores a saved choice', () => {

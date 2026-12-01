@@ -30,10 +30,9 @@ test('login rejects a disposable account after five password failures', async ({
       await page.getByRole('button', { name: 'Masuk', exact: true }).click();
       expect((await response).status()).toBe(401);
       await expect(
-        page.getByText(
-          'Tidak dapat masuk. Periksa email, password, dan kode autentikasi, atau coba lagi nanti.',
-          { exact: true },
-        ),
+        page.getByText('Tidak dapat masuk. Periksa email dan password, atau coba lagi nanti.', {
+          exact: true,
+        }),
       ).toBeVisible();
       await expect(page.getByRole('button', { name: 'Masuk', exact: true })).toBeEnabled();
     }

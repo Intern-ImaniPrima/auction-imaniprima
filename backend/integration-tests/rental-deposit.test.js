@@ -15,6 +15,8 @@ const { assignFixtureRoles } = require('./support/fixture-roles');
 const rentalService = require('../src/modules/rentals/rental.service');
 const paymentService = require('../src/modules/payments/payment.service');
 const walletService = require('../src/modules/wallets/wallet.service');
+const { Prisma } = require('@prisma/client');
+const { MAX_MONEY } = require('../src/utils/money');
 
 // The deposit is a simulation: charged with the rent, returned in full when the rental
 // completes, without deductions or disputes (user decision of 21 October 2026).
@@ -127,13 +129,33 @@ describe('PostgreSQL simulated rental deposit', () => {
       depositPolicy: 'SIMULATED_RETURNED_IN_FULL_ON_COMPLETION'
     });
 
+    const maximum = new Prisma.Decimal(MAX_MONEY);
+    await expect(
+      walletService.topUp(
+        buyerAuth,
+        { amount: maximum.sub(650000).toNumber(), currency: 'IDR' },
+        randomUUID()
+      )
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(await balance()).toBe(650000);
+    const amountWithRefundHeadroom = maximum.sub(1000000).toNumber();
+    const competingTopUps = await Promise.allSettled([
+      walletService.topUp(buyerAuth, { amount: amountWithRefundHeadroom, currency: 'IDR' }, randomUUID()),
+      walletService.topUp(buyerAuth, { amount: amountWithRefundHeadroom, currency: 'IDR' }, randomUUID())
+    ]);
+    expect(competingTopUps.filter((item) => item.status === 'fulfilled')).toHaveLength(1);
+    expect(competingTopUps.find((item) => item.status === 'rejected').reason).toMatchObject({
+      statusCode: 409
+    });
+    expect(await balance()).toBe(maximum.sub(350000).toNumber());
+
     await new Promise((resolve) => setTimeout(resolve, Math.max(0, endAt.getTime() - Date.now()) + 100));
     const completed = await rentalService.complete(rental.id, sellerAuth, {
       completionNote: 'Synthetic deposit test; no physical service.'
     });
     expect(completed.status).toBe('COMPLETED');
     expect(completed.depositRefundedAt).not.toBeNull();
-    expect(await balance()).toBe(850000);
+    expect(await balance()).toBe(maximum.sub(150000).toNumber());
     const refunds = await prisma.walletTransaction.findMany({
       where: { userId: f.buyer, type: 'REFUND', referenceId: rental.id }
     });
@@ -150,7 +172,7 @@ describe('PostgreSQL simulated rental deposit', () => {
         completionNote: 'Synthetic deposit test; no physical service.'
       })
     ).rejects.toMatchObject({ statusCode: 409 });
-    expect(await balance()).toBe(850000);
+    expect(await balance()).toBe(maximum.sub(150000).toNumber());
     // The original receipt keeps the amounts paid at the time.
     expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).amount.toString()).toBe(
       '350000'

@@ -1,4 +1,5 @@
 jest.mock('../../../config/prisma', () => ({
+  $queryRaw: jest.fn(),
   $transaction: jest.fn(),
   user: {
     findUnique: jest.fn(),
@@ -54,10 +55,10 @@ function createVerificationRequest(overrides = {}) {
     status: VERIFICATION_REQUEST_STATUSES.PENDING,
     documentType: VERIFICATION_DOCUMENT_TYPES.COMPANY_LEGAL_DOCUMENT,
     documentNumber: 'NIB-123',
-    documentUrl: 'https://example.com/document.pdf',
-    documentOriginalName: null,
-    documentMimeType: null,
-    documentSizeBytes: null,
+    documentUrl: 'storage://verifications/document.pdf',
+    documentOriginalName: 'document.pdf',
+    documentMimeType: 'application/pdf',
+    documentSizeBytes: 12,
     companyName: 'PT Example',
     submittedNote: 'Initial submission',
     reviewNote: null,
@@ -75,8 +76,10 @@ function createVerificationRequest(overrides = {}) {
 
 describe('Verification service', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    prisma.$transaction.mockImplementation(async (operations) => Promise.all(operations));
+    jest.resetAllMocks();
+    prisma.$transaction.mockImplementation(async (operations) =>
+      typeof operations === 'function' ? operations(prisma) : Promise.all(operations)
+    );
     fileStorage.saveVerificationDocument.mockResolvedValue({
       filename: 'document.pdf',
       originalName: 'document.pdf',
@@ -91,61 +94,42 @@ describe('Verification service', () => {
     });
   });
 
-  it('submits verification request and marks user as pending', async () => {
-    const verificationRequest = createVerificationRequest();
-
-    prisma.user.findUnique.mockResolvedValue(createUser());
-    prisma.verificationRequest.findFirst.mockResolvedValue(null);
-    prisma.user.update.mockResolvedValue(createUser({ verificationStatus: 'PENDING' }));
-    prisma.verificationRequest.create.mockResolvedValue(verificationRequest);
-
-    const result = await verificationService.submit(userId, {
-      documentType: VERIFICATION_DOCUMENT_TYPES.COMPANY_LEGAL_DOCUMENT,
-      documentNumber: 'NIB-123',
-      documentUrl: 'https://example.com/document.pdf',
-      companyName: 'PT Example',
-      submittedNote: 'Initial submission'
-    });
-
-    expect(prisma.verificationRequest.findFirst).toHaveBeenCalledWith({
-      where: {
-        userId,
-        status: VERIFICATION_REQUEST_STATUSES.PENDING
+  it.each(['test', 'development', 'production'])(
+    'rejects URL verification in %s before reading or writing data',
+    async (mode) => {
+      const env = require('../../../config/env');
+      const previous = env.nodeEnv;
+      env.nodeEnv = mode;
+      try {
+        await expect(
+          verificationService.submit(userId, {
+            documentType: VERIFICATION_DOCUMENT_TYPES.PERSONAL_ID,
+            documentUrl: 'storage://verifications/another-users-file.pdf'
+          })
+        ).rejects.toMatchObject({ statusCode: 410 });
+        expect(prisma.user.findUnique).not.toHaveBeenCalled();
+        expect(prisma.$transaction).not.toHaveBeenCalled();
+      } finally {
+        env.nodeEnv = previous;
       }
-    });
-    expect(prisma.user.update).toHaveBeenCalledWith({
-      where: {
-        id: userId
-      },
-      data: {
-        verificationStatus: 'PENDING'
-      }
-    });
-    expect(prisma.verificationRequest.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          userId,
-          documentType: VERIFICATION_DOCUMENT_TYPES.COMPANY_LEGAL_DOCUMENT,
-          documentUrl: 'https://example.com/document.pdf'
-        })
-      })
-    );
-    expect(result.id).toBe(verificationId);
-    expect(result.status).toBe(VERIFICATION_REQUEST_STATUSES.PENDING);
-  });
+    }
+  );
 
   it('rejects submit when a pending request already exists', async () => {
     prisma.user.findUnique.mockResolvedValue(createUser());
     prisma.verificationRequest.findFirst.mockResolvedValue(createVerificationRequest());
 
     await expect(
-      verificationService.submit(userId, {
-        documentType: VERIFICATION_DOCUMENT_TYPES.PERSONAL_ID,
-        documentUrl: 'https://example.com/id.pdf'
-      })
+      verificationService.submitWithUpload(
+        userId,
+        {
+          documentType: VERIFICATION_DOCUMENT_TYPES.PERSONAL_ID
+        },
+        { buffer: Buffer.from('%PDF-1.4') }
+      )
     ).rejects.toMatchObject({
       statusCode: 409,
-      message: 'A pending verification request already exists'
+      errors: { code: 'VERIFICATION_PENDING' }
     });
 
     expect(prisma.$transaction).not.toHaveBeenCalled();
@@ -157,7 +141,7 @@ describe('Verification service', () => {
       documentOriginalName: 'document.pdf',
       documentMimeType: 'application/pdf',
       documentSizeBytes: 12,
-      submittedNote: 'Uploaded document: document.pdf'
+      submittedNote: null
     });
     const file = {
       originalname: 'document.pdf',
@@ -189,7 +173,7 @@ describe('Verification service', () => {
           documentOriginalName: 'document.pdf',
           documentMimeType: 'application/pdf',
           documentSizeBytes: 12,
-          submittedNote: 'Uploaded document: document.pdf'
+          submittedNote: null
         })
       })
     );
@@ -406,6 +390,52 @@ describe('Verification service', () => {
     ).rejects.toMatchObject({
       statusCode: 403,
       message: 'Verification document access is not allowed'
+    });
+  });
+
+  it.each([
+    { documentOriginalName: null, documentMimeType: null, documentSizeBytes: null },
+    { documentUrl: 'storage://fulfillment-evidence/foreign.pdf' },
+    { documentUrl: 'storage://verifications/../foreign.pdf' },
+    { documentUrl: 'https://example.com/foreign.pdf' },
+    { documentSizeBytes: 0 }
+  ])('does not download a legacy or invalid upload reference even for its request owner', async (fields) => {
+    prisma.verificationRequest.findUnique.mockResolvedValue(createVerificationRequest(fields));
+    await expect(
+      verificationService.getDocument(verificationId, { userId, roles: ['BUYER'] })
+    ).rejects.toMatchObject({ statusCode: 409, errors: { code: 'VERIFICATION_REUPLOAD_REQUIRED' } });
+    expect(fileStorage.createStoredFileDownload).not.toHaveBeenCalled();
+  });
+
+  it('rejects approval of a legacy URL-only record without changing the account', async () => {
+    prisma.verificationRequest.findUnique.mockResolvedValue(
+      createVerificationRequest({ documentMimeType: null })
+    );
+    await expect(
+      verificationService.review(verificationId, reviewerId, { decision: 'APPROVE' })
+    ).rejects.toMatchObject({ statusCode: 409, errors: { code: 'VERIFICATION_REUPLOAD_REQUIRED' } });
+    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.notification.create).not.toHaveBeenCalled();
+  });
+
+  it('redacts admin reviewer email in getMine while preserving it for admin review list', async () => {
+    const testAdminId = '99999999-9999-4999-8999-999999999999';
+    const reviewed = createVerificationRequest({
+      status: VERIFICATION_REQUEST_STATUSES.APPROVED,
+      reviewerId: testAdminId,
+      reviewer: { id: testAdminId, name: 'Reviewer', email: 'admin-login@example.com' }
+    });
+    prisma.verificationRequest.findMany.mockResolvedValue([reviewed]);
+
+    const mine = await verificationService.getMine(userId);
+    expect(mine[0].reviewer).toEqual({ id: testAdminId, name: 'Reviewer', email: null });
+
+    prisma.$transaction.mockResolvedValueOnce([1, [reviewed]]);
+    const adminList = await verificationService.list({ page: 1, limit: 20 });
+    expect(adminList.items[0].reviewer).toEqual({
+      id: testAdminId,
+      name: 'Reviewer',
+      email: 'admin-login@example.com'
     });
   });
 });

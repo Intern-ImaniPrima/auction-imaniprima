@@ -3,7 +3,7 @@ import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AppIcon } from '../../shared/icon/icon';
-import { Observable, finalize } from 'rxjs';
+import { Observable, Subscription, finalize } from 'rxjs';
 
 import { listingImageUrl as resolveListingImageUrl } from '../../core/listing-media';
 import { Order, OrderStatus, RentalOrder } from '../../core/models';
@@ -20,7 +20,6 @@ import {
 } from '../../core/operations-api.service';
 import { RealtimeOrderUpdate, realtimeOrderUpdate } from '../../core/order-realtime';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import {
   AdminOrderAction,
   AdminOrderActionConfirmation,
@@ -30,6 +29,7 @@ import {
 import { BookingRangePipe } from '../../shared/booking-range.pipe';
 import { MoneyPipe } from '../../shared/money.pipe';
 import { LoadMore } from '../../shared/load-more/load-more';
+import { ToastService } from '../../shared/feedback/toast.service';
 
 type OrderKind = 'AUCTION' | 'RENTAL';
 type OrderKindFilter = OrderWorkspaceKind;
@@ -62,7 +62,7 @@ interface OrderListItem {
 }
 
 const GENERIC_ORDER_HINTS = new Set([
-  'Pesanan aktif dan sedang menunggu pemenuhan layanan.',
+  'Pesanan aktif dan sedang menunggu pelaksanaan layanan.',
   'Layanan siap dipenuhi sesuai jadwal yang disepakati.',
   'Layanan telah ditandai selesai.',
   'Pesanan tidak lagi diproses.',
@@ -86,10 +86,10 @@ const GENERIC_ORDER_HINTS = new Set([
 })
 export class OrdersPage implements OnInit, OnDestroy {
   readonly pageSize = 6;
+  private readonly toast = inject(ToastService);
   private readonly notificationRealtime = inject(NotificationRealtimeService);
   private readonly operationsApi = inject(OperationsApiService);
   readonly session = inject(SessionService);
-  private readonly store = inject(WorkspaceStoreService);
 
   readonly apiItems = signal<OrderListItem[]>([]);
   readonly loading = signal(false);
@@ -116,6 +116,8 @@ export class OrdersPage implements OnInit, OnDestroy {
   private readonly brokenImageKeys = signal<ReadonlySet<string>>(new Set());
   private readonly completionClock = signal(new Date());
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
+  private loadSubscription: Subscription | null = null;
+  private loadSequence = 0;
 
   readonly filterOptions: ReadonlyArray<{ value: OrderFilter; label: string }> = [
     { value: 'ALL', label: 'Semua' },
@@ -126,62 +128,18 @@ export class OrdersPage implements OnInit, OnDestroy {
   ];
 
   readonly items = computed(() => {
-    if (this.session.mode() === 'api') return this.apiItems();
-
-    const items = [
-      ...this.store.ordersForUser(this.session.user()).map((order) => this.mapAuctionOrder(order)),
-      ...this.store
-        .rentalsForUser(this.session.user())
-        .map((rental) => this.mapRentalOrder(rental)),
-    ];
-
-    return items.sort((left, right) => {
-      if (this.session.hasRole('VENDOR')) {
-        const priority = this.sellerOrderPriority(left) - this.sellerOrderPriority(right);
-        if (priority !== 0) return priority;
-      }
-
-      return Date.parse(right.createdAt) - Date.parse(left.createdAt);
-    });
+    return this.apiItems();
   });
   readonly filteredItems = computed(() => {
-    if (this.session.mode() === 'api') return this.items();
-
-    const search = this.searchTerm().trim().toLocaleLowerCase('id-ID');
-    const kind = this.kindFilter();
-    const filter = this.activeFilter();
-
-    return this.items().filter((item) => {
-      if (kind !== 'ALL' && item.kind !== kind) return false;
-      if (!this.matchesFilter(item, filter)) return false;
-      if (!search) return true;
-
-      return [item.id, item.title, item.typeLabel, item.counterpartyName]
-        .join(' ')
-        .toLocaleLowerCase('id-ID')
-        .includes(search);
-    });
+    return this.items();
   });
   readonly overview = computed(() => {
-    if (this.session.mode() === 'api') {
-      const facets = this.workspaceFacets();
-      return {
-        total: facets.all,
-        actionRequired: facets.actionRequired,
-        inProgress: facets.inProgress,
-        completed: facets.completed,
-      };
-    }
-
-    const items = this.items();
-
+    const facets = this.workspaceFacets();
     return {
-      total: items.length,
-      actionRequired: items.filter((item) => this.needsAction(item)).length,
-      inProgress: items.filter(
-        (item) => item.status === 'PENDING_PAYMENT' || item.status === 'CONFIRMED',
-      ).length,
-      completed: items.filter((item) => item.status === 'COMPLETED').length,
+      total: facets.all,
+      actionRequired: facets.actionRequired,
+      inProgress: facets.inProgress,
+      completed: facets.completed,
     };
   });
   readonly hasActiveFilters = computed(
@@ -191,9 +149,7 @@ export class OrdersPage implements OnInit, OnDestroy {
       this.activeFilter() !== 'ALL' ||
       this.sort() !== 'PRIORITY',
   );
-  readonly resultTotal = computed(() =>
-    this.session.mode() === 'api' ? this.workspaceTotal() : this.filteredItems().length,
-  );
+  readonly resultTotal = computed(() => this.workspaceTotal());
   readonly remainingCount = computed(() =>
     Math.max(0, this.workspaceTotal() - this.apiItems().length),
   );
@@ -218,11 +174,7 @@ export class OrdersPage implements OnInit, OnDestroy {
     effect(() => {
       const update = realtimeOrderUpdate(this.notificationRealtime.latestNotification());
 
-      if (
-        this.session.mode() !== 'api' ||
-        !update ||
-        update.notificationId === this.lastRealtimeNotificationId
-      ) {
+      if (!update || update.notificationId === this.lastRealtimeNotificationId) {
         return;
       }
 
@@ -235,7 +187,7 @@ export class OrdersPage implements OnInit, OnDestroy {
       const reconnected = connected && !this.realtimeWasConnected;
       this.realtimeWasConnected = connected;
 
-      if (reconnected && this.session.mode() === 'api') {
+      if (reconnected) {
         this.refreshFromRealtime();
       }
     });
@@ -247,35 +199,31 @@ export class OrdersPage implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.loadSubscription?.unsubscribe();
   }
 
   load(): void {
     this.clearFeedback();
 
-    if (this.session.mode() === 'demo') return;
-
     this.loadWorkspacePage(1, false, true);
   }
 
   filterCount(filter: OrderFilter): number {
-    if (this.session.mode() === 'api') {
-      const facets = this.workspaceFacets();
-      const values: Record<OrderFilter, number> = {
-        ALL: facets.all,
-        ACTION_REQUIRED: facets.actionRequired,
-        IN_PROGRESS: facets.inProgress,
-        COMPLETED: facets.completed,
-        CANCELLED: facets.cancelled,
-      };
-      return values[filter];
-    }
-    return this.items().filter((item) => this.matchesFilter(item, filter)).length;
+    const facets = this.workspaceFacets();
+    const values: Record<OrderFilter, number> = {
+      ALL: facets.all,
+      ACTION_REQUIRED: facets.actionRequired,
+      IN_PROGRESS: facets.inProgress,
+      COMPLETED: facets.completed,
+      CANCELLED: facets.cancelled,
+    };
+    return values[filter];
   }
 
   setFilter(filter: OrderFilter): void {
     if (this.activeFilter() === filter) return;
     this.activeFilter.set(filter);
-    if (this.session.mode() === 'api') this.loadWorkspacePage(1);
+    this.loadWorkspacePage(1);
   }
 
   clearFilters(): void {
@@ -283,12 +231,12 @@ export class OrdersPage implements OnInit, OnDestroy {
     this.kindFilter.set('ALL');
     this.activeFilter.set('ALL');
     this.sort.set('PRIORITY');
-    if (this.session.mode() === 'api') this.loadWorkspacePage(1);
+    this.loadWorkspacePage(1);
   }
 
   updateSearch(value: string): void {
     this.searchTerm.set(value);
-    if (this.session.mode() !== 'api') return;
+
     if (this.searchTimer) clearTimeout(this.searchTimer);
     this.searchTimer = setTimeout(() => this.loadWorkspacePage(1), 300);
   }
@@ -296,17 +244,17 @@ export class OrdersPage implements OnInit, OnDestroy {
   updateKind(value: OrderKindFilter): void {
     if (this.kindFilter() === value) return;
     this.kindFilter.set(value);
-    if (this.session.mode() === 'api') this.loadWorkspacePage(1);
+    this.loadWorkspacePage(1);
   }
 
   updateSort(value: OrderWorkspaceSort): void {
     if (this.sort() === value) return;
     this.sort.set(value);
-    if (this.session.mode() === 'api') this.loadWorkspacePage(1);
+    this.loadWorkspacePage(1);
   }
 
   showMore(): void {
-    if (this.session.mode() !== 'api' || this.loadingMore() || this.remainingCount() === 0) return;
+    if (this.loadingMore() || this.remainingCount() === 0) return;
     this.loadWorkspacePage(this.workspacePage() + 1, true);
   }
 
@@ -347,7 +295,7 @@ export class OrdersPage implements OnInit, OnDestroy {
     if (this.needsSellerReadiness(item)) return 'Konfirmasi kesiapan';
     if (item.status === 'CONFIRMED') return 'Tinjau pemenuhan';
     if (item.status === 'COMPLETED') return 'Lihat hasil';
-    return 'Tinjau pesanan';
+    return 'Periksa pesanan';
   }
 
   /** The hint strip is only shown when it tells someone what happens next, not a generic status. */
@@ -377,7 +325,7 @@ export class OrdersPage implements OnInit, OnDestroy {
         )} WIB.`;
       }
       return this.isBuyerSide(item)
-        ? 'Pesanan aktif dan sedang menunggu pemenuhan layanan.'
+        ? 'Pesanan aktif dan sedang menunggu pelaksanaan layanan.'
         : 'Layanan siap dipenuhi sesuai jadwal yang disepakati.';
     }
     if (item.status === 'COMPLETED') return 'Layanan telah ditandai selesai.';
@@ -404,7 +352,16 @@ export class OrdersPage implements OnInit, OnDestroy {
   }
 
   canCancel(item: OrderListItem): boolean {
-    return item.status === 'PENDING_PAYMENT';
+    if (item.status !== 'PENDING_PAYMENT') return false;
+    if (
+      item.kind === 'AUCTION' &&
+      Boolean(item.order?.orderGroupId) &&
+      !this.isBuyerSide(item) &&
+      !this.session.hasRole('ADMIN')
+    ) {
+      return false;
+    }
+    return true;
   }
 
   canComplete(item: OrderListItem): boolean {
@@ -435,16 +392,6 @@ export class OrdersPage implements OnInit, OnDestroy {
   }
 
   private cancelItem(item: OrderListItem, reason?: string): void {
-    if (this.session.mode() === 'demo') {
-      const successful =
-        item.kind === 'AUCTION'
-          ? this.store.cancelAuctionOrder(this.session.user(), item.id)
-          : this.store.cancelRental(item.id);
-      if (successful) this.notice.set('Pesanan berhasil dibatalkan.');
-      else this.error.set('Pesanan tidak dapat dibatalkan pada status saat ini.');
-      return;
-    }
-
     this.actionBusy.set(item.key);
     const request: Observable<Order | RentalOrder> =
       item.kind === 'AUCTION'
@@ -455,7 +402,7 @@ export class OrdersPage implements OnInit, OnDestroy {
       next: (updated) => {
         if (item.kind === 'AUCTION') this.replaceOrder(updated as Order);
         else this.replaceRental(updated as RentalOrder);
-        this.notice.set('Pesanan berhasil dibatalkan.');
+        this.toast.success('Pesanan berhasil dibatalkan.');
         this.actionBusy.set(null);
         this.loadWorkspacePage(1);
       },
@@ -467,16 +414,6 @@ export class OrdersPage implements OnInit, OnDestroy {
   }
 
   private completeItem(item: OrderListItem, completionNote: string): void {
-    if (this.session.mode() === 'demo') {
-      const successful =
-        item.kind === 'AUCTION'
-          ? this.store.completeAuctionOrder(this.session.user(), item.id, completionNote)
-          : this.store.completeRentalOrder(this.session.user(), item.id, completionNote);
-      if (successful) this.notice.set('Pesanan berhasil ditandai selesai.');
-      else this.error.set('Pesanan belum dapat diselesaikan.');
-      return;
-    }
-
     this.actionBusy.set(item.key);
     const request: Observable<Order | RentalOrder> =
       item.kind === 'AUCTION'
@@ -487,7 +424,7 @@ export class OrdersPage implements OnInit, OnDestroy {
       next: (updated) => {
         if (item.kind === 'AUCTION') this.replaceOrder(updated as Order);
         else this.replaceRental(updated as RentalOrder);
-        this.notice.set('Pesanan berhasil ditandai selesai.');
+        this.toast.success('Pesanan berhasil ditandai selesai.');
         this.actionBusy.set(null);
         this.loadWorkspacePage(1);
       },
@@ -560,16 +497,6 @@ export class OrdersPage implements OnInit, OnDestroy {
     };
   }
 
-  private matchesFilter(item: OrderListItem, filter: OrderFilter): boolean {
-    if (filter === 'ALL') return true;
-    if (filter === 'ACTION_REQUIRED') return this.needsAction(item);
-    if (filter === 'IN_PROGRESS') {
-      return item.status === 'PENDING_PAYMENT' || item.status === 'CONFIRMED';
-    }
-    if (filter === 'COMPLETED') return item.status === 'COMPLETED';
-    return item.status === 'CANCELLED';
-  }
-
   needsSellerReadiness(item: OrderListItem): boolean {
     return (
       (item.kind === 'RENTAL' || item.order?.orderType === 'REVERSE_AUCTION') &&
@@ -580,21 +507,6 @@ export class OrdersPage implements OnInit, OnDestroy {
       item.vendorId === this.session.user().id &&
       this.session.hasRole('VENDOR')
     );
-  }
-
-  private needsAction(item: OrderListItem): boolean {
-    if (this.isBuyerSide(item)) return item.status === 'PENDING_PAYMENT';
-    return (
-      this.needsSellerReadiness(item) || (item.status === 'CONFIRMED' && this.canComplete(item))
-    );
-  }
-
-  private sellerOrderPriority(item: OrderListItem): number {
-    if (this.needsAction(item)) return 0;
-    if (item.status === 'CONFIRMED') return 1;
-    if (item.status === 'PENDING_PAYMENT') return 2;
-    if (item.status === 'COMPLETED') return 3;
-    return 4;
   }
 
   private completionReadiness(item: OrderListItem) {
@@ -611,6 +523,7 @@ export class OrdersPage implements OnInit, OnDestroy {
 
   private formatSchedule(value: Date): string {
     return new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta',
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -640,26 +553,31 @@ export class OrdersPage implements OnInit, OnDestroy {
   }
 
   private loadWorkspacePage(page: number, append = false, markLoadFailure = false): void {
+    const sequence = ++this.loadSequence;
+    this.loadSubscription?.unsubscribe();
     if (append) this.loadingMore.set(true);
     else this.loading.set(true);
     if (markLoadFailure) this.loadFailed.set(false);
     this.loadMoreFailed.set(false);
     this.error.set(null);
 
-    this.operationsApi
+    this.loadSubscription = this.operationsApi
       .listMyOrderWorkspace(this.workspaceFilters(page))
       .pipe(
         finalize(() => {
+          if (sequence !== this.loadSequence) return;
           if (append) this.loadingMore.set(false);
           else this.loading.set(false);
         }),
       )
       .subscribe({
         next: (result) => {
+          if (sequence !== this.loadSequence) return;
           this.loadFailed.set(false);
           this.applyWorkspacePage(result, append);
         },
         error: (error) => {
+          if (sequence !== this.loadSequence) return;
           if (markLoadFailure) this.loadFailed.set(true);
           if (append) this.loadMoreFailed.set(true);
           this.error.set(error?.error?.message || 'Pesanan belum dapat dimuat.');

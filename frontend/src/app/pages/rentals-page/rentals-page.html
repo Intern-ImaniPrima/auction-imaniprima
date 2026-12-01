@@ -1,13 +1,13 @@
 <div class="catalog-page">
   <form class="catalog-experience" [formGroup]="filterForm" (ngSubmit)="applyFilters()">
-    <header class="catalog-intro">
+    <header class="catalog-intro page-heading-surface">
       <div class="intro-copy">
         <h1>Sewa langsung</h1>
       </div>
 
       <label class="search-control">
         <svg iconSearch size="20"></svg>
-        <span class="visually-hidden">Cari listing</span>
+        <span class="visually-hidden">Cari produk</span>
         <input
           type="search"
           formControlName="query"
@@ -16,8 +16,8 @@
       </label>
     </header>
 
-    @if (showcaseSlides().length > 0) {
-      <app-showcase [slides]="showcaseSlides()" [side]="showcaseSide()" />
+    @if (!selectedBooking() && showcaseSlides().length > 0) {
+      <app-showcase [slides]="showcaseSlides()" [side]="showcaseSide()" [compact]="true" />
     }
 
     @if (visibleCategories().length > 0) {
@@ -118,10 +118,17 @@
           <header class="card-head">
             <h3>Jadwal</h3>
           </header>
-          <label class="rail-field date-control">
-            <span>Tersedia mulai</span>
-            <input type="datetime-local" formControlName="startFrom" />
-          </label>
+          <!-- Same date, hour and minute controls as booking, instead of the browser's picker. -->
+          <app-date-time-field
+            class="date-control"
+            label="Mulai sewa"
+            formControlName="startFrom"
+          />
+          <app-date-time-field class="date-control" label="Selesai sewa" formControlName="endAt" />
+          <label class="rail-field"
+            ><span>Jumlah unit</span
+            ><input type="number" formControlName="quantity" min="1" max="10000" step="1"
+          /></label>
         </section>
 
         @if (selectedCategory(); as category) {
@@ -214,6 +221,9 @@
           }
         }
 
+        @if (filterError()) {
+          <p class="catalog-alert" role="alert">{{ filterError() }}</p>
+        }
         <div class="filter-actions">
           <button type="submit" class="filter-button">
             <svg iconSearch size="17"></svg>
@@ -232,12 +242,18 @@
         </div>
       </aside>
 
-      <section class="catalog-results" aria-label="Hasil listing">
+      <section class="catalog-results" aria-label="Hasil produk">
         <header class="results-heading">
           <p class="result-count">
-            <strong>{{ resultTotal() }} listing</strong>
+            <!-- No count until the results arrive: "0 produk" while loading read as an empty catalogue. -->
+            @if (!loading() && !loadFailed()) {
+              <strong>{{ resultTotal() }} produk</strong>
+            }
             @if (activeFilterCount() > 0) {
               &ngsp;<span>dengan {{ activeFilterCount() }} filter aktif</span>
+            }
+            @if (bookingSummary(); as summary) {
+              <span class="search-selection">{{ summary }}</span>
             }
           </p>
           <label class="sort-control">
@@ -284,6 +300,8 @@
                   <app-rental-listing-card
                     [categories]="categories()"
                     [asset]="listing.asset"
+                    [slots]="listing.slots"
+                    [booking]="selectedBooking()"
                     [price]="listing.minimumPrice"
                     [currency]="listing.nextSlot.currency"
                     [availableFrom]="listing.nextSlot.startAt"
@@ -315,8 +333,8 @@
           } @else {
             <section class="empty-state">
               <span class="empty-icon"><svg iconSearch size="28"></svg></span>
-              <h2>Belum ada listing yang cocok</h2>
-              <p>Ubah kategori, jadwal, atau budget pencarian.</p>
+              <h2>Belum ada produk yang cocok</h2>
+              <p>Ubah kategori, jadwal, atau anggaran pencarian.</p>
               <button type="button" (click)="clearFilters()">Hapus filter</button>
             </section>
             <ng-container [ngTemplateOutlet]="requestCta" />
@@ -324,19 +342,21 @@
         </div>
 
         <ng-template #requestCta>
-          <aside class="request-cta" aria-labelledby="request-cta-title">
-            <div>
-              <h2 id="request-cta-title">Tidak menemukan yang pas?</h2>
-              <p>
-                Tulis kebutuhan dan jadwal Anda. Seller yang relevan akan mengirim penawaran, lalu
-                Anda yang memilih.
-              </p>
-            </div>
-            <a routerLink="/buyer/requests/new">
-              Buat permintaan
-              <svg iconArrowRight size="18"></svg>
-            </a>
-          </aside>
+          @if (!session.isActiveSession() || session.hasRole('BUYER')) {
+            <aside class="request-cta" aria-labelledby="request-cta-title">
+              <div>
+                <h2 id="request-cta-title">Tidak menemukan yang pas?</h2>
+                <p>
+                  Tulis kebutuhan dan jadwal Anda. Seller yang relevan akan mengirim penawaran, lalu
+                  Anda yang memilih.
+                </p>
+              </div>
+              <a routerLink="/buyer/requests/new">
+                Buat kebutuhan
+                <svg iconArrowRight size="18"></svg>
+              </a>
+            </aside>
+          }
         </ng-template>
       </section>
     </div>

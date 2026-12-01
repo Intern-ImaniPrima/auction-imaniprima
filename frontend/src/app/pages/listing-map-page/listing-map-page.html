@@ -1,5 +1,14 @@
-<h1 class="visually-hidden">Peta listing</h1>
+<h1 class="visually-hidden">Peta produk</h1>
 
-<app-listing-map>
-  <a routerLink="/rentals" class="list-link">Lihat sebagai daftar</a>
+<app-listing-map
+  [filters]="filters()"
+  [publicCatalog]="true"
+  [allowFleet]="session.isActiveSession() && session.hasRole('BUYER')"
+  (categoryChange)="chooseCategory($event)"
+>
+  @if (!session.isActiveSession()) {
+    <a routerLink="/rentals" queryParamsHandling="preserve" class="list-link"
+      >Lihat sebagai daftar</a
+    >
+  }
 </app-listing-map>

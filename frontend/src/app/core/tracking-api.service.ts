@@ -56,6 +56,7 @@ export interface OrderTrackingUnit extends TrackingFrame {
   id: string;
   assetId: string;
   label: string;
+  asset?: TrackingAssetSummary;
 }
 
 export interface TrackingPage<T> {

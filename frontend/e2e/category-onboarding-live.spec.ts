@@ -176,11 +176,11 @@ test('admin onboards a new category and seller publishes it without code changes
     const sellerSession = await login(seller, 'vendor1');
     sellerAuthorization = `Bearer ${sellerSession.tokens.accessToken}`;
     const sellerHeaders = authHeaders(sellerSession);
-    await seller.getByRole('button', { name: 'Tambah listing', exact: true }).click();
-    const wizard = seller.getByRole('dialog', { name: 'Buat listing baru' });
+    await seller.getByRole('button', { name: 'Tambah produk', exact: true }).click();
+    const wizard = seller.getByRole('dialog', { name: 'Buat produk baru' });
     await wizard.getByRole('radio', { name: new RegExp(categoryName) }).click();
     await wizard.getByRole('button', { name: 'Lanjut', exact: true }).click();
-    await wizard.getByLabel('Nama listing').fill(listingName);
+    await wizard.getByLabel('Nama produk').fill(listingName);
     await wizard
       .getByLabel('Deskripsi')
       .fill(
@@ -204,12 +204,12 @@ test('admin onboards a new category and seller publishes it without code changes
     const listingResponse = seller.waitForResponse(
       (candidate) => candidate.url() === `${API}/assets` && candidate.request().method() === 'POST',
     );
-    await wizard.getByRole('button', { name: 'Simpan draft' }).click();
+    await wizard.getByRole('button', { name: 'Simpan draf' }).click();
     const listing = await data<Asset>(await listingResponse);
     listingId = listing.id;
     expect(listing.categoryId).toBe(category.id);
     expect(listing.attributeValues).toHaveLength(3);
-    await seller.getByRole('button', { name: 'Lengkapi listing' }).click();
+    await seller.getByRole('button', { name: 'Lengkapi produk' }).click();
     await expect(seller).toHaveURL(new RegExp(`/assets/${listing.id}\\?setup=1$`));
 
     const guide = seller.locator('.setup-guide');
@@ -228,8 +228,8 @@ test('admin onboards a new category and seller publishes it without code changes
     await scheduleDialog.getByLabel('Tarif per jam').fill('275000');
     await scheduleDialog.getByRole('button', { name: 'Simpan jadwal' }).click();
     await expect(guide).toContainText('2/4 langkah selesai');
-    await guide.locator('footer').getByRole('button', { name: 'Periksa kesiapan listing' }).click();
-    await seller.getByRole('button', { name: 'Saya sudah memeriksa listing' }).click();
+    await guide.locator('footer').getByRole('button', { name: 'Periksa kesiapan produk' }).click();
+    await seller.getByRole('button', { name: 'Saya sudah memeriksa produk' }).click();
     await seller.getByRole('button', { name: 'Lanjut ke pengiriman' }).click();
 
     const submitResponse = seller.waitForResponse(

@@ -4,6 +4,10 @@ const dotenv = require('dotenv');
 dotenv.config();
 
 const env = {
+  mapsProvider: process.env.MAPS_PROVIDER || 'osm',
+  osmGeocodingEnabled: process.env.OSM_GEOCODING_ENABLED === 'true',
+  googleMapTilesBrowserKey: process.env.GOOGLE_MAP_TILES_BROWSER_KEY || null,
+  googleMapsServerKey: process.env.GOOGLE_MAPS_SERVER_KEY || null,
   nodeEnv: process.env.NODE_ENV || 'development',
   deploymentProfile: process.env.DEPLOYMENT_PROFILE || 'public',
   port: Number(process.env.PORT || 3000),
@@ -175,7 +179,10 @@ const env = {
   verificationDocumentOrphanMinAgeHours: Number(process.env.VERIFICATION_DOCUMENT_ORPHAN_MIN_AGE_HOURS || 24),
   verificationDocumentOrphanCleanupBatchSize: Number(
     process.env.VERIFICATION_DOCUMENT_ORPHAN_CLEANUP_BATCH_SIZE || 100
-  )
+  ),
+  healthCacheTtlMs: Number(process.env.HEALTH_CACHE_TTL_MS ?? 5000),
+  socketMaxPerSession: Number(process.env.SOCKET_MAX_PER_SESSION || 5),
+  socketMaxPerUser: Number(process.env.SOCKET_MAX_PER_USER || 10)
 };
 
 module.exports = env;

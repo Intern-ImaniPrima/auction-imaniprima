@@ -278,7 +278,7 @@ function orderFixtures(buyerId: string, vendorId: string) {
         eventType: 'RENTAL_CREATED',
         fromStatus: null,
         toStatus: 'PENDING_PAYMENT',
-        title: 'Booking dibuat',
+        title: 'Pesanan dibuat',
         message: 'Buyer membuat booking langsung.',
         occurredAt: '2026-07-21T08:30:00.000Z',
         createdAt: '2026-07-21T08:30:00.000Z',
@@ -592,7 +592,7 @@ async function mockOrders(
             fromStatus: 'CONFIRMED',
             toStatus: 'COMPLETED',
             title: 'Pemenuhan selesai',
-            message: `Seller menandai layanan telah selesai. Catatan pemenuhan: ${completionNote}`,
+            message: `Seller menandai layanan telah selesai. Catatan pelaksanaan: ${completionNote}`,
             metadata: {
               reason: 'SELLER_COMPLETION',
               completionNote,
@@ -626,7 +626,7 @@ async function mockOrders(
           fromStatus: 'CONFIRMED',
           toStatus: 'COMPLETED',
           title: 'Pemenuhan selesai',
-          message: `Seller menandai layanan telah selesai. Catatan pemenuhan: ${completionNote}`,
+          message: `Seller menandai layanan telah selesai. Catatan pelaksanaan: ${completionNote}`,
           metadata: {
             reason: 'SELLER_COMPLETION',
             completionNote,
@@ -657,7 +657,7 @@ async function capture(page: Page, path: string): Promise<void> {
 }
 
 test('buyer can scan and filter orders that require payment', async ({ page }, testInfo) => {
-  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/beranda$/);
+  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/peta$/);
   await mockOrders(page, buyerId, 'seller-orders-fixture');
   await page.goto('/orders');
 
@@ -686,7 +686,7 @@ test('buyer can scan and filter orders that require payment', async ({ page }, t
 test('buyer can review the frozen specifications of an auction order', async ({
   page,
 }, testInfo) => {
-  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/beranda$/);
+  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/peta$/);
   await mockOrders(page, buyerId, 'seller-orders-fixture');
   await page.goto(`/orders/${AUCTION_ORDER_ID}`);
 
@@ -740,7 +740,7 @@ test('reverse order connectors never cross labels on desktop or mobile', async (
 test('buyer reviews reverse payment before any debit request and can cancel safely', async ({
   page,
 }, testInfo) => {
-  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/beranda$/);
+  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/peta$/);
   await mockOrders(page, buyerId, 'seller-orders-fixture');
   let paymentRequests = 0;
   await page.route('**/api/v1/payments', (route) => {
@@ -799,7 +799,7 @@ test('seller can review and complete confirmed reverse-auction fulfillment', asy
   await page.getByRole('button', { name: 'Tandai layanan selesai' }).click();
   await expect(page.getByText('Tandai pesanan selesai?')).toBeVisible();
   await page
-    .getByLabel('Catatan pemenuhan')
+    .getByLabel('Catatan pelaksanaan')
     .fill('Pengiriman dokumen telah diterima buyer sesuai jadwal dan spesifikasi.');
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-auction-completion-dialog.png'));
@@ -810,7 +810,7 @@ test('seller can review and complete confirmed reverse-auction fulfillment', asy
   await expect(page.getByText('Pesanan reverse auction telah selesai')).toBeVisible();
   await expect(
     page.getByText(
-      'Seller menandai layanan telah selesai. Catatan pemenuhan: Pengiriman dokumen telah diterima buyer sesuai jadwal dan spesifikasi.',
+      'Seller menandai layanan telah selesai. Catatan pelaksanaan: Pengiriman dokumen telah diterima buyer sesuai jadwal dan spesifikasi.',
     ),
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
@@ -832,7 +832,7 @@ test('seller sees a scheduled completion lock before fulfillment ends', async ({
   await expect(completeButton).toBeVisible();
   await expect(completeButton).toBeDisabled();
   await expect(page.getByText('Dapat diselesaikan setelah')).toBeVisible();
-  await expect(page.locator('.completion-window-note strong')).toHaveText('25 Jul 2099, 16:00 WIB');
+  await expect(page.locator('.completion-window-note strong')).toHaveText('25 Jul 2099, 16.00 WIB');
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-auction-scheduled-completion-lock.png'));
 });
@@ -854,7 +854,7 @@ test('seller can review and complete confirmed rental fulfillment', async ({ pag
 
   await rental.getByRole('link', { name: 'Konfirmasi kesiapan' }).click();
   await expect(page).toHaveURL(`/orders/rentals/${RENTAL_ORDER_ID}`);
-  await expect(page.getByRole('heading', { name: 'Detail pemenuhan sewa' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Detail pesanan sewa' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Riwayat pesanan' })).toBeVisible();
   const snapshot = page.locator('app-order-specification-snapshot');
   await expect(snapshot.getByRole('heading', { name: 'Spesifikasi saat transaksi' })).toBeVisible();
@@ -867,7 +867,7 @@ test('seller can review and complete confirmed rental fulfillment', async ({ pag
   await page.getByRole('button', { name: 'Tandai layanan selesai' }).click();
   await expect(page.getByText('Tandai pesanan selesai?')).toBeVisible();
   await page
-    .getByLabel('Catatan pemenuhan')
+    .getByLabel('Catatan pelaksanaan')
     .fill('Ruangan telah digunakan dan dikembalikan dengan baik.');
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-completion-dialog.png'));
@@ -878,7 +878,7 @@ test('seller can review and complete confirmed rental fulfillment', async ({ pag
   await expect(page.getByText('Pesanan sewa telah selesai')).toBeVisible();
   await expect(
     page.getByText(
-      'Seller menandai layanan telah selesai. Catatan pemenuhan: Ruangan telah digunakan dan dikembalikan dengan baik.',
+      'Seller menandai layanan telah selesai. Catatan pelaksanaan: Ruangan telah digunakan dan dikembalikan dengan baik.',
     ),
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
@@ -904,7 +904,9 @@ test('seller can upload, download, and remove rental fulfillment evidence', asyn
   await evidencePanel.locator('textarea').fill('Serah terima telah ditandatangani di lokasi.');
   await evidencePanel.getByRole('button', { name: 'Unggah bukti' }).click();
 
-  await expect(evidencePanel.getByText('Bukti pemenuhan berhasil ditambahkan.')).toBeVisible();
+  await expect(
+    page.locator('app-toast-host').getByText('Bukti pelaksanaan berhasil ditambahkan.'),
+  ).toBeVisible();
   await expect(evidencePanel.getByText('berita-acara.pdf')).toBeVisible();
   await expect(
     evidencePanel.getByText('Serah terima telah ditandatangani di lokasi.'),
@@ -921,7 +923,9 @@ test('seller can upload, download, and remove rental fulfillment evidence', asyn
   await expect(evidencePanel.getByText('Hapus file ini?')).toBeVisible();
   await evidencePanel.getByRole('button', { name: 'Hapus', exact: true }).click();
 
-  await expect(evidencePanel.getByText('Bukti pemenuhan berhasil dihapus.')).toBeVisible();
+  await expect(
+    page.locator('app-toast-host').getByText('Bukti pelaksanaan berhasil dihapus.'),
+  ).toBeVisible();
   await expect(evidencePanel.getByText('Belum ada bukti layanan')).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
@@ -929,11 +933,11 @@ test('seller can upload, download, and remove rental fulfillment evidence', asyn
 test('buyer can open and print an immutable rental transaction receipt', async ({
   page,
 }, testInfo) => {
-  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/beranda$/);
+  const buyerId = await login(page, 'buyer1@imaniprima.local', /\/peta$/);
   await mockOrders(page, buyerId, 'seller-orders-fixture');
   await page.goto(`/orders/rentals/${RENTAL_ORDER_ID}`);
 
-  await page.getByRole('link', { name: 'Lihat bukti transaksi' }).click();
+  await page.getByRole('link', { name: 'Bukti transaksi', exact: true }).click();
   await expect(page).toHaveURL(`/orders/rentals/${RENTAL_ORDER_ID}/receipt`);
   await expect(page.getByRole('heading', { name: 'Bukti Transaksi' })).toBeVisible();
   await expect(

@@ -3,6 +3,8 @@ import { Asset, Availability, ServiceRequest } from '../../core/models';
 import {
   SellerAssetMatch,
   evaluateSellerAssetMatch,
+  pickShowcaseSlides,
+  pickSideImage,
   sortMatchesByFit,
 } from './seller-request-match';
 
@@ -83,7 +85,7 @@ function availability(overrides: Partial<Availability> = {}): Availability {
 }
 
 describe('evaluateSellerAssetMatch', () => {
-  it('accepts a listing when category, requested attributes, and schedule match', () => {
+  it('accepts a produk when category, requested attributes, and schedule match', () => {
     const result = evaluateSellerAssetMatch(asset(), request(), [availability()]);
 
     expect(result.eligible).toBe(true);
@@ -113,7 +115,7 @@ describe('evaluateSellerAssetMatch', () => {
     expect(result.issues.join(' ')).toContain('Kapasitas harian');
   });
 
-  it('matches no listing when an older request has no category', () => {
+  it('matches no produk when an older request has no category', () => {
     const result = evaluateSellerAssetMatch(
       asset({ categoryId: null }),
       request({ categoryId: null }),
@@ -125,7 +127,7 @@ describe('evaluateSellerAssetMatch', () => {
     expect(result.issues).toContain('Kebutuhan buyer belum memiliki kategori.');
   });
 
-  it('does not treat category mismatch or an unapproved listing as eligible', () => {
+  it('does not treat category mismatch or an unapproved produk as eligible', () => {
     expect(evaluateSellerAssetMatch(asset({ categoryId: 'other' }), request(), []).eligible).toBe(
       false,
     );
@@ -133,7 +135,7 @@ describe('evaluateSellerAssetMatch', () => {
       evaluateSellerAssetMatch(asset({ status: 'PENDING_APPROVAL' }), request(), []).eligible,
     ).toBe(false);
   });
-  it('rejects a listing whose unit stock is below the requested minimum', () => {
+  it('rejects a produk whose unit stock is below the requested minimum', () => {
     const short = evaluateSellerAssetMatch(
       asset({ totalQuantity: 5 }),
       request({ quantity: 6 }),
@@ -141,7 +143,7 @@ describe('evaluateSellerAssetMatch', () => {
     );
     expect(short.quantityMatches).toBe(false);
     expect(short.eligible).toBe(false);
-    expect(short.issues).toContain('Stok listing 5 unit, buyer membutuhkan minimal 6 unit.');
+    expect(short.issues).toContain('Stok produk 5 unit, buyer membutuhkan minimal 6 unit.');
 
     const enough = evaluateSellerAssetMatch(
       asset({ totalQuantity: 7 }),
@@ -180,5 +182,31 @@ describe('sortMatchesByFit', () => {
       'crane',
       'draft-excavator',
     ]);
+  });
+});
+
+describe('pickShowcaseSlides', () => {
+  it('keeps only pictured slides, in their original order, up to the limit', () => {
+    const slides = [
+      { id: 'a', image: null },
+      { id: 'b', image: '/b.jpg' },
+      { id: 'c', image: '/c.jpg' },
+      { id: 'd', image: '/d.jpg' },
+    ];
+    expect(pickShowcaseSlides(slides, 2).map((slide) => slide.id)).toEqual(['b', 'c']);
+  });
+
+  it('returns no slides when nothing is pictured', () => {
+    expect(pickShowcaseSlides([{ image: null }, { image: null }])).toEqual([]);
+  });
+});
+
+describe('pickSideImage', () => {
+  it('uses a produk photo that no slide shows', () => {
+    expect(pickSideImage(['/a.jpg', '/b.jpg'], [{ image: '/a.jpg' }])).toBe('/b.jpg');
+  });
+
+  it('shows no side image rather than repeating a slide photo', () => {
+    expect(pickSideImage(['/a.jpg'], [{ image: '/a.jpg' }])).toBeNull();
   });
 });

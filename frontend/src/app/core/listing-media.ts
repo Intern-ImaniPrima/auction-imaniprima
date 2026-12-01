@@ -70,3 +70,37 @@ export function listingThumbnailUrl(asset: ListingMediaSource): string | null {
     ? imageUrl.replace(/\/([^/]+)$/, '/thumbs/$1')
     : imageUrl;
 }
+
+export interface PhotoCredit {
+  author: string;
+  licence: string;
+  sourceUrl: string | null;
+  licenceUrl: string | null;
+}
+
+function httpsUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === 'https:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+// Attribution for a reused photo (for example CC BY or CC BY-SA). Only https links are rendered;
+// an author field that holds a long notice instead of a name falls back to the source link.
+export function listingPhotoCredit(asset: ListingMediaSource): PhotoCredit | null {
+  const raw = asset?.metadata?.['photoCredit'];
+  if (!raw || typeof raw !== 'object') return null;
+  const credit = raw as Record<string, unknown>;
+  const licence = typeof credit['licence'] === 'string' ? credit['licence'].trim() : '';
+  if (!licence || licence.length > 40) return null;
+  const author = typeof credit['author'] === 'string' ? credit['author'].trim() : '';
+  return {
+    author: author.length > 0 && author.length <= 60 ? author : '',
+    licence,
+    sourceUrl: httpsUrl(credit['source']),
+    licenceUrl: httpsUrl(credit['licenceUrl']),
+  };
+}

@@ -1,6 +1,6 @@
 <div class="auction-room">
   <a class="back-link" [routerLink]="backRoute()">
-    <svg iconArrowLeft size="17"></svg>
+    <svg iconArrowLeftS size="17"></svg>
     {{ isSeller() ? 'Kembali ke peluang' : 'Kembali ke kebutuhan' }}
   </a>
 
@@ -15,7 +15,7 @@
       <a class="action-button quiet" [routerLink]="backRoute()">Kembali</a>
     </section>
   } @else if (auction(); as currentAuction) {
-    <header class="room-header">
+    <header class="room-header page-heading-surface">
       <div class="header-copy">
         <div class="header-topline">
           <span class="auction-kind">
@@ -56,16 +56,40 @@
         </div>
       </div>
 
-      <div class="clock-panel" [attr.data-tone]="clock().tone">
-        <span>{{ clock().label }}</span>
-        <strong>{{ clock().value }}</strong>
-        <small>
-          {{ currentAuction.startAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }}
-          <svg iconArrowRight size="13"></svg>
-          {{ currentAuction.endAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} WIB
-        </small>
-      </div>
+      @if (currentAuction.status !== 'CANCELLED') {
+        <div class="clock-panel" [attr.data-tone]="clock().tone">
+          <span>{{ clock().label }}</span>
+          <strong>{{ clock().value }}</strong>
+          <small>
+            {{ currentAuction.startAt | date: 'd MMM y, HH.mm' : '+0700' }}
+            <svg iconArrowRight size="13"></svg>
+            {{ currentAuction.endAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
+          </small>
+        </div>
+      }
     </header>
+
+    @if (currentAuction.status === 'CANCELLED') {
+      <section class="closure-note" aria-label="Lelang dibatalkan">
+        <span class="state-mark"><svg iconCloseCircle size="20"></svg></span>
+        <div>
+          <strong>Lelang ini dibatalkan, tidak ada seller yang terpilih.</strong>
+          <p>
+            Periode penawaran
+            {{ currentAuction.startAt | date: 'd MMM y, HH.mm' : '+0700' }} sampai
+            {{ currentAuction.endAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB.
+            {{
+              sortedBids().length
+                ? sortedBids().length + ' penawaran yang masuk sudah ditutup.'
+                : 'Belum ada penawaran yang masuk.'
+            }}
+          </p>
+        </div>
+        @if (isBuyerOwner()) {
+          <a class="action-button primary" routerLink="/buyer/requests/new">Buat kebutuhan</a>
+        }
+      </section>
+    }
 
     @if (notice()) {
       <div class="feedback success" role="status">
@@ -80,7 +104,11 @@
       </div>
     }
 
-    <ol class="auction-flow" aria-label="Tahap reverse auction">
+    <ol
+      class="auction-flow"
+      aria-label="Tahap reverse auction"
+      [hidden]="currentAuction.status === 'CANCELLED'"
+    >
       <li [class.complete]="workflowStage() > 1" [class.active]="workflowStage() === 1">
         <span>
           @if (workflowStage() > 1) {
@@ -104,7 +132,7 @@
         </span>
         <div>
           <strong>Penawaran</strong>
-          <small>Seller mengajukan bid</small>
+          <small>Seller mengajukan penawaran</small>
         </div>
       </li>
       <li [class.complete]="workflowStage() > 3" [class.active]="workflowStage() === 3">
@@ -181,28 +209,17 @@
               Spesifikasi
             </button>
           </nav>
-          <div class="section-heading">
-            <div>
-              <h2>{{ request()?.title || currentAuction.title }}</h2>
-            </div>
-            @if (request()?.status; as requestStatus) {
-              <span class="request-status">{{
-                requestStatus === 'ON_AUCTION'
-                  ? 'Dalam lelang'
-                  : requestStatus === 'CLOSED'
-                    ? 'Ditutup'
-                    : requestStatus === 'OPEN'
-                      ? 'Terbuka'
-                      : 'Draft'
-              }}</span>
-            }
-          </div>
+          <h2 class="visually-hidden">Detail kebutuhan</h2>
 
           @if (request(); as serviceRequest) {
             <div [hidden]="detailTab() !== 'SUMMARY'">
-              <p class="request-description">
-                {{ serviceRequest.description || 'Tidak ada deskripsi tambahan.' }}
-              </p>
+              @if (
+                serviceRequest.description &&
+                currentAuction.description &&
+                serviceRequest.description !== currentAuction.description
+              ) {
+                <p class="request-description">{{ serviceRequest.description }}</p>
+              }
               <app-request-reference-gallery [metadata]="serviceRequest.metadata" />
 
               <div class="request-route">
@@ -228,9 +245,9 @@
                 <div>
                   <dt>Jadwal layanan</dt>
                   <dd>
-                    {{ serviceRequest.startAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }}
+                    {{ serviceRequest.startAt | date: 'd MMM y, HH.mm' : '+0700' }}
                     sampai
-                    {{ serviceRequest.endAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} WIB
+                    {{ serviceRequest.endAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
                   </dd>
                 </div>
                 <div>
@@ -300,7 +317,11 @@
                 }}
               </p>
             </div>
-            <span class="bid-count">{{ activeBids().length }} aktif</span>
+            <span class="bid-count">{{
+              activeBids().length
+                ? activeBids().length + ' aktif'
+                : sortedBids().length + ' penawaran'
+            }}</span>
           </div>
 
           @if (sortedBids().length > 0) {
@@ -344,7 +365,7 @@
                       {{
                         bid.offerSnapshot?.listingName ||
                           bid.asset?.name ||
-                          'Listing tidak dicantumkan'
+                          'Produk tidak dicantumkan'
                       }}
                     </p>
                     <p class="offer-schedule" [class.alternative]="alternativeSchedule(bid)">
@@ -352,13 +373,10 @@
                         alternativeSchedule(bid) ? 'Waktu alternatif' : 'Jadwal penawaran'
                       }}</span>
                       {{
-                        bid.offeredStartAt || request()?.startAt
-                          | date: 'dd MMM yyyy, HH:mm' : '+0700'
+                        bid.offeredStartAt || request()?.startAt | date: 'd MMM y, HH.mm' : '+0700'
                       }}
                       sampai
-                      {{
-                        bid.offeredEndAt || request()?.endAt | date: 'dd MMM yyyy, HH:mm' : '+0700'
-                      }}
+                      {{ bid.offeredEndAt || request()?.endAt | date: 'd MMM y, HH.mm' : '+0700' }}
                       WIB
                     </p>
                     @if (bid.offerSnapshot; as offer) {
@@ -366,7 +384,7 @@
                         <summary>
                           {{
                             hasDifferences(bid)
-                              ? 'Ada perbedaan spesifikasi'
+                              ? differenceCount(bid) + ' spesifikasi berbeda, periksa rinciannya'
                               : 'Rincian spesifikasi penawaran'
                           }}
                         </summary>
@@ -404,8 +422,7 @@
                       <blockquote>{{ bid.notes }}</blockquote>
                     }
                     <small class="bid-sent"
-                      >Dikirim
-                      {{ bid.submittedAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} WIB</small
+                      >Dikirim {{ bid.submittedAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB</small
                     >
                     @if (bid.status === 'ACTIVE' && !bidScheduleFuture(bid)) {
                       <small class="field-error"
@@ -581,9 +598,11 @@
                 </strong>
                 <p>
                   {{
-                    acceptingBids(currentAuction)
-                      ? 'Ruang lelang masih terbuka.'
-                      : 'Periode penawaran tidak sedang aktif.'
+                    currentAuction.status === 'CANCELLED'
+                      ? 'Lelang dibatalkan sebelum ada penawaran.'
+                      : acceptingBids(currentAuction)
+                        ? 'Ruang lelang masih terbuka.'
+                        : 'Periode penawaran tidak sedang aktif.'
                   }}
                 </p>
               </div>
@@ -593,7 +612,10 @@
       </div>
 
       <aside class="room-sidebar">
-        <section class="action-panel">
+        <section
+          class="action-panel"
+          [hidden]="isBuyerOwner() && isReverseAuction() && currentAuction.status === 'CANCELLED'"
+        >
           @if (!isReverseAuction()) {
             <div class="action-heading">
               <span><svg iconAuction size="20"></svg></span>
@@ -632,7 +654,7 @@
             }
             <a class="primary-command" [routerLink]="['/orders/groups', group.id]">
               <svg iconFileText size="17"></svg>
-              Buka alokasi
+              Pilih beberapa Seller
               <svg iconArrowRight size="16"></svg>
             </a>
           } @else if (currentAuction.order; as order) {
@@ -649,7 +671,7 @@
                   ? isBuyerOwner()
                     ? 'Lanjutkan pembayaran untuk mengonfirmasi pesanan.'
                     : 'Menunggu Buyer menyelesaikan pembayaran.'
-                  : 'Pantau jadwal dan pemenuhan layanan melalui detail pesanan.'
+                  : 'Pantau jadwal dan pelaksanaan layanan melalui detail pesanan.'
               }}
             </p>
             <div class="winner-summary">
@@ -665,7 +687,9 @@
             <div class="action-heading">
               <span><svg iconSendPlane size="20"></svg></span>
               <div>
-                <strong>Ajukan penawaran</strong>
+                <strong>{{
+                  ownActiveBids().length ? 'Revisi penawaran' : 'Ajukan penawaran'
+                }}</strong>
                 <p>{{ request()?.category?.name || 'Kategori kebutuhan' }}</p>
               </div>
             </div>
@@ -680,7 +704,7 @@
               } @else if (eligibleMatches().length > 0) {
                 <svg iconCheckboxCircle size="19"></svg>
                 <div>
-                  <strong>{{ eligibleMatches().length }} listing dalam kategori ini</strong>
+                  <strong>{{ eligibleMatches().length }} produk dalam kategori ini</strong>
                   <span>{{
                     ownActiveBids().length
                       ? 'Penawaran Anda menunggu keputusan Buyer.'
@@ -690,8 +714,8 @@
               } @else {
                 <svg iconCloseCircle size="19"></svg>
                 <div>
-                  <strong>Belum ada aset pada kategori ini</strong>
-                  <span>Tambahkan aset saat menyiapkan penawaran.</span>
+                  <strong>Belum ada produk pada kategori ini</strong>
+                  <span>Tambahkan produk saat menyiapkan penawaran.</span>
                 </div>
               }
             </div>
@@ -703,7 +727,7 @@
               (click)="openBid()"
             >
               <svg iconSendPlane size="17"></svg>
-              Kirim penawaran
+              {{ ownActiveBids().length ? 'Revisi penawaran' : 'Kirim penawaran' }}
               <svg iconArrowRight size="16"></svg>
             </button>
             @if (eligibleMatches().length === 0 && !requestNeedsCategory()) {
@@ -714,7 +738,7 @@
               <span><svg iconTrophy size="20"></svg></span>
               <div>
                 <strong>Keputusan buyer</strong>
-                <p>Bandingkan nilai, listing, dan catatan seller sebelum memilih.</p>
+                <p>Bandingkan nilai, produk, dan catatan seller sebelum memilih.</p>
               </div>
             </div>
 
@@ -772,7 +796,11 @@
                 (click)="confirmAllocation()"
               >
                 <svg iconCheck size="17"></svg>
-                {{ action() === 'CONFIRM_ALLOCATION' ? 'Mengonfirmasi...' : 'Konfirmasi alokasi' }}
+                {{
+                  action() === 'CONFIRM_ALLOCATION'
+                    ? 'Mengonfirmasi...'
+                    : 'Konfirmasi pilihan Seller'
+                }}
                 <svg iconArrowRight size="16"></svg>
               </button>
               <span class="next-step"
@@ -788,7 +816,7 @@
               <div class="decision-summary">
                 <span>Status saat ini</span>
                 <strong>Menunggu penawaran seller</strong>
-                <small>Halaman akan diperbarui ketika bid baru masuk.</small>
+                <small>Halaman akan diperbarui ketika penawaran baru masuk.</small>
               </div>
             } @else {
               <div class="decision-summary">
@@ -844,23 +872,20 @@
         </section>
 
         <section class="reference-panel">
-          <h2>Referensi lelang</h2>
+          <h2>Nomor referensi</h2>
           <dl>
             <div>
-              <dt>ID lelang</dt>
+              <dt>Lelang</dt>
               <dd class="ref-code">#{{ shortReference(currentAuction.id) }}</dd>
             </div>
             @if (currentAuction.serviceRequestId) {
               <div>
-                <dt>ID kebutuhan</dt>
-                <dd class="ref-code">{{ currentAuction.serviceRequestId }}</dd>
+                <dt>Kebutuhan</dt>
+                <dd class="ref-code">#{{ shortReference(currentAuction.serviceRequestId) }}</dd>
               </div>
             }
-            <div>
-              <dt>Keputusan pemenang</dt>
-              <dd>Dipilih oleh Buyer</dd>
-            </div>
           </dl>
+          <p>Sebutkan nomor ini saat menghubungi admin.</p>
         </section>
       </aside>
     </div>
@@ -874,7 +899,16 @@
         <header class="offer-dialog-header">
           <div>
             <span class="section-kicker">{{ request()?.category?.name }}</span>
-            <h2 id="offer-title">Ajukan penawaran</h2>
+            <h2 id="offer-title">
+              {{ revisedOffer() ? 'Revisi penawaran' : 'Ajukan penawaran' }}
+            </h2>
+            @if (revisedOffer(); as current) {
+              <p class="revision-note">
+                Penawaran aktif Anda untuk produk ini,
+                {{ current.amount | money: current.currency }}, akan diganti oleh penawaran ini.
+                Buyer hanya melihat satu penawaran aktif per produk dari setiap Seller.
+              </p>
+            }
           </div>
           <button
             type="button"
@@ -891,8 +925,8 @@
           <div class="offer-request-summary">
             <strong>{{ request()?.title }}</strong
             ><span
-              >{{ request()?.startAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} sampai
-              {{ request()?.endAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} WIB</span
+              >{{ request()?.startAt | date: 'd MMM y, HH.mm' : '+0700' }} sampai
+              {{ request()?.endAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB</span
             >
           </div>
           @if (error()) {
@@ -900,9 +934,9 @@
           }
           <div class="offer-fields">
             <div class="form-field">
-              <label for="offer-asset">Listing yang ditawarkan</label>
+              <label for="offer-asset">Produk yang ditawarkan</label>
               <select id="offer-asset" formControlName="assetId" autofocus>
-                <option value="">Pilih aset</option>
+                <option value="">Pilih produk</option>
                 @for (match of eligibleMatches(); track match.asset.id) {
                   <option [value]="match.asset.id">
                     {{ match.asset.name }} · {{ match.asset.totalQuantity ?? 1 }} unit{{
@@ -919,7 +953,7 @@
                 >
               }
               @if (bidFormSubmitted() && bidForm.controls.assetId.invalid) {
-                <small class="field-error">Pilih aset pada kategori ini.</small>
+                <small class="field-error">Pilih produk pada kategori ini.</small>
               }
               <button
                 type="button"
@@ -927,7 +961,7 @@
                 (click)="createBidAsset()"
                 [disabled]="!canSubmitBid() || !!action()"
               >
-                <svg iconAdd size="17"></svg>Buat aset baru
+                <svg iconAdd size="17"></svg>Buat produk baru
               </button>
             </div>
             <div class="form-field">
@@ -950,7 +984,7 @@
                   }}{{
                     multiSeller()
                       ? ' dari beberapa Seller. Anda boleh menawarkan sebagian.'
-                      : '. Semua unit berasal dari listing yang sama.'
+                      : '. Semua unit berasal dari produk yang sama.'
                   }}</small
                 >
               }
@@ -972,7 +1006,7 @@
             }
             <div class="form-field">
               <label for="offer-amount">{{
-                perUnitOffer() ? 'Harga per unit' : 'Harga total penawaran'
+                perUnitOffer() ? 'Harga per unit' : 'Total harga penawaran'
               }}</label>
               <small class="offer-price-basis">{{
                 perUnitOffer()
@@ -1035,7 +1069,7 @@
               </button>
               @if (referenceExceedsBudget()) {
                 <small
-                  >Referensi tarif dasar melebihi anggaran Buyer. Harga total penawaran tetap harus
+                  >Referensi tarif dasar melebihi anggaran Buyer. Total harga penawaran tetap harus
                   dalam anggaran.</small
                 >
               }
@@ -1052,7 +1086,7 @@
               }
               <div class="comparison-table">
                 <div class="comparison-head">
-                  <span>Spesifikasi</span><span>Kebutuhan Buyer</span><span>Listing Anda</span>
+                  <span>Spesifikasi</span><span>Kebutuhan Buyer</span><span>Produk Anda</span>
                 </div>
                 @for (attribute of request()?.requestedAttributeValues || []; track attribute.id) {
                   <div>
@@ -1066,7 +1100,7 @@
               </div>
               @if (!match.scheduleMatches) {
                 <p class="calendar-note">
-                  Jadwal belum tercantum dalam kalender publik. Pastikan listing dapat Anda sediakan
+                  Jadwal belum tercantum dalam kalender publik. Pastikan produk dapat Anda sediakan
                   pada waktu penawaran.
                 </p>
               }
@@ -1075,7 +1109,7 @@
           <section class="offer-time">
             <div class="offer-request-summary">
               <strong>Batas akhir penawaran</strong>
-              <span>{{ currentAuction.endAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} WIB</span>
+              <span>{{ currentAuction.endAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB</span>
             </div>
             <label class="check-field"
               ><input type="checkbox" formControlName="alternativeTime" />Tawarkan waktu
@@ -1101,14 +1135,14 @@
               <div class="offer-request-summary">
                 <strong>Jadwal yang ditawarkan</strong>
                 <span
-                  >{{ offeredSchedule().startAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} sampai
-                  {{ offeredSchedule().endAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} WIB</span
+                  >{{ offeredSchedule().startAt | date: 'd MMM y, HH.mm' : '+0700' }} sampai
+                  {{ offeredSchedule().endAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB</span
                 >
               </div>
             }
             @if (!canSubmitBid()) {
               <p class="field-error" role="alert">
-                Lelang tidak lagi menerima penawaran. Draft tidak dikirim.
+                Lelang tidak lagi menerima penawaran. Draf tidak dikirim.
               </p>
             }
           </section>
@@ -1160,7 +1194,13 @@
               [disabled]="!!action() || !canSubmitBid() || !!scheduleError() || !selectedMatch()"
             >
               <svg iconSendPlane size="17"></svg
-              >{{ action() === 'SUBMIT_BID' ? 'Mengirim...' : 'Kirim penawaran' }}
+              >{{
+                action() === 'SUBMIT_BID'
+                  ? 'Mengirim...'
+                  : revisedOffer()
+                    ? 'Kirim revisi'
+                    : 'Kirim penawaran'
+              }}
             </button>
           </div>
         </footer>

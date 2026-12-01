@@ -13,6 +13,7 @@ import {
 import { User } from '../../core/models';
 import { SessionService, SessionMode } from '../../core/session.service';
 import { AccountAccessPage } from './account-access-page';
+import { rememberAuthReturnUrl } from '../../core/auth-return-url';
 
 const USER: User = {
   id: 'buyer-auth-1',
@@ -118,7 +119,26 @@ async function setup(options: SetupOptions): Promise<{
 
 describe('AccountAccessPage', () => {
   afterEach(() => {
+    localStorage.clear();
     TestBed.resetTestingModule();
+  });
+  it('restores booking query parameters as a URL tree, not as an encoded listing ID', async () => {
+    const target = '/rentals/123?start=2099-10-01T09:00&quantity=2';
+    rememberAuthReturnUrl(USER.id, target);
+    const { component } = await setup({ operation: 'email-verification', mode: 'api' });
+    expect(component.backRoute().toString()).toBe(target);
+    expect(component.backRoute().toString()).not.toContain('%3Fstart');
+  });
+  it('preserves continuation at login without authenticating a guest from a verification token', async () => {
+    rememberAuthReturnUrl(USER.id, '/rentals/123?quantity=2');
+    const { component } = await setup({
+      operation: 'email-verification',
+      mode: 'guest',
+      token: 'test-token',
+    });
+    expect(component.backRoute().toString()).toBe(
+      '/auth?returnUrl=%2Frentals%2F123%3Fquantity%3D2',
+    );
   });
 
   for (const password of ['Abcd1!?', 'abcdefgh', 'abcdef12', 'abcdef!?', 'abcdef1 ']) {

@@ -172,7 +172,7 @@ describe('Rental routes', () => {
     });
 
     expect(response.status).toBe(403);
-    expect(response.body.message).toBe('Insufficient role permission');
+    expect(response.body.message).toBe('Akun Anda tidak memiliki akses untuk tindakan ini.');
     expect(rentalService.create).not.toHaveBeenCalled();
   });
 
@@ -204,7 +204,7 @@ describe('Rental routes', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(rentalService.create).not.toHaveBeenCalled();
   });
 
@@ -214,7 +214,7 @@ describe('Rental routes', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(rentalService.create).not.toHaveBeenCalled();
   });
 
@@ -330,7 +330,7 @@ describe('Rental routes', () => {
     const response = await request(app).get('/api/v1/rentals/available-slots?minPrice=250000&maxPrice=50000');
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(rentalService.listAvailableSlots).not.toHaveBeenCalled();
   });
 
@@ -366,7 +366,7 @@ describe('Rental routes', () => {
     const response = await request(app).get('/api/v1/rentals?search=x');
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(rentalService.list).not.toHaveBeenCalled();
   });
 
@@ -460,7 +460,7 @@ describe('Rental routes', () => {
     const response = await request(app).patch(`/api/v1/rentals/${rentalId}/confirm`);
 
     expect(response.status).toBe(404);
-    expect(response.body.message).toContain('not found');
+    expect(response.body.message).toContain('tidak ditemukan');
   });
 
   it('completes a rental for vendor users', async () => {

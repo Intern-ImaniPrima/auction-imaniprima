@@ -82,8 +82,19 @@ function validateFulfillmentEvidenceSignature(file) {
   }
 }
 
+function stripControlChars(value) {
+  return Array.from(String(value || ''))
+    .map((ch) => {
+      const code = ch.charCodeAt(0);
+      return code < 32 || code === 127 ? ' ' : ch;
+    })
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function normalizeOriginalName(originalName) {
-  const filename = path.basename(originalName || 'upload').trim() || 'upload';
+  const filename = stripControlChars(path.basename(originalName || 'upload')) || 'upload';
   return filename.slice(0, 255);
 }
 
@@ -360,9 +371,11 @@ async function deleteStoredFile(storedUrl) {
 module.exports = {
   createStoredFileDownload,
   deleteStoredFile,
+  normalizeOriginalName,
   resolveStoredFile,
   saveFulfillmentEvidence,
   saveListingImage,
+  stripControlChars,
   toPublicUploadPath,
   saveVerificationDocument
 };

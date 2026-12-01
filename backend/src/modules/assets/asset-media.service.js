@@ -82,6 +82,18 @@ async function cleanupStoredFiles(storageUrls, metadata) {
   }
 }
 
+async function preflightUpload(assetId, auth, user) {
+  await assertSellerEligible(user);
+  const mediaLimit = resolveMediaLimit();
+  const initialAsset = await findAssetForMedia(prisma, assetId);
+
+  assertCanManageMedia(initialAsset, auth);
+
+  if (initialAsset.media.length >= mediaLimit) {
+    throw new HttpError(409, `A listing can contain at most ${mediaLimit} images`);
+  }
+}
+
 async function upload(assetId, auth, user, file) {
   const marketplaceConfig = await assertSellerEligible(user);
   const mediaLimit = resolveMediaLimit();
@@ -97,6 +109,9 @@ async function upload(assetId, auth, user, file) {
 
   try {
     const asset = await prisma.$transaction(async (tx) => {
+      if (typeof tx.$queryRaw === 'function') {
+        await tx.$queryRaw`SELECT "id" FROM "assets" WHERE "id" = CAST(${assetId} AS uuid) FOR UPDATE`;
+      }
       const currentAsset = await findAssetForMedia(tx, assetId);
       assertCanManageMedia(currentAsset, auth);
 
@@ -149,6 +164,9 @@ async function upload(assetId, auth, user, file) {
       assetId,
       operation: 'UPLOAD_ROLLBACK'
     });
+    if (error?.code === 'P2002') {
+      throw new HttpError(409, 'Media produk berubah bersamaan. Silakan unggah ulang.');
+    }
     throw error;
   }
 }
@@ -157,6 +175,9 @@ async function remove(assetId, mediaId, auth, user) {
   const marketplaceConfig = await assertSellerEligible(user);
 
   const result = await prisma.$transaction(async (tx) => {
+    if (typeof tx.$queryRaw === 'function') {
+      await tx.$queryRaw`SELECT "id" FROM "assets" WHERE "id" = CAST(${assetId} AS uuid) FOR UPDATE`;
+    }
     const asset = await findAssetForMedia(tx, assetId);
     assertCanManageMedia(asset, auth);
 
@@ -209,6 +230,9 @@ async function reorder(assetId, mediaIds, auth, user) {
   const marketplaceConfig = await assertSellerEligible(user);
 
   const asset = await prisma.$transaction(async (tx) => {
+    if (typeof tx.$queryRaw === 'function') {
+      await tx.$queryRaw`SELECT "id" FROM "assets" WHERE "id" = CAST(${assetId} AS uuid) FOR UPDATE`;
+    }
     const currentAsset = await findAssetForMedia(tx, assetId);
     assertCanManageMedia(currentAsset, auth);
 
@@ -272,6 +296,7 @@ async function reorder(assetId, mediaIds, auth, user) {
 }
 
 module.exports = {
+  preflightUpload,
   remove,
   reorder,
   upload

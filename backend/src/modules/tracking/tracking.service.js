@@ -323,7 +323,8 @@ async function update(id, auth, payload) {
       if (payload.routeCoordinates !== undefined) data.routeCoordinates = payload.routeCoordinates;
       if (payload.durationSeconds !== undefined) data.durationSeconds = payload.durationSeconds;
       data.startedAt = now;
-      if (unit.pausedAt || payload.paused === true) data.pausedAt = now;
+      const willRemainPaused = payload.paused !== undefined ? payload.paused : Boolean(unit.pausedAt);
+      if (willRemainPaused) data.pausedAt = now;
     }
     const changed = await tx.trackingUnit.update({ where: { id }, data, include: unitInclude });
     await log(tx, auth, changed, 'TRACKING_SIMULATION_UPDATED');
@@ -485,6 +486,15 @@ async function forOrder(auth, target, query = {}) {
           id: unit.id,
           assetId: unit.assetId,
           label: unit.label,
+          ...(unit.asset
+            ? {
+                asset: {
+                  id: unit.asset.id,
+                  name: unit.asset.name,
+                  category: unit.asset.category
+                }
+              }
+            : {}),
           ...simulatedPosition(unit, now)
         }))
       };

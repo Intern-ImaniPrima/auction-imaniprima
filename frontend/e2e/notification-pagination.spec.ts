@@ -62,9 +62,9 @@ for (const role of ['BUYER', 'VENDOR', 'ADMIN']) {
         const updatedCount = notifications.filter((item) => !item.readAt).length;
         notifications.forEach((item) => (item.readAt ||= '2026-10-19T04:00:00Z'));
         data = { updatedCount, readAt: '2026-10-19T04:00:00Z' };
-      } else if (path === '/categories')
+      } else if (path === '/categories' || path === '/public/categories')
         data = { items: [], meta: { page: 1, limit: 50, total: 0, totalPages: 0 } };
-      else if (path === '/rentals/catalog') data = emptyCatalog();
+      else if (path === '/rentals/catalog' || path === '/public/catalog') data = emptyCatalog();
       else {
         throw new Error(`Unexpected notification fixture request ${path}`);
       }

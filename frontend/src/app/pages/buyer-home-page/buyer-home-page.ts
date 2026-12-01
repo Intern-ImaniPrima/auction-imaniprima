@@ -14,6 +14,7 @@ import {
 } from '../../core/rental-api.service';
 import { RentalListingCard } from '../../shared/rental-listing-card/rental-listing-card';
 import { Spinner } from '../../shared/spinner/spinner';
+import { SessionService } from '../../core/session.service';
 
 interface CategoryShelf {
   category: Category;
@@ -42,6 +43,7 @@ const SELLER_LIMIT = 8;
   styleUrl: './buyer-home-page.scss',
 })
 export class BuyerHomePage implements OnInit {
+  readonly session = inject(SessionService);
   private readonly marketApi = inject(MarketApiService);
   private readonly rentalApi = inject(RentalApiService);
 
@@ -92,8 +94,8 @@ export class BuyerHomePage implements OnInit {
     this.loading.set(true);
     this.error.set(null);
     forkJoin({
-      categories: this.marketApi.listCategories(),
-      overview: this.rentalApi.listCatalog({ page: 1, limit: 1 }),
+      categories: this.marketApi.listCategories(true),
+      overview: this.rentalApi.listCatalog({ page: 1, limit: 1 }, true),
     }).subscribe({
       next: ({ categories, overview }) => {
         this.total.set(overview.meta.total);
@@ -108,7 +110,7 @@ export class BuyerHomePage implements OnInit {
             mergeMap(
               (category) =>
                 this.rentalApi
-                  .listCatalog({ categoryId: category.id, page: 1, limit: SHELF_SIZE })
+                  .listCatalog({ categoryId: category.id, page: 1, limit: SHELF_SIZE }, true)
                   .pipe(
                     map((page) => toShelf(category, counts[category.id] || 0, page.items)),
                     catchError(() => of(toShelf(category, counts[category.id] || 0, []))),

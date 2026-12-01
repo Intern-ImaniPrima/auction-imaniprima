@@ -1,6 +1,9 @@
+import { PageNavigation } from '../../shared/page-navigation/page-navigation';
+import { AppModal } from '../../shared/modal/modal';
 import { DatePipe } from '@angular/common';
 import {
   Component,
+  DestroyRef,
   ElementRef,
   HostListener,
   Injector,
@@ -13,7 +16,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { AppIcon } from '../../shared/icon/icon';
-import { finalize } from 'rxjs';
+import { Subscription, finalize, forkJoin } from 'rxjs';
 
 import { AdminApiService } from '../../core/admin-api.service';
 import {
@@ -23,8 +26,8 @@ import {
   VerificationRequestStatus,
 } from '../../core/models';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { Spinner } from '../../shared/spinner/spinner';
+import { ToastService } from '../../shared/feedback/toast.service';
 
 type VerificationFilter = 'ALL' | VerificationRequestStatus;
 type ReviewDecision = 'APPROVE' | 'REJECT';
@@ -43,7 +46,7 @@ interface VerificationDocumentPreview {
 
 @Component({
   selector: 'app-admin-verifications-page',
-  imports: [Spinner, DatePipe, AppIcon],
+  imports: [PageNavigation, AppModal, Spinner, DatePipe, AppIcon],
   templateUrl: './admin-verifications-page.html',
   styleUrls: [
     './admin-verifications-page.scss',
@@ -53,12 +56,19 @@ interface VerificationDocumentPreview {
 })
 export class AdminVerificationsPage implements OnInit, OnDestroy {
   private readonly hostElement = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly toast = inject(ToastService);
   private readonly injector = inject(Injector);
   private readonly mobileReviewBack = viewChild<ElementRef<HTMLButtonElement>>('mobileReviewBack');
   readonly mobileReviewOpen = signal(false);
   private readonly adminApi = inject(AdminApiService);
+  private readonly destroyRef = inject(DestroyRef);
+  private loadRequest: Subscription | null = null;
+  private loadSequence = 0;
+  private searchTimer: ReturnType<typeof setTimeout> | null = null;
+  readonly page = signal(1);
+  readonly totalPages = signal(1);
+  readonly totalItems = signal(0);
   readonly session = inject(SessionService);
-  readonly store = inject(WorkspaceStoreService);
 
   readonly filters: FilterOption[] = [
     { value: 'PENDING', label: 'Perlu direview' },
@@ -84,15 +94,11 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
   readonly documentPreview = signal<VerificationDocumentPreview | null>(null);
 
   readonly isAdmin = computed(() => this.session.user().roles.includes('ADMIN'));
-  readonly counts = computed(() => {
-    const requests = this.requests();
-
-    return {
-      ALL: requests.length,
-      PENDING: requests.filter((request) => request.status === 'PENDING').length,
-      APPROVED: requests.filter((request) => request.status === 'APPROVED').length,
-      REJECTED: requests.filter((request) => request.status === 'REJECTED').length,
-    };
+  readonly counts = signal<Record<VerificationFilter, number>>({
+    ALL: 0,
+    PENDING: 0,
+    APPROVED: 0,
+    REJECTED: 0,
   });
   readonly filteredRequests = computed(() => {
     const filter = this.activeFilter();
@@ -128,10 +134,15 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
   readonly reviewBusy = computed(() => this.actionBusyId() === this.selectedRequest()?.id);
 
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => {
+      if (this.searchTimer) clearTimeout(this.searchTimer);
+      this.loadRequest?.unsubscribe();
+    });
     this.load();
   }
 
   ngOnDestroy(): void {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
     this.closeDocumentPreview();
   }
 
@@ -154,26 +165,56 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
       return;
     }
 
-    if (this.session.mode() === 'demo') {
-      this.requests.set(this.store.verifications());
-      if (showNotice) {
-        this.notice.set('Antrean demo berhasil diperbarui.');
-      }
-      return;
-    }
-
+    const sequence = ++this.loadSequence;
+    this.loadRequest?.unsubscribe();
     this.loading.set(true);
-    this.adminApi
-      .listVerifications({ limit: 100 })
-      .pipe(finalize(() => this.loading.set(false)))
+    this.loadRequest = forkJoin({
+      result: this.adminApi.listVerifications({
+        page: this.page(),
+        limit: 20,
+        status:
+          this.activeFilter() === 'ALL'
+            ? undefined
+            : (this.activeFilter() as VerificationRequestStatus),
+        q: this.searchQuery(),
+      }),
+      counts: forkJoin(
+        this.filters.map((filter) =>
+          this.adminApi.listVerifications({
+            limit: 1,
+            status: filter.value === 'ALL' ? undefined : filter.value,
+            q: this.searchQuery(),
+          }),
+        ),
+      ),
+    })
+      .pipe(
+        finalize(() => {
+          if (sequence === this.loadSequence) this.loading.set(false);
+        }),
+      )
       .subscribe({
-        next: (result) => {
+        next: ({ result, counts }) => {
+          if (sequence !== this.loadSequence) return;
+          if (this.page() > Math.max(1, result.meta.totalPages)) {
+            this.page.set(Math.max(1, result.meta.totalPages));
+            this.load();
+            return;
+          }
           this.requests.set(result.items);
+          this.totalItems.set(result.meta.total);
+          this.totalPages.set(Math.max(1, result.meta.totalPages));
+          this.counts.set(
+            Object.fromEntries(
+              this.filters.map((filter, index) => [filter.value, counts[index].meta.total]),
+            ) as Record<VerificationFilter, number>,
+          );
           if (showNotice) {
-            this.notice.set('Antrean verifikasi berhasil diperbarui.');
+            this.toast.success('Antrean verifikasi berhasil diperbarui.');
           }
         },
         error: (requestError) => {
+          if (sequence !== this.loadSequence) return;
           this.requests.set([]);
           this.selectedRequestId.set(null);
           this.loadFailed.set(true);
@@ -187,20 +228,33 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
       });
   }
 
+  changePage(delta: number): void {
+    const page = this.page() + delta;
+    if (this.loading() || page < 1 || page > this.totalPages()) return;
+    this.page.set(page);
+    this.selectedRequestId.set(null);
+    this.load();
+  }
+
   setFilter(filter: VerificationFilter): void {
     this.mobileReviewOpen.set(false);
     this.closeDocumentPreview();
     this.activeFilter.set(filter);
+    this.page.set(1);
     this.selectedRequestId.set(null);
     this.resetReviewForm();
+    this.load();
   }
 
   setSearch(event: Event): void {
     this.mobileReviewOpen.set(false);
     this.closeDocumentPreview();
     this.searchQuery.set((event.target as HTMLInputElement).value);
+    this.page.set(1);
     this.selectedRequestId.set(null);
     this.resetReviewForm();
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.load(), 250);
   }
 
   selectRequest(request: VerificationRequest): void {
@@ -291,27 +345,6 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
     this.error.set(null);
     this.actionBusyId.set(request.id);
 
-    if (this.session.mode() === 'demo') {
-      if (decision === 'APPROVE') {
-        this.store.approveVerification(request.id, note || undefined);
-      } else {
-        this.store.rejectVerification(request.id, note);
-      }
-
-      const reviewedRequest = this.store
-        .verifications()
-        .find((verification) => verification.id === request.id);
-      this.actionBusyId.set(null);
-
-      if (!reviewedRequest) {
-        this.error.set('Keputusan demo belum dapat disimpan.');
-        return;
-      }
-
-      this.finishReview(reviewedRequest, decision);
-      return;
-    }
-
     this.adminApi.reviewVerification(request.id, decision, note || undefined).subscribe({
       next: (reviewedRequest) => {
         this.actionBusyId.set(null);
@@ -331,13 +364,6 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
 
     this.notice.set(null);
     this.error.set(null);
-
-    if (this.session.mode() === 'demo') {
-      const demoDocument = this.createDemoDocument(request);
-      this.saveBlob(demoDocument, request.documentOriginalName || `verifikasi-${request.id}.txt`);
-      this.notice.set('Dokumen contoh berhasil diunduh.');
-      return;
-    }
 
     this.downloadBusyId.set(request.id);
     this.adminApi
@@ -361,11 +387,6 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
     this.notice.set(null);
     this.error.set(null);
     this.closeDocumentPreview();
-
-    if (this.session.mode() === 'demo') {
-      this.openDocumentPreview(request, this.createDemoDocument(request));
-      return;
-    }
 
     this.previewBusyId.set(request.id);
     this.adminApi
@@ -420,6 +441,11 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
       SUSPENDED: 'Ditangguhkan',
       DELETED: 'Dihapus',
     }[status];
+  }
+
+  /** Older requests got an automatic "Uploaded document: <file>" note; that is not the applicant's. */
+  applicantNote(note: string | null | undefined): string {
+    return note && !/^Uploaded document: /.test(note) ? note : '';
   }
 
   documentTypeLabel(type: DocumentType): string {
@@ -500,6 +526,7 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
     );
     this.selectedRequestId.set(null);
     this.resetReviewForm();
+    this.load();
     this.notice.set(
       decision === 'APPROVE'
         ? `Verifikasi ${this.applicantName(reviewedRequest)} telah disetujui.`
@@ -525,17 +552,6 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
           ? 'png'
           : 'pdf';
     return `verifikasi-${request.id}.${extension}`;
-  }
-
-  private createDemoDocument(request: VerificationRequest): Blob {
-    return new Blob(
-      [
-        `Dokumen demo verifikasi\nPemohon: ${this.applicantName(request)}\nJenis: ${this.documentTypeLabel(
-          request.documentType,
-        )}\nNomor: ${request.documentNumber || '-'}\n`,
-      ],
-      { type: 'text/plain' },
-    );
   }
 
   private openDocumentPreview(request: VerificationRequest, document: Blob): void {

@@ -170,16 +170,19 @@ async function markRead(id, auth) {
     throw new HttpError(403, 'Notification access is not allowed');
   }
 
-  const notification = await prisma.notification.update({
+  if (existingNotification.readAt) return serializeNotification(existingNotification);
+  const changed = await prisma.notification.updateMany({
     where: {
-      id
+      id,
+      readAt: null
     },
     data: {
-      readAt: existingNotification.readAt || new Date()
+      readAt: new Date()
     }
   });
 
-  emitNotificationRead(notification);
+  const notification = await prisma.notification.findUnique({ where: { id } });
+  if (changed.count === 1) emitNotificationRead(notification);
 
   return serializeNotification(notification);
 }

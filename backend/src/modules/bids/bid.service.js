@@ -306,6 +306,31 @@ async function create(auth, user, payload) {
       bestBid
     );
 
+    // One active offer per Seller per listing in a reverse request (business decision 2026-11-11,
+    // mentor ratification pending): resubmitting for the same listing revises that offer. Offers
+    // for the Seller's other listings stay active, because a multi-unit request may be fulfilled
+    // by combining them. The previous offer is withdrawn in this same transaction, under the
+    // auction lock, so concurrent submissions queue and a failed create leaves it untouched.
+    const revisedBids =
+      auction.auctionType === AUCTION_TYPES.REVERSE
+        ? await tx.bid.findMany({
+            where: {
+              auctionId: auction.id,
+              bidderId: auth.userId,
+              assetId: bidAsset?.id || null,
+              status: BID_STATUSES.ACTIVE
+            },
+            select: { id: true }
+          })
+        : [];
+    if (revisedBids.length) {
+      await tx.bid.updateMany({
+        where: { id: { in: revisedBids.map((revised) => revised.id) } },
+        data: { status: BID_STATUSES.WITHDRAWN, withdrawnAt: new Date() }
+      });
+    }
+    const revised = revisedBids.length > 0;
+
     const createdBid = await tx.bid.create({
       data: {
         auctionId: auction.id,
@@ -349,25 +374,29 @@ async function create(auth, user, payload) {
       {
         userId: auction.creatorId,
         type: NOTIFICATION_TYPES.BID_SUBMITTED,
-        title: 'Bid baru masuk',
-        message: `Bid ${createdBid.currency} ${toNumber(createdBid.amount)} masuk untuk auction ${auction.title}.`,
+        title: revised ? 'Penawaran direvisi' : 'Bid baru masuk',
+        message: revised
+          ? `Seller merevisi penawarannya menjadi ${createdBid.currency} ${toNumber(createdBid.amount)} untuk auction ${auction.title}.`
+          : `Bid ${createdBid.currency} ${toNumber(createdBid.amount)} masuk untuk auction ${auction.title}.`,
         referenceType: 'AUCTION',
         referenceId: auction.id
       },
       {
         userId: createdBid.bidderId,
         type: NOTIFICATION_TYPES.BID_SUBMITTED,
-        title: 'Bid berhasil dikirim',
-        message: `Bid ${createdBid.currency} ${toNumber(createdBid.amount)} berhasil dikirim untuk auction ${auction.title}.`,
+        title: revised ? 'Penawaran berhasil direvisi' : 'Bid berhasil dikirim',
+        message: revised
+          ? `Penawaran Anda sekarang ${createdBid.currency} ${toNumber(createdBid.amount)} untuk auction ${auction.title}; penawaran sebelumnya diganti.`
+          : `Bid ${createdBid.currency} ${toNumber(createdBid.amount)} berhasil dikirim untuk auction ${auction.title}.`,
         referenceType: 'AUCTION',
         referenceId: auction.id
       }
     ]);
 
-    return createdBid;
+    return { createdBid, revisedBidIds: revisedBids.map((previous) => previous.id) };
   });
 
-  return serializeBid(bid);
+  return { ...serializeBid(bid.createdBid, auth), revisedBidIds: bid.revisedBidIds };
 }
 
 async function list(query, auth) {
@@ -418,7 +447,7 @@ async function list(query, auth) {
   ]);
 
   return {
-    items: bids.map(serializeBid),
+    items: bids.map((bid) => serializeBid(bid, auth)),
     meta: {
       page,
       limit,
@@ -485,7 +514,7 @@ async function listMine(auth, query) {
   }
 
   return {
-    items: bids.map(serializeBid),
+    items: bids.map((bid) => serializeBid(bid, auth)),
     meta: {
       page,
       limit,
@@ -513,7 +542,7 @@ async function getById(id, auth) {
 
   assertCanViewBid(auth, bid);
 
-  return serializeBid(bid);
+  return serializeBid(bid, auth);
 }
 
 async function withdraw(id, auth) {
@@ -575,7 +604,7 @@ async function withdraw(id, auth) {
     return updatedBid;
   });
 
-  return serializeBid(bid);
+  return serializeBid(bid, auth);
 }
 
 module.exports = {

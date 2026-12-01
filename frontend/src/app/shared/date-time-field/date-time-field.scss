@@ -1,6 +1,8 @@
 :host {
   display: block;
   min-width: 0;
+  /* Lets the control adapt to the column it sits in (e.g. a narrow filter rail), not the screen. */
+  container-type: inline-size;
 }
 fieldset {
   border: 0;
@@ -91,5 +93,17 @@ fieldset:disabled {
   select {
     padding: 0 4px;
     font-size: var(--text-md);
+  }
+}
+
+/* In a narrow column the date takes its own row and hour : minute sit below it, so nothing
+   spills past the card edge. */
+@container (max-width: 300px) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr) 6px minmax(0, 1fr);
+  }
+
+  .fields > .date {
+    grid-column: 1 / -1;
   }
 }

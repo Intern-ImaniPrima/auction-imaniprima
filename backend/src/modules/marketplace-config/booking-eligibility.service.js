@@ -3,6 +3,7 @@ const HttpError = require('../../utils/http-error');
 const configService = require('./marketplace-config.service');
 const { assertBuyerEligible, assertSellerEligible } = require('./marketplace-policy.service');
 const { isAdmin } = require('../../utils/authorization');
+const { isMoney } = require('../../utils/money');
 
 function publicListingWhere(config) {
   return {
@@ -41,6 +42,12 @@ async function assertListingCommitment(tx, assetId, allowInventory = false) {
 }
 
 async function assertBookingActors(tx, buyerId, sellerId, amount, currency, config = null) {
+  if (!isMoney(amount)) {
+    throw new HttpError(
+      409,
+      'Total sewa dan deposit melebihi batas nominal transaksi. Kurangi jumlah atau durasi.'
+    );
+  }
   const ids = [...new Set([buyerId, sellerId])].sort();
   await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" IN (${Prisma.join(ids.map((id) => Prisma.sql`CAST(${id} AS uuid)`))}) ORDER BY "id" FOR SHARE`;
   const users = await tx.user.findMany({

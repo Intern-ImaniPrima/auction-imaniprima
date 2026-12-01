@@ -7,6 +7,6 @@ describe('Not found handler', () => {
 
     expect(response.status).toBe(404);
     expect(response.body.success).toBe(false);
-    expect(response.body.message).toContain('Route GET /api/v1/unknown not found');
+    expect(response.body.message).toContain('Halaman atau data yang Anda cari tidak ditemukan.');
   });
 });

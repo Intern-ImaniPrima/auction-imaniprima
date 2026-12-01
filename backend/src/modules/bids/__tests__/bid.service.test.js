@@ -19,7 +19,8 @@ jest.mock('../../../config/prisma', () => ({
     findMany: jest.fn(),
     findUnique: jest.fn(),
     groupBy: jest.fn(),
-    update: jest.fn()
+    update: jest.fn(),
+    updateMany: jest.fn()
   },
   notification: {
     create: jest.fn()
@@ -234,6 +235,9 @@ function createBid(overrides = {}) {
 describe('Bid service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    // No previous active offer from this Seller unless a test says otherwise.
+    prisma.bid.findMany.mockResolvedValue([]);
+    prisma.bid.updateMany.mockResolvedValue({ count: 0 });
     marketplaceConfigService.ensureConfig.mockResolvedValue({
       sellerKybRequired: true,
       buyerKycRequired: false,
@@ -347,7 +351,7 @@ describe('Bid service', () => {
       )
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: 'Buyer account must be verified before continuing this transaction'
+      message: expect.stringContaining('KYC')
     });
 
     expect(prisma.bid.findFirst).not.toHaveBeenCalled();
@@ -419,6 +423,51 @@ describe('Bid service', () => {
       }
     });
     expect(result.amount).toBe(480000);
+    expect(result.revisedBidIds).toEqual([]);
+    expect(prisma.bid.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('revises the Seller offer for the same listing: the previous active offer is withdrawn in the same transaction', async () => {
+    prisma.auction.findUnique.mockResolvedValue(createReverseAuction());
+    prisma.bid.findFirst.mockResolvedValue(null);
+    prisma.bid.findMany.mockResolvedValue([{ id: 'previous-offer' }]);
+    prisma.bid.updateMany.mockResolvedValue({ count: 1 });
+    prisma.bid.create.mockResolvedValue(
+      createBid({ bidderId: vendorBidderId, amount: 450000, auction: createReverseAuction() })
+    );
+
+    const result = await bidService.create(
+      vendorBidderAuth,
+      createUser({ id: vendorBidderId, roles: [ROLES.VENDOR], verificationStatus: 'VERIFIED' }),
+      { auctionId, assetId, amount: 450000, currency: 'IDR' }
+    );
+
+    expect(prisma.bid.findMany).toHaveBeenCalledWith({
+      where: { auctionId, bidderId: vendorBidderId, assetId, status: BID_STATUSES.ACTIVE },
+      select: { id: true }
+    });
+    expect(prisma.bid.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['previous-offer'] } },
+      data: { status: BID_STATUSES.WITHDRAWN, withdrawnAt: expect.any(Date) }
+    });
+    expect(prisma.bid.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+      prisma.bid.create.mock.invocationCallOrder[0]
+    );
+    expect(result.revisedBidIds).toEqual(['previous-offer']);
+  });
+
+  it('keeps the previous offer when the revised offer cannot be created', async () => {
+    prisma.auction.findUnique.mockResolvedValue(createReverseAuction());
+    prisma.bid.findFirst.mockResolvedValue(null);
+
+    await expect(
+      bidService.create(
+        vendorBidderAuth,
+        createUser({ id: vendorBidderId, roles: [ROLES.VENDOR], verificationStatus: 'VERIFIED' }),
+        { auctionId, assetId, amount: 999999999, currency: 'IDR' }
+      )
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(prisma.bid.updateMany).not.toHaveBeenCalled();
   });
 
   it('rejects a reverse bid from an unverified seller when KYB is required', async () => {
@@ -440,7 +489,7 @@ describe('Bid service', () => {
       )
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: 'Seller account must be verified before managing marketplace supply'
+      message: expect.stringContaining('Verifikasi usaha')
     });
 
     expect(prisma.bid.create).not.toHaveBeenCalled();

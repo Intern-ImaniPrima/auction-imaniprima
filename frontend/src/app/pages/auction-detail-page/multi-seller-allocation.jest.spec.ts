@@ -7,7 +7,6 @@ import { MarketApiService } from '../../core/market-api.service';
 import { SellerApiService } from '../../core/seller-api.service';
 import { SessionService } from '../../core/session.service';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import {
   AllocationPreview,
   Asset,
@@ -139,7 +138,6 @@ async function render(role: 'BUYER' | 'VENDOR') {
           latestNotification: signal<Notification | null>(null),
         },
       },
-      { provide: WorkspaceStoreService, useValue: {} },
     ],
   }).compileComponents();
   const fixture = TestBed.createComponent(AuctionDetailPage);
@@ -206,7 +204,7 @@ describe('Multi-Seller reverse auction', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Kurang 2 unit');
     const confirm = [...fixture.nativeElement.querySelectorAll('button')].find((button) =>
-      button.textContent.includes('Konfirmasi alokasi'),
+      button.textContent.includes('Konfirmasi pilihan Seller'),
     ) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
 

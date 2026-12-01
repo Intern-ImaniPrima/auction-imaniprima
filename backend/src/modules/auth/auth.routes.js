@@ -3,8 +3,9 @@ const express = require('express');
 const authController = require('./auth.controller');
 const mfaController = require('./mfa.controller');
 const { browserTransport, requireBrowserSession } = require('./browser-session');
-const { authenticateMfaEnrollment } = require('../../middlewares/auth.middleware');
+const { authenticate, authenticateMfaEnrollment } = require('../../middlewares/auth.middleware');
 const {
+  changePasswordSchema,
   confirmEmailVerificationSchema,
   forgotPasswordSchema,
   loginSchema,
@@ -73,5 +74,12 @@ router.post(
 );
 router.post('/password/forgot', validateBody(forgotPasswordSchema), authController.forgotPassword);
 router.post('/password/reset', validateBody(resetPasswordSchema), authController.resetPassword);
+router.post(
+  '/password/change',
+  browserTransport,
+  authenticate,
+  validateBody(changePasswordSchema),
+  authController.changePassword
+);
 
 module.exports = router;

@@ -82,8 +82,11 @@ describe('Verification routes', () => {
     mockAuthState.roles = ['BUYER'];
   });
 
-  it('submits a verification request for the authenticated user', async () => {
-    verificationService.submit.mockResolvedValue(createVerificationRequest());
+  it('returns the retired URL submission error from the service', async () => {
+    const HttpError = require('../../../utils/http-error');
+    verificationService.submit.mockRejectedValue(
+      new HttpError(410, 'Pengajuan melalui tautan dokumen tidak tersedia. Unggah dokumen verifikasi Anda.')
+    );
 
     const response = await request(app).post('/api/v1/verifications').send({
       documentType: VERIFICATION_DOCUMENT_TYPES.COMPANY_LEGAL_DOCUMENT,
@@ -93,9 +96,8 @@ describe('Verification routes', () => {
       submittedNote: 'Initial submission'
     });
 
-    expect(response.status).toBe(201);
-    expect(response.body.success).toBe(true);
-    expect(response.body.message).toBe('Verification request submitted successfully');
+    expect(response.status).toBe(410);
+    expect(response.body.success).toBe(false);
     expect(verificationService.submit).toHaveBeenCalledWith(mockAuthState.userId, {
       documentType: VERIFICATION_DOCUMENT_TYPES.COMPANY_LEGAL_DOCUMENT,
       documentNumber: 'NIB-123',
@@ -151,7 +153,7 @@ describe('Verification routes', () => {
       });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Verification document must be a PDF, JPG, or PNG file');
+    expect(response.body.message).toBe('Gunakan dokumen PDF, JPG, atau PNG.');
     expect(verificationService.submitWithUpload).not.toHaveBeenCalled();
   });
 
@@ -161,7 +163,7 @@ describe('Verification routes', () => {
       .field('documentType', VERIFICATION_DOCUMENT_TYPES.COMPANY_LEGAL_DOCUMENT);
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Verification document file is required');
+    expect(response.body.message).toBe('Pilih dokumen verifikasi terlebih dahulu.');
     expect(verificationService.submitWithUpload).not.toHaveBeenCalled();
   });
 
@@ -172,7 +174,7 @@ describe('Verification routes', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(verificationService.submit).not.toHaveBeenCalled();
   });
 
@@ -221,7 +223,7 @@ describe('Verification routes', () => {
     const response = await request(app).get('/api/v1/verifications');
 
     expect(response.status).toBe(403);
-    expect(response.body.message).toBe('Insufficient role permission');
+    expect(response.body.message).toBe('Akun Anda tidak memiliki akses untuk tindakan ini.');
     expect(verificationService.list).not.toHaveBeenCalled();
   });
 
@@ -278,7 +280,7 @@ describe('Verification routes', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(verificationService.review).not.toHaveBeenCalled();
   });
 });

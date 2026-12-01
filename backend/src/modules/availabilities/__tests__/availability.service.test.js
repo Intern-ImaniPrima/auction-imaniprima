@@ -111,6 +111,7 @@ describe('Availability service', () => {
   });
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.asset.findUnique.mockResolvedValue(createAsset());
     prisma.$queryRaw.mockResolvedValue([{ id: assetId, ownerId, status: ASSET_STATUSES.ACTIVE }]);
     prisma.assetAvailability.findMany.mockResolvedValue([]);
     marketplaceConfigService.ensureConfig.mockResolvedValue({
@@ -462,6 +463,70 @@ describe('Availability service', () => {
     expect(result.startAt).toEqual(nextStartAt);
   });
 
+  it.each(['RESERVED', 'CANCELLED'])(
+    'rejects manual PATCH status %s even outside route validation',
+    async (status) => {
+      await expect(
+        availabilityService.update(assetId, availabilityId, vendorAuth, createUser(), { status })
+      ).rejects.toMatchObject({ statusCode: 400 });
+      expect(prisma.assetAvailability.updateMany).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    { status: 'CANCELLED', pooledReservation: true },
+    { status: 'AVAILABLE', asset: createAsset({ status: 'ARCHIVED' }) }
+  ])('does not revive historical or archived availability', async (extra) => {
+    prisma.assetAvailability.findUnique.mockResolvedValue({
+      ...createAvailability(),
+      asset: createAsset(),
+      ...extra
+    });
+    await expect(
+      availabilityService.update(assetId, availabilityId, vendorAuth, createUser(), {
+        notes: 'Updated notes'
+      })
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(prisma.assetAvailability.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('detects archival after taking the calendar lock', async () => {
+    prisma.assetAvailability.findUnique.mockResolvedValue({ ...createAvailability(), asset: createAsset() });
+    prisma.assetAvailability.findFirst.mockResolvedValue(null);
+    prisma.asset.findUnique.mockResolvedValue(createAsset({ status: 'ARCHIVED' }));
+    await expect(
+      availabilityService.update(assetId, availabilityId, vendorAuth, createUser(), {
+        notes: 'Updated notes'
+      })
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(prisma.assetAvailability.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('excludes pooled commitments from the exclusive supply overlap query', async () => {
+    prisma.assetAvailability.findFirst.mockResolvedValue(null);
+    prisma.assetAvailability.create.mockResolvedValue(createAvailability());
+    await availabilityService.create(assetId, vendorAuth, createUser(), {
+      startAt: new Date('2099-01-01T00:00:00Z'),
+      endAt: new Date('2099-01-02T00:00:00Z'),
+      priceAmount: 100000
+    });
+    expect(prisma.assetAvailability.findFirst).toHaveBeenCalledWith({
+      where: expect.objectContaining({ pooledReservation: false })
+    });
+  });
+
+  it('filters the lower calendar bound by end time so ongoing windows are retained', async () => {
+    const startFrom = new Date('2099-01-01T10:00:00Z');
+    const startTo = new Date('2099-01-02T10:00:00Z');
+    prisma.assetAvailability.count.mockResolvedValue(0);
+    await availabilityService.list(assetId, vendorAuth, { startFrom, startTo });
+    expect(prisma.assetAvailability.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { assetId, endAt: { gt: startFrom }, startAt: { lte: startTo } }
+      })
+    );
+  });
+
   it('rejects activating a schedule that has no usable price', async () => {
     prisma.assetAvailability.findUnique.mockResolvedValue({
       ...createAvailability({
@@ -534,7 +599,7 @@ describe('Availability service', () => {
   it('maps database overlap constraints during concurrent update to conflict', async () => {
     prisma.assetAvailability.findUnique.mockResolvedValue({
       ...createAvailability({
-        status: AVAILABILITY_STATUSES.CANCELLED
+        status: AVAILABILITY_STATUSES.BLOCKED
       }),
       asset: createAsset()
     });
@@ -554,7 +619,7 @@ describe('Availability service', () => {
   it('maps concurrent availability deadlocks to a retryable conflict', async () => {
     prisma.assetAvailability.findUnique.mockResolvedValue({
       ...createAvailability({
-        status: AVAILABILITY_STATUSES.CANCELLED
+        status: AVAILABILITY_STATUSES.BLOCKED
       }),
       asset: createAsset()
     });

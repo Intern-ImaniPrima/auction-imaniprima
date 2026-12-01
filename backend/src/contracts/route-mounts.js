@@ -25,8 +25,10 @@ const chatRoutes = require('../modules/chat/chat.routes');
 const inventoryPoolRoutes = require('../modules/inventory-pools/inventory-pool.routes');
 const inventoryMaintenanceRoutes = require('../modules/inventory-maintenance/inventory-maintenance.routes');
 const trackingRoutes = require('../modules/tracking/tracking.routes');
+const publicCatalogRoutes = require('../modules/public-catalog/public-catalog.routes');
 
 const routeMounts = Object.freeze([
+  { basePath: '/public', router: publicCatalogRoutes },
   { basePath: '/tracking', router: trackingRoutes },
   { basePath: '/inventory-pools', router: inventoryPoolRoutes },
   { basePath: '/assets/:id/maintenance', router: inventoryMaintenanceRoutes },

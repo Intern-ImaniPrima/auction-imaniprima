@@ -75,6 +75,21 @@ export const guestOnlyGuard: CanActivateFn = () => {
   );
 };
 
+export const publicMarketplaceGuard: CanActivateFn = (route) => {
+  const session = inject(SessionService);
+  const router = inject(Router);
+  return session.ensureRestored().pipe(
+    map(() => {
+      if (!session.isActiveSession()) return true;
+      if (session.user().mfaEnrollmentRequired) return router.createUrlTree(['/account/security']);
+      const roles = route.data['roles'] as RoleName[] | undefined;
+      return roles?.length && !session.user().roles.some((role) => roles.includes(role))
+        ? router.createUrlTree(['/access-denied'])
+        : true;
+    }),
+  );
+};
+
 export const auctionIndexGuard: CanActivateFn = () => {
   const router = inject(Router);
   const session = inject(SessionService);

@@ -1,11 +1,34 @@
+import { ButtonDirective } from '../../shared/button/button.directive';
+import { AppModal } from '../../shared/modal/modal';
+import { AppFeedback } from '../../shared/feedback/feedback';
 import { DatePipe } from '@angular/common';
 import { TrackingChoice } from '../../shared/tracking-choice/tracking-choice';
 import { DateTimeField } from '../../shared/date-time-field/date-time-field';
 import { OperatingHoursEditor } from '../../shared/operating-hours-editor/operating-hours-editor';
-import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { focusFormError } from '../../core/form-error-focus';
+import {
+  readFormDraft,
+  saveFormDraft,
+  clearFormDraft,
+  draftFormValues,
+  draftAddress,
+  draftMapPoint,
+} from '../../core/form-draft';
 import { LocationPicker, samePoint } from '../../shared/location-picker/location-picker';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { HostListener } from '@angular/core';
+import { UnsavedChangesService } from '../../core/unsaved-changes.service';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ReverseBidDraftService } from '../../core/reverse-bid-draft.service';
 import { AppIcon } from '../../shared/icon/icon';
@@ -21,11 +44,13 @@ import {
   MapPoint,
   PageResult,
   OperatingHours,
+  BookingPolicy,
 } from '../../core/models';
 import { CreateListingPayload, SellerApiService } from '../../core/seller-api.service';
 import { activeCategoryAttributes as selectActiveCategoryAttributes } from '../../core/category-attributes';
 import { attributeOptionLabel, locationAttributeFallback } from '../../core/category-attributes';
 import { rentalDurationUnitLabel } from '../../core/rental-booking';
+import { serviceDurationLabel } from '../../core/service-pricing';
 import { wibDateTime as toDatetimeLocalValue } from '../../core/wib-date-time';
 import { listingThumbnailUrl } from '../../core/listing-media';
 import { AddressPicker } from '../../shared/address-picker/address-picker';
@@ -34,6 +59,7 @@ import { planSellerAvailability } from '../../core/seller-availability-plan';
 import type { SellerAvailabilityPlanError } from '../../core/seller-availability-plan';
 
 import { MoneyPipe } from '../../shared/money.pipe';
+import { ToastService } from '../../shared/feedback/toast.service';
 
 type SellerTab = 'LISTINGS' | 'SCHEDULES';
 type ListingStatusFilter = AssetStatus | 'ALL';
@@ -43,25 +69,13 @@ function toLocalDateTime(daysFromNow: number, hour: number): string {
   return `${toDatetimeLocalValue(Date.now() + daysFromNow * 86400000).slice(0, 10)}T${String(hour).padStart(2, '0')}:00`;
 }
 
-function parseListingTerms(value: string): string[] {
-  return value
-    .split(/\r?\n/)
-    .map((term) => term.trim())
-    .filter(Boolean);
-}
-
-function listingTermsValidator(control: AbstractControl<string>) {
-  const terms = parseListingTerms(control.value || '');
-  if (terms.length > 10) return { listingTermsLimit: true };
-  if (terms.some((term) => term.length < 2 || term.length > 300)) {
-    return { listingTermLength: true };
-  }
-  return null;
-}
+import { listingTermsValidator, parseListingTerms } from '../../core/listing-terms';
 
 @Component({
   selector: 'app-assets-page',
   imports: [
+    AppFeedback,
+    AppModal,
     TrackingChoice,
     LocationPicker,
     AppIcon,
@@ -73,13 +87,26 @@ function listingTermsValidator(control: AbstractControl<string>) {
 
     ReactiveFormsModule,
     RouterLink,
+    ButtonDirective,
   ],
   templateUrl: './assets-page.html',
   styleUrls: ['./assets-page.scss', './assets-listing-wizard.scss', './assets-mobile.scss'],
 })
 export class AssetsPage implements OnInit {
+  private readonly toast = inject(ToastService);
+  private readonly host = inject(ElementRef<HTMLElement>);
+  readonly serviceDurationLabel = serviceDurationLabel;
+  readonly bookingPolicy = signal<BookingPolicy | null>(null);
+  readonly sellerNeedsVerification = computed(() => {
+    const policy = this.bookingPolicy();
+    return Boolean(policy?.sellerKybRequired && policy.verificationStatus !== 'VERIFIED');
+  });
+  private get draftKey(): string {
+    return `imani.listing-draft.${this.bookingPolicy()?.userId}.${this.bidFor || 'catalog'}`;
+  }
   readonly attributeOptionLabel = attributeOptionLabel;
   readonly address = signal<RegionAddress | null>(null);
+  readonly mapAddressSuggestion = signal<Partial<RegionAddress> | null>(null);
   readonly locationMode = signal<ListingLocationMode>('FIXED');
   readonly trackingMode = signal<'NONE' | 'SIMULATED'>('NONE');
   readonly mapPoint = signal<MapPoint | null>(null);
@@ -104,6 +131,41 @@ export class AssetsPage implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(SellerApiService);
   private readonly router = inject(Router);
+  private readonly unsavedChanges = inject(UnsavedChangesService);
+  private listingBaseline = '';
+
+  private listingFingerprint(): string {
+    return JSON.stringify([
+      this.listingForm.getRawValue(),
+      this.address(),
+      this.attributeValues(),
+      this.locationMode(),
+      this.trackingMode(),
+      this.mapPoint(),
+    ]);
+  }
+
+  hasUnsavedChanges(): boolean {
+    return (
+      this.showListingCreator() &&
+      !this.createdListing() &&
+      this.listingBaseline !== this.listingFingerprint()
+    );
+  }
+
+  canLeave(): boolean | Promise<boolean> {
+    if (this.createdListing()) return true;
+    if (this.action() === 'CREATE_LISTING') return false;
+    return this.hasUnsavedChanges() ? this.unsavedChanges.confirm() : true;
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  protectUnsavedInput(event: BeforeUnloadEvent): void {
+    if (this.hasUnsavedChanges()) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  }
   private readonly route = inject(ActivatedRoute);
   private readonly bidDrafts = inject(ReverseBidDraftService);
   readonly bidFor = this.route.snapshot.queryParamMap.get('bidFor') || '';
@@ -162,6 +224,31 @@ export class AssetsPage implements OnInit {
       [Validators.required, Validators.min(1), Validators.max(10000), Validators.pattern(/^\d+$/)],
     ],
   });
+  private readonly listingFormValue = toSignal(this.listingForm.valueChanges, {
+    initialValue: this.listingForm.value,
+  });
+  private draftHydrated = false;
+
+  constructor() {
+    effect(() => {
+      this.listingFormValue();
+      if (
+        this.draftHydrated &&
+        this.bookingPolicy() &&
+        this.showListingCreator() &&
+        !this.createdListing()
+      ) {
+        saveFormDraft(this.draftKey, {
+          form: this.listingForm.getRawValue(),
+          address: this.address(),
+          attributes: this.attributeValues(),
+          locationMode: this.locationMode(),
+          trackingMode: this.trackingMode(),
+          mapPoint: this.mapPoint(),
+        });
+      }
+    });
+  }
 
   readonly scheduleForm = this.fb.nonNullable.group({
     operatingHours: this.fb.control<OperatingHours | null>(null),
@@ -294,6 +381,23 @@ export class AssetsPage implements OnInit {
   });
 
   ngOnInit(): void {
+    this.api.getBookingPolicy().subscribe({
+      next: (policy) => {
+        this.bookingPolicy.set(policy);
+        if (!this.showListingCreator() && readFormDraft(this.draftKey)) {
+          this.openListingForm();
+        } else if (this.showListingCreator() && !this.draftHydrated) {
+          if (this.listingBaseline === this.listingFingerprint()) {
+            this.restoreListingDraft();
+          }
+          this.draftHydrated = true;
+        }
+      },
+      error: () =>
+        this.error.set(
+          'Ketentuan verifikasi belum dapat dimuat. Coba muat ulang sebelum menambahkan produk.',
+        ),
+    });
     this.load();
   }
 
@@ -334,6 +438,7 @@ export class AssetsPage implements OnInit {
             if (categoryId && this.categories().some((category) => category.id === categoryId)) {
               this.selectCategory(categoryId);
             }
+            this.listingBaseline = this.listingFingerprint();
           }
         },
         error: (error) => {
@@ -362,7 +467,12 @@ export class AssetsPage implements OnInit {
   }
 
   openListingForm(): void {
+    if (this.sellerNeedsVerification()) {
+      this.error.set('Lengkapi verifikasi usaha sebelum menambahkan produk.');
+      return;
+    }
     this.address.set(null);
+    this.mapAddressSuggestion.set(null);
     this.locationMode.set('FIXED');
     this.trackingMode.set('NONE');
     this.mapPoint.set(null);
@@ -384,14 +494,40 @@ export class AssetsPage implements OnInit {
     this.listingCreatorStep.set(1);
     this.listingCreatorMaxStep.set(1);
     this.createdListing.set(null);
+    this.listingBaseline = this.listingFingerprint();
     this.clearFeedback();
+    this.draftHydrated = false;
     this.showListingCreator.set(true);
+    if (this.bookingPolicy()) {
+      this.restoreListingDraft();
+      this.draftHydrated = true;
+    }
+  }
+
+  private restoreListingDraft(): void {
+    const saved = readFormDraft(this.draftKey);
+    if (!saved) return;
+    this.listingForm.patchValue(draftFormValues(this.listingForm.getRawValue(), saved['form']));
+    this.selectedCategoryId.set(this.listingForm.controls.categoryId.value);
+    this.address.set(draftAddress(saved['address']));
+    if (saved['attributes'] && typeof saved['attributes'] === 'object')
+      this.attributeValues.set(saved['attributes'] as Record<string, unknown>);
+    if (saved['locationMode'] === 'MOVING') this.locationMode.set('MOVING');
+    if (saved['trackingMode'] === 'SIMULATED') this.trackingMode.set('SIMULATED');
+    this.mapPoint.set(draftMapPoint(saved['mapPoint']));
+    this.notice.set('Draf terakhir dipulihkan. Periksa kembali informasi sebelum menyimpan.');
   }
 
   closeListingForm(): void {
     if (this.action() === 'CREATE_LISTING') return;
-    this.showListingCreator.set(false);
-    if (this.inventoryMode) this.returnToBid();
+    const close = (leave: boolean) => {
+      if (!leave) return;
+      this.showListingCreator.set(false);
+      if (this.inventoryMode) this.returnToBid();
+    };
+    const decision = this.canLeave();
+    if (typeof decision === 'boolean') close(decision);
+    else void decision.then(close);
   }
 
   private returnToBid(assetId?: string): void {
@@ -413,6 +549,16 @@ export class AssetsPage implements OnInit {
     this.listingForm.controls.categoryId.setValue(categoryId);
     this.selectedCategoryId.set(categoryId);
     this.attributeValues.set({});
+    if (this.selectedCategory()?.trackingEnabled !== true) {
+      this.trackingMode.set('NONE');
+    }
+  }
+
+  setLocationMode(mode: ListingLocationMode): void {
+    this.locationMode.set(mode);
+    if (mode !== 'MOVING') {
+      this.trackingMode.set('NONE');
+    }
   }
 
   goToListingCreatorStep(step: ListingCreatorStep): void {
@@ -427,7 +573,10 @@ export class AssetsPage implements OnInit {
 
   nextListingCreatorStep(): void {
     const step = this.listingCreatorStep();
-    if (!this.validateListingCreatorStep(step) || step === 4) return;
+    if (!this.validateListingCreatorStep(step) || step === 4) {
+      focusFormError(this.host.nativeElement);
+      return;
+    }
 
     const next = (step + 1) as ListingCreatorStep;
     this.listingCreatorStep.set(next);
@@ -487,6 +636,7 @@ export class AssetsPage implements OnInit {
     const category = this.selectedCategory();
     if (this.listingForm.invalid || !category || !this.dynamicAttributesValid(category)) {
       this.error.set('Periksa informasi aset dan spesifikasi wajib sebelum menyimpan.');
+      focusFormError(this.host.nativeElement);
       return;
     }
 
@@ -520,7 +670,10 @@ export class AssetsPage implements OnInit {
         baseLocation: value.baseLocation.trim(),
         address: this.address() || undefined,
         locationMode: this.locationMode(),
-        trackingMode: this.locationMode() === 'MOVING' ? this.trackingMode() : 'NONE',
+        trackingMode:
+          this.locationMode() === 'MOVING' && category.trackingEnabled === true
+            ? this.trackingMode()
+            : 'NONE',
         ...(this.mapPoint() ? { mapPoint: this.mapPoint() } : {}),
         defaultPriceAmount: value.defaultPriceAmount > 0 ? value.defaultPriceAmount : undefined,
         depositAmount: value.depositAmount > 0 ? value.depositAmount : undefined,
@@ -531,6 +684,8 @@ export class AssetsPage implements OnInit {
       .pipe(finalize(() => this.action.set(null)))
       .subscribe({
         next: (asset) => {
+          clearFormDraft(this.draftKey);
+          this.createdListing.set(asset);
           if (this.inventoryMode) {
             this.returnToBid(asset.id);
             return;
@@ -539,10 +694,9 @@ export class AssetsPage implements OnInit {
           this.availabilityByAsset.update((map) => ({ ...map, [asset.id]: [] }));
           this.selectedAssetId.set(asset.id);
           this.createdListing.set(asset);
-          this.notice.set(`Draft “${asset.name}” berhasil dibuat.`);
+          this.notice.set(`Draf “${asset.name}” berhasil dibuat.`);
         },
-        error: (error) =>
-          this.error.set(this.errorMessage(error, 'Listing belum berhasil dibuat.')),
+        error: (error) => this.error.set(this.errorMessage(error, 'Produk belum berhasil dibuat.')),
       });
   }
 
@@ -563,11 +717,11 @@ export class AssetsPage implements OnInit {
           this.replaceAsset(updated);
           this.notice.set(
             updated.status === 'ACTIVE'
-              ? `Listing “${updated.name}” sudah aktif.`
-              : `Listing “${updated.name}” sudah dikirim untuk ditinjau.`,
+              ? `Produk “${updated.name}” sudah aktif.`
+              : `Produk “${updated.name}” sudah dikirim untuk ditinjau.`,
           );
         },
-        error: (error) => this.error.set(this.errorMessage(error, 'Listing belum dapat dikirim.')),
+        error: (error) => this.error.set(this.errorMessage(error, 'Produk belum dapat dikirim.')),
       });
   }
 
@@ -587,10 +741,10 @@ export class AssetsPage implements OnInit {
         next: (updated) => {
           this.replaceAsset(updated);
           this.archiveConfirmationId.set(null);
-          this.notice.set(`Listing “${updated.name}” telah diarsipkan.`);
+          this.toast.success(`Produk “${updated.name}” telah diarsipkan.`);
         },
         error: (error) =>
-          this.error.set(this.errorMessage(error, 'Listing belum dapat diarsipkan.')),
+          this.error.set(this.errorMessage(error, 'Produk belum dapat diarsipkan.')),
       });
   }
 
@@ -646,14 +800,14 @@ export class AssetsPage implements OnInit {
             [asset.id]: [...(map[asset.id] || []), availability],
           }));
           this.showScheduleCreator.set(false);
-          this.notice.set('Jadwal baru berhasil ditambahkan.');
+          this.toast.success('Jadwal baru berhasil ditambahkan.');
           if (value.status === 'BLOCKED') {
             this.api.listAvailabilities(asset.id).subscribe({
               next: (result) =>
                 this.availabilityByAsset.update((map) => ({ ...map, [asset.id]: result.items })),
               error: () =>
                 this.error.set(
-                  'Waktu sudah diblokir, tetapi kalender terbaru belum dapat dimuat. Buka kembali listing untuk melihat perubahan.',
+                  'Waktu sudah diblokir, tetapi kalender terbaru belum dapat dimuat. Buka kembali produk untuk melihat perubahan.',
                 ),
             });
           }
@@ -709,7 +863,7 @@ export class AssetsPage implements OnInit {
   statusLabel(status: AssetStatus): string {
     const labels: Record<AssetStatus, string> = {
       INVENTORY: 'Aset internal',
-      DRAFT: 'Draft',
+      DRAFT: 'Draf',
       PENDING_APPROVAL: 'Menunggu tinjauan',
       ACTIVE: 'Aktif',
       REJECTED: 'Perlu revisi',

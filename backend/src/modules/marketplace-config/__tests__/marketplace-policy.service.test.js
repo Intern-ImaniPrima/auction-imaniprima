@@ -71,7 +71,7 @@ describe('Marketplace policy service', () => {
       )
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: 'Buyer account must be verified before continuing this transaction'
+      message: expect.stringContaining('KYC')
     });
   });
 
@@ -90,7 +90,7 @@ describe('Marketplace policy service', () => {
       )
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: 'Buyer account must be verified before continuing this transaction'
+      message: expect.stringContaining('KYC')
     });
   });
 
@@ -154,7 +154,7 @@ describe('Marketplace policy service', () => {
       )
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: 'Seller account must be verified before managing marketplace supply'
+      message: expect.stringContaining('sedang ditinjau')
     });
   });
 
@@ -211,7 +211,7 @@ describe('Marketplace policy service', () => {
       if (sellerKybRequired) {
         await expect(unverifiedSellerResult).rejects.toMatchObject({
           statusCode: 403,
-          message: 'Seller account must be verified before managing marketplace supply'
+          message: expect.stringContaining('Verifikasi usaha')
         });
       } else {
         await expect(unverifiedSellerResult).resolves.toBe(config);
@@ -225,7 +225,7 @@ describe('Marketplace policy service', () => {
       if (buyerKycRequired) {
         await expect(unverifiedBuyerResult).rejects.toMatchObject({
           statusCode: 403,
-          message: 'Buyer account must be verified before continuing this transaction'
+          message: expect.stringContaining('KYC')
         });
       } else {
         await expect(unverifiedBuyerResult).resolves.toBe(config);
@@ -237,4 +237,51 @@ describe('Marketplace policy service', () => {
       );
     }
   );
+});
+
+describe('Buyer KYC refusal messages (business decision 2026-11-11)', () => {
+  const buyer = (verificationStatus) => ({ roles: [ROLES.BUYER], verificationStatus });
+  const refusal = (user, config, amount = null) =>
+    marketplacePolicyService.assertBuyerEligible(user, amount, 'IDR', {
+      defaultCurrency: 'IDR',
+      buyerKycRequired: false,
+      buyerKycThresholdAmount: null,
+      ...config
+    });
+
+  it('names the amount and the threshold when the transaction reaches the KYC limit', async () => {
+    await expect(
+      refusal(buyer('UNVERIFIED'), { buyerKycThresholdAmount: 10000000 }, 15000000)
+    ).rejects.toMatchObject({
+      statusCode: 403,
+      message: expect.stringMatching(
+        /Transaksi Rp15\.000\.000 mencapai batas verifikasi identitas Rp10\.000\.000/
+      ),
+      errors: expect.objectContaining({ code: 'BUYER_VERIFICATION_REQUIRED', thresholdAmount: 10000000 })
+    });
+  });
+
+  it('tells a Buyer whose KYC is under review to wait for approval', async () => {
+    await expect(refusal(buyer('PENDING'), { buyerKycRequired: true })).rejects.toMatchObject({
+      message: expect.stringContaining('sedang ditinjau Admin')
+    });
+  });
+
+  it('tells a rejected Buyer to update the document', async () => {
+    await expect(refusal(buyer('REJECTED'), { buyerKycRequired: true })).rejects.toMatchObject({
+      message: expect.stringContaining('ditolak. Perbarui dokumen')
+    });
+  });
+
+  it('points an unverified Buyer to the verification menu when KYC is always required', async () => {
+    await expect(refusal(buyer('UNVERIFIED'), { buyerKycRequired: true })).rejects.toMatchObject({
+      message: expect.stringContaining('menu Verifikasi KYC')
+    });
+  });
+
+  it('lets a transaction below the threshold through without KYC', async () => {
+    await expect(
+      refusal(buyer('UNVERIFIED'), { buyerKycThresholdAmount: 10000000 }, 9999999)
+    ).resolves.toBeTruthy();
+  });
 });

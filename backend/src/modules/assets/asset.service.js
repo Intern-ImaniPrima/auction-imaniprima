@@ -24,6 +24,8 @@ const {
   trackingMetadata,
   assertTrackingChoice,
   assertTrackingSupply,
+  trackingSupplyReadiness,
+  trackingMode,
   assertTrackingMetadataInput
 } = require('../tracking/tracking-policy');
 
@@ -134,8 +136,8 @@ function normalizeListingAttributeValue(categoryAttribute, value) {
   return data;
 }
 
-async function getActiveCategoryWithAttributes(categoryId) {
-  const category = await prisma.category.findUnique({
+async function getActiveCategoryWithAttributes(categoryId, client = prisma) {
+  const category = await client.category.findUnique({
     where: {
       id: categoryId
     },
@@ -163,6 +165,18 @@ async function getActiveCategoryWithAttributes(categoryId) {
   }
 
   return category;
+}
+
+async function assertPublicationReady(tx, asset) {
+  if (!asset) throw new HttpError(404, 'Produk tidak ditemukan.');
+  if (!asset.categoryId) throw new HttpError(409, 'Pilih kategori sebelum mengirim produk untuk ditinjau.');
+  const category = await getActiveCategoryWithAttributes(asset.categoryId, tx);
+  const values = await tx.listingAttributeValue.findMany({ where: { assetId: asset.id } });
+  const activeIds = new Set(category.attributes.map((attribute) => attribute.id));
+  validateAndNormalizeAttributeValues(
+    category,
+    values.filter((value) => activeIds.has(value.categoryAttributeId))
+  );
 }
 
 function validateAndNormalizeAttributeValues(category, attributeValues = [], existingAttributeValues = []) {
@@ -334,6 +348,17 @@ async function list(query, auth) {
   const where = {};
   const attributeFilterConditions = await buildAttributeFilterConditions(query);
 
+  if (query.q) {
+    const contains = { contains: query.q, mode: 'insensitive' };
+    where.OR = [
+      { name: contains },
+      { baseLocation: contains },
+      { serviceArea: contains },
+      { category: { is: { name: contains } } },
+      ...(isAdmin(auth) ? [{ owner: { is: { OR: [{ name: contains }, { email: contains }] } } }] : [])
+    ];
+  }
+
   if (query.assetType) {
     where.assetType = query.assetType;
   }
@@ -449,7 +474,11 @@ async function getById(id, auth) {
     throw new HttpError(403, 'Asset access is not allowed');
   }
 
-  return serializeAsset(asset, auth);
+  const result = serializeAsset(asset, auth);
+  if (canViewPrivate && trackingMode(asset) === 'SIMULATED') {
+    result.trackingReadiness = await trackingSupplyReadiness(prisma, asset);
+  }
+  return result;
 }
 
 async function update(id, auth, user, payload) {
@@ -507,13 +536,23 @@ async function update(id, auth, user, payload) {
 
   const asset = await prisma
     .$transaction(async (tx) => {
+      if (typeof tx.$queryRaw === 'function') {
+        const lockedRows =
+          await tx.$queryRaw`SELECT id, status, category_id AS "categoryId" FROM assets WHERE id = CAST(${id} AS uuid) FOR UPDATE`;
+        const locked = Array.isArray(lockedRows) ? lockedRows[0] : null;
+        if (
+          locked &&
+          (locked.categoryId !== existingAsset.categoryId || locked.status !== existingAsset.status)
+        ) {
+          throw new HttpError(409, 'Listing berubah. Muat ulang sebelum menyimpan.');
+        }
+      }
       if (
         payload.trackingMode !== undefined ||
         updateData.metadata !== undefined ||
         payload.locationMode !== undefined ||
         payload.categoryId !== undefined
       ) {
-        await tx.$queryRaw`SELECT id FROM assets WHERE id = CAST(${id} AS uuid) FOR UPDATE`;
         const current = await tx.asset.findUnique({ where: { id } });
         if (
           !current ||
@@ -589,6 +628,7 @@ async function submit(id, auth, user) {
   const asset = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM assets WHERE id = CAST(${id} AS uuid) FOR UPDATE`;
     const current = await tx.asset.findUnique({ where: { id } });
+    await assertPublicationReady(tx, current);
     await assertTrackingSupply(tx, current);
     const transition = await tx.asset.updateMany({
       where: {
@@ -643,6 +683,11 @@ async function review(id, auth, payload) {
   const reviewedAt = new Date();
 
   const asset = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM assets WHERE id = CAST(${id} AS uuid) FOR UPDATE`;
+    if (approved) {
+      const current = await tx.asset.findUnique({ where: { id } });
+      await assertPublicationReady(tx, current);
+    }
     const transition = await tx.asset.updateMany({
       where: {
         id,
@@ -740,20 +785,29 @@ async function archive(id, auth) {
 
   assertCanManageAsset(auth, existingAsset);
 
-  // Archiving removes the listing for good; Buyers holding unpaid or paid, unfinished orders
+  // Archiving hides the listing without deleting history; unpaid or unfinished orders
   // would be left with an order for a listing that no longer exists. Bookings lock the same
   // asset row, so a booking either lands before the count or sees the archived status.
   const openStatuses = ['PENDING_PAYMENT', 'CONFIRMED'];
   const asset = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "assets" WHERE "id" = CAST(${id} AS uuid) FOR UPDATE`;
-    const [openRentals, openOrders] = await Promise.all([
+    const [openRentals, openOrders, openAuctions] = await Promise.all([
       tx.rentalOrder.count({ where: { assetId: id, status: { in: openStatuses } } }),
-      tx.order.count({ where: { assetId: id, status: { in: openStatuses } } })
+      tx.order.count({ where: { assetId: id, status: { in: openStatuses } } }),
+      typeof tx.auction?.count === 'function'
+        ? tx.auction.count({ where: { assetId: id, status: { in: ['SCHEDULED', 'OPEN'] } } })
+        : 0
     ]);
     if (openRentals + openOrders > 0) {
       throw new HttpError(
         409,
         `Listing masih punya ${openRentals + openOrders} pesanan yang berjalan. Selesaikan pesanan tersebut atau nonaktifkan listing agar tidak menerima pesanan baru.`
+      );
+    }
+    if (openAuctions > 0) {
+      throw new HttpError(
+        409,
+        `Listing masih punya ${openAuctions} lelang aktif. Tutup atau batalkan lelang terlebih dahulu sebelum mengarsipkan.`
       );
     }
 

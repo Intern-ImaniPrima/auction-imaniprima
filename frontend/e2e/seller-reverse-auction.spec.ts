@@ -236,7 +236,7 @@ test('seeded seller can paginate and filter matched opportunities', async ({ pag
   await loginAsSeller(page, 'vendor2@imaniprima.local');
   await page.goto('/seller/requests');
 
-  await expect(page.getByRole('heading', { name: 'Permintaan buyer' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kebutuhan Buyer' })).toBeVisible();
   // The next batch loads by itself once the end of the list scrolls into view.
   await page.locator('article.opportunity-card').nth(5).scrollIntoViewIfNeeded();
   await expect(page.locator('article.opportunity-card')).toHaveCount(7);
@@ -265,13 +265,13 @@ test('seller can browse a matched request and prepare a reverse-auction bid', as
   await mockSellerOpportunity(page);
   await page.goto('/seller/requests');
 
-  await expect(page.getByRole('heading', { name: 'Permintaan buyer' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kebutuhan Buyer' })).toBeVisible();
   await expect(page.getByRole('tab', { name: /Kebutuhan terbuka/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Kategori saya/ })).toBeVisible();
   await expect(
     page.getByRole('heading', { name: 'Pengiriman dokumen kontrak regional', exact: true }),
   ).toBeVisible();
-  await expect(page.getByText('1 listing dalam kategori ini')).toBeVisible();
+  await expect(page.getByText('1 produk dalam kategori ini')).toBeVisible();
   await expect(page.getByText('Bid aktif Rp430.000')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-request-list.png'));
@@ -286,27 +286,31 @@ test('seller can browse a matched request and prepare a reverse-auction bid', as
 
   await page.getByRole('button', { name: 'Ajukan penawaran' }).click();
   await expect(page).toHaveURL(new RegExp(`/seller/requests/${auctionId}/bid$`));
-  await expect(page.getByRole('heading', { name: 'Ajukan penawaran', exact: true })).toBeVisible();
-  const composer = page.getByRole('dialog', { name: 'Ajukan penawaran' });
-  await expect(composer.getByLabel('Listing yang ditawarkan')).toHaveValue(assetId);
-  await expect(composer.getByLabel('Harga total penawaran')).toHaveValue('430000');
+  // The Seller already has an active Rp430.000 offer on this listing, so the form revises it
+  // (one active offer per Seller per listing, business decision 2026-11-11).
+  await expect(page.getByRole('heading', { name: 'Revisi penawaran', exact: true })).toBeVisible();
+  const composer = page.getByRole('dialog', { name: 'Revisi penawaran' });
+  await expect(composer.getByLabel('Produk yang ditawarkan')).toHaveValue(assetId);
+  await expect(composer.getByLabel('Total harga penawaran')).toHaveValue('430000');
   await expect(composer.locator('.offer-price-basis')).toContainText('Total untuk 1 unit');
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-bid-composer.png'));
 
   await composer.getByRole('checkbox', { name: /^Saya memastikan/ }).check();
-  await composer.getByLabel('Harga total penawaran').fill('500001');
-  await composer.getByRole('button', { name: 'Kirim penawaran' }).click();
+  await composer.getByLabel('Total harga penawaran').fill('500001');
+  await composer.getByRole('button', { name: 'Kirim revisi' }).click();
   await expect(composer.getByText('Masukkan harga total yang valid.')).toBeVisible();
   await capture(page, testInfo.outputPath('seller-bid-validation.png'));
-  await composer.getByLabel('Harga total penawaran').fill('420000');
+  await composer.getByLabel('Total harga penawaran').fill('420000');
   await composer.getByLabel('Catatan penawaran').fill('Armada dan jadwal sudah disiapkan.');
-  await composer.getByRole('button', { name: 'Kirim penawaran' }).click();
+  await composer.getByRole('button', { name: 'Kirim revisi' }).click();
   await expect(composer.getByRole('alert')).toContainText('Penawaran sedang tidak dapat dikirim.');
   await expect(page).toHaveURL(new RegExp(`/seller/requests/${auctionId}/bid$`));
-  await composer.getByRole('button', { name: 'Kirim penawaran' }).click();
+  await composer.getByRole('button', { name: 'Kirim revisi' }).click();
   await expect(composer).not.toBeVisible();
-  await expect(page.getByText('Penawaran berhasil dikirim kepada buyer.')).toBeVisible();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Penawaran berhasil dikirim' }),
+  ).toBeVisible();
   await capture(page, testInfo.outputPath('seller-bid-success.png'));
 
   await page.getByRole('link', { name: 'Kembali ke peluang' }).click();

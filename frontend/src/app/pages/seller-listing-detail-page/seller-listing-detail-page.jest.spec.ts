@@ -228,6 +228,84 @@ describe('SellerListingDetailPage', () => {
     TestBed.resetTestingModule();
   });
 
+  it('shows tracking as a real setup requirement and links to the selected produk', async () => {
+    const { fixture, api } = await render(null, true);
+    const component = fixture.componentInstance;
+    const asset: Asset = {
+      ...ASSET,
+      status: 'DRAFT',
+      media: [LISTING_MEDIA],
+      locationMode: 'MOVING',
+      trackingMode: 'SIMULATED',
+      totalQuantity: 6,
+      category: { ...CATEGORY, trackingEnabled: true },
+      trackingReadiness: { requiredQuantity: 6, registeredQuantity: 0, ready: false },
+    };
+    component.categories.set([asset.category!]);
+    component.asset.set(asset);
+    api.getListing.mockReturnValue(of(asset));
+    fixture.detectChanges();
+    expect(component.readiness()).toHaveLength(6);
+    expect(component.readiness().at(-1)?.complete).toBe(false);
+    component.confirmSetupReview();
+    expect(component.setupStep()).toBe(3);
+    component.openSubmitConfirmation();
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('.listing-submit-dialog') as HTMLElement;
+    expect(dialog.textContent).toContain('0/6 unit');
+    expect(dialog.textContent).not.toContain('Siap ditinjau');
+    expect(dialog.querySelector<HTMLAnchorElement>('a')!.getAttribute('href')).toContain(
+      'assetId=asset-1',
+    );
+    expect(dialog.querySelector<HTMLAnchorElement>('a')!.getAttribute('href')).toContain('setup=1');
+    expect(dialog.querySelector<HTMLButtonElement>('footer .primary-button')!.disabled).toBe(true);
+    component.submitListing();
+    expect(api.submitListing).not.toHaveBeenCalled();
+  });
+
+  it('keeps submission failures visible inside the dialog and guards duplicate submissions', async () => {
+    const { fixture, api } = await render();
+    const component = fixture.componentInstance;
+    component.asset.set({ ...ASSET, status: 'DRAFT' });
+    component.openSubmitConfirmation();
+    api.submitListing.mockReturnValue(
+      throwError(() => ({ error: { message: 'Stok pelacakan berubah. Periksa kembali.' } })),
+    );
+    component.submitListing();
+    fixture.detectChanges();
+    const alert = fixture.nativeElement.querySelector('.listing-submit-dialog [role="alert"]');
+    expect(alert.textContent).toContain('Stok pelacakan berubah');
+    expect(component.showSubmitConfirmation()).toBe(true);
+    expect(component.error()).toBeNull();
+    component.action.set('SUBMIT_LISTING');
+    component.submitListing();
+    expect(api.submitListing).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes the readiness after units are added and permits submission', async () => {
+    const { fixture, api } = await render(null, true);
+    const component = fixture.componentInstance;
+    const asset: Asset = {
+      ...ASSET,
+      status: 'DRAFT',
+      media: [LISTING_MEDIA],
+      locationMode: 'MOVING',
+      trackingMode: 'SIMULATED',
+      category: { ...CATEGORY, trackingEnabled: true },
+      trackingReadiness: { requiredQuantity: 6, registeredQuantity: 6, ready: true },
+    };
+    component.categories.set([asset.category!]);
+    component.asset.set({ ...asset, trackingReadiness: undefined });
+    expect(component.trackingSetupProblem()).toContain('belum dapat diperiksa');
+    api.getListing.mockReturnValue(of(asset));
+    component.openSubmitConfirmation();
+    fixture.detectChanges();
+    expect(component.trackingSetupProblem()).toBeNull();
+    expect(component.readinessCount()).toBe(6);
+    component.submitListing();
+    expect(api.submitListing).toHaveBeenCalledTimes(1);
+  });
+
   it('guides a draft using saved media, priced schedules and explicit review', async () => {
     const { fixture, api } = await render(null, true);
     const component = fixture.componentInstance;
@@ -310,12 +388,12 @@ describe('SellerListingDetailPage', () => {
     api.submitListing.mockReturnValue(of(ASSET));
     component.submitListing();
     expect(component.setupCompletedCount()).toBe(4);
-    expect(component.setupHint()).toContain('Listing sudah aktif');
+    expect(component.setupHint()).toContain('Produk sudah aktif');
     component.asset.set({ ...ASSET, status: 'ARCHIVED' });
     expect(component.showSetupGuide()).toBe(false);
   });
 
-  it('loads the listing and saves category-driven edits', async () => {
+  it('loads the produk and saves category-driven edits', async () => {
     const { fixture, api } = await render();
     const component = fixture.componentInstance;
 
@@ -504,7 +582,7 @@ describe('SellerListingDetailPage', () => {
     ).toBeNull();
   });
 
-  it('uploads and removes listing media from the seller workspace', async () => {
+  it('uploads and removes produk media from the seller workspace', async () => {
     const { fixture, api } = await render();
     const component = fixture.componentInstance;
     const file = new File(
@@ -594,7 +672,7 @@ describe('SellerListingDetailPage', () => {
     expect(component.notice()).toContain('kembali menjadi draft');
   });
 
-  it('shows review guidance and confirms a rejected listing before resubmission', async () => {
+  it('shows review guidance and confirms a rejected produk before resubmission', async () => {
     const { fixture, api } = await render();
     const component = fixture.componentInstance;
     component.asset.set({
@@ -614,7 +692,7 @@ describe('SellerListingDetailPage', () => {
     expect(component.incompleteReadiness().map((item) => item.label)).toEqual([
       'Foto sampul tersedia',
     ]);
-    expect(fixture.nativeElement.textContent).toContain('Kirim ulang listing?');
+    expect(fixture.nativeElement.textContent).toContain('Kirim ulang produk?');
     expect(fixture.nativeElement.textContent).toContain('1 bagian masih belum lengkap.');
 
     component.submitListing();
@@ -624,7 +702,7 @@ describe('SellerListingDetailPage', () => {
     expect(api.submitListing).toHaveBeenCalledWith(ASSET.id);
     expect(component.asset()?.status).toBe('PENDING_APPROVAL');
     expect(component.showSubmitConfirmation()).toBe(false);
-    expect(component.notice()).toBe('Listing berhasil dikirim untuk ditinjau Administrator.');
+    expect(component.notice()).toBe('Produk berhasil dikirim untuk ditinjau Administrator.');
   });
 
   it('keeps an archive refusal inside the confirmation the Seller is looking at', async () => {
@@ -632,7 +710,7 @@ describe('SellerListingDetailPage', () => {
     const component = fixture.componentInstance;
     component.asset.set({ ...ASSET, status: 'ACTIVE' });
     api.archiveListing.mockReturnValue(
-      throwError(() => ({ error: { message: 'Listing masih punya 1 pesanan yang berjalan.' } })),
+      throwError(() => ({ error: { message: 'Produk masih punya 1 pesanan yang berjalan.' } })),
     );
 
     component.toggleArchiveConfirmation(true);
@@ -645,5 +723,51 @@ describe('SellerListingDetailPage', () => {
 
     component.toggleArchiveConfirmation(false);
     expect(component.archiveError()).toBeNull();
+  });
+
+  it('resets simulated tracking to NONE when category disallows tracking or location becomes FIXED', async () => {
+    const { fixture, api } = await render();
+    const component = fixture.componentInstance;
+    const simulatedAsset = {
+      ...ASSET,
+      locationMode: 'MOVING' as const,
+      trackingMode: 'SIMULATED' as const,
+      category: { ...CATEGORY, trackingEnabled: true },
+    };
+    const nonTrackingCategory = {
+      ...CATEGORY,
+      id: 'category-fixed',
+      name: 'Ruang Meeting',
+      trackingEnabled: false,
+    };
+    component.categories.set([simulatedAsset.category, nonTrackingCategory]);
+    component.asset.set(simulatedAsset);
+    component.editingListing.set(true);
+    component.locationMode.set('MOVING');
+    component.trackingMode.set('SIMULATED');
+    component.selectedCategoryId.set(simulatedAsset.category.id);
+    component.listingForm.patchValue({
+      name: simulatedAsset.name,
+      categoryId: simulatedAsset.category.id,
+      baseLocation: simulatedAsset.baseLocation,
+      defaultPriceAmount: 100000,
+    });
+
+    component.setLocationMode('FIXED');
+    expect(component.trackingMode()).toBe('NONE');
+
+    api.updateListing.mockReturnValue(
+      of({ ...simulatedAsset, locationMode: 'FIXED', trackingMode: 'NONE' }),
+    );
+    component.saveListing();
+    expect(api.updateListing).toHaveBeenCalledWith(
+      simulatedAsset.id,
+      expect.objectContaining({ locationMode: 'FIXED', trackingMode: 'NONE' }),
+    );
+
+    component.setLocationMode('MOVING');
+    component.trackingMode.set('SIMULATED');
+    component.chooseCategory({ target: { value: nonTrackingCategory.id } } as unknown as Event);
+    expect(component.trackingMode()).toBe('NONE');
   });
 });

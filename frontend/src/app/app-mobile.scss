@@ -15,7 +15,7 @@
   .topbar {
     position: sticky;
     top: 0;
-    z-index: 20;
+    z-index: var(--z-sticky);
     min-height: 64px;
     padding: 0 16px;
     background: var(--color-surface);
@@ -76,7 +76,7 @@
 
   .mobile-app-bar {
     position: sticky;
-    z-index: 20;
+    z-index: var(--z-sticky);
     top: 0;
     display: grid;
     gap: var(--space-3);
@@ -208,6 +208,9 @@
     place-items: center;
     border-radius: var(--radius-md);
     color: var(--color-text);
+    border: 0;
+    background: transparent;
+    cursor: pointer;
   }
 
   .mobile-app-bar a:focus-visible,
@@ -220,5 +223,51 @@
 @media print {
   .mobile-workspace-brand {
     display: none;
+  }
+}
+
+// Tablet (761-900 px): a narrow icon rail beside the content instead of a menu grid stacked
+// above every page. Phones (<= 760 px) use the bottom tab bar above.
+@media (min-width: 761px) and (max-width: 900px) {
+  .app-shell {
+    grid-template-columns: 92px minmax(0, 1fr);
+  }
+
+  .sidebar {
+    position: sticky;
+    top: 0;
+    width: auto;
+    max-width: none;
+    height: 100vh;
+    min-height: 100vh;
+    overflow-y: auto;
+    padding: 16px 8px;
+    gap: 12px;
+  }
+
+  .brand {
+    min-height: 40px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .brand-logo {
+    width: 72px;
+    height: 40px;
+  }
+
+  .nav-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .nav-list a {
+    min-height: 60px;
+    padding: 8px 4px;
+  }
+
+  .nav-list a span:not(.nav-badge) {
+    font-size: 12px;
+    line-height: 1.2;
   }
 }

@@ -12,6 +12,7 @@ import {
   RentalCatalogPage,
 } from '../../core/rental-api.service';
 import { BuyerHomePage } from './buyer-home-page';
+import { SessionService } from '../../core/session.service';
 
 function category(id: string, name: string, status: Category['status'] = 'ACTIVE'): Category {
   return { id, name, slug: id, status, durationUnit: 'day', attributes: [] } as unknown as Category;
@@ -26,7 +27,7 @@ function listing(
   return {
     asset: {
       id,
-      name: `Listing ${id}`,
+      name: `Produk ${id}`,
       categoryId,
       assetType: 'OTHER',
       status: 'ACTIVE',
@@ -84,6 +85,10 @@ describe('BuyerHomePage', () => {
       imports: [BuyerHomePage],
       providers: [
         provideRouter([]),
+        {
+          provide: SessionService,
+          useValue: { isActiveSession: () => false, hasRole: () => false },
+        },
         {
           provide: MarketApiService,
           useValue: {

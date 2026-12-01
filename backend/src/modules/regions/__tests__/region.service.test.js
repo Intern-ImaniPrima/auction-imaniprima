@@ -55,4 +55,10 @@ describe('Region directory and canonical address', () => {
     fetch.mockRejectedValue(new Error('offline'));
     expect(await service.listRegions('provinces')).toEqual(data.provinces);
   });
+  it('negative-caches upstream 404 misses briefly without re-fetching every call', async () => {
+    fetch.mockResolvedValue({ ok: false, status: 404 });
+    await expect(service.listRegions('villages', '99.99.99')).rejects.toMatchObject({ statusCode: 503 });
+    await expect(service.listRegions('villages', '99.99.99')).rejects.toMatchObject({ statusCode: 503 });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
 });

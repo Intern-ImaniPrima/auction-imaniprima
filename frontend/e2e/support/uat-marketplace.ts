@@ -35,7 +35,7 @@ export async function buyerLogin(page: Page): Promise<AuthData> {
   );
   await page.getByRole('button', { name: 'Masuk', exact: true }).click();
   const session = await data<AuthData>(await response);
-  await expect(page).toHaveURL(/\/beranda$/);
+  await expect(page).toHaveURL(/\/peta$/);
   return session;
 }
 
@@ -85,7 +85,7 @@ export async function createActiveListing(
       headers: headers(admin),
       data: {
         decision: 'APPROVE',
-        reviewNote: 'Listing sintetis untuk acceptance lintas kategori.',
+        reviewNote: 'Produk sintetis untuk acceptance lintas kategori.',
       },
     }),
   );

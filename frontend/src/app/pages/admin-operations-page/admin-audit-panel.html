@@ -1,0 +1,337 @@
+@if (!vm.isAdmin()) {
+  <section class="panel audit-unavailable">
+    <svg iconShieldCheck size="28"></svg>
+    <div>
+      <h2>Riwayat aktivitas hanya untuk Admin</h2>
+      <p>Masuk sebagai Admin untuk memeriksa perubahan data dan tindakan pengguna.</p>
+    </div>
+  </section>
+} @else {
+  <section class="activity-workspace">
+    <header class="activity-intro">
+      <div>
+        <h2>Riwayat aktivitas sistem</h2>
+        <p>Telusuri keputusan dan perubahan penting di seluruh alur marketplace.</p>
+      </div>
+      <div class="activity-pulse" aria-label="Ringkasan aktivitas yang ditampilkan">
+        <div>
+          <span>Total riwayat</span>
+          <strong>{{ vm.auditMeta().total | number }}</strong>
+        </div>
+        <div>
+          <span>Berhasil di halaman ini</span>
+          <strong>{{ vm.auditVisibleSuccessCount() }}</strong>
+        </div>
+        <div [class.has-issue]="vm.auditVisibleIssueCount() > 0">
+          <span>Perlu diperiksa</span>
+          <strong>{{ vm.auditVisibleIssueCount() }}</strong>
+        </div>
+      </div>
+    </header>
+
+    <article class="panel audit-workspace">
+      <header class="audit-header">
+        <div>
+          <h3>Temukan aktivitas</h3>
+          <p>Saring berdasarkan kejadian, objek, pelaku, atau rentang waktu.</p>
+        </div>
+        @if (vm.auditActiveFilterCount() > 0) {
+          <span class="audit-filter-count">{{ vm.auditActiveFilterCount() }} filter aktif</span>
+        }
+      </header>
+
+      <form class="audit-filters" (submit)="vm.applyAuditFilters(); $event.preventDefault()">
+        <label>
+          <span>Objek aktivitas</span>
+          <select
+            [value]="vm.auditEntityTypeFilter()"
+            (change)="vm.updateAuditEntityTypeFilter($event)"
+          >
+            <option value="">Semua objek</option>
+            @for (entityType of vm.auditEntityTypes; track entityType) {
+              <option [value]="entityType">{{ vm.auditEntityLabel(entityType) }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          <span>Dari tanggal</span>
+          <input
+            type="date"
+            [value]="vm.auditFromDate()"
+            (input)="vm.updateAuditFromDate($event)"
+          />
+        </label>
+        <label>
+          <span>Sampai tanggal</span>
+          <input type="date" [value]="vm.auditToDate()" (input)="vm.updateAuditToDate($event)" />
+        </label>
+        <details class="audit-advanced-filters">
+          <summary>Filter lanjutan</summary>
+          <div>
+            <label>
+              <span>Kode aktivitas</span>
+              <input
+                type="text"
+                maxlength="120"
+                placeholder="Contoh: ORDER_COMPLETE"
+                [value]="vm.auditActionFilter()"
+                (input)="vm.updateAuditActionFilter($event)"
+              />
+            </label>
+            <label>
+              <span>ID pelaku</span>
+              <input
+                type="text"
+                placeholder="UUID pengguna"
+                [value]="vm.auditActorIdFilter()"
+                (input)="vm.updateAuditActorIdFilter($event)"
+              />
+            </label>
+            <label>
+              <span>ID objek</span>
+              <input
+                type="text"
+                maxlength="120"
+                placeholder="ID pesanan, produk, atau request"
+                [value]="vm.auditEntityIdFilter()"
+                (input)="vm.updateAuditEntityIdFilter($event)"
+              />
+            </label>
+          </div>
+        </details>
+        <div class="audit-filter-actions">
+          <button type="submit" class="btn primary" [disabled]="vm.auditLoading()">
+            <svg iconSearch size="17"></svg>
+            Terapkan filter
+          </button>
+          <button
+            type="button"
+            class="btn secondary"
+            [disabled]="vm.auditLoading() || vm.auditActiveFilterCount() === 0"
+            (click)="vm.resetAuditFilters()"
+          >
+            <svg iconClose size="17"></svg>
+            Reset
+          </button>
+        </div>
+      </form>
+
+      @if (vm.auditError()) {
+        <div class="alert stop audit-feedback">{{ vm.auditError() }}</div>
+      }
+
+      <div class="table-wrap">
+        <table class="data-table audit-table">
+          <thead>
+            <tr>
+              <th>Aktivitas</th>
+              <th>Pelaku</th>
+              <th>Objek</th>
+              <th>Waktu</th>
+              <th>Hasil</th>
+              <th><span class="sr-only">Tindakan</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (auditLog of vm.auditLogs(); track auditLog.id) {
+              <tr [class.audit-row-issue]="auditLog.statusCode >= 400">
+                <td data-label="Aktivitas">
+                  <strong>{{ vm.auditActivityTitle(auditLog.action) }}</strong>
+                  <code>{{ auditLog.action }}</code>
+                </td>
+                <td data-label="Pelaku">
+                  <strong>{{ vm.auditActorLabel(auditLog) }}</strong>
+                  <span class="audit-secondary">{{ vm.auditRoleLabel(auditLog.actorRole) }}</span>
+                </td>
+                <td data-label="Objek">
+                  <strong>{{ vm.auditEntityLabel(auditLog.entityType) }}</strong>
+                  <code>{{ auditLog.entityId || '-' }}</code>
+                </td>
+                <td class="audit-time" data-label="Waktu">
+                  <strong>{{ auditLog.createdAt | date: 'd MMM y' }}</strong>
+                  <span>{{ auditLog.createdAt | date: 'HH.mm.ss' }}</span>
+                </td>
+                <td data-label="Hasil">
+                  <div class="audit-result-cell">
+                    <span
+                      class="status"
+                      [class.ok]="vm.auditStatusClass(auditLog.statusCode) === 'ok'"
+                      [class.wait]="vm.auditStatusClass(auditLog.statusCode) === 'wait'"
+                      [class.stop]="vm.auditStatusClass(auditLog.statusCode) === 'stop'"
+                    >
+                      {{ vm.auditResultLabel(auditLog.statusCode) }} {{ auditLog.statusCode }}
+                    </span>
+                    <small>{{ vm.auditActivitySummary(auditLog) }}</small>
+                  </div>
+                </td>
+                <td class="audit-detail-cell" data-label="Tindakan">
+                  <button
+                    type="button"
+                    class="btn secondary audit-inspect"
+                    [attr.aria-label]="'Periksa aktivitas ' + auditLog.action"
+                    (click)="vm.openAuditDetail(auditLog)"
+                  >
+                    <svg iconEye size="17"></svg>
+                    Periksa
+                  </button>
+                </td>
+              </tr>
+            }
+            @if (vm.auditLogs().length === 0 && !vm.auditLoading()) {
+              <tr>
+                <td colspan="6" class="history-empty">
+                  <div class="audit-empty-state">
+                    <svg iconPulse size="24"></svg>
+                    <strong>Tidak ada aktivitas yang ditemukan</strong>
+                    <span>Ubah filter atau rentang tanggal untuk memperluas pencarian.</span>
+                  </div>
+                </td>
+              </tr>
+            }
+            @if (vm.auditLoading()) {
+              <tr>
+                <td colspan="6" class="history-empty">
+                  <app-spinner label="Memuat riwayat aktivitas" />
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <footer class="history-pagination audit-pagination">
+        <span>
+          Halaman {{ vm.auditMeta().page }} dari {{ vm.auditMeta().totalPages || 1 }} &middot;
+          {{ vm.auditMeta().total }} aktivitas
+        </span>
+        <div>
+          <button
+            type="button"
+            class="btn secondary"
+            [disabled]="vm.auditMeta().page <= 1 || vm.auditLoading()"
+            (click)="vm.previousAuditPage()"
+          >
+            Sebelumnya
+          </button>
+          <button
+            type="button"
+            class="btn secondary"
+            [disabled]="vm.auditMeta().page >= vm.auditMeta().totalPages || vm.auditLoading()"
+            (click)="vm.nextAuditPage()"
+          >
+            Berikutnya
+          </button>
+        </div>
+      </footer>
+    </article>
+  </section>
+}
+
+@if (vm.selectedAuditLog(); as auditLog) {
+  <div class="dialog-backdrop" (click)="vm.closeAuditDetail()">
+    <dialog
+      appModal
+      (modalDismiss)="vm.closeAuditDetail()"
+      [modalBusy]="false"
+      class="audit-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="audit-dialog-title"
+      (click)="$event.stopPropagation()"
+    >
+      <header>
+        <div>
+          <h2 id="audit-dialog-title">{{ vm.auditActivityTitle(auditLog.action) }}</h2>
+          <code>{{ auditLog.id }}</code>
+        </div>
+        <button type="button" aria-label="Tutup detail audit" (click)="vm.closeAuditDetail()">
+          <svg iconClose size="20"></svg>
+        </button>
+      </header>
+
+      <div class="audit-dialog-body">
+        @if (vm.auditDetailLoading()) {
+          <div class="audit-detail-loading" aria-live="polite">
+            <svg iconRefresh class="spin" size="17"></svg>
+            Memperbarui detail dari backend...
+          </div>
+        }
+        @if (vm.auditDetailError()) {
+          <div class="alert stop">{{ vm.auditDetailError() }}</div>
+        }
+
+        <dl class="audit-detail-summary">
+          <div>
+            <dt>Waktu</dt>
+            <dd>{{ auditLog.createdAt | date: 'd MMM y, HH.mm.ss' }}</dd>
+          </div>
+          <div>
+            <dt>Aktor</dt>
+            <dd>{{ vm.auditActorLabel(auditLog) }}</dd>
+          </div>
+          <div>
+            <dt>Peran</dt>
+            <dd>{{ vm.auditRoleLabel(auditLog.actorRole) }}</dd>
+          </div>
+          <div>
+            <dt>Entitas</dt>
+            <dd>{{ vm.auditEntityLabel(auditLog.entityType) }} / {{ auditLog.entityId || '-' }}</dd>
+          </div>
+          <div>
+            <dt>Respons</dt>
+            <dd>
+              <span
+                class="status"
+                [class.ok]="vm.auditStatusClass(auditLog.statusCode) === 'ok'"
+                [class.wait]="vm.auditStatusClass(auditLog.statusCode) === 'wait'"
+                [class.stop]="vm.auditStatusClass(auditLog.statusCode) === 'stop'"
+              >
+                {{ vm.auditResultLabel(auditLog.statusCode) }} {{ auditLog.statusCode }}
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt>Alamat IP</dt>
+            <dd>{{ auditLog.ipAddress || '-' }}</dd>
+          </div>
+        </dl>
+
+        <details class="audit-technical-details">
+          <summary>Rincian teknis</summary>
+          <section class="audit-request-context">
+            <h3>Konteks request</h3>
+            <dl>
+              <div>
+                <dt>Metode</dt>
+                <dd>{{ vm.auditMetadataValue(auditLog, 'method') }}</dd>
+              </div>
+              <div>
+                <dt>Path API</dt>
+                <dd>{{ vm.auditMetadataValue(auditLog, 'path') }}</dd>
+              </div>
+              <div>
+                <dt>ID request</dt>
+                <dd>{{ vm.auditMetadataValue(auditLog, 'requestId') }}</dd>
+              </div>
+              <div>
+                <dt>Pesan</dt>
+                <dd>{{ vm.auditMetadataValue(auditLog, 'responseMessage') }}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="audit-metadata">
+            <div>
+              <h3>Metadata tersanitasi</h3>
+              <span>Nilai sensitif disamarkan oleh backend.</span>
+            </div>
+            <pre>{{ vm.formatAuditMetadata(auditLog.metadata) }}</pre>
+          </section>
+        </details>
+      </div>
+
+      <footer>
+        <button type="button" class="btn secondary" (click)="vm.closeAuditDetail()">Tutup</button>
+      </footer>
+    </dialog>
+  </div>
+}

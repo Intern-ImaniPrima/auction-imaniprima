@@ -3,7 +3,7 @@
   [class.load-failed]="loadFailed()"
   [class.mobile-review-open]="mobileReviewOpen()"
 >
-  <header class="workspace-header">
+  <header class="workspace-header page-heading-surface">
     <div>
       <h1>Review verifikasi</h1>
     </div>
@@ -35,44 +35,44 @@
   }
 
   <section class="workspace-tools" aria-label="Pencarian dan filter verifikasi">
+    <div class="status-filters underline-tabs" role="tablist" aria-label="Status pengajuan">
+      @for (filter of filters; track filter.value) {
+        <button
+          type="button"
+          role="tab"
+          [class.active]="activeFilter() === filter.value"
+          [attr.aria-selected]="activeFilter() === filter.value"
+          (click)="setFilter(filter.value)"
+        >
+          {{ filter.label }}
+          <strong>{{ filterCount(filter.value) }}</strong>
+        </button>
+      }
+    </div>
     <label class="search-field">
-      <span>Cari pengajuan</span>
+      <span class="visually-hidden">Cari pengajuan</span>
       <div>
         <svg iconSearch size="18"></svg>
         <input
           type="search"
           placeholder="Nama, email, perusahaan, atau nomor dokumen"
           [value]="searchQuery()"
-          (input)="setSearch($event)"
+          (change)="setSearch($event)"
+          (keydown.enter)="setSearch($event)"
         />
       </div>
     </label>
-
-    <div class="filter-field">
-      <span>Filter status</span>
-      <div class="status-filters" role="tablist" aria-label="Status pengajuan">
-        @for (filter of filters; track filter.value) {
-          <button
-            type="button"
-            role="tab"
-            [class.active]="activeFilter() === filter.value"
-            [attr.aria-selected]="activeFilter() === filter.value"
-            (click)="setFilter(filter.value)"
-          >
-            <span>{{ filter.label }}</span>
-            <strong>{{ filterCount(filter.value) }}</strong>
-          </button>
-        }
-      </div>
-    </div>
   </section>
 
-  <section class="review-workspace">
+  <section
+    class="review-workspace"
+    [class.is-empty]="!loading() && filteredRequests().length === 0"
+  >
     <aside class="request-queue review-queue" aria-label="Antrean pengajuan verifikasi">
       <header>
         <div>
           <span>Antrean verifikasi</span>
-          <strong>{{ filteredRequests().length }} pengajuan</strong>
+          <strong>{{ totalItems() }} pengajuan</strong>
         </div>
         @if (activeFilter() === 'PENDING' && counts().PENDING > 0) {
           <span class="queue-priority">
@@ -116,7 +116,7 @@
                 <span>{{
                   request.user?.email || request.documentNumber || shortReference(request.id)
                 }}</span>
-                <span class="queue-time">{{ request.createdAt | date: 'dd MMM yyyy, HH:mm' }}</span>
+                <span class="queue-time">{{ request.createdAt | date: 'd MMM y, HH.mm' }}</span>
               </span>
               <span class="queue-signals">
                 <span
@@ -150,6 +150,12 @@
           </p>
         </div>
       }
+      <app-page-navigation
+        [page]="page()"
+        [pages]="totalPages()"
+        [busy]="loading()"
+        (changed)="changePage($event)"
+      />
     </aside>
 
     <article class="review-detail">
@@ -178,7 +184,7 @@
               </span>
             </div>
             <h2>{{ applicantName(request) }}</h2>
-            <p>Pengajuan {{ request.createdAt | date: 'dd MMMM yyyy, HH:mm' }}</p>
+            <p>Pengajuan {{ request.createdAt | date: 'd MMM y, HH.mm' }}</p>
           </div>
           <span class="detail-id">ID #{{ shortReference(request.id) }}</span>
         </header>
@@ -339,7 +345,7 @@
 
             <div class="submitted-note">
               <span>Catatan pemohon</span>
-              <p>{{ request.submittedNote || 'Tidak ada catatan tambahan.' }}</p>
+              <p>{{ applicantNote(request.submittedNote) || 'Tidak ada catatan tambahan.' }}</p>
             </div>
           </section>
 
@@ -464,7 +470,7 @@
                   <h3>Hasil review</h3>
                   <p>
                     {{ request.reviewer?.name || 'Administrator' }} |
-                    {{ request.reviewedAt | date: 'dd MMMM yyyy, HH:mm' }}
+                    {{ request.reviewedAt | date: 'd MMM y, HH.mm' }}
                   </p>
                 </div>
               </div>
@@ -486,7 +492,10 @@
 
   @if (documentPreview(); as preview) {
     <div class="document-preview-backdrop" (click)="closeDocumentPreview()">
-      <section
+      <dialog
+        appModal
+        (modalDismiss)="closeDocumentPreview()"
+        [modalBusy]="false"
         class="document-preview-dialog"
         role="dialog"
         aria-modal="true"
@@ -520,7 +529,7 @@
             </div>
           }
         </div>
-      </section>
+      </dialog>
     </div>
   }
 </div>

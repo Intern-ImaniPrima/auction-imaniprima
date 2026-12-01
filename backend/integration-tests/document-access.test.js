@@ -263,6 +263,45 @@ describe('HTTP document ownership with real PostgreSQL and isolated local upload
     }
   });
 
+  it('retires URL-only submissions without creating a verification record', async () => {
+    const before = await prisma.verificationRequest.count({ where: { userId: actors.otherBuyer.id } });
+    await api('post', 'verifications', 'otherBuyer')
+      .send({ documentType: 'PERSONAL_ID', documentUrl: 'https://example.test/borrowed.pdf' })
+      .expect(410);
+    expect(await prisma.verificationRequest.count({ where: { userId: actors.otherBuyer.id } })).toBe(before);
+  });
+
+  it('blocks legacy document download and approval but permits Admin rejection for re-upload', async () => {
+    const legacy = await prisma.verificationRequest.create({
+      data: {
+        userId: actors.otherBuyer.id,
+        documentType: 'PERSONAL_ID',
+        documentUrl: 'storage://verifications/legacy-url-only.pdf'
+      }
+    });
+    for (const actor of ['otherBuyer', 'admin']) {
+      const response = await api('get', `verifications/${legacy.id}/document`, actor);
+      deniedResponse(response, 409);
+      expect(response.body.errors.code).toBe('VERIFICATION_REUPLOAD_REQUIRED');
+    }
+    deniedResponse(await api('get', `verifications/${legacy.id}/document`, 'buyer'), 403);
+    await api('patch', `verifications/${legacy.id}/review`, 'admin')
+      .send({ decision: 'APPROVE' })
+      .expect(409);
+    expect((await prisma.verificationRequest.findUniqueOrThrow({ where: { id: legacy.id } })).status).toBe(
+      'PENDING'
+    );
+    expect(
+      (await prisma.user.findUniqueOrThrow({ where: { id: actors.otherBuyer.id } })).verificationStatus
+    ).toBe('UNVERIFIED');
+    await api('patch', `verifications/${legacy.id}/review`, 'admin')
+      .send({ decision: 'REJECT', reviewNote: 'Unggah ulang dokumen melalui formulir unggahan.' })
+      .expect(200);
+    expect((await prisma.verificationRequest.findUniqueOrThrow({ where: { id: legacy.id } })).status).toBe(
+      'REJECTED'
+    );
+  });
+
   it.each(['buyer', 'seller'])('allows only %s verification owner and Admin', async (owner) => {
     for (const actor of [owner, 'admin'])
       downloadMatches(await api('get', `verifications/${verification[owner].id}/document`, actor));

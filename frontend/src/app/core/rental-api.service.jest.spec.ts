@@ -40,6 +40,12 @@ describe('RentalApiService', () => {
     expect(api.post).toHaveBeenCalledTimes(1);
     expect(api.post).toHaveBeenCalledWith('/rentals', payload);
   });
+  it('uses the safe public catalogue only when explicitly requested', () => {
+    service.listCatalog({ query: 'truk' }, true);
+    expect(api.get).toHaveBeenLastCalledWith('/public/catalog?page=1&limit=6&sort=SOONEST&q=truk');
+    service.listCatalog();
+    expect(api.get).toHaveBeenLastCalledWith('/rentals/catalog?page=1&limit=6&sort=SOONEST');
+  });
 
   it('loads all public calendar pages, including reserved and blocked states', () => {
     api.get

@@ -37,7 +37,7 @@ describe('rental booking pricing', () => {
     );
   });
 
-  it('allows an uncategorized legacy listing only for its full window', () => {
+  it('allows an uncategorized legacy produk only for its full window', () => {
     const fullWindow = calculateRentalBookingEstimate(
       AVAILABILITY,
       AVAILABILITY.startAt,

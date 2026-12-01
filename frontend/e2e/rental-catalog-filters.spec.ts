@@ -315,7 +315,7 @@ test('buyer filters the rental catalog using category-defined attributes', async
   await loginForm.getByLabel('Password').fill('ImaniPrima@2026');
   await loginForm.getByRole('button', { name: 'Masuk', exact: true }).click();
 
-  await expect(page).toHaveURL(/\/beranda$/);
+  await expect(page).toHaveURL(/\/peta$/);
   await page.goto('/rentals');
   await expect(page.locator('.category-card')).toHaveCount(categories.length + 1);
   await expect(page.getByLabel('Kategori').getByRole('button', { name: /Semua/ })).toHaveClass(

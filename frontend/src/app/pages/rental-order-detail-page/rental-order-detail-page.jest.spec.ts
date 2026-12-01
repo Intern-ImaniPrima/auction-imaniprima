@@ -11,7 +11,6 @@ import { NotificationRealtimeService } from '../../core/notification-realtime.se
 import { OperationsApiService } from '../../core/operations-api.service';
 import { RentalApiService } from '../../core/rental-api.service';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { RentalOrderDetailPage } from './rental-order-detail-page';
 
 const BUYER: User = {
@@ -147,7 +146,6 @@ async function render(user: User, rental: RentalOrder) {
       },
       { provide: OperationsApiService, useValue: operationsApi },
       { provide: SessionService, useValue: session },
-      { provide: WorkspaceStoreService, useValue: {} },
     ],
   }).compileComponents();
 
@@ -167,7 +165,7 @@ describe('RentalOrderDetailPage', () => {
 
     expect(component.canComplete()).toBe(true);
     expect(component.stepState('FULFILLMENT')).toBe('active');
-    expect(fixture.nativeElement.textContent).toContain('Detail pemenuhan sewa');
+    expect(fixture.nativeElement.textContent).toContain('Detail pesanan sewa');
     expect(fixture.nativeElement.textContent).toContain('Konfirmasi kesiapan Anda');
     expect(fixture.nativeElement.querySelector('.receipt-action').getAttribute('href')).toBe(
       '/orders/rentals/rental-1/receipt',
@@ -274,7 +272,7 @@ describe('RentalOrderDetailPage', () => {
     expect(element.querySelector('.order-header h1')?.textContent?.trim()).toBe('Status pesanan');
     expect(element.querySelector('.status-banner')?.getAttribute('data-status')).toBe('CONFIRMED');
     expect(element.querySelector('.status-banner')?.textContent).toContain(
-      'Booking telah dikonfirmasi',
+      'Pesanan sudah dikonfirmasi',
     );
     expect(element.querySelector('.listing-visual img')?.getAttribute('src')).toBe(
       'https://example.test/meeting-room.jpg',
@@ -409,7 +407,7 @@ describe('RentalOrderDetailPage', () => {
     expect(rentalApi.getRental).toHaveBeenCalledTimes(2);
     expect(fixture.componentInstance.rental()?.status).toBe('COMPLETED');
     expect(fixture.componentInstance.notice()).toBe(
-      'Layanan sewa selesai. Timeline diperbarui secara realtime.',
+      'Layanan sewa selesai. Timeline diperbarui secara otomatis.',
     );
   });
 

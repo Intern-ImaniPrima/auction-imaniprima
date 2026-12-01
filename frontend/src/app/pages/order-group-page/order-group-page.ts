@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AppIcon } from '../../shared/icon/icon';
-import { forkJoin, of } from 'rxjs';
+import { Subscription, distinctUntilChanged, forkJoin, interval, map, of } from 'rxjs';
 
 import { FinanceApiService } from '../../core/finance-api.service';
 import { MarketApiService } from '../../core/market-api.service';
@@ -34,6 +34,8 @@ export class OrderGroupPage implements OnInit {
   readonly session = inject(SessionService);
 
   readonly group = signal<OrderGroup | null>(null);
+  readonly paymentMode = signal<'WALLET' | 'MARK_AS_PAID' | null>(null);
+  private readonly clock = signal(Date.now());
   readonly wallet = signal<Wallet | null>(null);
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
@@ -50,7 +52,7 @@ export class OrderGroupPage implements OnInit {
   readonly pending = computed(() => this.group()?.status === 'PENDING_PAYMENT');
   readonly expired = computed(() => {
     const group = this.group();
-    return Boolean(group && Date.parse(group.paymentExpiresAt) <= Date.now());
+    return Boolean(group && Date.parse(group.paymentExpiresAt) <= this.clock());
   });
   readonly totalUnits = computed(() =>
     (this.group()?.orders || []).reduce((sum, order) => sum + (order.quantity ?? 1), 0),
@@ -66,7 +68,23 @@ export class OrderGroupPage implements OnInit {
     return Math.max(0, this.totalDue() - wallet.balance);
   });
 
+  private loadSubscription: Subscription | null = null;
+
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => this.loadSubscription?.unsubscribe());
+    interval(1000)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.clock.set(Date.now()));
+    if (this.route.paramMap) {
+      this.route.paramMap
+        .pipe(
+          map((params) => params.get('id') || ''),
+          distinctUntilChanged(),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        .subscribe((id) => this.load(id));
+      return;
+    }
     this.load();
   }
 
@@ -74,17 +92,19 @@ export class OrderGroupPage implements OnInit {
     return STATUS_LABELS[status] ?? status;
   }
 
-  load(): void {
-    const id = this.route.snapshot.paramMap.get('id') || '';
+  load(id = this.route.snapshot.paramMap.get('id') || ''): void {
+    this.loadSubscription?.unsubscribe();
     this.loading.set(true);
     this.loadFailed.set(false);
-    forkJoin({
+    this.loadSubscription = forkJoin({
       group: this.marketApi.getOrderGroup(id),
+      policy: this.marketApi.getBookingPolicy(),
       wallet: this.isAdmin() ? of(null) : this.financeApi.getWallet(),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ({ group, wallet }) => {
+        next: ({ group, wallet, policy }) => {
+          this.paymentMode.set(policy.paymentSimulationMode ?? 'WALLET');
           this.group.set(group);
           this.wallet.set(wallet);
           this.loading.set(false);
@@ -99,7 +119,15 @@ export class OrderGroupPage implements OnInit {
 
   pay(): void {
     const group = this.group();
-    if (!group || !this.isBuyer() || !this.pending() || this.shortfall() > 0 || this.action())
+    if (
+      !group ||
+      !this.isBuyer() ||
+      !this.pending() ||
+      this.expired() ||
+      this.paymentMode() !== 'WALLET' ||
+      this.shortfall() > 0 ||
+      this.action()
+    )
       return;
     this.action.set('PAY');
     this.clearFeedback();
@@ -123,7 +151,15 @@ export class OrderGroupPage implements OnInit {
 
   markPaid(): void {
     const group = this.group();
-    if (!group || !this.isAdmin() || !this.pending() || this.action()) return;
+    if (
+      !group ||
+      !this.isAdmin() ||
+      !this.pending() ||
+      this.expired() ||
+      this.paymentMode() !== 'MARK_AS_PAID' ||
+      this.action()
+    )
+      return;
     this.action.set('MARK_PAID');
     this.clearFeedback();
     this.financeApi.markOrderGroupPaid(group.id, this.markPaidNote.trim() || undefined).subscribe({

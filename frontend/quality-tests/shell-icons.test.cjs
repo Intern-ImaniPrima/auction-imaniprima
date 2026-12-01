@@ -14,6 +14,7 @@ const SHELL = [
     'shared/mobile-navigation/mobile-navigation.ts',
   ],
   ['shared/category-menu/category-menu.html', 'shared/category-menu/category-menu.ts'],
+  ['shared/feedback/toast-host.ts', 'shared/feedback/toast-host.ts'],
 ];
 
 function sources(dir) {

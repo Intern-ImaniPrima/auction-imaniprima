@@ -24,8 +24,17 @@ jest.mock('../../../config/prisma', () => ({
   order: {
     count: jest.fn()
   },
+  auction: {
+    count: jest.fn()
+  },
   rentalOrder: {
     count: jest.fn()
+  },
+  trackingUnit: {
+    count: jest.fn()
+  },
+  inventoryPool: {
+    findUnique: jest.fn()
   }
 }));
 
@@ -78,7 +87,7 @@ function createAsset(overrides = {}) {
   return {
     id: assetId,
     ownerId,
-    categoryId: null,
+    categoryId,
     name: 'Document Courier Fleet',
     description: 'Fleet for secure document delivery',
     assetType: ASSET_TYPES.COURIER_SERVICE,
@@ -155,7 +164,11 @@ function createCategory(overrides = {}) {
 
 describe('Asset service', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.resetAllMocks();
+    prisma.category.findUnique.mockResolvedValue(createCategory());
+    prisma.listingAttributeValue.findMany.mockResolvedValue([
+      { categoryAttributeId: requiredAttributeId, value: 25 }
+    ]);
     marketplaceConfigService.ensureConfig.mockResolvedValue({
       listingApprovalRequired: true,
       sellerKybRequired: true
@@ -167,6 +180,52 @@ describe('Asset service', () => {
       }
 
       return Promise.all(operation);
+    });
+  });
+
+  it.each([vendorAuth, adminAuth])(
+    'reports tracking stock readiness only to the owner or Admin',
+    async (auth) => {
+      prisma.asset.findUnique.mockResolvedValue(
+        createAsset({
+          totalQuantity: 6,
+          metadata: { tracking: { mode: 'SIMULATED' } }
+        })
+      );
+      prisma.trackingUnit.count.mockResolvedValue(0);
+      const result = await assetService.getById(assetId, auth);
+      expect(result.trackingReadiness).toEqual({ requiredQuantity: 6, registeredQuantity: 0, ready: false });
+      expect(prisma.trackingUnit.count).toHaveBeenCalledWith({ where: { assetId, retiredAt: null } });
+    }
+  );
+
+  it('does not expose private tracking readiness to a Buyer or another Seller', async () => {
+    prisma.asset.findUnique.mockResolvedValue(createAsset({ metadata: { tracking: { mode: 'SIMULATED' } } }));
+    for (const auth of [buyerAuth, { ...vendorAuth, userId: 'another-seller' }]) {
+      const result = await assetService.getById(assetId, auth);
+      expect(result).not.toHaveProperty('trackingReadiness');
+    }
+    expect(prisma.trackingUnit.count).not.toHaveBeenCalled();
+  });
+
+  it('uses all non-retired units in a shared inventory pool for readiness', async () => {
+    const poolId = 'pool-1';
+    prisma.asset.findUnique.mockResolvedValue(
+      createAsset({
+        inventoryPoolId: poolId,
+        totalQuantity: 6,
+        metadata: { tracking: { mode: 'SIMULATED' } }
+      })
+    );
+    prisma.inventoryPool.findUnique.mockResolvedValue({ totalQuantity: 6 });
+    prisma.trackingUnit.count.mockResolvedValue(6);
+    const result = await assetService.getById(assetId, vendorAuth);
+    expect(result.trackingReadiness).toEqual({ requiredQuantity: 6, registeredQuantity: 6, ready: true });
+    expect(prisma.trackingUnit.count).toHaveBeenCalledWith({
+      where: {
+        asset: { is: { inventoryPoolId: poolId, ownerId } },
+        retiredAt: null
+      }
     });
   });
 
@@ -201,6 +260,27 @@ describe('Asset service', () => {
     );
     expect(result.id).toBe(assetId);
     expect(result.capacityValue).toBe(10);
+  });
+
+  it.each(['submit', 'approve'])('revalidates current required specifications during %s', async (action) => {
+    prisma.asset.findUnique.mockResolvedValue(
+      createAsset({ status: action === 'submit' ? 'DRAFT' : 'PENDING_APPROVAL' })
+    );
+    prisma.listingAttributeValue.findMany.mockResolvedValue([]);
+    const operation =
+      action === 'submit'
+        ? assetService.submit(assetId, vendorAuth, createUser())
+        : assetService.review(assetId, adminAuth, { decision: 'APPROVE' });
+    await expect(operation).rejects.toMatchObject({ statusCode: 400 });
+    expect(prisma.asset.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('does not publish a legacy listing without a category', async () => {
+    prisma.asset.findUnique.mockResolvedValue(createAsset({ categoryId: null, status: 'DRAFT' }));
+    await expect(assetService.submit(assetId, vendorAuth, createUser())).rejects.toMatchObject({
+      statusCode: 409
+    });
+    expect(prisma.asset.updateMany).not.toHaveBeenCalled();
   });
 
   it('registers validated internal inventory without publishing or skipping category fields', async () => {
@@ -355,7 +435,7 @@ describe('Asset service', () => {
       })
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: 'Seller account must be verified before managing marketplace supply'
+      message: expect.stringContaining('Verifikasi usaha')
     });
 
     expect(prisma.asset.create).not.toHaveBeenCalled();
@@ -609,6 +689,7 @@ describe('Asset service', () => {
   it('updates listing terms without discarding existing metadata', async () => {
     prisma.asset.findUnique
       .mockResolvedValueOnce(createAsset({ metadata: { imageUrl: '/images/courier.jpg', source: 'seed' } }))
+      .mockResolvedValueOnce(createAsset({ metadata: { imageUrl: '/images/courier.jpg', source: 'seed' } }))
       .mockResolvedValueOnce(
         createAsset({
           metadata: {
@@ -681,7 +762,7 @@ describe('Asset service', () => {
       )
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: 'Seller account must be verified before managing marketplace supply'
+      message: expect.stringContaining('Verifikasi usaha')
     });
 
     expect(prisma.asset.updateMany).not.toHaveBeenCalled();
@@ -727,6 +808,7 @@ describe('Asset service', () => {
 
   it('allows admins to approve a pending listing and notifies the owner', async () => {
     prisma.asset.findUnique
+      .mockResolvedValueOnce(createAsset({ status: ASSET_STATUSES.PENDING_APPROVAL }))
       .mockResolvedValueOnce(createAsset({ status: ASSET_STATUSES.PENDING_APPROVAL }))
       .mockResolvedValueOnce(
         createAsset({
@@ -856,5 +938,31 @@ describe('Asset service', () => {
         where: { assetId, status: { in: ['PENDING_PAYMENT', 'CONFIRMED'] } }
       });
     });
+
+    it('rejects archiving when an active or scheduled auction exists on the listing', async () => {
+      prisma.asset.findUnique.mockResolvedValue({ id: assetId, ownerId, status: ASSET_STATUSES.ACTIVE });
+      prisma.rentalOrder.count.mockResolvedValue(0);
+      prisma.order.count.mockResolvedValue(0);
+      prisma.auction.count.mockResolvedValue(1);
+
+      await expect(assetService.archive(assetId, vendorAuth)).rejects.toMatchObject({
+        statusCode: 409,
+        message: expect.stringContaining('lelang aktif')
+      });
+      expect(prisma.asset.update).not.toHaveBeenCalled();
+    });
+  });
+
+  it('rejects standard field updates when a concurrent status change is detected under FOR UPDATE', async () => {
+    prisma.asset.findUnique.mockResolvedValue(createAsset({ status: ASSET_STATUSES.ACTIVE }));
+    prisma.$queryRaw.mockResolvedValueOnce([{ id: assetId, status: ASSET_STATUSES.ARCHIVED, categoryId }]);
+
+    await expect(
+      assetService.update(assetId, vendorAuth, createUser(), { name: 'Resurrected' })
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: 'Listing berubah. Muat ulang sebelum menyimpan.'
+    });
+    expect(prisma.asset.update).not.toHaveBeenCalled();
   });
 });

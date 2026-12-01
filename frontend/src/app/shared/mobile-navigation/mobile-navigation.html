@@ -50,16 +50,20 @@
       <span class="tab-label">{{ destination.label }}</span>
     </a>
   }
-  <button
-    type="button"
-    (click)="openAccount()"
-    aria-haspopup="dialog"
-    [class.active]="isAccountActive()"
-  >
-    <svg iconUser3 size="22" class="nav-icon"></svg
-    ><svg iconUser3Fill size="22" class="nav-icon-active"></svg
-    ><span class="tab-label">{{ session.hasRole('ADMIN') ? 'Menu' : 'Akun' }}</span>
-  </button>
+  @if (!session.isActiveSession()) {
+    <a routerLink="/auth"><svg iconUser3 size="22"></svg><span class="tab-label">Masuk</span></a>
+  } @else {
+    <button
+      type="button"
+      (click)="openAccount()"
+      aria-haspopup="dialog"
+      [class.active]="isAccountActive()"
+    >
+      <svg iconUser3 size="22" class="nav-icon"></svg
+      ><svg iconUser3Fill size="22" class="nav-icon-active"></svg
+      ><span class="tab-label">{{ session.hasRole('ADMIN') ? 'Menu' : 'Akun' }}</span>
+    </button>
+  }
 </nav>
 
 <dialog
@@ -107,6 +111,17 @@
           ></svg
         ></a>
       } @else {
+        @if (session.hasRole('BUYER')) {
+          <a routerLink="/lelang-balik"
+            ><svg iconAuction size="20"></svg>Jelajah kebutuhan terbuka<svg
+              iconArrowRightS
+              size="18"
+            ></svg
+          ></a>
+          <a routerLink="/orders"
+            ><svg iconFileList3 size="20"></svg>Pesanan saya<svg iconArrowRightS size="18"></svg
+          ></a>
+        }
         <a [routerLink]="['/members', session.user().id]"
           ><svg iconUser3 size="20"></svg>Profil saya<svg iconArrowRightS size="18"></svg
         ></a>
@@ -115,7 +130,7 @@
         ></a>
         @if (session.hasRole('BUYER')) {
           <a routerLink="/peta"
-            ><svg iconMap2 size="20"></svg>Peta listing<svg iconArrowRightS size="18"></svg
+            ><svg iconMap2 size="20"></svg>Peta produk<svg iconArrowRightS size="18"></svg
           ></a>
           <a routerLink="/finance"
             ><svg iconWallet3 size="20"></svg>Wallet dan pembayaran<svg

@@ -29,7 +29,11 @@ import { SessionService } from '../../core/session.service';
           <a
             class="chat-link"
             routerLink="/chat"
-            [queryParams]="{ member: memberId, listing: listingId }"
+            [queryParams]="{
+              member: memberId,
+              listing: orderRef ? null : listingId,
+              order: orderRef || null,
+            }"
             ><svg iconChat3 size="16"></svg>Chat</a
           >
         }
@@ -120,6 +124,8 @@ export class MemberActions {
   @Input() memberId: string | null | undefined;
   @Input() name: string | null | undefined;
   @Input() listingId: string | null | undefined;
+  // "RENTAL_ORDER:<id>" or "AUCTION_ORDER:<id>": the chat opens with this order attached.
+  @Input() orderRef: string | null | undefined;
   @Input() role: 'BUYER' | 'VENDOR' | undefined;
   @Input() showProfile = true;
   @Input() verified = false;

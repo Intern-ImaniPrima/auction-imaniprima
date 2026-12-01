@@ -72,8 +72,9 @@ function buildAttributeValueCondition(categoryAttribute, filter) {
   return condition;
 }
 
-async function buildAttributeFilterConditions(query) {
+async function buildAttributeFilterConditions(query, options = {}) {
   const filters = query.attributeFilters || [];
+  const publicView = Boolean(options.publicView);
 
   if (filters.length === 0) {
     return [];
@@ -103,7 +104,7 @@ async function buildAttributeFilterConditions(query) {
 
   const categoryAttributesById = new Map(categoryAttributes.map((attribute) => [attribute.id, attribute]));
 
-  return filters.map((filter) => {
+  return filters.flatMap((filter) => {
     const categoryAttribute = categoryAttributesById.get(filter.categoryAttributeId);
 
     if (!categoryAttribute) {
@@ -118,11 +119,21 @@ async function buildAttributeFilterConditions(query) {
       throw new HttpError(400, `Attribute "${categoryAttribute.label}" is not filterable`);
     }
 
-    return {
-      attributeValues: {
-        some: buildAttributeValueCondition(categoryAttribute, filter)
+    if (
+      publicView &&
+      (categoryAttribute.attributeType?.valueType === ATTRIBUTE_VALUE_TYPES.LOCATION ||
+        categoryAttribute.attributeType?.code === 'LOCATION')
+    ) {
+      return [];
+    }
+
+    return [
+      {
+        attributeValues: {
+          some: buildAttributeValueCondition(categoryAttribute, filter)
+        }
       }
-    };
+    ];
   });
 }
 

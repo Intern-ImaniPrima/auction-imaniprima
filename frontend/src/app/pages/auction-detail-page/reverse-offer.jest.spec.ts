@@ -7,7 +7,6 @@ import { MarketApiService } from '../../core/market-api.service';
 import { SellerApiService } from '../../core/seller-api.service';
 import { SessionService } from '../../core/session.service';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { Asset, Auction, Notification } from '../../core/models';
 import { AuctionDetailPage } from './auction-detail-page';
 
@@ -86,7 +85,6 @@ async function render() {
           latestNotification: signal<Notification | null>(null),
         },
       },
-      { provide: WorkspaceStoreService, useValue: {} },
     ],
   }).compileComponents();
   const fixture = TestBed.createComponent(AuctionDetailPage);
@@ -126,9 +124,71 @@ describe('Reverse auction proposal UI', () => {
         submittedAt: '2026-10-14',
       }),
     );
-    component.bidForm.patchValue({ confirmed: true });
+    component.bidForm.patchValue({ confirmed: true, amount: 500000 });
     component.submitBid();
     expect(api.createBid).toHaveBeenCalledWith(expect.objectContaining({ notes: undefined }));
+  });
+
+  it('presents a second submission for the same produk as a revision that replaces that offer', async () => {
+    const { fixture, component, api } = await render();
+    component.bids.set([
+      {
+        id: 'previous',
+        auctionId: auction.id,
+        bidderId: 'seller',
+        assetId: listing.id,
+        amount: 480000,
+        currency: 'IDR',
+        status: 'ACTIVE',
+        submittedAt: '2026-10-13',
+      },
+    ]);
+    component.openBid();
+    fixture.detectChanges();
+    const dialogText = (fixture.nativeElement.querySelector('dialog') as HTMLElement).textContent;
+    expect(dialogText).toContain('Revisi penawaran');
+    expect(dialogText).toContain('akan diganti');
+    expect(dialogText).toContain('Kirim revisi');
+
+    api.createBid.mockReturnValue(
+      of({
+        id: 'revised',
+        auctionId: auction.id,
+        bidderId: 'seller',
+        amount: 450000,
+        currency: 'IDR',
+        status: 'ACTIVE',
+        submittedAt: '2026-10-14',
+        revisedBidIds: ['previous'],
+      }),
+    );
+    component.bidForm.patchValue({ amount: 450000, confirmed: true });
+    component.submitBid();
+    expect(component.bids().find((bid) => bid.id === 'previous')?.status).toBe('WITHDRAWN');
+    expect(component.ownActiveBids().map((bid) => bid.id)).toEqual(['revised']);
+    expect(component.notice()).toContain('Penawaran direvisi');
+  });
+
+  it('treats an offer on another produk as a new quote, not a revision', async () => {
+    const { fixture, component } = await render();
+    component.bids.set([
+      {
+        id: 'other-listing',
+        auctionId: auction.id,
+        bidderId: 'seller',
+        assetId: 'another-listing',
+        amount: 480000,
+        currency: 'IDR',
+        status: 'ACTIVE',
+        submittedAt: '2026-10-13',
+      },
+    ]);
+    component.openBid();
+    fixture.detectChanges();
+    expect(component.revisedOffer()).toBeNull();
+    const dialogText = (fixture.nativeElement.querySelector('dialog') as HTMLElement).textContent;
+    expect(dialogText).not.toContain('akan diganti');
+    expect(dialogText).toContain('Kirim penawaran');
   });
 
   it('submits alternative times as WIB and preserves the form after an API conflict', async () => {
@@ -139,6 +199,7 @@ describe('Reverse auction proposal UI', () => {
     component.openBid();
     component.bidForm.patchValue({
       notes: 'Alternatif ruang kecil untuk lima peserta saja.',
+      amount: 500000,
       confirmed: true,
       alternativeTime: true,
       offeredStartAt: '2099-10-21T09:15',

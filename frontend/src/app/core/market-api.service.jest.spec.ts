@@ -48,7 +48,7 @@ describe('MarketApiService', () => {
     );
   });
 
-  it('preserves the proposed seller listing in a reverse-auction bid', () => {
+  it('preserves the proposed seller produk in a reverse-auction bid', () => {
     const payload: CreateBidPayload = {
       auctionId: 'auction-1',
       assetId: 'asset-1',

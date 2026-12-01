@@ -18,7 +18,7 @@ export const ADMIN_AUDIT_ENTITY_TYPES = [
 ] as const;
 
 const ACTIVITY_LABELS: Record<string, string> = {
-  ASSET_SUBMIT: 'Listing diajukan untuk ditinjau',
+  ASSET_SUBMIT: 'Produk diajukan untuk ditinjau',
   AUCTION_AUTO_CLOSE: 'Lelang ditutup otomatis',
   AUCTION_AUTO_CLOSE_FAILED: 'Penutupan lelang otomatis gagal',
   AUCTION_CLOSE: 'Lelang ditutup',
@@ -41,7 +41,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
 };
 
 const ENTITY_LABELS: Record<string, string> = {
-  ASSET: 'Listing',
+  ASSET: 'Produk',
   AUCTION: 'Lelang',
   AUTH: 'Sesi akun',
   AVAILABILITY: 'Ketersediaan',

@@ -1,4 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { DateTimeField } from '../../shared/date-time-field/date-time-field';
+import { parseWibDateTime } from '../../core/wib-date-time';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
@@ -18,7 +20,6 @@ import {
 } from '../../core/rental-api.service';
 import { SessionService } from '../../core/session.service';
 import { attributeOptionLabel as formatAttributeOptionLabel } from '../../core/category-attributes';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 
 import { listingArea } from '../../core/listing-location';
 import { REGION_POINTS } from '../../core/region-points';
@@ -26,6 +27,7 @@ import { Showcase, ShowcaseSide, ShowcaseSlide } from '../../shared/showcase/sho
 import { listingImageUrl } from '../../core/listing-media';
 import { rentalDurationUnitLabel } from '../../core/rental-booking';
 import { MoneyPipe } from '../../shared/money.pipe';
+import { BookingRangePipe } from '../../shared/booking-range.pipe';
 import { LoadMore } from '../../shared/load-more/load-more';
 import { PriceRange, PriceRangeValue } from '../../shared/price-range/price-range';
 import { RentalListingCard } from '../../shared/rental-listing-card/rental-listing-card';
@@ -36,6 +38,9 @@ interface CatalogFilters {
   query: string;
   categoryId: string;
   startFrom: string;
+  endAt?: string;
+  quantity?: number;
+  provinceCodes?: string[];
   minPrice?: number;
   maxPrice?: number;
   attributeFilters: CatalogAttributeFilter[];
@@ -55,6 +60,12 @@ interface RentalListing {
   minimumPrice: number;
 }
 
+/** The date filter is entered in WIB like every other schedule control; ISO values pass through. */
+function wibFilterTime(value: string): number {
+  const wib = parseWibDateTime(value);
+  return Number.isFinite(wib.getTime()) ? wib.getTime() : Date.parse(value);
+}
+
 @Component({
   selector: 'app-rentals-page',
   imports: [
@@ -66,6 +77,7 @@ interface RentalListing {
     RentalListingCard,
     RouterLink,
     AppIcon,
+    DateTimeField,
   ],
   templateUrl: './rentals-page.html',
   styleUrl: './rentals-page.scss',
@@ -77,11 +89,12 @@ export class RentalsPage implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly marketApi = inject(MarketApiService);
   private readonly rentalApi = inject(RentalApiService);
-  private readonly session = inject(SessionService);
-  private readonly store = inject(WorkspaceStoreService);
+  readonly session = inject(SessionService);
+  readonly priceDraft = signal<PriceRangeValue>({});
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly money = new MoneyPipe();
+  private loadSequence = 0;
 
   // Province choices are filtered on the server; the demo store filters them locally.
   readonly provinceCodes = signal<ReadonlySet<string>>(new Set());
@@ -116,16 +129,19 @@ export class RentalsPage implements OnInit {
   readonly loadMoreFailed = signal(false);
   readonly loadFailed = signal(false);
   readonly error = signal<string | null>(null);
+  readonly filterError = signal<string | null>(null);
 
   readonly filterForm = this.fb.nonNullable.group({
     query: [''],
     categoryId: [''],
     startFrom: [''],
+    endAt: [''],
+    quantity: [1],
   });
 
   readonly visibleCategories = computed(() => {
     const counts = this.browseCategoryCounts();
-    if (this.session.mode() === 'demo' || counts === null) return this.categories();
+    if (counts === null) return this.categories();
 
     return this.categories().filter(
       (category) => (counts[category.id] || 0) > 0 || category.id === this.selectedCategoryId(),
@@ -147,14 +163,10 @@ export class RentalsPage implements OnInit {
   );
   // The server sends the cheapest rate of every matching listing, so the chart covers the whole
   // result without loading every page.
-  readonly facetPrices = computed(() =>
-    this.session.mode() === 'demo'
-      ? this.facetPool().map(({ slots }) => Math.min(...slots.map((slot) => slot.priceAmount || 0)))
-      : (this.catalogFacets().listingPrices ?? []),
-  );
+  readonly facetPrices = computed(() => this.catalogFacets().listingPrices ?? []);
   readonly provinceFacets = computed<Facet[]>(() => {
     const counts = this.catalogFacets().provinceCounts;
-    if (this.session.mode() === 'demo' || !counts) {
+    if (!counts) {
       return countBy(
         this.facetPool(),
         ({ asset }) => provinceOf(asset),
@@ -167,10 +179,22 @@ export class RentalsPage implements OnInit {
         (left, right) => right.count - left.count || left.label.localeCompare(right.label, 'id'),
       );
   });
-  readonly priceValue = computed<PriceRangeValue>(() => ({
-    min: this.filters().minPrice,
-    max: this.filters().maxPrice,
-  }));
+  readonly priceValue = this.priceDraft;
+  readonly selectedBooking = computed(() => {
+    const value = this.filters();
+    return value.startFrom && value.endAt
+      ? { start: value.startFrom, end: value.endAt, quantity: value.quantity || 1 }
+      : null;
+  });
+  readonly bookingSummary = computed(() => {
+    const booking = this.selectedBooking();
+    if (!booking) return '';
+    const interval = new BookingRangePipe().transform(
+      new Date(wibFilterTime(booking.start)).toISOString(),
+      new Date(wibFilterTime(booking.end)).toISOString(),
+    );
+    return `${booking.quantity} unit · ${interval}`;
+  });
 
   readonly catalogAssetsById = computed(
     () => new Map(this.catalogAssets().map((asset) => [asset.id, asset])),
@@ -178,16 +202,10 @@ export class RentalsPage implements OnInit {
 
   readonly listings = computed(() => {
     const groups = new Map<string, RentalListing>();
-    const filters = this.filters();
-
     for (const slot of this.slots()) {
-      const asset =
-        this.catalogAssetsById().get(slot.assetId) || this.resolveDemoAsset(slot.assetId);
+      const asset = this.catalogAssetsById().get(slot.assetId);
 
-      if (
-        !asset ||
-        (this.session.mode() === 'demo' && !this.matchesLocalFilters(asset, slot, filters))
-      ) {
+      if (!asset) {
         continue;
       }
 
@@ -214,36 +232,18 @@ export class RentalsPage implements OnInit {
       }
     }
 
-    const provinces = this.provinceCodes();
-    const listings = [...groups.values()].filter(
-      ({ asset }) =>
-        this.session.mode() !== 'demo' ||
-        provinces.size === 0 ||
-        provinces.has(provinceOf(asset) ?? ''),
-    );
-
-    return listings.sort((left, right) => {
+    return [...groups.values()].sort((left, right) => {
       if (this.sortMode() === 'PRICE_ASC') return left.minimumPrice - right.minimumPrice;
       if (this.sortMode() === 'PRICE_DESC') return right.minimumPrice - left.minimumPrice;
       return new Date(left.nextSlot.startAt).getTime() - new Date(right.nextSlot.startAt).getTime();
     });
   });
 
-  readonly visibleListings = computed(() =>
-    this.session.mode() === 'demo'
-      ? this.listings().slice(0, this.visibleCount())
-      : this.listings(),
-  );
+  readonly visibleListings = computed(() => this.listings());
   readonly remainingListingCount = computed(() => {
-    if (this.session.mode() === 'demo') {
-      return Math.max(0, this.listings().length - this.visibleCount());
-    }
-
     return Math.max(0, this.catalogTotal() - this.catalogAssets().length);
   });
-  readonly resultTotal = computed(() =>
-    this.session.mode() === 'demo' ? this.listings().length : this.catalogTotal(),
-  );
+  readonly resultTotal = computed(() => this.catalogTotal());
   // The first listings with photos lead the page as a showcase.
   // The newest loaded results that have several photos.
   private readonly pictured = computed(() =>
@@ -263,7 +263,7 @@ export class RentalsPage implements OnInit {
       .slice(0, 5)
       .map(({ asset }) => ({
         image: listingImageUrl(asset),
-        chip: `${asset.category?.name ?? 'Listing'} · ${lastPart(asset.baseLocation)}`,
+        chip: `${asset.category?.name ?? 'Produk'} · ${lastPart(asset.baseLocation)}`,
         title: asset.name,
         subtitle: asset.owner?.name ?? '',
         link: ['/rentals', asset.id],
@@ -293,7 +293,7 @@ export class RentalsPage implements OnInit {
         value.minPrice !== undefined || value.maxPrice !== undefined,
       ].filter(Boolean).length +
       value.attributeFilters.length +
-      this.provinceCodes().size
+      (value.provinceCodes?.length || 0)
     );
   });
 
@@ -311,34 +311,35 @@ export class RentalsPage implements OnInit {
   }
 
   load(): void {
+    const sequence = ++this.loadSequence;
+    this.loadingMore.set(false);
     this.error.set(null);
     this.loadFailed.set(false);
     this.visibleCount.set(this.pageSize);
     this.catalogPage.set(1);
     this.catalogTotal.set(0);
 
-    if (this.session.mode() === 'demo') {
-      this.categories.set(
-        this.store.categories().filter((category) => category.status === 'ACTIVE'),
-      );
-      this.catalogAssets.set(this.store.assets().filter((asset) => asset.status === 'ACTIVE'));
-      this.slots.set(this.store.availabilities().filter((slot) => slot.status === 'AVAILABLE'));
-      this.catalogTotal.set(this.catalogAssets().length);
-      return;
-    }
-
     this.loading.set(true);
     forkJoin({
-      categories: this.marketApi.listCategories(),
-      catalog: this.rentalApi.listCatalog(this.toCatalogFilters(1)),
+      categories: this.marketApi.listCategories(!this.session.isActiveSession()),
+      catalog: this.rentalApi.listCatalog(
+        this.toCatalogFilters(1),
+        !this.session.isActiveSession(),
+      ),
     })
-      .pipe(finalize(() => this.loading.set(false)))
+      .pipe(
+        finalize(() => {
+          if (sequence === this.loadSequence) this.loading.set(false);
+        }),
+      )
       .subscribe({
         next: ({ categories, catalog }) => {
+          if (sequence !== this.loadSequence) return;
           this.categories.set(categories.items.filter((category) => category.status === 'ACTIVE'));
           this.applyCatalogPage(catalog, false);
         },
         error: (error) => {
+          if (sequence !== this.loadSequence) return;
           this.categories.set([]);
           this.catalogAssets.set([]);
           this.slots.set([]);
@@ -390,36 +391,61 @@ export class RentalsPage implements OnInit {
   }
 
   applyPrice(range: PriceRangeValue): void {
-    this.filters.update((current) => ({ ...current, minPrice: range.min, maxPrice: range.max }));
-    this.load();
+    this.priceDraft.set(range);
   }
 
   clearProvinces(): void {
     this.provinceCodes.set(new Set());
-    this.load();
   }
 
   toggleProvince(code: string): void {
     this.provinceCodes.update((current) => toggled(current, code));
-    this.load();
   }
 
   applyFilters(): void {
-    this.mobileFiltersOpen.set(false);
+    this.filterError.set(null);
     const value = this.filterForm.getRawValue();
+    const start = wibFilterTime(value.startFrom),
+      end = wibFilterTime(value.endAt);
+    if (
+      (value.startFrom || value.endAt || value.quantity > 1) &&
+      (!value.startFrom ||
+        !value.endAt ||
+        !Number.isFinite(start) ||
+        !Number.isFinite(end) ||
+        start <= Date.now() ||
+        end <= start)
+    ) {
+      this.filterError.set(
+        'Pilih waktu mulai dan selesai sewa. Waktu selesai harus setelah mulai, dan jadwal belum lewat.',
+      );
+      return;
+    }
+    if (!Number.isInteger(value.quantity) || value.quantity < 1 || value.quantity > 10000) {
+      this.filterError.set('Jumlah unit harus berupa angka bulat antara 1 dan 10.000.');
+      return;
+    }
+    this.mobileFiltersOpen.set(false);
 
     this.filters.update((current) => ({
       ...current,
       query: value.query.trim(),
       categoryId: value.categoryId,
       startFrom: value.startFrom,
+      endAt: value.endAt,
+      quantity: value.quantity,
+      provinceCodes: [...this.provinceCodes()],
+      minPrice: this.priceDraft().min,
+      maxPrice: this.priceDraft().max,
       attributeFilters: value.categoryId ? this.buildAttributeFilters() : [],
     }));
     this.load();
   }
 
   clearFilters(): void {
-    this.filterForm.reset({ query: '', categoryId: '', startFrom: '' });
+    this.filterError.set(null);
+    this.filterForm.reset({ query: '', categoryId: '', startFrom: '', endAt: '', quantity: 1 });
+    this.priceDraft.set({});
     this.selectedCategoryId.set('');
     this.attributeFilterDrafts.set({});
     this.provinceCodes.set(new Set());
@@ -434,77 +460,37 @@ export class RentalsPage implements OnInit {
   }
 
   showMoreListings(): void {
-    if (this.session.mode() === 'demo') {
-      this.visibleCount.update((count) => Math.min(count + this.pageSize, this.listings().length));
-      return;
-    }
-
     if (this.loadingMore() || this.remainingListingCount() === 0) return;
+    const sequence = this.loadSequence;
 
     this.loadingMore.set(true);
     this.loadMoreFailed.set(false);
     this.error.set(null);
     this.rentalApi
-      .listCatalog(this.toCatalogFilters(this.catalogPage() + 1))
-      .pipe(finalize(() => this.loadingMore.set(false)))
+      .listCatalog(this.toCatalogFilters(this.catalogPage() + 1), !this.session.isActiveSession())
+      .pipe(
+        finalize(() => {
+          if (sequence === this.loadSequence) this.loadingMore.set(false);
+        }),
+      )
       .subscribe({
-        next: (catalog) => this.applyCatalogPage(catalog, true),
+        next: (catalog) => {
+          if (sequence === this.loadSequence) this.applyCatalogPage(catalog, true);
+        },
         error: (error) => {
+          if (sequence !== this.loadSequence) return;
           // Stop automatic retries; the buyer retries with the button.
           this.loadMoreFailed.set(true);
-          this.error.set(error?.error?.message || 'Listing berikutnya belum dapat dimuat.');
+          this.error.set(error?.error?.message || 'Produk berikutnya belum dapat dimuat.');
         },
       });
   }
 
   listingCountForCategory(categoryId: string): number {
-    if (this.session.mode() !== 'demo') {
-      const counts = this.selectedCategoryId()
-        ? this.browseCategoryCounts() || this.catalogFacets().categoryCounts
-        : this.catalogFacets().categoryCounts;
-      return counts[categoryId] || 0;
-    }
-
-    return this.listings().filter(
-      (listing) => (listing.asset.categoryId || listing.asset.category?.id) === categoryId,
-    ).length;
-  }
-
-  private resolveDemoAsset(assetId: string): Asset | null {
-    if (this.session.mode() !== 'demo') return null;
-    return this.store.assets().find((asset) => asset.id === assetId) || null;
-  }
-
-  private matchesLocalFilters(asset: Asset, slot: Availability, filters: CatalogFilters): boolean {
-    const earliestStart = Math.max(
-      Date.now(),
-      filters.startFrom ? new Date(filters.startFrom).getTime() : 0,
-    );
-    if (new Date(slot.endAt).getTime() <= earliestStart) return false;
-    const categoryId = asset.categoryId || asset.category?.id;
-    if (filters.categoryId && categoryId !== filters.categoryId) return false;
-    if (!filters.attributeFilters.every((filter) => this.matchesAttributeFilter(asset, filter))) {
-      return false;
-    }
-    if (filters.maxPrice !== undefined && (slot.priceAmount || 0) > filters.maxPrice) return false;
-    if (filters.minPrice !== undefined && (slot.priceAmount || 0) < filters.minPrice) return false;
-
-    if (filters.query) {
-      const needle = filters.query.toLowerCase();
-      const haystack = [
-        asset.name,
-        asset.description,
-        asset.baseLocation,
-        asset.serviceArea,
-        asset.owner?.name,
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(needle);
-    }
-
-    return true;
+    const counts = this.selectedCategoryId()
+      ? this.browseCategoryCounts() || this.catalogFacets().categoryCounts
+      : this.catalogFacets().categoryCounts;
+    return counts[categoryId] || 0;
   }
 
   private toCatalogFilters(page: number): RentalCatalogFilters {
@@ -518,10 +504,14 @@ export class RentalsPage implements OnInit {
     if (value.query) filters.query = value.query;
     if (value.categoryId) filters.categoryId = value.categoryId;
     if (value.attributeFilters.length) filters.attributeFilters = value.attributeFilters;
-    if (value.startFrom) filters.startFrom = new Date(value.startFrom).toISOString();
+    if (value.startFrom && value.endAt) {
+      filters.bookingStartAt = new Date(wibFilterTime(value.startFrom)).toISOString();
+      filters.bookingEndAt = new Date(wibFilterTime(value.endAt)).toISOString();
+      filters.quantity = value.quantity || 1;
+    }
     if (value.minPrice !== undefined) filters.minPrice = value.minPrice;
     if (value.maxPrice !== undefined) filters.maxPrice = value.maxPrice;
-    if (this.provinceCodes().size) filters.provinceCodes = [...this.provinceCodes()].sort();
+    if (value.provinceCodes?.length) filters.provinceCodes = [...value.provinceCodes].sort();
 
     return filters;
   }
@@ -564,54 +554,6 @@ export class RentalsPage implements OnInit {
 
       return [{ categoryAttributeId: attribute.id, text: value }];
     });
-  }
-
-  private matchesAttributeFilter(asset: Asset, filter: CatalogAttributeFilter): boolean {
-    const storedValue = asset.attributeValues?.find(
-      (value) => value.categoryAttributeId === filter.categoryAttributeId,
-    );
-    const rawValue =
-      storedValue?.value ?? this.legacyAttributeValue(asset, filter.categoryAttributeId);
-
-    if (filter.min !== undefined || filter.max !== undefined || filter.number !== undefined) {
-      const numericValue = storedValue?.normalizedNumber ?? Number(rawValue);
-      if (!Number.isFinite(numericValue)) return false;
-      if (filter.number !== undefined && numericValue !== filter.number) return false;
-      if (filter.min !== undefined && numericValue < filter.min) return false;
-      if (filter.max !== undefined && numericValue > filter.max) return false;
-      return true;
-    }
-
-    if (filter.boolean !== undefined) {
-      const booleanValue =
-        storedValue?.normalizedBoolean ??
-        (typeof rawValue === 'boolean' ? rawValue : String(rawValue).toLowerCase() === 'true');
-      return booleanValue === filter.boolean;
-    }
-
-    const normalizedValue = (storedValue?.normalizedText || String(rawValue ?? ''))
-      .trim()
-      .toLowerCase();
-    if (filter.value !== undefined) {
-      return normalizedValue === String(filter.value).trim().toLowerCase();
-    }
-    if (filter.text !== undefined) {
-      return normalizedValue.includes(filter.text.trim().toLowerCase());
-    }
-
-    return true;
-  }
-
-  private legacyAttributeValue(asset: Asset, attributeId: string): unknown {
-    const attribute = this.categories()
-      .flatMap((category) => category.attributes || [])
-      .find((item) => item.id === attributeId);
-
-    if (attribute?.attributeType?.valueType === 'NUMBER') return asset.capacityValue;
-    if (attribute?.attributeType?.valueType === 'LOCATION') {
-      return asset.serviceArea || asset.baseLocation;
-    }
-    return undefined;
   }
 
   private parseOptionalNumber(value?: string): number | undefined {

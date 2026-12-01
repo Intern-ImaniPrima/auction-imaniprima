@@ -57,6 +57,12 @@ const availabilityManagementInclude = {
 };
 
 function assertAvailabilityCanBeManaged(availability) {
+  if (availability.asset?.status === ASSET_STATUSES.ARCHIVED) {
+    throw new HttpError(409, 'Jadwal produk yang sudah diarsipkan tidak dapat diubah.');
+  }
+  if (availability.status === AVAILABILITY_STATUSES.CANCELLED || availability.pooledReservation) {
+    throw new HttpError(409, 'Jadwal yang sudah dibatalkan atau milik reservasi tidak dapat diubah.');
+  }
   const hasActiveRental = (availability.rentalOrders?.length || 0) > 0;
   const hasActiveAuctionOrder = (availability.orders?.length || 0) > 0;
 
@@ -71,6 +77,18 @@ function assertAvailabilityHasUsablePrice(status, priceAmount) {
   const normalizedPrice = Number(priceAmount);
   if (!Number.isFinite(normalizedPrice) || normalizedPrice <= 0) {
     throw new HttpError(400, AVAILABLE_PRICE_MESSAGE);
+  }
+}
+
+function assertManualStatus(status) {
+  if (
+    status !== undefined &&
+    ![AVAILABILITY_STATUSES.AVAILABLE, AVAILABILITY_STATUSES.BLOCKED].includes(status)
+  ) {
+    throw new HttpError(
+      400,
+      'Status jadwal manual hanya Tersedia atau Diblokir. Gunakan pembatalan untuk menghapus jadwal.'
+    );
   }
 }
 
@@ -101,10 +119,11 @@ async function getAssetOrThrow(assetId, auth) {
   return asset;
 }
 
-async function assertNoOverlap(assetId, startAt, endAt, excludeAvailabilityId = null) {
-  const overlappingAvailability = await prisma.assetAvailability.findFirst({
+async function assertNoOverlap(assetId, startAt, endAt, excludeAvailabilityId = null, client = prisma) {
+  const overlappingAvailability = await client.assetAvailability.findFirst({
     where: {
       assetId,
+      pooledReservation: false,
       id: excludeAvailabilityId
         ? {
             not: excludeAvailabilityId
@@ -145,6 +164,14 @@ async function updateAvailabilityIfUnchanged(availability, data, conflictMessage
   try {
     return await prisma.$transaction(async (tx) => {
       await assertCalendarEditable(tx, availability);
+      const asset = await tx.asset.findUnique({ where: { id: availability.assetId } });
+      if (
+        !asset ||
+        asset.status === ASSET_STATUSES.ARCHIVED ||
+        asset.ownerId !== availability.asset.ownerId
+      ) {
+        throw new HttpError(409, 'Produk berubah saat jadwal diperbarui. Muat ulang halaman.');
+      }
       const updateResult = await tx.assetAvailability.updateMany({
         where: {
           id: availability.id,
@@ -170,6 +197,7 @@ async function updateAvailabilityIfUnchanged(availability, data, conflictMessage
 }
 
 async function create(assetId, auth, user, payload) {
+  assertManualStatus(payload.status);
   const marketplaceConfig = await assertSellerEligible(user);
   const currency = await resolveMarketplaceCurrency(payload.currency, marketplaceConfig);
 
@@ -187,22 +215,28 @@ async function create(assetId, auth, user, payload) {
   const priceAmount = payload.priceAmount ?? asset.metadata?.rentalPricing?.unitPriceAmount;
   assertAvailabilityHasUsablePrice(status, priceAmount);
   assertOperatingWindow(payload.operatingHours, payload.startAt, payload.endAt);
-  await assertNoOverlap(assetId, payload.startAt, payload.endAt);
-
   let availability;
 
   try {
-    availability = await prisma.assetAvailability.create({
-      data: {
-        assetId,
-        ...(payload.operatingHours ? { operatingHours: payload.operatingHours } : {}),
-        status,
-        startAt: payload.startAt,
-        endAt: payload.endAt,
-        priceAmount,
-        currency,
-        notes: payload.notes || null
+    availability = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM assets WHERE id = CAST(${assetId} AS uuid) FOR UPDATE`;
+      const current = await tx.asset.findUnique({ where: { id: assetId } });
+      if (!current || current.status === ASSET_STATUSES.ARCHIVED || current.ownerId !== asset.ownerId) {
+        throw new HttpError(409, 'Produk berubah saat jadwal dibuat. Muat ulang halaman.');
       }
+      await assertNoOverlap(assetId, payload.startAt, payload.endAt, null, tx);
+      return tx.assetAvailability.create({
+        data: {
+          assetId,
+          ...(payload.operatingHours ? { operatingHours: payload.operatingHours } : {}),
+          status,
+          startAt: payload.startAt,
+          endAt: payload.endAt,
+          priceAmount,
+          currency,
+          notes: payload.notes || null
+        }
+      });
     });
   } catch (error) {
     rethrowAvailabilityConstraintError(error);
@@ -306,7 +340,7 @@ async function blockRange(asset, auth, payload, currency) {
 
 async function list(assetId, auth, query) {
   const asset = await getAssetOrThrow(assetId, auth);
-  const canViewPrivate = isAdmin(auth) || asset.ownerId === auth.userId;
+  const canViewPrivate = Boolean(auth && (isAdmin(auth) || asset.ownerId === auth.userId));
 
   if (asset.status !== ASSET_STATUSES.ACTIVE && !canViewPrivate) {
     throw new HttpError(403, 'Asset availability access is not allowed');
@@ -329,16 +363,12 @@ async function list(assetId, auth, query) {
     where.status = AVAILABILITY_STATUSES.AVAILABLE;
   }
 
-  if (query.startFrom || query.startTo) {
-    where.startAt = {};
-
-    if (query.startFrom) {
-      where.startAt.gte = query.startFrom;
-    }
-
-    if (query.startTo) {
-      where.startAt.lte = query.startTo;
-    }
+  if (query.startFrom) {
+    const lowerBound = where.endAt?.gt;
+    where.endAt = { gt: lowerBound && lowerBound > query.startFrom ? lowerBound : query.startFrom };
+  }
+  if (query.startTo) {
+    where.startAt = { lte: query.startTo };
   }
 
   const [total, availabilities] = await prisma.$transaction([
@@ -385,6 +415,7 @@ async function list(assetId, auth, query) {
 }
 
 async function update(assetId, availabilityId, auth, user, payload) {
+  assertManualStatus(payload.status);
   const availability = await prisma.assetAvailability.findUnique({
     where: {
       id: availabilityId

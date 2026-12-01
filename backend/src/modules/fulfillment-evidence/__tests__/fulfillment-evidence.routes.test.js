@@ -32,6 +32,7 @@ jest.mock('../../../middlewares/auth.middleware', () => ({
 jest.mock('../fulfillment-evidence.service', () => ({
   getDocument: jest.fn(),
   list: jest.fn(),
+  preflightUpload: jest.fn().mockResolvedValue(),
   remove: jest.fn(),
   upload: jest.fn()
 }));
@@ -162,8 +163,8 @@ describe('Fulfillment evidence routes', () => {
     ]);
 
     expect(missing.status).toBe(400);
-    expect(missing.body.message).toBe('Fulfillment evidence file is required');
+    expect(missing.body.message).toBe('Pilih file bukti pelaksanaan terlebih dahulu.');
     expect(unsupported.status).toBe(400);
-    expect(unsupported.body.message).toBe('Fulfillment evidence must be a PDF, JPG, PNG, or WebP file');
+    expect(unsupported.body.message).toBe('Gunakan bukti PDF, JPG, PNG, atau WebP.');
   });
 });

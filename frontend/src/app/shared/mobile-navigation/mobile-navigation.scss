@@ -12,48 +12,76 @@
     display: none;
   }
 
-  // App tab bar: icons only, the current tab on a dark pill
+  // App tab bar: icon over a short label, like native apps. The current tab gets the brand colour
+  // and a soft indicator behind its icon.
   .mobile-navigation {
     position: fixed;
-    z-index: 40;
+    z-index: var(--z-nav);
     inset: auto 0 0;
-    min-height: 64px;
     display: flex;
-    align-items: center;
-    padding: var(--space-2) var(--space-3) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+    align-items: stretch;
+    padding: 6px var(--space-1) calc(6px + env(safe-area-inset-bottom, 0px));
     background: var(--color-surface);
     box-shadow: 0 -1px 0 var(--color-border);
+  }
+
+  :host(.map-tabs) .mobile-navigation {
+    inset: auto max(12px, env(safe-area-inset-right, 0px))
+      max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--color-brand);
+    background: #ffffff;
+    box-shadow: 0 2px 8px rgb(20 50 42 / 14%);
+    backdrop-filter: blur(10px);
+  }
+
+  :host(.map-tabs) .mobile-navigation a,
+  :host(.map-tabs) .mobile-navigation button {
+    color: var(--color-brand);
+  }
+
+  :host(.map-tabs) .mobile-navigation .active svg {
+    border-radius: var(--radius-pill);
+    background: #e4efec;
+    color: var(--color-brand);
+    box-shadow: inset 0 -2px 0 var(--color-brand);
   }
 
   .mobile-navigation a,
   .mobile-navigation button {
     min-width: 0;
-    min-height: 48px;
+    min-height: 52px;
     flex: 1;
-    display: grid;
-    place-items: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
     border: 0;
     padding: 0;
     background: transparent;
     color: var(--color-text-secondary);
+    font: inherit;
     text-decoration: none;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
   }
 
   .mobile-navigation svg {
     width: 52px;
-    height: 40px;
-    padding: 9px 15px;
+    height: 30px;
+    padding: 4px 15px;
     border-radius: var(--radius-pill);
     box-sizing: border-box;
+    transition: background-color var(--duration-fast) var(--ease-out);
   }
 
   .mobile-navigation .active {
-    color: var(--color-surface);
+    color: var(--color-brand-text);
   }
 
   .mobile-navigation .active svg {
-    background: var(--color-text);
+    background: var(--color-brand-soft);
   }
 
   // Outline icon while idle, the filled one on the active tab.
@@ -66,15 +94,21 @@
   .mobile-navigation button:focus-visible {
     outline: var(--focus-outline);
     outline-offset: -4px;
+    border-radius: var(--radius-md);
   }
 
   .tab-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
+    max-width: 100%;
     overflow: hidden;
-    clip: rect(0 0 0 0);
+    font-size: 12px;
+    font-weight: var(--weight-medium);
+    line-height: 1.2;
+    text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .mobile-navigation .active .tab-label {
+    font-weight: var(--weight-bold);
   }
 
   .mobile-account-dialog {

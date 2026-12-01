@@ -11,6 +11,10 @@ describe('readableNotificationText', () => {
     ).toBe('Sewa langsung #4AC26B55 sudah ditandai selesai.');
     expect(readableNotificationText('Payment berhasil')).toBe('Pembayaran berhasil');
     expect(readableNotificationText('Auction winner selected')).toBe('Pemenang lelang dipilih');
+    expect(readableNotificationText('Wallet top up berhasil')).toBe('Isi saldo wallet berhasil');
+    expect(readableNotificationText('Verification approved')).toBe('Verifikasi disetujui');
+    expect(readableNotificationText('Personal Id')).toBe('Identitas pribadi');
+    expect(readableNotificationText('Uploaded document: KTP')).toBe('Dokumen terunggah: KTP');
   });
 
   it('formats raw rupiah amounts', () => {

@@ -1,13 +1,44 @@
 <div class="seller-page">
-  <header class="seller-header">
+  <header class="seller-header page-heading-surface">
     <div>
-      <h1>Listing & jadwal</h1>
+      <h1>Produk & jadwal</h1>
+      <p class="listing-summary" aria-label="Ringkasan produk">
+        <span [class.attention]="summary().draft > 0"
+          ><strong>{{ summary().draft }}</strong> perlu dilengkapi</span
+        >
+        <span [class.attention]="summary().review > 0"
+          ><strong>{{ summary().review }}</strong> dalam tinjauan</span
+        >
+        <span
+          ><strong>{{ summary().active }}</strong> tayang</span
+        >
+        <span
+          ><strong>{{ summary().availableSlots }}</strong> periode bisa dipesan</span
+        >
+      </p>
     </div>
-    <button type="button" class="primary-action" [disabled]="loading()" (click)="openListingForm()">
+    <button
+      type="button"
+      class="primary-action"
+      appButton
+      [disabled]="loading()"
+      (click)="openListingForm()"
+    >
       <svg iconAdd size="18"></svg>
-      Tambah listing
+      Tambah produk
     </button>
   </header>
+
+  @if (sellerNeedsVerification()) {
+    <div class="feedback error" role="status">
+      <span>{{
+        bookingPolicy()?.verificationStatus === 'PENDING'
+          ? 'Verifikasi usaha sedang ditinjau Admin.'
+          : 'Lengkapi verifikasi usaha sebelum menambahkan produk.'
+      }}</span>
+      <a routerLink="/verifications">Verifikasi sekarang</a>
+    </div>
+  }
 
   @if (notice()) {
     <div class="feedback success" role="status">
@@ -18,36 +49,23 @@
     <div class="feedback error" role="alert">{{ error() }}</div>
   }
 
-  <p class="listing-summary" aria-label="Ringkasan listing">
-    <span [class.attention]="summary().draft > 0"
-      ><strong>{{ summary().draft }}</strong> perlu dilengkapi</span
-    >
-    <span [class.attention]="summary().review > 0"
-      ><strong>{{ summary().review }}</strong> dalam tinjauan</span
-    >
-    <span
-      ><strong>{{ summary().active }}</strong> tayang</span
-    >
-    <span
-      ><strong>{{ summary().availableSlots }}</strong> periode bisa dipesan</span
-    >
-  </p>
-
-  <nav class="workspace-tabs" role="tablist" aria-label="Tampilan Seller Workspace">
+  <nav class="workspace-tabs" role="tablist" aria-label="Tampilan ruang kerja Seller">
     <button
       type="button"
       role="tab"
       [class.active]="activeTab() === 'LISTINGS'"
+      [attr.aria-selected]="activeTab() === 'LISTINGS'"
       (click)="setTab('LISTINGS')"
     >
       <svg iconBox3 size="17"></svg>
-      Listing
+      Produk
       <span class="tab-count">{{ summary().total }}</span>
     </button>
     <button
       type="button"
       role="tab"
       [class.active]="activeTab() === 'SCHEDULES'"
+      [attr.aria-selected]="activeTab() === 'SCHEDULES'"
       (click)="setTab('SCHEDULES')"
     >
       <svg iconCalendar size="17"></svg>
@@ -60,7 +78,7 @@
     <section class="recovery-state" role="alert" aria-labelledby="listing-load-error-title">
       <span class="state-mark"><svg iconCloseCircle size="24"></svg></span>
       <div>
-        <h2 id="listing-load-error-title">Listing belum dapat dimuat</h2>
+        <h2 id="listing-load-error-title">Produk belum dapat dimuat</h2>
         <p>{{ error() }} Periksa koneksi lalu coba kembali.</p>
       </div>
       <button type="button" [disabled]="loading()" (click)="load()">
@@ -75,8 +93,8 @@
           <svg iconSearch size="17"></svg>
           <input
             type="search"
-            aria-label="Cari listing"
-            placeholder="Cari listing, kategori, atau lokasi"
+            aria-label="Cari produk"
+            placeholder="Cari produk, kategori, atau lokasi"
             [value]="query()"
             (input)="updateQuery($event)"
           />
@@ -85,7 +103,7 @@
           <span>Status</span>
           <select [value]="statusFilter()" (change)="updateStatusFilter($event)">
             <option value="ALL">Semua status</option>
-            <option value="DRAFT">Draft</option>
+            <option value="DRAFT">Draf</option>
             <option value="INVENTORY">Aset internal</option>
             <option value="PENDING_APPROVAL">Menunggu tinjauan</option>
             <option value="ACTIVE">Aktif</option>
@@ -97,12 +115,12 @@
       </div>
 
       <div class="list-heading" aria-hidden="true">
-        <span>Listing</span><span>Kategori & lokasi</span><span>Status</span><span>Jadwal</span
+        <span>Produk</span><span>Kategori & lokasi</span><span>Status</span><span>Jadwal</span
         ><span>Diperbarui</span><span>Aksi</span>
       </div>
 
       @if (loading()) {
-        <div class="listing-list" aria-label="Memuat listing">
+        <div class="listing-list" aria-label="Memuat produk">
           @for (item of [1, 2, 3]; track item) {
             <div class="listing-row skeleton-row"><span></span><span></span><span></span></div>
           }
@@ -110,7 +128,7 @@
       } @else if (filteredAssets().length > 0) {
         <div class="listing-list">
           @for (asset of filteredAssets(); track asset.id) {
-            <article class="listing-row" [attr.data-status]="asset.status">
+            <article class="listing-row clickable-card" [attr.data-status]="asset.status">
               <div class="listing-identity">
                 <span class="listing-icon" [attr.data-type]="asset.assetType">
                   @if (thumbnailFor(asset); as thumbnail) {
@@ -125,10 +143,10 @@
                   }
                 </span>
                 <span class="listing-copy">
-                  <a [routerLink]="['/assets', asset.id]"
+                  <a class="card-target" [routerLink]="['/assets', asset.id]"
                     ><strong>{{ asset.name }}</strong></a
                   >
-                  <small>{{ asset.description || 'Belum ada deskripsi listing.' }}</small>
+                  <small>{{ asset.description || 'Belum ada deskripsi produk.' }}</small>
                   @if (asset.status === 'REJECTED' && asset.reviewNote) {
                     <em>{{ asset.reviewNote }}</em>
                   }
@@ -145,7 +163,7 @@
                   statusLabel(asset.status)
                 }}</span>
                 @if (asset.status === 'PENDING_APPROVAL' && asset.submittedAt) {
-                  <small>Dikirim {{ asset.submittedAt | date: 'dd MMM y' }}</small>
+                  <small>Dikirim {{ asset.submittedAt | date: 'd MMM y' }}</small>
                 }
               </div>
 
@@ -158,9 +176,9 @@
               <div class="listing-updated">
                 <span class="cell-label">Diperbarui</span>
                 <strong>{{
-                  asset.updatedAt || asset.createdAt | date: 'dd MMM y' : '+0700'
+                  asset.updatedAt || asset.createdAt | date: 'd MMM y' : '+0700'
                 }}</strong>
-                <span>{{ asset.updatedAt || asset.createdAt | date: 'HH:mm' : '+0700' }} WIB</span>
+                <span>{{ asset.updatedAt || asset.createdAt | date: 'HH.mm' : '+0700' }} WIB</span>
               </div>
 
               <div class="listing-actions">
@@ -231,17 +249,17 @@
       } @else {
         <div class="empty-state">
           <span><svg iconBox3 size="27"></svg></span>
-          <h2>{{ assets().length ? 'Listing tidak ditemukan' : 'Belum ada listing' }}</h2>
+          <h2>{{ assets().length ? 'Produk tidak ditemukan' : 'Belum ada produk' }}</h2>
           <p>
             {{
               assets().length
                 ? 'Ubah kata kunci atau filter status.'
-                : 'Buat listing pertama untuk mulai menawarkan layanan.'
+                : 'Buat produk pertama untuk mulai menawarkan layanan.'
             }}
           </p>
           @if (!assets().length) {
             <button type="button" (click)="openListingForm()">
-              <svg iconAdd size="16"></svg>Tambah listing
+              <svg iconAdd size="16"></svg>Tambah produk
             </button>
           }
         </div>
@@ -251,7 +269,7 @@
     <section class="schedule-workspace">
       <aside class="asset-selector">
         <div class="selector-heading">
-          <span>Pilih listing</span>
+          <span>Pilih produk</span>
           <strong>{{ assets().length }}</strong>
         </div>
         @for (asset of assets(); track asset.id) {
@@ -279,6 +297,7 @@
             <button
               type="button"
               class="primary-action"
+              appButton
               [disabled]="asset.status === 'ARCHIVED'"
               (click)="openScheduleForm()"
             >
@@ -291,14 +310,14 @@
             <span><svg iconCalendar size="19"></svg></span>
             <div>
               @if (availableSlotCount(asset.id) > 0) {
-                <strong>{{ availableSlotCount(asset.id) }} slot siap dipesan buyer</strong>
+                <strong>{{ availableSlotCount(asset.id) }} jadwal bisa dipesan</strong>
                 <p>
-                  {{ slotCount(asset.id) }} jadwal tersimpan untuk listing ini. Periksa konflik
+                  {{ slotCount(asset.id) }} jadwal tersimpan untuk produk ini. Periksa konflik
                   sebelum menambahkan waktu baru.
                 </p>
               } @else {
-                <strong>Belum ada slot yang dapat dipesan</strong>
-                <p>Tambahkan jadwal tersedia agar listing dapat dipesan dari marketplace.</p>
+                <strong>Belum ada jadwal yang bisa dipesan</strong>
+                <p>Tambahkan jadwal tersedia agar produk dapat dipesan dari marketplace.</p>
               }
             </div>
           </div>
@@ -320,15 +339,16 @@
                     <span
                       ><strong>{{ availability.startAt | date: 'EEEE, dd MMMM y' }}</strong
                       ><small
-                        >{{ availability.startAt | date: 'HH:mm' }}-{{
-                          availability.endAt | date: 'HH:mm'
+                        >{{ availability.startAt | date: 'HH.mm' }}-{{
+                          availability.endAt | date: 'HH.mm'
                         }}
                         WIB</small
                       ></span
                     >
                   </div>
                   <span class="schedule-duration"
-                    ><svg iconTime size="15"></svg>{{ durationHours(availability) }} jam</span
+                    ><svg iconTime size="15"></svg
+                    >{{ serviceDurationLabel(availability.startAt, availability.endAt) }}</span
                   >
                   <span class="slot-status" [attr.data-status]="availability.status">{{
                     availabilityStatusLabel(availability.status)
@@ -372,7 +392,7 @@
             <div class="empty-state compact">
               <span><svg iconCalendar size="25"></svg></span>
               <h2>Belum ada jadwal</h2>
-              <p>Tambahkan waktu dan harga agar listing dapat dipesan Buyer.</p>
+              <p>Tambahkan waktu dan harga agar produk dapat dipesan Buyer.</p>
               @if (asset.status !== 'ARCHIVED') {
                 <button type="button" (click)="openScheduleForm()">
                   <svg iconAdd size="16"></svg>Tambah jadwal
@@ -383,8 +403,8 @@
         } @else {
           <div class="empty-state">
             <span><svg iconCalendar size="27"></svg></span>
-            <h2>Pilih sebuah listing</h2>
-            <p>Jadwal listing akan ditampilkan di area ini.</p>
+            <h2>Pilih sebuah produk</h2>
+            <p>Jadwal produk akan ditampilkan di area ini.</p>
           </div>
         }
       </div>
@@ -394,7 +414,10 @@
 
 @if (showListingCreator()) {
   <div class="modal-backdrop" (click)="closeListingForm()">
-    <section
+    <dialog
+      appModal
+      (modalDismiss)="closeListingForm()"
+      [modalBusy]="action() !== null"
       class="modal-panel listing-modal"
       role="dialog"
       aria-modal="true"
@@ -406,19 +429,19 @@
           <p>
             {{
               inventoryMode
-                ? 'Aset internal untuk penawaran'
+                ? 'Produk internal untuk penawaran'
                 : createdListing()
-                  ? 'Draft tersimpan'
-                  : 'Listing baru'
+                  ? 'Draf tersimpan'
+                  : 'Produk baru'
             }}
           </p>
           <h2 id="listing-dialog-title">
             {{
               inventoryMode
-                ? 'Buat aset baru'
+                ? 'Buat produk baru'
                 : createdListing()
-                  ? 'Lanjutkan persiapan listing'
-                  : 'Buat listing baru'
+                  ? 'Lanjutkan persiapan produk'
+                  : 'Buat produk baru'
             }}
           </h2>
         </div>
@@ -435,16 +458,16 @@
       @if (createdListing(); as created) {
         <section class="listing-created-state">
           <span class="created-state-icon"><svg iconCheckboxCircle size="34"></svg></span>
-          <p>Draft berhasil dibuat</p>
+          <p>Draf berhasil dibuat</p>
           <h3>{{ created.name }}</h3>
           <span>
-            Informasi dasar sudah tersimpan. Tambahkan foto dan jadwal agar listing siap dikirim
+            Informasi dasar sudah tersimpan. Tambahkan foto dan jadwal agar produk siap dikirim
             untuk ditinjau.
           </span>
           <div class="created-next-steps" aria-label="Langkah berikutnya">
             <div>
               <svg iconFileText size="19"></svg>
-              <span><strong>Informasi</strong><small>Draft tersimpan</small></span>
+              <span><strong>Informasi</strong><small>Draf tersimpan</small></span>
               <svg iconCheckboxCircle size="18"></svg>
             </div>
             <div>
@@ -455,29 +478,36 @@
             <div>
               <svg iconCalendar size="19"></svg>
               <span
-                ><strong>Jadwal dan harga</strong><small>Buka slot yang dapat dipesan</small></span
+                ><strong>Jadwal dan harga</strong><small>Atur jadwal yang bisa dipesan</small></span
               >
               <svg iconArrowRight size="18"></svg>
             </div>
           </div>
           <footer>
-            <button type="button" class="secondary-action" (click)="closeListingForm()">
+            <button
+              type="button"
+              class="secondary-action"
+              appButton="secondary"
+              (click)="closeListingForm()"
+            >
               Kembali ke daftar
             </button>
-            <button type="button" class="primary-action" (click)="continueCreatedListing()">
-              Lengkapi listing
+            <button
+              type="button"
+              class="primary-action"
+              appButton
+              (click)="continueCreatedListing()"
+            >
+              Lengkapi produk
               <svg iconArrowRight size="17"></svg>
             </button>
           </footer>
         </section>
       } @else {
-        @if (error()) {
-          <div class="modal-feedback error" role="alert">
-            <svg iconCloseCircle size="18"></svg>
-            <span>{{ error() }}</span>
-          </div>
+        @if (error(); as message) {
+          <app-feedback tone="error" [message]="message" [focusMessage]="true" />
         }
-        <nav class="listing-creator-steps" aria-label="Tahapan pembuatan listing">
+        <nav class="listing-creator-steps" aria-label="Tahapan pembuatan produk">
           @for (step of listingCreatorSteps; track step.number) {
             <button
               type="button"
@@ -504,7 +534,7 @@
               <section class="form-section category-step">
                 <div class="wizard-section-heading">
                   <h3>Pilih jenis layanan yang akan ditawarkan</h3>
-                  <p>Kategori menentukan spesifikasi dan satuan harga listing.</p>
+                  <p>Kategori menentukan spesifikasi dan satuan harga produk.</p>
                 </div>
                 <div class="category-choice-grid" role="radiogroup" aria-label="Kategori">
                   @for (category of creatorCategories(); track category.id) {
@@ -545,14 +575,14 @@
                 </div>
                 <div class="form-grid">
                   <label class="field-control">
-                    <span>{{ inventoryMode ? 'Nama aset' : 'Nama listing' }}</span>
+                    <span>{{ inventoryMode ? 'Nama aset' : 'Nama produk' }}</span>
                     <input
                       type="text"
                       formControlName="name"
                       placeholder="Contoh: Ruang rapat Jakarta Pusat"
                     />
                     @if (listingForm.controls.name.touched && listingForm.controls.name.invalid) {
-                      <small>Nama listing minimal 2 karakter.</small>
+                      <small>Nama produk minimal 2 karakter.</small>
                     }
                   </label>
                 </div>
@@ -579,13 +609,19 @@
                     <small>Setiap ketentuan harus terdiri dari 2-300 karakter.</small>
                   }
                 </label>
-                <app-address-picker (changed)="setAddress($event)" />
+                <app-address-picker
+                  [suggestion]="mapAddressSuggestion()"
+                  (changed)="setAddress($event)"
+                  (placeSelected)="locationPicker()!.choosePlace($event)"
+                />
                 <app-location-picker
+                  [showSearch]="false"
                   [mode]="locationMode()"
                   [point]="mapPoint()"
                   [address]="address()"
-                  (modeChange)="locationMode.set($event)"
+                  (modeChange)="setLocationMode($event)"
                   (pointChange)="mapPoint.set($event); pinPending.set(false)"
+                  (addressSuggested)="mapAddressSuggestion.set($event)"
                 />
                 <app-tracking-choice
                   [mode]="trackingMode()"
@@ -643,7 +679,7 @@
                   } @else {
                     <small
                       >Unit setara dengan spesifikasi, lokasi, tarif, dan jam operasional yang sama.
-                      Unit yang berbeda dibuat sebagai listing terpisah.</small
+                      Unit yang berbeda dibuat sebagai produk terpisah.</small
                     >
                   }
                 </label>
@@ -753,7 +789,7 @@
                       {{
                         inventoryMode
                           ? 'Tinjau aset sebelum disimpan'
-                          : 'Tinjau draft sebelum disimpan'
+                          : 'Periksa draf sebelum disimpan'
                       }}
                     </h3>
                     <p>
@@ -842,7 +878,7 @@
                         <strong>Aset disimpan secara internal.</strong>
                         Harga dan jadwal penawaran tetap ditinjau sebelum dikirim kepada Buyer.
                       } @else {
-                        <strong>Draft belum langsung tayang.</strong>
+                        <strong>Draf belum langsung tayang.</strong>
                         Setelah disimpan, tambahkan foto layanan serta jadwal dan harga sebelum
                         dikirim kepada Admin.
                       }
@@ -857,13 +893,19 @@
             <span>Langkah {{ listingCreatorStep() }} dari {{ listingCreatorSteps.length }}</span>
             <div>
               @if (listingCreatorStep() === 1) {
-                <button type="button" class="secondary-action" (click)="closeListingForm()">
+                <button
+                  type="button"
+                  class="secondary-action"
+                  appButton="secondary"
+                  (click)="closeListingForm()"
+                >
                   Batal
                 </button>
               } @else {
                 <button
                   type="button"
                   class="secondary-action"
+                  appButton="secondary"
                   [disabled]="action() === 'CREATE_LISTING'"
                   (click)="previousListingCreatorStep()"
                 >
@@ -872,7 +914,12 @@
               }
 
               @if (listingCreatorStep() < 4) {
-                <button type="button" class="primary-action" (click)="nextListingCreatorStep()">
+                <button
+                  type="button"
+                  class="primary-action"
+                  appButton
+                  (click)="nextListingCreatorStep()"
+                >
                   Lanjut
                   <svg iconArrowRight size="17"></svg>
                 </button>
@@ -880,6 +927,7 @@
                 <button
                   type="submit"
                   class="primary-action"
+                  appButton
                   [disabled]="action() === 'CREATE_LISTING'"
                 >
                   <svg iconAdd size="17"></svg>
@@ -888,7 +936,7 @@
                       ? 'Menyimpan...'
                       : inventoryMode
                         ? 'Simpan aset'
-                        : 'Simpan draft'
+                        : 'Simpan draf'
                   }}
                 </button>
               }
@@ -896,13 +944,16 @@
           </footer>
         </form>
       }
-    </section>
+    </dialog>
   </div>
 }
 
 @if (showScheduleCreator() && selectedAsset(); as asset) {
   <div class="modal-backdrop" (click)="closeScheduleForm()">
-    <section
+    <dialog
+      appModal
+      (modalDismiss)="closeScheduleForm()"
+      [modalBusy]="action() !== null"
       class="modal-panel schedule-modal"
       role="dialog"
       aria-modal="true"
@@ -923,11 +974,8 @@
           <svg iconClose size="19"></svg>
         </button>
       </header>
-      @if (error()) {
-        <div class="modal-feedback error" role="alert">
-          <svg iconCloseCircle size="18"></svg>
-          <span>{{ error() }}</span>
-        </div>
+      @if (error(); as message) {
+        <app-feedback tone="error" [message]="message" [focusMessage]="true" />
       }
       <form [formGroup]="scheduleForm" (ngSubmit)="createSchedule()">
         <div class="modal-body">
@@ -1006,8 +1054,8 @@
             <section class="availability-plan-preview" aria-label="Ringkasan ketersediaan">
               <div>
                 <span>Periode ketersediaan</span>
-                <strong>{{ plan.startAt | date: 'dd MMM y, HH:mm' }}</strong>
-                <span>sampai {{ plan.endAt | date: 'dd MMM y, HH:mm' }}</span>
+                <strong>{{ plan.startAt | date: 'd MMM y, HH.mm' }}</strong>
+                <span>sampai {{ plan.endAt | date: 'd MMM y, HH.mm' }}</span>
               </div>
               @if (scheduleStatusValue() === 'AVAILABLE') {
                 <div class="availability-unit-price">
@@ -1042,6 +1090,7 @@
             <button
               type="button"
               class="secondary-action"
+              appButton="secondary"
               [disabled]="action() === 'CREATE_SCHEDULE'"
               (click)="closeScheduleForm()"
             >
@@ -1049,6 +1098,7 @@
             ><button
               type="submit"
               class="primary-action"
+              appButton
               [disabled]="action() === 'CREATE_SCHEDULE'"
             >
               <svg iconCalendar size="17"></svg
@@ -1057,6 +1107,6 @@
           </div>
         </footer>
       </form>
-    </section>
+    </dialog>
   </div>
 }

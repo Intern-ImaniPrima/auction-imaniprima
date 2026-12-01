@@ -212,6 +212,11 @@
   margin-top: 31px;
 }
 
+.access-heading.page-heading-surface {
+  margin-top: var(--space-5);
+  margin-bottom: var(--space-5);
+}
+
 .access-kicker {
   margin: 0 0 13px;
   display: flex;
@@ -327,21 +332,12 @@
 }
 
 .primary-button {
-  min-height: 50px;
   width: fit-content;
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  border: 1px solid var(--ui-brand);
-  border-radius: var(--ui-radius-sm);
-  padding: 0 16px;
-  background: var(--ui-brand);
-  color: var(--color-text-inverse);
-  font-size: var(--text-base);
-  font-weight: var(--weight-bold);
   text-decoration: none;
-  cursor: pointer;
   transition:
     background-color 150ms ease,
     border-color 150ms ease;
@@ -349,16 +345,6 @@
 
 .primary-button.full {
   width: 100%;
-}
-
-.primary-button:hover:not(:disabled) {
-  border-color: var(--ui-brand-deep);
-  background: var(--ui-brand-deep);
-}
-
-.primary-button:disabled {
-  cursor: wait;
-  opacity: var(--opacity-disabled);
 }
 
 .form-alert,

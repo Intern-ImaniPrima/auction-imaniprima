@@ -9,7 +9,7 @@ async function loginAsBuyer(page: Page): Promise<void> {
   await form.getByLabel('Email').fill('buyer1@imaniprima.local');
   await form.getByLabel('Password').fill(PASSWORD);
   await form.getByRole('button', { name: 'Masuk', exact: true }).click();
-  await expect(page).toHaveURL(/\/beranda$/);
+  await expect(page).toHaveURL(/\/peta$/);
 }
 
 async function expectNoHorizontalOverflow(page: Page): Promise<void> {
@@ -49,7 +49,7 @@ test('buyer dashboard continues real account activity', async ({ page }, testInf
     '/buyer/requests',
   );
   await expect(page.getByRole('heading', { name: 'Pesanan terbaru' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Permintaan terbaru' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kebutuhan terbaru' })).toBeVisible();
   await expect(page.locator('.dashboard-feedback')).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 

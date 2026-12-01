@@ -6,13 +6,13 @@ import { AppIcon } from '../icon/icon';
 import { FulfillmentEvidence, PaymentTargetType } from '../../core/models';
 import { OperationsApiService } from '../../core/operations-api.service';
 import { SessionService } from '../../core/session.service';
+import { ToastService } from '../feedback/toast.service';
+import { UploadPolicy } from '../../core/upload-policy';
 
 type FulfillmentTargetType = Extract<PaymentTargetType, 'AUCTION_ORDER' | 'RENTAL_ORDER'>;
 type EvidenceAction = 'UPLOAD' | `DELETE:${string}` | `DOWNLOAD:${string}`;
 
 const ALLOWED_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
-const MAX_FILES = 5;
 let evidencePanelSequence = 0;
 
 @Component({
@@ -22,6 +22,8 @@ let evidencePanelSequence = 0;
   styleUrl: './fulfillment-evidence-panel.scss',
 })
 export class FulfillmentEvidencePanel {
+  readonly uploadPolicy = inject(UploadPolicy);
+  private readonly toast = inject(ToastService);
   private readonly operationsApi = inject(OperationsApiService);
   readonly session = inject(SessionService);
 
@@ -38,7 +40,8 @@ export class FulfillmentEvidencePanel {
   readonly pendingRemovalId = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
   readonly error = signal<string | null>(null);
-  readonly remainingSlots = computed(() => Math.max(0, MAX_FILES - this.items().length));
+  readonly maxFiles = computed(() => this.uploadPolicy.limits().evidence.maxFiles!);
+  readonly remainingSlots = computed(() => Math.max(0, this.maxFiles() - this.items().length));
   readonly uploadAvailable = computed(
     () => this.canManage() && !this.immutable() && this.remainingSlots() > 0,
   );
@@ -53,6 +56,7 @@ export class FulfillmentEvidencePanel {
   private fileInputElement: HTMLInputElement | null = null;
 
   constructor() {
+    void this.uploadPolicy.load();
     effect(() => {
       this.items.set([...this.evidence()]);
     });
@@ -79,8 +83,8 @@ export class FulfillmentEvidencePanel {
       return;
     }
 
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-      this.rejectFile('Ukuran file bukti maksimal 10 MB.');
+    if (file.size > this.uploadPolicy.limits().evidence.maxSizeBytes) {
+      this.rejectFile(`Ukuran file bukti maksimal ${this.uploadPolicy.sizeLabel('evidence')}.`);
       return;
     }
 
@@ -113,11 +117,6 @@ export class FulfillmentEvidencePanel {
       return;
     }
 
-    if (this.session.mode() === 'demo') {
-      this.appendEvidence(this.demoEvidence(file, note));
-      return;
-    }
-
     this.action.set('UPLOAD');
     const request =
       this.targetType() === 'AUCTION_ORDER'
@@ -135,14 +134,6 @@ export class FulfillmentEvidencePanel {
 
   download(item: FulfillmentEvidence): void {
     this.clearFeedback();
-
-    if (this.session.mode() === 'demo') {
-      this.saveBlob(
-        new Blob(['Bukti pemenuhan mode demo.'], { type: item.mimeType }),
-        item.originalName,
-      );
-      return;
-    }
 
     this.action.set(`DOWNLOAD:${item.id}`);
     const request =
@@ -175,13 +166,6 @@ export class FulfillmentEvidencePanel {
   remove(item: FulfillmentEvidence): void {
     if (!this.canRemove(item)) return;
 
-    if (this.session.mode() === 'demo') {
-      this.commitItems(this.items().filter((evidence) => evidence.id !== item.id));
-      this.pendingRemovalId.set(null);
-      this.notice.set('Bukti pemenuhan dihapus dari transaksi demo.');
-      return;
-    }
-
     this.action.set(`DELETE:${item.id}`);
     const request =
       this.targetType() === 'AUCTION_ORDER'
@@ -193,11 +177,11 @@ export class FulfillmentEvidencePanel {
         this.action.set(null);
         this.pendingRemovalId.set(null);
         this.commitItems(this.items().filter((evidence) => evidence.id !== item.id));
-        this.notice.set('Bukti pemenuhan berhasil dihapus.');
+        this.toast.success('Bukti pelaksanaan berhasil dihapus.');
       },
       error: (removeError) => {
         this.action.set(null);
-        this.error.set(this.apiError(removeError, 'Bukti pemenuhan belum berhasil dihapus.'));
+        this.error.set(this.apiError(removeError, 'Bukti pelaksanaan belum berhasil dihapus.'));
       },
     });
   }
@@ -225,31 +209,12 @@ export class FulfillmentEvidencePanel {
     this.commitItems([...this.items(), item]);
     this.clearSelectedFile();
     this.noteControl.reset('');
-    this.notice.set('Bukti pemenuhan berhasil ditambahkan.');
+    this.toast.success('Bukti pelaksanaan berhasil ditambahkan.');
   }
 
   private commitItems(items: FulfillmentEvidence[]): void {
     this.items.set(items);
     this.evidenceChanged.emit(items);
-  }
-
-  private demoEvidence(file: File, note: string): FulfillmentEvidence {
-    const user = this.session.user();
-    const targetType = this.targetType();
-
-    return {
-      id: `demo-evidence-${Date.now()}`,
-      targetType,
-      orderId: targetType === 'AUCTION_ORDER' ? this.targetId() : null,
-      rentalOrderId: targetType === 'RENTAL_ORDER' ? this.targetId() : null,
-      uploaderId: user.id,
-      originalName: file.name,
-      mimeType: file.type,
-      sizeBytes: file.size,
-      note: note || null,
-      createdAt: new Date().toISOString(),
-      uploader: { id: user.id, name: user.name, email: user.email },
-    };
   }
 
   private rejectFile(message: string): void {

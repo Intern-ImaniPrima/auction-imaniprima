@@ -23,6 +23,7 @@ const uploadScanner = require('../../../utils/upload-scanner');
 describe('Health endpoint', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    healthService.resetHealthCache();
   });
 
   it('preserves the legacy service health response without querying the database', async () => {

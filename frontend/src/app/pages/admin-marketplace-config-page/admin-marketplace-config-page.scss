@@ -67,37 +67,10 @@ button:disabled {
 
 .primary-button,
 .secondary-button {
-  min-height: 42px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  padding: 0 14px;
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-  cursor: pointer;
-}
-
-.primary-button {
-  background: var(--ui-cta);
-  color: var(--ui-cta-text);
-}
-
-.primary-button:hover:not(:disabled) {
-  background: var(--ui-cta-hover);
-}
-
-.secondary-button {
-  border-color: var(--color-border-strong);
-  background: var(--color-surface);
-  color: var(--color-brand-text);
-}
-
-.secondary-button:hover:not(:disabled) {
-  border-color: var(--color-success-text);
-  background: var(--color-surface-muted);
 }
 
 .warning-button {
@@ -130,46 +103,6 @@ button:disabled {
   border-color: var(--color-danger-border);
   background: var(--color-danger-soft);
   color: var(--color-danger-text);
-}
-
-.workspace-tabs {
-  min-height: 49px;
-  display: flex;
-  align-items: stretch;
-  gap: 3px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: 4px;
-  background: var(--color-brand-soft);
-  overflow-x: auto;
-}
-
-.workspace-tabs button {
-  min-height: 39px;
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  border-radius: var(--radius-sm);
-  padding: 0 13px;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: var(--text-md);
-  font-weight: var(--weight-bold);
-  cursor: pointer;
-}
-
-.workspace-tabs button:hover {
-  color: var(--color-brand-text);
-  background: color-mix(in srgb, var(--color-surface) 62%, transparent);
-}
-
-.workspace-tabs button.active {
-  border-bottom-color: var(--color-accent);
-  background: var(--color-surface);
-  color: var(--color-text);
 }
 
 .loading-state {
@@ -1523,27 +1456,6 @@ button:disabled {
 
   .workspace-header h1 {
     font-size: var(--text-3xl);
-  }
-
-  .workspace-tabs {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: stretch;
-    overflow: visible;
-  }
-
-  .workspace-tabs button {
-    width: 100%;
-    min-width: 0;
-    min-height: 58px;
-    flex-direction: column;
-    justify-content: center;
-    gap: 3px;
-    padding: 6px 4px;
-    font-size: var(--text-sm);
-    line-height: 1.25;
-    text-align: center;
-    white-space: normal;
   }
 
   .category-summary-primary {

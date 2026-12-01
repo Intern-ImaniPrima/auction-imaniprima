@@ -8,7 +8,7 @@
   } @else if (loadFailed()) {
     <section class="checkout-unavailable load-failure" role="alert">
       <span class="unavailable-icon"><svg iconRefresh size="28"></svg></span>
-      <h1>Checkout belum dapat dimuat</h1>
+      <h1>Pembayaran belum dapat dimuat</h1>
       <p>{{ error() }}</p>
       <div class="link-actions">
         <button type="button" class="primary-link" (click)="retryLoad()">Coba lagi</button>
@@ -18,125 +18,118 @@
   } @else if (rental(); as order) {
     @if (paid()) {
       <section class="payment-success">
-        <app-rental-flow-steps [current]="3" [completed]="true" />
+        <header class="confirm-head">
+          <p class="confirm-status">
+            <span class="confirm-check"><svg iconCheck size="15"></svg></span>
+            Pembayaran diterima
+            {{ payment()?.paidAt || payment()?.createdAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
+          </p>
+          <h1>Pesanan sewa berhasil, jadwal sudah dikunci.</h1>
+          <p class="confirm-lead">
+            {{ order.vendor?.name || 'Seller' }} sudah diberi tahu. Anda akan mendapat notifikasi
+            begitu seller menyatakan layanan siap dipakai.
+          </p>
+        </header>
 
-        <div class="confirmation-hero">
-          <span class="success-icon"><svg iconCheckboxCircle size="28"></svg></span>
-          <div class="confirmation-copy">
-            <h1>Pesanan sewa berhasil, jadwal sudah dikunci.</h1>
-            <p>
-              {{ order.vendor?.name || 'Seller' }} sudah menerima notifikasi. Pantau kesiapan
-              layanan dari halaman pesanan.
-            </p>
-            <dl class="confirmation-facts">
-              <div>
-                <dt>ID pesanan</dt>
-                <dd class="reference">#{{ shortReference(order.id) }}</dd>
-              </div>
-              <div>
-                <dt>Jadwal</dt>
-                <dd>
-                  {{ order.bookingStartAt | date: 'dd MMM y, HH.mm' : '+0700' }} -
-                  {{ order.bookingEndAt | date: 'dd MMM y, HH.mm' : '+0700' }} WIB
-                </dd>
-              </div>
-            </dl>
-            <div class="link-actions">
-              <button type="button" class="primary-link" (click)="openOrder(order.id)">
-                Buka pesanan
-                <svg iconArrowRight size="16"></svg>
-              </button>
-              <a routerLink="/rentals" class="secondary-link">Kembali ke katalog</a>
-            </div>
-          </div>
-        </div>
+        <div class="confirm-layout">
+          <section class="booking-panel" aria-labelledby="booking-title">
+            <h2 id="booking-title">Rincian sewa</h2>
 
-        <div class="confirmation-details">
-          <section class="receipt-card">
-            <header>
+            <div class="booking-period">
               <div>
-                <h2>Ringkasan pesanan</h2>
-                <p>
-                  Dibayar
-                  {{
-                    payment()?.paidAt || payment()?.createdAt | date: 'dd MMM y, HH.mm' : '+0700'
-                  }}
-                  WIB
-                </p>
+                <span>Mulai</span>
+                <strong>{{ order.bookingStartAt | date: 'EEE, d MMM y' : '+0700' }}</strong>
+                <small>{{ order.bookingStartAt | date: 'HH.mm' : '+0700' }} WIB</small>
               </div>
-              <span class="paid-pill">Lunas</span>
-            </header>
-
-            <div class="receipt-listing">
-              <div class="receipt-image" [class.has-image]="listingImageUrl()">
-                @if (listingImageUrl(); as imageUrl) {
-                  <img
-                    [src]="imageUrl"
-                    [alt]="order.asset?.name || 'Listing sewa'"
-                    (error)="markListingImageBroken(imageUrl)"
-                  />
-                } @else {
-                  <svg iconFileText size="24"></svg>
-                }
-              </div>
+              <svg iconArrowRight size="18" aria-hidden="true"></svg>
               <div>
-                <strong>{{ order.asset?.name || order.assetId }}</strong>
-                <span>{{ order.vendor?.name || order.vendorId }}</span>
-                @if (order.billableUnits && order.durationUnit) {
-                  <small
-                    >{{ (order.quantity ?? 1) > 1 ? order.quantity + ' unit · ' : ''
-                    }}{{ order.billableUnits }} {{ durationUnitLabel(order.durationUnit) }}</small
-                  >
-                }
+                <span>Selesai</span>
+                <strong>{{ order.bookingEndAt | date: 'EEE, d MMM y' : '+0700' }}</strong>
+                <small>{{ order.bookingEndAt | date: 'HH.mm' : '+0700' }} WIB</small>
               </div>
             </div>
 
-            <dl class="receipt-rows">
+            <dl class="booking-rows">
+              @if (order.billableUnits && order.durationUnit) {
+                <div>
+                  <dt>Durasi</dt>
+                  <dd>
+                    {{ order.billableUnits }} {{ durationUnitLabel(order.durationUnit) }}
+                    @if ((order.quantity ?? 1) > 1) {
+                      , {{ order.quantity }} unit
+                    }
+                  </dd>
+                </div>
+              }
+              <div>
+                <dt>Lokasi produk</dt>
+                <dd>{{ order.asset?.baseLocation || '-' }}</dd>
+              </div>
+              @if (order.specificationSnapshot?.usageAddress; as usageAddress) {
+                <div>
+                  <dt>Lokasi penggunaan</dt>
+                  <dd>{{ transactionAddress({ address: usageAddress }) }}</dd>
+                </div>
+              }
               <div>
                 <dt>Pemesan</dt>
                 <dd>{{ order.buyer?.name || 'Buyer marketplace' }}</dd>
               </div>
               <div>
-                <dt>Lokasi</dt>
-                <dd>{{ order.asset?.baseLocation || '-' }}</dd>
-              </div>
-              <div>
-                <dt>Saldo wallet sekarang</dt>
-                <dd>{{ wallet()?.balance || 0 | money: wallet()?.currency || order.currency }}</dd>
-              </div>
-              <div class="receipt-total">
-                <dt>Total dibayar</dt>
-                <dd>{{ amountDue() | money: order.currency }}</dd>
+                <dt>Nomor pesanan</dt>
+                <dd class="reference">#{{ shortReference(order.id) }}</dd>
               </div>
             </dl>
+
+            <div class="booking-total">
+              <span>Total dibayar</span>
+              <strong>{{ amountDue() | money: order.currency }}</strong>
+            </div>
+            <p class="booking-note">
+              Dibayar dari wallet. Sisa saldo
+              {{ wallet()?.balance || 0 | money: wallet()?.currency || order.currency }}.
+            </p>
+
+            <div class="link-actions">
+              <button type="button" class="primary-link" (click)="openOrder(order.id)">
+                Buka pesanan
+              </button>
+              <a routerLink="/rentals" class="secondary-link">Cari sewa lain</a>
+            </div>
           </section>
 
-          <section class="next-steps-card">
-            <h2>Langkah berikutnya</h2>
-            <p>Setiap perubahan status dikirim sebagai notifikasi in-app.</p>
-            <ol class="confirmation-timeline">
+          <aside class="listing-panel" aria-label="Produk yang disewa">
+            <div class="listing-photo" [class.has-image]="listingImageUrl()">
+              @if (listingImageUrl(); as imageUrl) {
+                <img
+                  [src]="imageUrl"
+                  [alt]="order.asset?.name || 'Produk sewa'"
+                  (error)="markListingImageBroken(imageUrl)"
+                />
+              } @else {
+                <svg iconImage size="28" aria-hidden="true"></svg>
+              }
+            </div>
+            <div class="listing-copy">
+              <strong>{{ order.asset?.name || order.assetId }}</strong>
+              <span>{{ order.vendor?.name || order.vendorId }}</span>
+            </div>
+          </aside>
+
+          <section class="next-panel" aria-labelledby="next-title">
+            <h2 id="next-title">Yang terjadi selanjutnya</h2>
+            <ol class="next-steps">
               <li class="done">
-                <span><svg iconCheck size="14"></svg></span>
-                <div>
-                  <strong>Pembayaran tercatat</strong>
-                  <small>Saldo wallet sudah dipotong</small>
-                </div>
+                <strong>Pembayaran tercatat</strong>
+                <small>Saldo wallet sudah dipotong.</small>
               </li>
               <li class="current">
-                <span>2</span>
-                <div>
-                  <strong>Menunggu kesiapan seller</strong>
-                  <small>Seller mengonfirmasi bahwa layanan siap untuk jadwal ini</small>
-                </div>
+                <strong>Seller menyiapkan layanan</strong>
+                <small>Seller mengonfirmasi bahwa layanan siap untuk jadwal ini.</small>
               </li>
               <li>
-                <span>3</span>
-                <div>
-                  <strong>Penggunaan layanan</strong>
-                  <small
-                    >Mulai {{ order.bookingStartAt | date: 'dd MMM y, HH.mm' : '+0700' }} WIB</small
-                  >
-                </div>
+                <strong>Layanan dimulai</strong>
+                <small>{{ order.bookingStartAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB</small>
               </li>
             </ol>
           </section>
@@ -162,12 +155,15 @@
         </div>
       </section>
     } @else {
-      <header class="checkout-header">
+      <header class="checkout-header page-heading-surface">
         <div>
           <h1>Selesaikan pembayaran</h1>
           <p>
-            @if (shortfall() > 0) {
-              Saldo wallet belum cukup. Isi saldo dulu agar jadwal dapat dikunci.
+            @if (isMarkAsPaidMode()) {
+              Jadwal ditahan sementara menunggu konfirmasi pembayaran oleh Admin.
+            } @else if (shortfall() > 0) {
+              Jadwal ditahan sementara. Isi saldo dan bayar sebelum batas pembayaran untuk
+              mengonfirmasi pesanan.
             } @else {
               Periksa jadwal dan detail penggunaan sebelum membayar.
             }
@@ -189,7 +185,7 @@
           <strong>Batas pembayaran</strong>
           @if (order.paymentExpiresAt) {
             Jadwal ditahan sampai
-            {{ order.paymentExpiresAt | date: 'dd MMM y, HH.mm' : '+0700' }} WIB.
+            {{ order.paymentExpiresAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB.
           } @else {
             Selesaikan pembayaran agar booking dapat dikonfirmasi.
           }
@@ -198,13 +194,13 @@
       </section>
 
       <div class="checkout-layout">
-        <main class="checkout-form">
+        <section class="checkout-form" aria-label="Detail dan pembayaran sewa">
           <section class="order-snapshot">
             <div class="listing-mark" [class.has-image]="listingImageUrl()">
               @if (listingImageUrl(); as imageUrl) {
                 <img
                   [src]="imageUrl"
-                  [alt]="order.asset?.name || 'Listing sewa'"
+                  [alt]="order.asset?.name || 'Produk sewa'"
                   (error)="markListingImageBroken(imageUrl)"
                 />
               } @else {
@@ -222,8 +218,8 @@
               <p class="snapshot-schedule">
                 <svg iconCalendar size="16"></svg>
                 <span>
-                  {{ order.bookingStartAt | date: 'dd MMM y, HH.mm' : '+0700' }} -
-                  {{ order.bookingEndAt | date: 'dd MMM y, HH.mm' : '+0700' }} WIB
+                  {{ order.bookingStartAt | date: 'd MMM y, HH.mm' : '+0700' }} -
+                  {{ order.bookingEndAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
                   @if (order.billableUnits && order.durationUnit) {
                     <b
                       >· {{ (order.quantity ?? 1) > 1 ? order.quantity + ' unit, ' : ''
@@ -243,9 +239,15 @@
                 <dd>{{ order.buyer?.name || 'Buyer marketplace' }}</dd>
               </div>
               <div>
-                <dt>Lokasi layanan</dt>
+                <dt>Lokasi aset Seller</dt>
                 <dd>{{ order.asset?.baseLocation || 'Belum dicantumkan' }}</dd>
               </div>
+              @if (order.specificationSnapshot?.usageAddress; as usageAddress) {
+                <div>
+                  <dt>Lokasi penggunaan</dt>
+                  <dd>{{ transactionAddress({ address: usageAddress }) }}</dd>
+                </div>
+              }
               <div>
                 <dt>Keperluan</dt>
                 <dd>{{ order.notes || 'Tidak ada catatan tambahan' }}</dd>
@@ -270,14 +272,14 @@
                   >
                 }
               </div>
-              <button type="button" (click)="openTopUpModal()">Top up saldo</button>
+              <button type="button" (click)="openTopUpModal()">Isi saldo</button>
             </div>
             <p class="payment-note">
               Saldo dipotong setelah Anda mengonfirmasi pembayaran. Ini simulasi; tidak ada uang
               atau transaksi bank nyata yang diproses.
             </p>
           </section>
-        </main>
+        </section>
 
         <aside class="summary-column">
           <section class="payment-summary">
@@ -286,8 +288,8 @@
               <div>
                 <dt>Jadwal</dt>
                 <dd>
-                  {{ order.bookingStartAt | date: 'dd MMM, HH.mm' : '+0700' }} -
-                  {{ order.bookingEndAt | date: 'dd MMM y, HH.mm' : '+0700' }}
+                  {{ order.bookingStartAt | date: 'd MMM, HH.mm' : '+0700' }} -
+                  {{ order.bookingEndAt | date: 'd MMM y, HH.mm' : '+0700' }}
                 </dd>
               </div>
               <div>
@@ -308,7 +310,7 @@
                   <dd>{{ order.depositAmount | money: order.currency }}</dd>
                 </div>
               }
-              @if (shortfall() === 0) {
+              @if (!isMarkAsPaidMode() && shortfall() === 0) {
                 <div>
                   <dt>Sisa saldo setelah bayar</dt>
                   <dd>{{ remainingBalance() | money: order.currency }}</dd>
@@ -320,16 +322,30 @@
               <strong>{{ amountDue() | money: order.currency }}</strong>
             </div>
 
-            @if (shortfall() > 0) {
+            @if (isMarkAsPaidMode()) {
+              <div class="insufficient-balance" role="status">
+                <svg iconAlert size="18"></svg>
+                <p>
+                  <strong>Menunggu konfirmasi Admin</strong>
+                  Pembayaran dikonfirmasi melalui simulasi Admin (mode MARK_AS_PAID), bukan melalui
+                  wallet.
+                </p>
+              </div>
+            } @else if (shortfall() > 0) {
               <div class="insufficient-balance" role="status">
                 <svg iconAlert size="18"></svg>
                 <p>
                   <strong>Saldo belum mencukupi</strong>
-                  Top up minimum {{ suggestedTopUp() | money }}.
+                  Isi saldo minimum {{ suggestedTopUp() | money }}.
                 </p>
               </div>
-              <button type="button" class="pay-button" (click)="openTopUpModal()">
-                Top up untuk melanjutkan
+              <button
+                type="button"
+                class="pay-button"
+                [disabled]="paymentExpired() || action() !== null"
+                (click)="openTopUpModal()"
+              >
+                Isi saldo untuk melanjutkan
               </button>
             } @else {
               <button
@@ -354,7 +370,10 @@
 
       @if (topUpModalOpen()) {
         <div class="modal-overlay" role="presentation">
-          <section
+          <dialog
+            appModal
+            (modalDismiss)="closeTopUpModal()"
+            [modalBusy]="action() === 'TOP_UP'"
             class="wallet-modal"
             role="dialog"
             aria-modal="true"
@@ -363,11 +382,11 @@
             @if (topUpCompleted()) {
               <div class="modal-success">
                 <span class="modal-success-icon"><svg iconCheckboxCircle size="28"></svg></span>
-                <h2 id="top-up-title">Top up berhasil</h2>
+                <h2 id="top-up-title">Saldo berhasil ditambahkan</h2>
                 <span>Saldo telah ditambahkan dan pesanan sekarang siap dibayar.</span>
                 <dl>
                   <div>
-                    <dt>Top up</dt>
+                    <dt>Isi saldo</dt>
                     <dd>+{{ lastTopUpAmount() | money }}</dd>
                   </div>
                   <div>
@@ -382,7 +401,7 @@
             } @else {
               <header class="modal-header">
                 <div>
-                  <h2 id="top-up-title">Top up saldo</h2>
+                  <h2 id="top-up-title">Isi saldo</h2>
                   <span>Tambahkan saldo untuk melanjutkan pembayaran pesanan.</span>
                 </div>
                 <button type="button" aria-label="Tutup" (click)="closeTopUpModal()">
@@ -390,89 +409,32 @@
                 </button>
               </header>
 
-              <form class="top-up-form" [formGroup]="topUpForm" (ngSubmit)="topUp()">
-                <div class="amount-heading">
-                  <h3>Pilih nominal</h3>
-                  <span>Minimum {{ suggestedTopUp() | money }}</span>
-                </div>
-                <div class="quick-amounts">
-                  <button
-                    type="button"
-                    [class.active]="selectedTopUpAmount() === suggestedTopUp()"
-                    (click)="setTopUpAmount(suggestedTopUp())"
-                  >
-                    {{ suggestedTopUp() | money }} <small>Minimum</small>
-                  </button>
-                  <button
-                    type="button"
-                    [class.active]="selectedTopUpAmount() === 500000"
-                    (click)="setTopUpAmount(500000)"
-                  >
-                    Rp500.000
-                  </button>
-                  <button
-                    type="button"
-                    [class.active]="selectedTopUpAmount() === 1000000"
-                    (click)="setTopUpAmount(1000000)"
-                  >
-                    Rp1.000.000
-                  </button>
-                </div>
-                <label class="modal-amount">
-                  <span>Nominal top up</span>
-                  <span class="amount-input"
-                    ><b>Rp</b
-                    ><input
-                      id="top-up-amount"
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      inputmode="numeric"
-                      formControlName="amount"
-                  /></span>
-                </label>
-
-                <dl class="balance-preview">
-                  <div>
-                    <dt>Saldo saat ini</dt>
-                    <dd>{{ wallet()?.balance || 0 | money: wallet()?.currency }}</dd>
-                  </div>
-                  <div>
-                    <dt>Top up</dt>
-                    <dd class="positive">+{{ selectedTopUpAmount() | money }}</dd>
-                  </div>
-                  <div>
-                    <dt>Total pesanan</dt>
-                    <dd>-{{ amountDue() | money }}</dd>
-                  </div>
-                  <div class="preview-total">
-                    <dt>Sisa setelah pembayaran</dt>
-                    <dd>{{ balanceAfterTopUpAndPayment() | money }}</dd>
-                  </div>
-                </dl>
-
-                @if (error()) {
-                  <div class="modal-error" role="alert">{{ error() }}</div>
-                }
-                <div class="modal-actions">
-                  <button type="button" (click)="closeTopUpModal()">Batal</button>
-                  <button type="submit" [disabled]="topUpForm.invalid || action() !== null">
-                    {{
-                      action() === 'TOP_UP'
-                        ? 'Memproses top up...'
-                        : 'Konfirmasi top up ' + (selectedTopUpAmount() | money)
-                    }}
-                  </button>
-                </div>
-              </form>
+              @if (error()) {
+                <div class="modal-error" role="alert">{{ error() }}</div>
+              }
+              <app-top-up-form
+                [balance]="wallet()?.balance || 0"
+                [currency]="rental()?.currency || 'IDR'"
+                [amountDue]="amountDue()"
+                [busy]="action() === 'TOP_UP'"
+                [disabled]="action() !== null || paymentExpired()"
+                submitLabel="Konfirmasi isi saldo"
+                [labelWithAmount]="true"
+                cancelLabel="Batal"
+                (cancelled)="closeTopUpModal()"
+                (submitted)="topUp($event.amount)"
+              />
             }
-          </section>
+          </dialog>
         </div>
       }
 
       @if (paymentModalOpen()) {
         <div class="modal-overlay" role="presentation">
-          <section
+          <dialog
+            appModal
+            (modalDismiss)="closePaymentConfirmation()"
+            [modalBusy]="action() === 'PAY'"
             class="payment-modal"
             role="dialog"
             aria-modal="true"
@@ -518,14 +480,14 @@
                 <button type="button" (click)="pay()">Konfirmasi dan bayar</button>
               </div>
             }
-          </section>
+          </dialog>
         </div>
       }
     }
   } @else {
     <section class="checkout-unavailable">
       <span class="unavailable-icon"><svg iconBill size="28"></svg></span>
-      <h1>Checkout tidak ditemukan</h1>
+      <h1>Pembayaran tidak ditemukan</h1>
       <p>{{ error() || 'Pesanan mungkin sudah tidak tersedia atau bukan milik akun ini.' }}</p>
       <a routerLink="/orders" class="primary-link">Lihat pesanan</a>
     </section>

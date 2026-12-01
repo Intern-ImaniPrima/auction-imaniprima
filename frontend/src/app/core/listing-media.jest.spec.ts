@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import { environment } from '../../environments/environment';
-import { listingImageUrl, listingMediaThumbnailUrl, listingThumbnailUrl } from './listing-media';
+import {
+  listingImageUrl,
+  listingMediaThumbnailUrl,
+  listingPhotoCredit,
+  listingThumbnailUrl,
+} from './listing-media';
 
 describe('listingImageUrl', () => {
   const defaultApiBaseUrl = environment.apiBaseUrl;
@@ -11,7 +16,7 @@ describe('listingImageUrl', () => {
     environment.apiBaseUrl = defaultApiBaseUrl;
   });
 
-  it('resolves uploaded listing media against the browser origin with a relative API', () => {
+  it('resolves uploaded produk media against the browser origin with a relative API', () => {
     environment.apiBaseUrl = '/api/v1';
     const asset = {
       media: [
@@ -44,7 +49,7 @@ describe('listingImageUrl', () => {
     );
   });
 
-  it('prefers the first uploaded listing image and resolves it against the backend origin', () => {
+  it('prefers the first uploaded produk image and resolves it against the backend origin', () => {
     expect(
       listingImageUrl({
         metadata: { imageUrl: '/images/legacy.jpg' },
@@ -126,5 +131,51 @@ describe('listingImageUrl', () => {
     expect(listingImageUrl({ metadata: { imageUrl: 42 } })).toBeNull();
     expect(listingImageUrl({ metadata: null })).toBeNull();
     expect(listingImageUrl(undefined)).toBeNull();
+  });
+});
+
+describe('listingPhotoCredit', () => {
+  it('returns author, licence and https links from produk metadata', () => {
+    expect(
+      listingPhotoCredit({
+        media: [],
+        metadata: {
+          photoCredit: {
+            author: 'Jane Doe',
+            licence: 'CC BY-SA 4.0',
+            source: 'https://commons.wikimedia.org/wiki/File:Excavator.jpg',
+            licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
+          },
+        },
+      }),
+    ).toEqual({
+      author: 'Jane Doe',
+      licence: 'CC BY-SA 4.0',
+      sourceUrl: 'https://commons.wikimedia.org/wiki/File:Excavator.jpg',
+      licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0',
+    });
+  });
+
+  it('drops unsafe links and replaces a notice-length author with an empty name', () => {
+    expect(
+      listingPhotoCredit({
+        media: [],
+        metadata: {
+          photoCredit: {
+            author: 'x'.repeat(120),
+            licence: 'CC BY 2.0',
+            source: 'javascript:alert(1)',
+            licenceUrl: 'http://creativecommons.org/licenses/by/2.0',
+          },
+        },
+      }),
+    ).toEqual({ author: '', licence: 'CC BY 2.0', sourceUrl: null, licenceUrl: null });
+  });
+
+  it('returns null without a licence', () => {
+    expect(
+      listingPhotoCredit({ media: [], metadata: { photoCredit: { author: 'A' } } }),
+    ).toBeNull();
+    expect(listingPhotoCredit({ media: [], metadata: null })).toBeNull();
   });
 });

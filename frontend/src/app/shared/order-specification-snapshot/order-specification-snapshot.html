@@ -5,11 +5,21 @@
       <div>
         <h2 id="snapshot-heading">Spesifikasi saat transaksi</h2>
         <small>
-          Disimpan pada {{ currentSnapshot.capturedAt | date: 'dd MMM y, HH:mm' : '+0700' }} WIB
+          Disimpan pada {{ currentSnapshot.capturedAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
         </small>
       </div>
     </header>
 
+    @if (currentSnapshot.usageAddress; as usageAddress) {
+      <div class="snapshot-block">
+        <dl class="context-grid">
+          <div>
+            <dt>Lokasi penggunaan dari Buyer</dt>
+            <dd>{{ transactionAddress({ address: usageAddress }) }}</dd>
+          </div>
+        </dl>
+      </div>
+    }
     @if (currentSnapshot.request; as request) {
       <div class="snapshot-block">
         <div class="block-heading">
@@ -130,7 +140,7 @@
                   ? 'Aset yang digunakan'
                   : currentSnapshot.request
                     ? 'Penawaran seller terpilih'
-                    : 'Listing dipesan'
+                    : 'Produk dipesan'
               }}
             </p>
             <h3>{{ listing.name }}</h3>
@@ -169,7 +179,7 @@
           }
           @if ((listing.totalQuantity ?? 1) > 1) {
             <div>
-              <dt>Stok listing</dt>
+              <dt>Stok produk</dt>
               <dd>{{ listing.totalQuantity }} unit</dd>
             </div>
           }
@@ -191,7 +201,7 @@
         </dl>
 
         @if (additionalListingAttributes().length) {
-          <dl class="attribute-list" aria-label="Atribut listing yang disepakati">
+          <dl class="attribute-list" aria-label="Atribut produk yang disepakati">
             @for (attribute of additionalListingAttributes(); track attribute.categoryAttributeId) {
               <div>
                 <dt>{{ attribute.label }}</dt>

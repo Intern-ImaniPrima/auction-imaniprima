@@ -1,5 +1,8 @@
 <div class="action-dialog-backdrop" (click)="dismiss()">
-  <section
+  <dialog
+    appModal
+    (modalDismiss)="dismiss()"
+    [modalBusy]="busy()"
     class="action-dialog"
     role="alertdialog"
     aria-modal="true"
@@ -9,7 +12,9 @@
   >
     <header>
       <span class="dialog-icon" [class.complete]="action() === 'COMPLETE'">
-        @if (action() === 'CANCEL') {
+        @if (blocked()) {
+          <svg iconTime size="24"></svg>
+        } @else if (action() === 'CANCEL') {
           <svg iconAlert size="24"></svg>
         } @else {
           <svg iconCheckboxCircle size="24"></svg>
@@ -28,16 +33,30 @@
 
     <div class="dialog-body">
       <p class="dialog-kicker">
-        {{ action() === 'CANCEL' ? 'Konfirmasi pembatalan' : 'Konfirmasi penyelesaian' }}
+        {{
+          blocked()
+            ? 'Jadwal layanan'
+            : action() === 'CANCEL'
+              ? 'Konfirmasi pembatalan'
+              : 'Konfirmasi penyelesaian'
+        }}
       </p>
       <h2 id="order-action-dialog-title">
-        {{ action() === 'CANCEL' ? 'Batalkan pesanan ini?' : 'Tandai pesanan selesai?' }}
+        {{
+          blocked()
+            ? 'Pesanan belum dapat diselesaikan'
+            : action() === 'CANCEL'
+              ? 'Batalkan pesanan ini?'
+              : 'Tandai pesanan selesai?'
+        }}
       </h2>
       <p id="order-action-dialog-description" class="dialog-description">
-        @if (action() === 'CANCEL') {
+        @if (blocked()) {
+          {{ completionBlock()?.message }}
+        } @else if (action() === 'CANCEL') {
           Jadwal akan dilepas dan transaksi tidak dapat dilanjutkan.
         } @else {
-          Status transaksi akan ditutup dan catatan pemenuhan dicatat pada audit trail.
+          Status transaksi akan ditutup dan catatan pelaksanaan dicatat pada riwayat aktivitas.
         }
       </p>
 
@@ -46,56 +65,71 @@
         <strong>{{ subject() }}</strong>
       </div>
 
-      <div class="note-field">
-        <label for="order-action-note">
-          {{ action() === 'CANCEL' ? 'Alasan pembatalan' : 'Catatan pemenuhan' }}
-          <span>{{ noteRequired() ? 'Wajib' : 'Opsional' }}</span>
-        </label>
-        <textarea
-          id="order-action-note"
-          rows="4"
-          [attr.maxlength]="noteMaxLength()"
-          [value]="note()"
-          [attr.aria-invalid]="noteTouched() && noteError() ? true : null"
-          [attr.aria-describedby]="noteTouched() && noteError() ? 'order-action-note-error' : null"
-          [placeholder]="
-            action() === 'CANCEL'
-              ? 'Jelaskan alasan transaksi perlu dibatalkan'
-              : 'Ringkas layanan yang telah dipenuhi'
-          "
-          (input)="updateNote($event)"
-          (blur)="noteTouched.set(true)"
-        ></textarea>
-        <div class="field-meta">
-          @if (noteTouched() && noteError(); as validationMessage) {
-            <span id="order-action-note-error" class="field-error">{{ validationMessage }}</span>
-          } @else {
-            <span>Minimal 10 karakter {{ noteRequired() ? '' : 'bila diisi' }}</span>
-          }
-          <span>{{ note().length }}/{{ noteMaxLength() }}</span>
+      @if (blocked()) {
+        @if (completionBlock()?.allowedAt; as allowedAt) {
+          <div class="completion-schedule">
+            <span>Dapat diselesaikan Admin mulai</span>
+            <strong>{{ allowedAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB</strong>
+          </div>
+        }
+      } @else {
+        <div class="note-field">
+          <label for="order-action-note">
+            {{ action() === 'CANCEL' ? 'Alasan pembatalan' : 'Catatan pelaksanaan' }}
+            <span>{{ noteRequired() ? 'Wajib' : 'Opsional' }}</span>
+          </label>
+          <textarea
+            id="order-action-note"
+            rows="4"
+            [attr.maxlength]="noteMaxLength()"
+            [value]="note()"
+            [attr.aria-invalid]="noteTouched() && noteError() ? true : null"
+            [attr.aria-describedby]="
+              noteTouched() && noteError() ? 'order-action-note-error' : null
+            "
+            [placeholder]="
+              action() === 'CANCEL'
+                ? 'Jelaskan alasan transaksi perlu dibatalkan'
+                : 'Ringkas layanan yang telah dipenuhi'
+            "
+            (input)="updateNote($event)"
+            (blur)="noteTouched.set(true)"
+          ></textarea>
+          <div class="field-meta">
+            @if (noteTouched() && noteError(); as validationMessage) {
+              <span id="order-action-note-error" class="field-error">{{ validationMessage }}</span>
+            } @else {
+              <span>Minimal 10 karakter {{ noteRequired() ? '' : 'bila diisi' }}</span>
+            }
+            <span>{{ note().length }}/{{ noteMaxLength() }}</span>
+          </div>
         </div>
-      </div>
+      }
     </div>
 
     <footer>
-      <button type="button" class="secondary-action" [disabled]="busy()" (click)="dismiss()">
-        Kembali
-      </button>
-      <button
-        type="button"
-        class="primary-action"
-        [class.danger]="action() === 'CANCEL'"
-        [disabled]="busy()"
-        (click)="confirm()"
-      >
-        @if (action() === 'CANCEL') {
-          <svg iconProhibited size="18"></svg>
-          {{ busy() ? 'Membatalkan...' : 'Ya, batalkan' }}
-        } @else {
-          <svg iconCheckboxCircle size="18"></svg>
-          {{ busy() ? 'Menyimpan...' : 'Ya, selesai' }}
-        }
-      </button>
+      @if (blocked()) {
+        <button type="button" class="primary-action" (click)="dismiss()">Mengerti</button>
+      } @else {
+        <button type="button" class="secondary-action" [disabled]="busy()" (click)="dismiss()">
+          Kembali
+        </button>
+        <button
+          type="button"
+          class="primary-action"
+          [class.danger]="action() === 'CANCEL'"
+          [disabled]="busy()"
+          (click)="confirm()"
+        >
+          @if (action() === 'CANCEL') {
+            <svg iconProhibited size="18"></svg>
+            {{ busy() ? 'Membatalkan...' : 'Ya, batalkan' }}
+          } @else {
+            <svg iconCheckboxCircle size="18"></svg>
+            {{ busy() ? 'Menyimpan...' : 'Ya, selesai' }}
+          }
+        </button>
+      }
     </footer>
-  </section>
+  </dialog>
 </div>

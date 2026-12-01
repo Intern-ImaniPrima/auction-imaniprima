@@ -7,6 +7,26 @@ const authEmailService = require('../auth/auth-email.service');
 
 const SERVICE_NAME = 'auction-imaniprima-api';
 
+let dbCache = null;
+let dbInFlight = null;
+let readinessCache = null;
+let readinessInFlight = null;
+
+function resolveCacheTtlMs(options = {}) {
+  if (options.cacheTtlMs !== undefined) {
+    return Math.max(0, Number(options.cacheTtlMs) || 0);
+  }
+  const configured = Number(env.healthCacheTtlMs);
+  return Number.isFinite(configured) && configured >= 0 ? configured : 5000;
+}
+
+function resetHealthCache() {
+  dbCache = null;
+  dbInFlight = null;
+  readinessCache = null;
+  readinessInFlight = null;
+}
+
 function elapsedMilliseconds(startedAt) {
   return Number((Number(process.hrtime.bigint() - startedAt) / 1_000_000).toFixed(3));
 }
@@ -34,7 +54,7 @@ function getLiveness() {
   };
 }
 
-async function checkDatabase({ timeoutMs = env.healthDatabaseTimeoutMs } = {}) {
+async function runDatabaseCheck({ timeoutMs = env.healthDatabaseTimeoutMs } = {}) {
   const startedAt = process.hrtime.bigint();
 
   try {
@@ -51,6 +71,36 @@ async function checkDatabase({ timeoutMs = env.healthDatabaseTimeoutMs } = {}) {
       reason: error.code === 'HEALTH_CHECK_TIMEOUT' ? 'timeout' : 'unavailable'
     };
   }
+}
+
+async function checkDatabase(options = {}) {
+  const ttlMs = resolveCacheTtlMs(options);
+  const useCache = ttlMs > 0 && options.timeoutMs === undefined;
+  const now = Date.now();
+
+  if (useCache && dbCache && dbCache.expiresAt > now) {
+    return dbCache.value;
+  }
+
+  if (useCache && dbInFlight) {
+    return dbInFlight;
+  }
+
+  const pending = runDatabaseCheck(options).then((result) => {
+    if (useCache) {
+      dbCache = { value: result, expiresAt: Date.now() + ttlMs };
+    }
+    return result;
+  });
+
+  if (!useCache) {
+    return pending;
+  }
+
+  dbInFlight = pending.finally(() => {
+    dbInFlight = null;
+  });
+  return dbInFlight;
 }
 
 async function checkStorage({ timeoutMs = env.healthStorageTimeoutMs, storage = objectStorage } = {}) {
@@ -74,9 +124,9 @@ async function checkStorage({ timeoutMs = env.healthStorageTimeoutMs, storage = 
   }
 }
 
-async function getReadiness(options = {}) {
+async function runReadinessCheck(options = {}) {
   const [database, storage, fileScanner] = await Promise.all([
-    checkDatabase(options),
+    runDatabaseCheck(options),
     checkStorage(options),
     uploadScanner.checkHealth()
   ]);
@@ -106,9 +156,40 @@ async function getReadiness(options = {}) {
   };
 }
 
+async function getReadiness(options = {}) {
+  const ttlMs = resolveCacheTtlMs(options);
+  const useCache = ttlMs > 0 && !options.storage && options.timeoutMs === undefined;
+  const now = Date.now();
+
+  if (useCache && readinessCache && readinessCache.expiresAt > now) {
+    return readinessCache.value;
+  }
+
+  if (useCache && readinessInFlight) {
+    return readinessInFlight;
+  }
+
+  const pending = runReadinessCheck(options).then((result) => {
+    if (useCache) {
+      readinessCache = { value: result, expiresAt: Date.now() + ttlMs };
+    }
+    return result;
+  });
+
+  if (!useCache) {
+    return pending;
+  }
+
+  readinessInFlight = pending.finally(() => {
+    readinessInFlight = null;
+  });
+  return readinessInFlight;
+}
+
 module.exports = {
   checkDatabase,
   checkStorage,
   getLiveness,
-  getReadiness
+  getReadiness,
+  resetHealthCache
 };

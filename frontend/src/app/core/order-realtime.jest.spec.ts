@@ -35,7 +35,7 @@ describe('realtimeOrderUpdate', () => {
       notificationId: 'notification-1',
       targetType: 'RENTAL_ORDER',
       targetId: 'rental-1',
-      message: 'Pembayaran dikonfirmasi. Status pesanan diperbarui secara realtime.',
+      message: 'Pembayaran dikonfirmasi. Status pesanan diperbarui secara otomatis.',
     });
   });
 
@@ -95,7 +95,7 @@ describe('realtimeOrderUpdate', () => {
       notificationId: 'notification-1',
       targetType: 'AUCTION_ORDER',
       targetId: 'order-1',
-      message: 'Bukti pemenuhan baru tersedia. Detail pesanan diperbarui secara realtime.',
+      message: 'Bukti pelaksanaan baru tersedia. Detail pesanan diperbarui secara otomatis.',
     });
   });
 

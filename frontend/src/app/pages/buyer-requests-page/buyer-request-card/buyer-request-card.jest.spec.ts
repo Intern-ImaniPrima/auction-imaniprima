@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from '@jest/globals';
-import { DatePipe } from '@angular/common';
+import { BookingRangePipe } from '../../../shared/booking-range.pipe';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
@@ -95,8 +95,10 @@ describe('BuyerRequestCard', () => {
     expect(card.querySelector('.offer-summary.is-empty strong')?.textContent).toContain(
       'Belum ada penawaran',
     );
-    expect(card.querySelector('.budget-fact dt')?.textContent).toContain('Anggaran maksimum');
-    expect(card.querySelector('.budget-fact dd')?.textContent).toContain('9');
+    expect(card.querySelector('.requirement-budget dt')?.textContent).toContain(
+      'Anggaran maksimum',
+    );
+    expect(card.querySelector('.requirement-budget dd')?.textContent).toContain('9');
     expect(card.querySelector('.request-detail-link')?.getAttribute('href')).toBe(
       '/buyer/requests/request-1',
     );
@@ -108,8 +110,9 @@ describe('BuyerRequestCard', () => {
     fixture.componentRef.setInput('request', { ...REQUEST, endAt });
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelector('.schedule-time')?.textContent).toContain(
-      new DatePipe('en-US').transform(endAt, 'dd MMM yyyy'),
+    // Same range format as everywhere else: "29 Jul 2026, 08.00 - 30 Jul 2026, 16.00 WIB".
+    expect(fixture.nativeElement.querySelector('.schedule-fact dd')?.textContent).toContain(
+      new BookingRangePipe().transform(REQUEST.startAt, endAt),
     );
   });
 });

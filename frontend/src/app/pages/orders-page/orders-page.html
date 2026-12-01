@@ -1,5 +1,5 @@
 <div class="orders-page" [class.seller-view]="session.hasRole('VENDOR')">
-  <header class="orders-header">
+  <header class="orders-header page-heading-surface">
     <h1>{{ pageTitle() }}</h1>
   </header>
 
@@ -10,7 +10,7 @@
     <div class="notice error" role="alert">{{ error() }}</div>
   }
 
-  <section class="order-controls" aria-label="Penyaring pesanan">
+  <section class="order-controls" aria-label="Filter pesanan">
     <div class="status-tabs" role="tablist" aria-label="Status pesanan">
       @for (filter of filterOptions; track filter.value) {
         <button
@@ -56,16 +56,18 @@
   </section>
 
   <div class="results-summary" aria-live="polite">
-    <p>
-      <strong>{{ resultTotal() }}</strong> pesanan
-    </p>
+    @if (!loading() && !loadFailed()) {
+      <p>
+        <strong>{{ resultTotal() }}</strong> pesanan
+      </p>
+    }
     @if (session.hasRole('VENDOR') && !hasActiveFilters()) {
       <span>Pesanan yang perlu tindakan ditampilkan lebih dulu.</span>
     }
     @if (hasActiveFilters()) {
       <button type="button" (click)="clearFilters()">
         <svg iconClose size="16"></svg>
-        Hapus penyaring
+        Hapus filter
       </button>
     }
   </div>
@@ -100,6 +102,7 @@
       @for (item of filteredItems(); track item.key; let index = $index) {
         <article
           class="order-card"
+          [class.clickable-card]="!!detailRoute(item)"
           [attr.data-status]="item.status"
           [attr.aria-labelledby]="'order-title-' + index"
         >
@@ -118,11 +121,14 @@
             </span>
           </header>
           <div class="order-card-body">
-            @if (itemImageUrl(item); as imageUrl) {
-              <div class="order-visual">
+            <!-- Every card keeps the same media box so titles line up, photo or not. -->
+            <div class="order-visual" [class.placeholder]="!itemImageUrl(item)">
+              @if (itemImageUrl(item); as imageUrl) {
                 <img [src]="imageUrl" alt="" (error)="markItemImageBroken(item)" />
-              </div>
-            }
+              } @else {
+                <svg iconImage size="22" aria-hidden="true"></svg>
+              }
+            </div>
 
             <div class="order-primary-info">
               <h2 [id]="'order-title-' + index">{{ item.title }}</h2>
@@ -151,7 +157,7 @@
                   {{ item.deposit | money: item.currency }}</small
                 >
               }
-              <small>Dibuat {{ item.createdAt | date: 'dd MMM y, HH.mm' : '+0700' }} WIB</small>
+              <small>Dibuat {{ item.createdAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB</small>
             </div>
           </div>
 
@@ -165,7 +171,7 @@
               <p>{{ actionHint(item) }}</p>
               @if (item.status === 'PENDING_PAYMENT' && item.paymentExpiresAt) {
                 <strong class="payment-deadline">
-                  Bayar sebelum {{ item.paymentExpiresAt | date: 'dd MMM, HH.mm' : '+0700' }} WIB
+                  Bayar sebelum {{ item.paymentExpiresAt | date: 'd MMM, HH.mm' : '+0700' }} WIB
                 </strong>
               }
             </div>
@@ -194,7 +200,7 @@
             @if (detailRoute(item); as route) {
               <a
                 [routerLink]="route"
-                class="detail-link"
+                class="detail-link card-target"
                 [class.primary]="canPay(item) || needsSellerReadiness(item)"
               >
                 @if (canPay(item)) {
@@ -213,7 +219,7 @@
         </article>
       }
     </section>
-    @if (session.mode() === 'api' && remainingCount() > 0) {
+    @if (remainingCount() > 0) {
       <app-load-more [loading]="loadingMore()" [failed]="loadMoreFailed()" (more)="showMore()" />
     }
   } @else if (overview().total || hasActiveFilters()) {
@@ -223,7 +229,7 @@
       <p>Ubah kata pencarian, status, atau jenis pesanan.</p>
       <button type="button" (click)="clearFilters()">
         <svg iconClose size="16"></svg>
-        Hapus penyaring
+        Hapus filter
       </button>
     </section>
   } @else {
@@ -233,7 +239,7 @@
       <p>
         {{
           session.hasRole('VENDOR')
-            ? 'Pesanan akan muncul setelah buyer membuat booking atau memilih bid Anda.'
+            ? 'Pesanan akan muncul setelah Buyer memesan produk Anda atau memilih penawaran Anda.'
             : 'Pesanan akan muncul setelah Anda melakukan booking atau memilih seller.'
         }}
       </p>

@@ -9,6 +9,7 @@ const orders = require('../src/modules/orders/order.service');
 const changes = require('../src/modules/orders/order-change.service');
 const payments = require('../src/modules/payments/payment.service');
 const wallets = require('../src/modules/wallets/wallet.service');
+const { waitForBlockedTableQuery } = require('./support/postgres-lock');
 
 // Reverse orders carry the Seller's simulated deposit (frozen with the offer, returned in full on
 // completion) and may move to another schedule only when both parties agree.
@@ -255,6 +256,86 @@ describe('PostgreSQL Reverse deposit and both-parties schedule change', () => {
     await expect(
       prisma.order.update({ where: { id: order.id }, data: { amount: 1, unitPriceAmount: 1 } })
     ).rejects.toThrow(/immutable/);
+  });
+
+  it('does not complete/refund an old schedule while an accepted new schedule is committing', async () => {
+    const startAt = new Date(Date.now() + 48 * HOUR);
+    const later = new Date(+startAt + 24 * HOUR);
+    const { order } = await awardedOrder(startAt, new Date(+startAt + HOUR));
+    await paid(order);
+    const proposal = await changes.propose(order.id, auth(f.seller, 'VENDOR'), {
+      startAt: later,
+      endAt: new Date(+later + HOUR),
+      amount: 1000000
+    });
+    let signalReady, release;
+    const ready = new Promise((resolve) => {
+      signalReady = resolve;
+    });
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const transaction = prisma.$transaction.bind(prisma);
+    const spy = jest.spyOn(prisma, '$transaction').mockImplementationOnce((operation) =>
+      transaction(
+        async (tx) => {
+          const result = await operation(tx);
+          signalReady();
+          await gate;
+          return result;
+        },
+        { timeout: 10000 }
+      )
+    );
+    const accepting = changes.accept(order.id, proposal.id, auth(f.buyer));
+    let completing;
+    try {
+      await Promise.race([
+        ready,
+        accepting.then(() => {
+          throw new Error('Expected the acceptance transaction gate');
+        })
+      ]);
+      spy.mockRestore();
+      // Move only the process clock across the original service start; never rewrite paid rows.
+      jest.useFakeTimers({
+        advanceTimers: true,
+        doNotFake: [
+          'nextTick',
+          'queueMicrotask',
+          'setImmediate',
+          'clearImmediate',
+          'setTimeout',
+          'clearTimeout',
+          'setInterval',
+          'clearInterval',
+          'performance',
+          'hrtime'
+        ]
+      });
+      jest.setSystemTime(new Date(+startAt + 1000));
+      completing = orders.complete(order.id, auth(f.admin, 'ADMIN'), {
+        completionNote: 'Pelaksanaan diuji bersamaan dengan perubahan.'
+      });
+      const outcome = completing.then(
+        () => null,
+        (error) => error
+      );
+      await waitForBlockedTableQuery(prisma, 'orders');
+      release();
+      await accepting;
+      expect(await outcome).toMatchObject({ statusCode: 409 });
+      const current = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
+      expect(current.status).toBe('CONFIRMED');
+      expect(+current.bookingStartAt).toBe(+later);
+      expect(current.depositRefundedAt).toBeNull();
+      expect(await prisma.walletTransaction.count({ where: { userId: f.buyer, type: 'REFUND' } })).toBe(0);
+    } finally {
+      release();
+      spy.mockRestore();
+      await Promise.allSettled([accepting, completing].filter(Boolean));
+      jest.useRealTimers();
+    }
   });
 
   it('returns the difference for a cheaper schedule and keeps the order when rejected', async () => {

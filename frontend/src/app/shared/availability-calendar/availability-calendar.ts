@@ -131,18 +131,20 @@ export class AvailabilityCalendar {
         current: date.getUTCMonth() === month.getUTCMonth(),
         available: available && next.getTime() > now,
         selected: Boolean(inRange && available && next.getTime() > now),
+        // A past date is history: it shows as past, not as booked by someone.
         reserved:
-          this.exclusiveReservations().some(
+          next.getTime() > now &&
+          (this.exclusiveReservations().some(
             (slot) => new Date(slot.startAt) < next && new Date(slot.endAt) > dayStart,
           ) ||
-          this.slots().some((slot) =>
-            (slot.capacitySegments || []).some(
-              (segment) =>
-                segment.reservedQuantity > 0 &&
-                Date.parse(segment.startAt) < next.getTime() &&
-                Date.parse(segment.endAt) > dayStart.getTime(),
-            ),
-          ),
+            this.slots().some((slot) =>
+              (slot.capacitySegments || []).some(
+                (segment) =>
+                  segment.reservedQuantity > 0 &&
+                  Date.parse(segment.startAt) < next.getTime() &&
+                  Date.parse(segment.endAt) > dayStart.getTime(),
+              ),
+            )),
       };
     });
   });
@@ -388,6 +390,8 @@ export class AvailabilityCalendar {
       if (first > last) continue;
       const end = new Date(Math.min(last, Math.max(first, preferredTime.getTime())));
       if (!operatingRangeAllowed(slot, start, end)) continue;
+      const freeUnits = availableQuantity(slot, start, end);
+      if (freeUnits !== null && freeUnits < this.quantity()) continue;
       return { slotId: slot.id, startAt: this.startAt(), endAt: toDatetimeLocalValue(end) };
     }
     return null;

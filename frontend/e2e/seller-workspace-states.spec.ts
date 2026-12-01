@@ -67,7 +67,7 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   expect(overflow).toBeLessThanOrEqual(1);
 }
 
-test('seller listing workspace communicates loading, empty, and recovery states', async ({
+test('seller produk workspace communicates loading, empty, and recovery states', async ({
   page,
 }, testInfo) => {
   const firstResponse = deferred();
@@ -82,24 +82,24 @@ test('seller listing workspace communicates loading, empty, and recovery states'
     }
     await route.fulfill({
       status: 503,
-      json: { success: false, message: 'Layanan listing sedang tidak tersedia.' },
+      json: { success: false, message: 'Layanan produk sedang tidak tersedia.' },
     });
   });
 
   await loginAsSeller(page);
-  await expect(page.getByLabel('Memuat listing')).toBeVisible();
+  await expect(page.getByLabel('Memuat produk')).toBeVisible();
   await capture(page, testInfo.outputPath('seller-listings-loading.png'));
 
   firstResponse.release();
-  await expect(page.getByRole('heading', { name: 'Belum ada listing' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Belum ada produk' })).toBeVisible();
   await expect(
-    page.locator('.empty-state').getByRole('button', { name: 'Tambah listing' }),
+    page.locator('.empty-state').getByRole('button', { name: 'Tambah produk' }),
   ).toBeVisible();
   await capture(page, testInfo.outputPath('seller-listings-empty.png'));
 
   // The page has no refresh button; a reload repeats the request, which now fails.
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Listing belum dapat dimuat' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Produk belum dapat dimuat' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Coba lagi' })).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-listings-error.png'));

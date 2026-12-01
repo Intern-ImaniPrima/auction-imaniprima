@@ -4,14 +4,13 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 
 import { AdminApiService } from '../../core/admin-api.service';
-import { Asset, PageResult, User } from '../../core/models';
+import { Asset, User } from '../../core/models';
 import { SessionMode, SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { AdminListingsPage } from './admin-listings-page';
 
 const admin: User = {
   id: 'admin-listing-1',
-  name: 'Admin Listing',
+  name: 'Admin Produk',
   email: 'admin.listing@imaniprima.local',
   verificationStatus: 'VERIFIED',
   status: 'ACTIVE',
@@ -84,28 +83,16 @@ function listing(overrides: Partial<Asset> = {}): Asset {
   };
 }
 
-function pageResult(items: Asset[]): PageResult<Asset> {
-  return {
-    items,
-    meta: {
-      page: 1,
-      limit: 100,
-      total: items.length,
-      totalPages: items.length ? 1 : 0,
-    },
-  };
-}
-
 describe('AdminListingsPage', () => {
   let fixture: ComponentFixture<AdminListingsPage>;
   let component: AdminListingsPage;
+  let assets: Asset[];
   let adminApi: { [K in 'listAssets' | 'reviewAsset']: jest.Mock<AdminApiService[K]> };
   let sessionUser: ReturnType<typeof signal<User>>;
   let sessionMode: ReturnType<typeof signal<SessionMode>>;
-  let demoAssets: ReturnType<typeof signal<Asset[]>>;
 
   beforeEach(async () => {
-    const assets = [
+    assets = [
       listing(),
       listing({
         id: 'listing-2',
@@ -121,7 +108,7 @@ describe('AdminListingsPage', () => {
           status: 'ACTIVE',
         },
         reviewedAt: '2026-07-27T05:00:00.000Z',
-        reviewNote: 'Informasi listing lengkap.',
+        reviewNote: 'Informasi produk lengkap.',
         reviewerId: admin.id,
         reviewer: admin,
       }),
@@ -129,12 +116,29 @@ describe('AdminListingsPage', () => {
 
     sessionUser = signal({ ...admin });
     sessionMode = signal<SessionMode>('api');
-    demoAssets = signal<Asset[]>(assets);
     adminApi = {
       listAssets: jest.fn<AdminApiService['listAssets']>(),
       reviewAsset: jest.fn<AdminApiService['reviewAsset']>(),
     };
-    adminApi.listAssets.mockReturnValue(of(pageResult(assets)));
+    adminApi.listAssets.mockImplementation((options = {}) => {
+      const filtered = assets
+        .filter((item) => !options.status || item.status === options.status)
+        .filter(
+          (item) =>
+            !options.q || JSON.stringify(item).toLowerCase().includes(options.q.toLowerCase()),
+        );
+      const page = options.page ?? 1,
+        limit = options.limit ?? 20;
+      return of({
+        items: filtered.slice((page - 1) * limit, page * limit),
+        meta: {
+          page,
+          limit,
+          total: filtered.length,
+          totalPages: Math.ceil(filtered.length / limit),
+        },
+      });
+    });
 
     await TestBed.configureTestingModule({
       imports: [AdminListingsPage],
@@ -146,13 +150,6 @@ describe('AdminListingsPage', () => {
             mode: sessionMode,
           },
         },
-        {
-          provide: WorkspaceStoreService,
-          useValue: {
-            assets: demoAssets,
-            reviewAsset: jest.fn().mockName('reviewAsset'),
-          },
-        },
         { provide: AdminApiService, useValue: adminApi },
       ],
     }).compileComponents();
@@ -162,9 +159,10 @@ describe('AdminListingsPage', () => {
     fixture.detectChanges();
   });
 
-  it('loads listing counts and defaults to the approval queue', () => {
-    expect(adminApi.listAssets).toHaveBeenCalledTimes(1);
-    expect(adminApi.listAssets).toHaveBeenCalledWith({ limit: 100 });
+  it('loads produk counts and defaults to the approval queue', () => {
+    expect(adminApi.listAssets).toHaveBeenCalledWith(
+      expect.objectContaining({ page: 1, limit: 20 }),
+    );
     expect(component.counts()).toEqual({
       ALL: 2,
       PENDING_APPROVAL: 1,
@@ -198,9 +196,11 @@ describe('AdminListingsPage', () => {
     expect(fixture.nativeElement.querySelector('.admin-listings-page').classList).toContain(
       'load-failed',
     );
-    expect(fixture.nativeElement.textContent).toContain('Antrean listing belum dapat dimuat');
+    expect(fixture.nativeElement.textContent).toContain('Antrean produk belum dapat dimuat');
 
-    adminApi.listAssets.mockReturnValue(of(pageResult([])));
+    adminApi.listAssets.mockReturnValue(
+      of({ items: [], meta: { page: 1, limit: 20, total: 0, totalPages: 0 } }),
+    );
     (
       fixture.nativeElement.querySelector('.admin-load-failure button') as HTMLButtonElement
     ).click();
@@ -208,10 +208,10 @@ describe('AdminListingsPage', () => {
 
     expect(component.loadFailed()).toBe(false);
     expect(component.assets()).toEqual([]);
-    expect(fixture.nativeElement.textContent).toContain('Tidak ada listing');
+    expect(fixture.nativeElement.textContent).toContain('Tidak ada produk');
   });
 
-  it('presents category attributes and a validated listing image', () => {
+  it('presents category attributes and a validated produk image', () => {
     const asset = component.selectedAsset()!;
 
     expect(component.displayImage(asset)).toBe('/images/marketplace/courier-service.jpg');
@@ -358,7 +358,7 @@ describe('AdminListingsPage', () => {
     expect(component.pendingDecision()).toBe('REJECT');
   });
 
-  it('approves a listing and replaces it with the API response', () => {
+  it('approves a produk and replaces it with the API response', () => {
     const approvedListing = listing({
       status: 'ACTIVE',
       reviewNote: 'Informasi layanan lengkap.',
@@ -367,6 +367,7 @@ describe('AdminListingsPage', () => {
       reviewer: admin,
     });
     adminApi.reviewAsset.mockReturnValue(of(approvedListing));
+    assets[0] = approvedListing;
     component.updateReviewNote({
       target: { value: 'Informasi layanan lengkap.' },
     } as unknown as Event);
@@ -389,10 +390,13 @@ describe('AdminListingsPage', () => {
   });
 
   it('searches review history by seller and category', () => {
+    jest.useFakeTimers();
     component.setFilter('ALL');
     component.setSearch({
       target: { value: 'sewa gudang' },
     } as unknown as Event);
+    jest.advanceTimersByTime(250);
+    jest.useRealTimers();
 
     expect(component.filteredAssets().map((asset) => asset.id)).toEqual(['listing-2']);
   });

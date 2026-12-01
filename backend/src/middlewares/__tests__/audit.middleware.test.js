@@ -60,7 +60,11 @@ describe('Audit middleware', () => {
     ['/api/v1/auth/mfa/disable', { password: 'synthetic-password', code: 'synthetic-backup-code' }],
     ['/api/v1/auth/mfa/recovery-codes', { password: 'synthetic-password', code: 'synthetic-otp' }],
     ['/api/v1/auth/email-verification/confirm', { token: 'synthetic-email-token' }],
-    ['/api/v1/auth/password/reset', { token: 'synthetic-reset-token', password: 'synthetic-password' }]
+    ['/api/v1/auth/password/reset', { token: 'synthetic-reset-token', password: 'synthetic-password' }],
+    [
+      '/api/v1/auth/password/change',
+      { currentPassword: 'synthetic-current-password', newPassword: 'synthetic-new-password' }
+    ]
   ])('does not copy authentication material into audit metadata for %s', (url, payload) => {
     const req = createRequest();
     req.originalUrl = url;

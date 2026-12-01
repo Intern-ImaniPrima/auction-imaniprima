@@ -48,6 +48,23 @@ async function getMine(auth) {
   return serializeWallet(wallet);
 }
 
+async function refundReserve(tx, userId, walletId) {
+  const where = {
+    buyerId: userId,
+    status: 'CONFIRMED',
+    payment: { is: { walletId, simulationMode: 'WALLET', status: 'SUCCEEDED' } }
+  };
+  const [rentals, orders] = await Promise.all([
+    tx.rentalOrder.aggregate({ where, _sum: { priceAmount: true, depositAmount: true } }),
+    tx.order.aggregate({ where, _sum: { amount: true, depositAmount: true } })
+  ]);
+  // A schedule reduction may return rent; completion always returns the frozen deposit.
+  return new Prisma.Decimal(rentals._sum.priceAmount ?? 0)
+    .add(rentals._sum.depositAmount ?? 0)
+    .add(orders._sum.amount ?? 0)
+    .add(orders._sum.depositAmount ?? 0);
+}
+
 async function topUp(auth, payload, idempotencyKey) {
   if (!isMoney(payload.amount))
     throw new HttpError(400, 'Nominal top up tidak valid. Gunakan maksimal 2 angka desimal.');
@@ -61,13 +78,21 @@ async function topUp(auth, payload, idempotencyKey) {
       const currency = await resolveMarketplaceCurrency(payload.currency, config);
       const existingWallet = await ensureWalletForUser(auth.userId, currency, tx);
       assertWalletCurrency(existingWallet, currency);
+      await tx.$queryRaw`SELECT id FROM wallets WHERE id = CAST(${existingWallet.id} AS uuid) FOR UPDATE`;
+      const reserved = await refundReserve(tx, auth.userId, existingWallet.id);
+      const maximumBeforeTopUp = new Prisma.Decimal(MAX_MONEY).sub(reserved).sub(payload.amount);
+      if (maximumBeforeTopUp.lt(0))
+        throw new HttpError(
+          409,
+          'Nominal top up terlalu besar. Ruang saldo untuk pengembalian pesanan tetap disisakan.'
+        );
 
       let updatedWallet;
       try {
         updatedWallet = await tx.wallet.update({
           where: {
             id: existingWallet.id,
-            balance: { lte: Number(new Prisma.Decimal(MAX_MONEY).sub(payload.amount)) }
+            balance: { lte: maximumBeforeTopUp.toNumber() }
           },
           data: {
             balance: {
@@ -76,7 +101,8 @@ async function topUp(auth, payload, idempotencyKey) {
           }
         });
       } catch (error) {
-        if (error?.code === 'P2025') throw new HttpError(409, 'Top up melebihi batas saldo wallet.');
+        if (error?.code === 'P2025')
+          throw new HttpError(409, 'Top up melebihi batas saldo wallet atau ruang pengembalian pesanan.');
         throw error;
       }
 

@@ -3,9 +3,9 @@
   [class.load-failed]="loadFailed()"
   [class.mobile-review-open]="mobileReviewOpen()"
 >
-  <header class="workspace-header">
+  <header class="workspace-header page-heading-surface">
     <div>
-      <h1>Review listing</h1>
+      <h1>Periksa produk</h1>
     </div>
   </header>
 
@@ -25,7 +25,7 @@
   @if (loadFailed()) {
     <section class="admin-load-failure queue-empty" role="alert">
       <span><svg iconCloseCircle size="24"></svg></span>
-      <strong>Antrean listing belum dapat dimuat</strong>
+      <strong>Antrean produk belum dapat dimuat</strong>
       <p>{{ error() }}</p>
       <button type="button" class="refresh-button" (click)="load()">
         <svg iconRefresh size="18"></svg>
@@ -34,45 +34,42 @@
     </section>
   }
 
-  <section class="workspace-tools" aria-label="Pencarian dan filter listing">
+  <section class="workspace-tools" aria-label="Pencarian dan filter produk">
+    <div class="status-filters underline-tabs" role="tablist" aria-label="Status produk">
+      @for (filter of filters; track filter.value) {
+        <button
+          type="button"
+          role="tab"
+          [class.active]="activeFilter() === filter.value"
+          [attr.aria-selected]="activeFilter() === filter.value"
+          (click)="setFilter(filter.value)"
+        >
+          {{ filter.label }}
+          <strong>{{ filterCount(filter.value) }}</strong>
+        </button>
+      }
+    </div>
     <label class="search-field">
-      <span>Cari listing</span>
+      <span class="visually-hidden">Cari produk</span>
       <div>
         <svg iconSearch size="18"></svg>
         <input
           type="search"
-          placeholder="Nama listing, seller, kategori, atau lokasi"
+          placeholder="Nama produk, seller, kategori, atau lokasi"
           [value]="searchQuery()"
-          (input)="setSearch($event)"
+          (change)="setSearch($event)"
+          (keydown.enter)="setSearch($event)"
         />
       </div>
     </label>
-
-    <div class="filter-field">
-      <span>Filter status</span>
-      <div class="status-filters" role="tablist" aria-label="Status listing">
-        @for (filter of filters; track filter.value) {
-          <button
-            type="button"
-            role="tab"
-            [class.active]="activeFilter() === filter.value"
-            [attr.aria-selected]="activeFilter() === filter.value"
-            (click)="setFilter(filter.value)"
-          >
-            <span>{{ filter.label }}</span>
-            <strong>{{ filterCount(filter.value) }}</strong>
-          </button>
-        }
-      </div>
-    </div>
   </section>
 
-  <section class="review-workspace">
-    <aside class="listing-queue review-queue" aria-label="Antrean listing">
+  <section class="review-workspace" [class.is-empty]="!loading() && filteredAssets().length === 0">
+    <aside class="listing-queue review-queue" aria-label="Antrean produk">
       <header>
         <div>
           <span>Antrean review</span>
-          <strong>{{ filteredAssets().length }} listing</strong>
+          <strong>{{ totalItems() }} produk</strong>
         </div>
         @if (activeFilter() === 'PENDING_APPROVAL' && counts().PENDING_APPROVAL > 0) {
           <span class="queue-priority">
@@ -83,7 +80,7 @@
       </header>
 
       @if (loading()) {
-        <div class="page-loading"><app-spinner size="large" label="Memuat antrean listing" /></div>
+        <div class="page-loading"><app-spinner size="large" label="Memuat antrean produk" /></div>
       } @else if (filteredAssets().length > 0) {
         <div class="queue-items">
           @for (asset of filteredAssets(); track asset.id) {
@@ -100,7 +97,7 @@
                 <span>{{ asset.owner?.name || asset.ownerId }}</span>
                 <span>{{ asset.category?.name || assetTypeLabel(asset.assetType) }}</span>
                 <span class="queue-time">
-                  {{ asset.submittedAt || asset.createdAt | date: 'dd MMM yyyy, HH:mm' }}
+                  {{ asset.submittedAt || asset.createdAt | date: 'd MMM y, HH.mm' }}
                 </span>
               </span>
               <span class="queue-signals">
@@ -130,7 +127,7 @@
       } @else {
         <div class="queue-empty">
           <span><svg iconBuilding4 size="25"></svg></span>
-          <strong>Tidak ada listing</strong>
+          <strong>Tidak ada produk</strong>
           <p>
             {{
               searchQuery()
@@ -140,6 +137,12 @@
           </p>
         </div>
       }
+      <app-page-navigation
+        [page]="page()"
+        [pages]="totalPages()"
+        [busy]="loading()"
+        (changed)="changePage($event)"
+      />
     </aside>
 
     <article class="listing-detail review-detail">
@@ -173,15 +176,15 @@
               </span>
             </div>
             <h2>{{ asset.name }}</h2>
-            <p>Diajukan {{ asset.submittedAt || asset.createdAt | date: 'dd MMMM yyyy, HH:mm' }}</p>
+            <p>Diajukan {{ asset.submittedAt || asset.createdAt | date: 'd MMM y, HH.mm' }}</p>
           </div>
           <span class="detail-id">ID #{{ shortReference(asset.id) }}</span>
         </header>
 
-        <section class="review-checklist" aria-label="Checklist penerbitan listing">
+        <section class="review-checklist" aria-label="Checklist penerbitan produk">
           <header>
             <div>
-              <h3>Empat titik kontrol sebelum listing tayang</h3>
+              <h3>Empat titik kontrol sebelum produk tayang</h3>
             </div>
             <strong>{{ listingReadyCount(asset) }}/4 siap</strong>
           </header>
@@ -255,8 +258,8 @@
                 <button
                   type="button"
                   class="media-expand-button"
-                  aria-label="Perbesar foto listing"
-                  title="Perbesar foto listing"
+                  aria-label="Perbesar foto produk"
+                  title="Perbesar foto produk"
                   (click)="openMediaPreview(asset)"
                 >
                   <svg iconFullscreen size="19"></svg>
@@ -265,7 +268,7 @@
                 <div class="media-placeholder">
                   <span><svg iconFileText size="28"></svg></span>
                   <strong>Media belum tersedia</strong>
-                  <p>Listing ini tidak menyertakan gambar yang dapat ditampilkan.</p>
+                  <p>Produk ini tidak menyertakan gambar yang dapat ditampilkan.</p>
                 </div>
               }
 
@@ -297,11 +300,9 @@
                   <strong>
                     Foto {{ selectedMediaIndex() + 1 }} dari {{ listingMedia(asset).length }}
                   </strong>
-                  <span>{{
-                    selectedMediaIndex() === 0 ? 'Sampul listing' : 'Galeri listing'
-                  }}</span>
+                  <span>{{ selectedMediaIndex() === 0 ? 'Sampul produk' : 'Galeri produk' }}</span>
                 </div>
-                <div class="media-thumbnails" aria-label="Galeri foto listing">
+                <div class="media-thumbnails" aria-label="Galeri foto produk">
                   @for (media of listingMedia(asset); track media.id; let index = $index) {
                     <button
                       type="button"
@@ -332,7 +333,7 @@
             <div class="section-heading">
               <div>
                 <h3>Informasi seller</h3>
-                <p>Pemilik listing dan status akunnya.</p>
+                <p>Pemilik produk dan status akunnya.</p>
               </div>
               @if (asset.owner?.verificationStatus === 'VERIFIED') {
                 <span class="verified-badge">
@@ -353,9 +354,9 @@
           </section>
 
           <section class="listing-information">
-            <h3>Informasi listing</h3>
+            <h3>Informasi produk</h3>
             <p class="listing-description">
-              {{ asset.description || 'Seller belum menambahkan deskripsi listing.' }}
+              {{ asset.description || 'Seller belum menambahkan deskripsi produk.' }}
             </p>
 
             <dl class="information-grid">
@@ -401,7 +402,7 @@
                 @for (attribute of listingAttributes(asset); track attribute.id) {
                   <div>
                     <dt>
-                      {{ attribute.categoryAttribute?.label || 'Atribut listing' }}
+                      {{ attribute.categoryAttribute?.label || 'Atribut produk' }}
                       @if (attribute.categoryAttribute?.isRequired) {
                         <span>Wajib</span>
                       }
@@ -416,7 +417,7 @@
             } @else {
               <div class="attributes-empty">
                 <svg iconFileText size="21"></svg>
-                <span>Listing ini belum memiliki atribut kategori.</span>
+                <span>Produk ini belum memiliki atribut kategori.</span>
               </div>
             }
           </section>
@@ -442,7 +443,7 @@
             } @else {
               <div class="attributes-empty">
                 <svg iconFileText size="21"></svg>
-                <span>Seller tidak menambahkan ketentuan khusus untuk listing ini.</span>
+                <span>Seller tidak menambahkan ketentuan khusus untuk produk ini.</span>
               </div>
             }
           </section>
@@ -451,7 +452,7 @@
             <section class="decision-section">
               <div>
                 <h3>Keputusan review</h3>
-                <p>Catatan wajib diisi ketika listing ditolak.</p>
+                <p>Catatan wajib diisi ketika produk ditolak.</p>
               </div>
 
               <div class="decision-readiness" [class.ready]="listingReviewIssueCount(asset) === 0">
@@ -459,7 +460,7 @@
                   <svg iconCheckboxCircle size="20"></svg>
                   <div>
                     <strong>Seluruh kontrol awal sudah lolos</strong>
-                    <p>Listing siap diputuskan berdasarkan hasil pemeriksaan Admin.</p>
+                    <p>Produk siap diputuskan berdasarkan hasil pemeriksaan Admin.</p>
                   </div>
                 } @else {
                   <svg iconTime size="20"></svg>
@@ -506,7 +507,7 @@
                     (click)="beginDecision('APPROVE')"
                   >
                     <svg iconCheckboxCircle size="18"></svg>
-                    Setujui listing
+                    Setujui produk
                   </button>
                 </div>
               } @else {
@@ -519,14 +520,14 @@
                     <strong>
                       {{
                         pendingDecision() === 'APPROVE'
-                          ? 'Tayangkan listing ini?'
-                          : 'Tolak listing ini?'
+                          ? 'Tayangkan produk ini?'
+                          : 'Tolak produk ini?'
                       }}
                     </strong>
                     <p>
                       {{
                         pendingDecision() === 'APPROVE'
-                          ? 'Listing akan aktif dan dapat ditemukan buyer.'
+                          ? 'Produk akan aktif dan dapat ditemukan buyer.'
                           : 'Seller menerima catatan dan dapat mengirim ulang setelah diperbaiki.'
                       }}
                     </p>
@@ -566,7 +567,7 @@
                   <h3>Hasil review</h3>
                   <p>
                     {{ asset.reviewer?.name || 'Administrator' }} |
-                    {{ asset.reviewedAt | date: 'dd MMMM yyyy, HH:mm' }}
+                    {{ asset.reviewedAt | date: 'd MMM y, HH.mm' }}
                   </p>
                 </div>
               </div>
@@ -577,7 +578,7 @@
       } @else {
         <div class="detail-empty">
           <span><svg iconBuilding4 size="29"></svg></span>
-          <h2>Pilih listing</h2>
+          <h2>Pilih produk</h2>
           <p>Informasi seller, spesifikasi, media, dan keputusan review akan tampil di area ini.</p>
         </div>
       }
@@ -587,7 +588,10 @@
   @if (mediaPreviewOpen() && selectedAsset(); as asset) {
     @if (displayImage(asset); as image) {
       <div class="media-lightbox-backdrop" (click)="closeMediaPreview()">
-        <section
+        <dialog
+          appModal
+          (modalDismiss)="closeMediaPreview()"
+          [modalBusy]="false"
           class="media-lightbox"
           role="dialog"
           aria-modal="true"
@@ -637,7 +641,7 @@
               </button>
             }
           </div>
-        </section>
+        </dialog>
       </div>
     }
   }

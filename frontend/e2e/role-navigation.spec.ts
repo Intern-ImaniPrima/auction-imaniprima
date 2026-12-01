@@ -39,7 +39,9 @@ async function expectSessionCleared(page: Page): Promise<void> {
 test('Buyer receives only Buyer navigation, account access, and a complete logout', async ({
   page,
 }, testInfo) => {
-  await login(page, 'buyer2@imaniprima.local', /\/beranda$/);
+  await login(page, 'buyer2@imaniprima.local', /\/peta$/);
+  await expect(page.locator('.marketplace-nav')).toHaveCount(1);
+  await page.goto('/beranda');
 
   const navigation = page.locator('.marketplace-nav');
   await expect(navigation.locator('a[href="/rentals"]')).toHaveCount(1);

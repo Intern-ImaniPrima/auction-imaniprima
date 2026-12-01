@@ -195,7 +195,7 @@ function walletRecords() {
       currency: 'IDR',
       balanceBefore: 0,
       balanceAfter: 1500000,
-      description: 'Top up saldo simulasi',
+      description: 'Isi saldo simulasi',
       referenceType: 'WALLET',
       referenceId: 'wallet-admin-inspection',
       createdAt: '2026-08-04T09:00:00.000Z',
@@ -235,6 +235,69 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(1);
+}
+
+for (const kind of ['AUCTION', 'RENTAL'] as const) {
+  test(`admin gets an explanation before completing a future ${kind} service`, async ({
+    page,
+  }, testInfo) => {
+    const schedule = {
+      bookingStartAt: '2099-11-16T02:00:00.000Z',
+      bookingEndAt: '2099-11-16T10:00:00.000Z',
+    };
+    const order = { ...auctionOrder('CONFIRMED'), ...schedule };
+    const rental = { ...rentalOrder(), ...schedule };
+    let completionRequests = 0;
+    await page.route(/\/api\/v1\/orders\?.*$/, (route) =>
+      route.fulfill({ json: apiData(filteredPage([order], route.request().url())) }),
+    );
+    await page.route(/\/api\/v1\/rentals\?.*$/, (route) =>
+      route.fulfill({ json: apiData(filteredPage([rental], route.request().url())) }),
+    );
+    await page.route(/\/api\/v1\/(?:orders|rentals)\/[^/]+\/complete$/, (route) => {
+      completionRequests++;
+      return route.fulfill({ status: 409, json: { success: false } });
+    });
+
+    await loginAsAdmin(page);
+    await page.getByRole('tab', { name: 'Marketplace', exact: true }).click();
+    const row = page.locator('tr').filter({
+      hasText: kind === 'AUCTION' ? order.auction.title : rental.asset.name,
+    });
+    const complete = row.getByRole('button', { name: 'Selesaikan', exact: true });
+    await complete.click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(
+      dialog.getByRole('heading', { name: 'Pesanan belum dapat diselesaikan' }),
+    ).toBeVisible();
+    await expect(dialog).toContainText('Jadwal layanan belum dimulai.');
+    await expect(dialog).toContainText('09.00 WIB');
+    await expect(dialog.getByRole('textbox')).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Ya, selesai' })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Mengerti' })).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+    const bounds = await dialog.boundingBox();
+    const viewport = page.viewportSize()!;
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.y).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width);
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewport.height);
+    await page.screenshot({
+      path: testInfo.outputPath(`admin-${kind.toLowerCase()}-completion-blocked.png`),
+      fullPage: false,
+    });
+
+    await dialog.getByRole('button', { name: 'Mengerti' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(complete).toBeFocused();
+    await complete.click();
+    await dialog.getByRole('button', { name: 'Tutup konfirmasi' }).focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(dialog.getByRole('button', { name: 'Mengerti' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    expect(completionRequests).toBe(0);
+  });
 }
 
 test('admin inspects and manages auction and rental orders from Marketplace', async ({
@@ -370,7 +433,7 @@ test('admin inspects and manages auction and rental orders from Marketplace', as
   await expect(auctionPanel.getByText('Halaman 1 dari 2')).toBeVisible();
 
   await page.locator('#market-status').selectOption('CONFIRMED');
-  await expect(page.getByText('Tidak ada pesanan Lelang Balik')).toBeVisible();
+  await expect(page.getByText('Tidak ada pesanan Lelang balik')).toBeVisible();
   await expect(page.getByText('Ruang Rapat Nusantara')).toBeVisible();
 
   await page.locator('#market-search').fill('Ruang Rapat');
@@ -452,7 +515,7 @@ test('admin inspects and manages auction and rental orders from Marketplace', as
   await page.getByRole('link', { name: 'Kembali ke operasional' }).click();
   await expect(page).toHaveURL(/\/admin\?section=orders$/);
   await expect(
-    page.getByRole('heading', { name: 'Pesanan dari ketersediaan listing' }),
+    page.getByRole('heading', { name: 'Pesanan dari ketersediaan produk' }),
   ).toBeVisible();
 
   const rentalRow = page.locator('tr').filter({ hasText: 'Ruang Rapat Nusantara' });
@@ -464,7 +527,7 @@ test('admin inspects and manages auction and rental orders from Marketplace', as
   await page.getByRole('button', { name: 'Tandai layanan selesai' }).click();
   await expect(page.getByText('Tandai pesanan selesai?')).toBeVisible();
   await page
-    .getByLabel('Catatan pemenuhan')
+    .getByLabel('Catatan pelaksanaan')
     .fill('Pemenuhan telah diperiksa dan sesuai dengan pesanan.');
   await page.getByRole('button', { name: 'Ya, selesai' }).click();
   await expect(page.getByText('Pemenuhan sewa berhasil ditandai selesai.')).toBeVisible();

@@ -10,13 +10,13 @@ export interface RealtimeOrderUpdate {
 }
 
 const UPDATE_MESSAGES: Partial<Record<Notification['type'], string>> = {
-  PAYMENT_SUCCEEDED: 'Pembayaran dikonfirmasi. Status pesanan diperbarui secara realtime.',
+  PAYMENT_SUCCEEDED: 'Pembayaran dikonfirmasi. Status pesanan diperbarui secara otomatis.',
   ORDER_CANCELLED: 'Pesanan lelang dibatalkan. Status terbaru sudah ditampilkan.',
-  ORDER_COMPLETED: 'Pesanan lelang selesai. Timeline diperbarui secara realtime.',
+  ORDER_COMPLETED: 'Pesanan lelang selesai. Timeline diperbarui secara otomatis.',
   FULFILLMENT_EVIDENCE_ADDED:
-    'Bukti pemenuhan baru tersedia. Detail pesanan diperbarui secara realtime.',
+    'Bukti pelaksanaan baru tersedia. Detail pesanan diperbarui secara otomatis.',
   RENTAL_CANCELLED: 'Pesanan sewa dibatalkan. Status terbaru sudah ditampilkan.',
-  RENTAL_COMPLETED: 'Layanan sewa selesai. Timeline diperbarui secara realtime.',
+  RENTAL_COMPLETED: 'Layanan sewa selesai. Timeline diperbarui secara otomatis.',
   RENTAL_ACKNOWLEDGED: 'Seller telah mengonfirmasi kesiapan pesanan Anda.',
   ORDER_ACKNOWLEDGED: 'Seller terpilih telah mengonfirmasi kesiapan pesanan Anda.',
   RENTAL_CHANGE_PROPOSED: 'Pengajuan jadwal baru tersedia. Pesanan belum berubah.',
@@ -62,6 +62,6 @@ export function realtimeOrderUpdate(notification: Notification | null): Realtime
     notificationId: notification.id,
     targetType,
     targetId: notification.referenceId,
-    message: UPDATE_MESSAGES[notification.type] || 'Status pesanan diperbarui secara realtime.',
+    message: UPDATE_MESSAGES[notification.type] || 'Status pesanan diperbarui secara otomatis.',
   };
 }

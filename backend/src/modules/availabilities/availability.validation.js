@@ -41,7 +41,7 @@ const updateAvailabilitySchema = z
     startAt: z.coerce.date().optional(),
     operatingHours: operatingHoursSchema.nullable().optional(),
     endAt: z.coerce.date().optional(),
-    status: z.enum(availabilityStatusValues).optional(),
+    status: z.enum([AVAILABILITY_STATUSES.AVAILABLE, AVAILABILITY_STATUSES.BLOCKED]).optional(),
     priceAmount: nonnegativeMoneySchema.optional(),
     currency: z.string().trim().length(3).transform(normalizeCurrency).optional(),
     notes: z.string().trim().min(2).max(1000).nullable().optional()

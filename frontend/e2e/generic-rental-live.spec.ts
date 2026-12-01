@@ -193,7 +193,7 @@ for (const vertical of verticals) {
         await page.request.get(`${API}/wallet/me`, { headers: headers(buyer) }),
       );
     }
-    await expect(page).toHaveURL(/\/beranda$/);
+    await expect(page).toHaveURL(/\/peta$/);
     const catalog = await data<RentalCatalogPage>(
       await page.request.get(`${API}/rentals/catalog?q=${encodeURIComponent(listing.name)}`, {
         headers: headers(buyer),

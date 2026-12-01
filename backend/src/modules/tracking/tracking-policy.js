@@ -48,6 +48,15 @@ async function assertTrackingSupply(tx, asset, mode = trackingMode(asset)) {
   await assertTrackingChoice(tx, { ...asset, trackingMode: mode });
   if (asset.inventoryPoolId)
     await tx.$queryRaw`SELECT id FROM inventory_pools WHERE id = ${asset.inventoryPoolId}::uuid FOR UPDATE`;
+  const { requiredQuantity: required, registeredQuantity: count } = await trackingSupplyReadiness(tx, asset);
+  if (count < required)
+    throw new HttpError(
+      409,
+      `Siapkan unit pelacakan untuk seluruh stok terlebih dahulu (${count}/${required} unit).`
+    );
+}
+
+async function trackingSupplyReadiness(tx, asset) {
   const pool = asset.inventoryPoolId
     ? await tx.inventoryPool.findUnique({ where: { id: asset.inventoryPoolId } })
     : null;
@@ -56,11 +65,7 @@ async function assertTrackingSupply(tx, asset, mode = trackingMode(asset)) {
     ? { asset: { is: { inventoryPoolId: asset.inventoryPoolId, ownerId: asset.ownerId } } }
     : { assetId: asset.id };
   const count = await tx.trackingUnit.count({ where: { ...where, retiredAt: null } });
-  if (count < required)
-    throw new HttpError(
-      409,
-      `Siapkan unit pelacakan untuk seluruh stok terlebih dahulu (${count}/${required} unit).`
-    );
+  return { requiredQuantity: required, registeredQuantity: count, ready: count >= required };
 }
 
 module.exports = {
@@ -70,5 +75,6 @@ module.exports = {
   trackingMetadata,
   assertTrackingChoice,
   assertTrackingSupply,
+  trackingSupplyReadiness,
   assertTrackingMetadataInput
 };

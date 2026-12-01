@@ -1,6 +1,34 @@
 @use '../../shared/styles/seller-clean' as seller-clean;
 
-@include seller-clean.listing;
+:host {
+  --seller-line: var(--color-border);
+  --seller-soft: var(--color-surface-muted);
+  --seller-ink: var(--color-text);
+  --seller-muted: var(--color-text-secondary);
+}
+
+:host-context(.seller-shell) .listing-detail-page {
+  gap: 30px;
+}
+
+:host-context(.seller-shell) .listing-detail-page .listing-heading h1 {
+  font-size: var(--text-4xl);
+}
+
+:host-context(.seller-shell) .listing-detail-page .status-band {
+  min-height: 82px;
+  border-left-width: 4px;
+  background: var(--seller-soft);
+}
+
+:host-context(.seller-shell) .listing-detail-page .overview-layout {
+  gap: 32px;
+}
+
+:host-context(.seller-shell) .listing-detail-page .media-item {
+  border-color: var(--color-border);
+  box-shadow: none;
+}
 @include seller-clean.responsive;
 
 :host {
@@ -23,21 +51,6 @@ textarea {
 button:disabled {
   cursor: not-allowed;
   opacity: var(--opacity-disabled);
-}
-
-.back-link {
-  width: fit-content;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--color-text-secondary);
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  text-decoration: none;
-}
-
-.back-link:hover {
-  color: var(--color-success-text);
 }
 
 .feedback {
@@ -161,7 +174,7 @@ button:disabled {
   width: fit-content;
   display: inline-flex;
   align-items: center;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   padding: 4px 9px;
   background: var(--color-surface-muted);
   color: var(--color-text-secondary);
@@ -417,8 +430,6 @@ button:disabled {
   font-weight: var(--weight-semibold);
 }
 
-.primary-button,
-.secondary-button,
 .danger-button,
 .today-button {
   min-height: 40px;
@@ -433,24 +444,12 @@ button:disabled {
   cursor: pointer;
 }
 
-.primary-button {
-  border: 1px solid var(--color-success-text);
-  background: var(--color-brand);
-  color: var(--color-text-inverse);
-}
-
-.primary-button:hover:not(:disabled) {
-  background: var(--color-brand);
-}
-
-.secondary-button,
 .today-button {
   border: 1px solid var(--color-border-strong);
   background: var(--color-surface);
   color: var(--color-text);
 }
 
-.secondary-button:hover:not(:disabled),
 .today-button:hover {
   border-color: var(--color-success-text);
   color: var(--color-success-text);
@@ -660,6 +659,8 @@ button:disabled {
 }
 
 .facts-grid {
+  /* Two even columns: four facts make a tidy 2 x 2 block instead of 3 + 1 squeezed item. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   padding-top: var(--space-5);
   border-top: 1px solid var(--color-border);
 }
@@ -858,6 +859,13 @@ button:disabled {
   align-items: center;
   justify-content: center;
   gap: 7px;
+  /* Destructive actions stay quiet until pointed at; the confirmation step carries the warning. */
+  color: var(--color-text-secondary);
+}
+
+.danger-text:hover,
+.danger-text:focus-visible {
+  color: var(--color-danger-text);
 }
 
 .archive-confirmation {

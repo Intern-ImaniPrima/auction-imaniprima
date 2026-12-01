@@ -51,7 +51,9 @@ const referenceImagesSchema = z
   });
 const metadataSchema = z
   .record(z.string(), z.unknown())
-  .refine((value) => !('address' in value), { message: 'Use the address field' })
+  .refine((value) => !('address' in value) && !('destinationAddress' in value), {
+    message: 'Use the address or destinationAddress field'
+  })
   .superRefine((value, ctx) => {
     if (value.referenceImages === undefined) return;
     const result = referenceImagesSchema.safeParse(value.referenceImages);
@@ -70,6 +72,7 @@ const createServiceRequestSchema = z
     description: z.string().trim().min(2).max(1000).optional(),
     originLocation: z.string().trim().min(2).max(180).optional(),
     address: addressSchema.optional(),
+    destinationAddress: addressSchema.optional(),
     destinationLocation: z.string().trim().min(2).max(180).optional(),
     startAt: z.coerce.date(),
     endAt: z.coerce.date(),
@@ -93,6 +96,7 @@ const updateServiceRequestSchema = z
     description: z.string().trim().min(2).max(1000).nullable().optional(),
     originLocation: z.string().trim().min(2).max(180).nullable().optional(),
     address: addressSchema.optional(),
+    destinationAddress: addressSchema.nullable().optional(),
     destinationLocation: z.string().trim().min(2).max(180).nullable().optional(),
     startAt: z.coerce.date().optional(),
     endAt: z.coerce.date().optional(),

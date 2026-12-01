@@ -1,0 +1,597 @@
+@if (vm.storageNotice()) {
+  <div class="alert ok">{{ vm.storageNotice() }}</div>
+}
+@if (vm.storageError()) {
+  <div class="alert stop">{{ vm.storageError() }}</div>
+}
+
+@if (!vm.canUseStorageOperations()) {
+  <section class="panel storage-unavailable">
+    <svg iconServer size="28"></svg>
+    <div>
+      <h2>Hubungkan sesi Admin ke backend</h2>
+      <p>
+        Pemeriksaan integritas dan cleanup membaca storage nyata. Fitur ini sengaja tidak dijalankan
+        pada Mode Demo.
+      </p>
+    </div>
+  </section>
+} @else if (vm.storageLoading() && !vm.storageDiagnostics()) {
+  <section class="panel storage-loading" aria-live="polite">
+    <svg iconRefresh class="spin" size="22"></svg>
+    Membaca inventaris dan referensi storage...
+  </section>
+} @else if (vm.storageDiagnostics(); as diagnostics) {
+  <header class="storage-intro">
+    <div class="storage-intro-copy">
+      <h2>Pemeriksaan file</h2>
+      <p>Periksa file marketplace, temukan referensi bermasalah, lalu tinjau cleanup per area.</p>
+    </div>
+    <div
+      class="storage-health"
+      [class.warning]="diagnostics.status === 'WARNING'"
+      [class.critical]="diagnostics.status === 'CRITICAL'"
+      role="status"
+    >
+      <div class="storage-health-main">
+        @if (diagnostics.status === 'HEALTHY') {
+          <svg iconCheckboxCircle size="24"></svg>
+        } @else {
+          <svg iconAlert size="24"></svg>
+        }
+        <div>
+          <span>Kesehatan storage</span>
+          <strong>{{ vm.storageStatusLabel(diagnostics.status) }}</strong>
+        </div>
+      </div>
+      <dl>
+        <div>
+          <dt>Provider</dt>
+          <dd>{{ diagnostics.provider.name }} | {{ diagnostics.provider.status }}</dd>
+        </div>
+        <div>
+          <dt>Diperiksa</dt>
+          <dd>{{ diagnostics.generatedAt | date: 'd MMM y, HH.mm.ss' }}</dd>
+        </div>
+      </dl>
+    </div>
+  </header>
+
+  <section class="storage-summary" aria-label="Ringkasan storage">
+    <div class="storage-summary-primary">
+      <span>Objek tersimpan</span>
+      <strong>{{ vm.displayCount(diagnostics.totals.storedObjects) }}</strong>
+      <small>{{ vm.formatBytes(diagnostics.totals.storedBytes) }}</small>
+    </div>
+    <div>
+      <span>Referensi terkelola</span>
+      <strong>{{ vm.displayCount(diagnostics.totals.managedReferences) }}</strong>
+      <small>{{ diagnostics.totals.externalReferences }} referensi eksternal</small>
+    </div>
+    <div
+      [class.has-issue]="
+        (diagnostics.totals.missingReferences ?? 0) > 0 || diagnostics.totals.invalidReferences > 0
+      "
+    >
+      <span>Referensi hilang</span>
+      <strong>{{ vm.displayCount(diagnostics.totals.missingReferences) }}</strong>
+      <small>{{ diagnostics.totals.invalidReferences }} tidak valid</small>
+    </div>
+    <div>
+      <span>Siap cleanup</span>
+      <strong>{{ vm.displayCount(diagnostics.totals.eligibleOrphanObjects) }}</strong>
+      <small
+        >dari {{ vm.displayCount(diagnostics.totals.orphanObjects) }} file tanpa referensi</small
+      >
+    </div>
+  </section>
+
+  @if (diagnostics.alerts.length > 0) {
+    <section class="storage-alerts" aria-labelledby="storage-alert-title">
+      <div class="storage-section-heading">
+        <div>
+          <h2 id="storage-alert-title">Temuan integritas</h2>
+        </div>
+        <span>{{ diagnostics.alerts.length }} temuan</span>
+      </div>
+      <div class="storage-alert-list">
+        @for (alertItem of diagnostics.alerts; track alertItem.code + alertItem.namespace) {
+          <div [class.critical]="alertItem.severity === 'CRITICAL'">
+            <svg iconAlert size="19"></svg>
+            <p>
+              <strong>{{ vm.storageAlertMessage(alertItem.code) }}</strong>
+              <span>
+                {{
+                  alertItem.namespace
+                    ? vm.storageNamespaceLabel(alertItem.namespace)
+                    : 'Semua namespace'
+                }}
+                · {{ alertItem.count }} kejadian
+              </span>
+            </p>
+          </div>
+        }
+      </div>
+    </section>
+  }
+
+  <section class="storage-namespace-bar">
+    <div>
+      <h2>Periksa per area</h2>
+      <p>Pilih jenis berkas untuk melihat inventaris, referensi, dan riwayat cleanup.</p>
+    </div>
+    <div class="namespace-tabs" role="tablist" aria-label="Namespace storage">
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="vm.selectedStorageNamespace() === 'LISTINGS'"
+        [class.active]="vm.selectedStorageNamespace() === 'LISTINGS'"
+        (click)="vm.setStorageNamespace('LISTINGS')"
+      >
+        <svg iconHardDrive2 size="17"></svg>
+        Media produk
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="vm.selectedStorageNamespace() === 'VERIFICATIONS'"
+        [class.active]="vm.selectedStorageNamespace() === 'VERIFICATIONS'"
+        (click)="vm.setStorageNamespace('VERIFICATIONS')"
+      >
+        <svg iconDatabase2 size="17"></svg>
+        Dokumen verifikasi
+      </button>
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="vm.selectedStorageNamespace() === 'FULFILLMENT_EVIDENCE'"
+        [class.active]="vm.selectedStorageNamespace() === 'FULFILLMENT_EVIDENCE'"
+        (click)="vm.setStorageNamespace('FULFILLMENT_EVIDENCE')"
+      >
+        <svg iconAttachment size="17"></svg>
+        Bukti pelaksanaan
+      </button>
+    </div>
+  </section>
+
+  @if (vm.selectedStorageReport(); as report) {
+    <section class="storage-workspace">
+      <article class="panel integrity-panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">
+              {{ vm.storageNamespaceLabel(vm.selectedStorageNamespace()) }}
+            </h2>
+          </div>
+          <span
+            class="status"
+            [class.ok]="report.inventory.available"
+            [class.stop]="!report.inventory.available"
+          >
+            {{ report.inventory.available ? 'TERBACA' : 'TIDAK TERSEDIA' }}
+          </span>
+        </div>
+        <div class="integrity-groups">
+          <section>
+            <h3>Inventaris file</h3>
+            <dl>
+              <div>
+                <dt>Objek</dt>
+                <dd>{{ vm.displayCount(report.inventory.objects) }}</dd>
+              </div>
+              <div>
+                <dt>Ukuran total</dt>
+                <dd>{{ vm.formatBytes(report.inventory.bytes) }}</dd>
+              </div>
+            </dl>
+          </section>
+          <section>
+            <h3>Referensi database</h3>
+            <dl>
+              <div>
+                <dt>Field diperiksa</dt>
+                <dd>{{ report.references.databaseFields }}</dd>
+              </div>
+              <div>
+                <dt>Objek terkelola</dt>
+                <dd>{{ report.references.managedObjects }}</dd>
+              </div>
+              <div>
+                <dt>Referensi duplikat</dt>
+                <dd>{{ report.references.duplicateManagedFields }}</dd>
+              </div>
+              <div>
+                <dt>File hilang</dt>
+                <dd>{{ vm.displayCount(report.references.missingObjects) }}</dd>
+              </div>
+              <div>
+                <dt>Referensi tidak valid</dt>
+                <dd>{{ report.references.invalidFields }}</dd>
+              </div>
+            </dl>
+          </section>
+          <section>
+            <h3>File tanpa referensi</h3>
+            <dl>
+              <div>
+                <dt>Jumlah file tanpa referensi</dt>
+                <dd>{{ vm.displayCount(report.orphaned.objects) }}</dd>
+              </div>
+              <div>
+                <dt>Ukuran file tanpa referensi</dt>
+                <dd>{{ vm.formatBytes(report.orphaned.bytes) }}</dd>
+              </div>
+              <div>
+                <dt>Memenuhi umur minimum</dt>
+                <dd>{{ vm.displayCount(report.orphaned.eligibleObjects) }}</dd>
+              </div>
+              <div>
+                <dt>Ukuran file yang bisa dibersihkan</dt>
+                <dd>{{ vm.formatBytes(report.orphaned.eligibleBytes) }}</dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+      </article>
+
+      <article class="panel cleanup-panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">Pratinjau sebelum menghapus</h2>
+          </div>
+          <span
+            class="status"
+            [class.ok]="vm.statusClass(report.cleanup.status) === 'ok'"
+            [class.wait]="vm.statusClass(report.cleanup.status) === 'wait'"
+            [class.stop]="vm.statusClass(report.cleanup.status) === 'stop'"
+          >
+            {{ vm.storageStatusLabel(report.cleanup.status) }}
+          </span>
+        </div>
+        <div class="panel-body cleanup-body">
+          @if (report.cleanup.status === 'RUNNING') {
+            <div class="running-cleanup" role="status">
+              <svg iconTime size="18"></svg>
+              <div>
+                <strong>Pembersihan file sedang berjalan</strong>
+                <span>
+                  Mulai {{ report.cleanup.currentRunStartedAt | date: 'd MMM, HH.mm.ss' }} · batas
+                  waktu proses
+                  {{ report.cleanup.currentRunLeaseExpiresAt | date: 'HH.mm.ss' }}
+                </span>
+              </div>
+            </div>
+          }
+
+          <div class="cleanup-fields">
+            <div class="field">
+              <label for="storage-minimum-age">Umur minimum file</label>
+              <div class="input-suffix">
+                <input
+                  id="storage-minimum-age"
+                  type="number"
+                  min="24"
+                  max="8760"
+                  step="1"
+                  [value]="vm.storageMinimumAgeHours()"
+                  [disabled]="vm.storageAction() !== null"
+                  (input)="vm.updateStorageMinimumAge($event)"
+                />
+                <span>jam</span>
+              </div>
+              <small>Minimal 24 jam untuk mencegah file baru ikut terhapus.</small>
+            </div>
+            <div class="field">
+              <label for="storage-batch-size">Batas per proses</label>
+              <div class="input-suffix">
+                <input
+                  id="storage-batch-size"
+                  type="number"
+                  min="1"
+                  max="500"
+                  step="1"
+                  [value]="vm.storageBatchSize()"
+                  [disabled]="vm.storageAction() !== null"
+                  (input)="vm.updateStorageBatchSize($event)"
+                />
+                <span>file</span>
+              </div>
+              <small>Maksimal 500 file dalam satu proses.</small>
+            </div>
+          </div>
+
+          @if (!vm.storageFormValid()) {
+            <p class="inline-validation">
+              Pilih umur file antara 24 dan 8760 jam, serta batas proses antara 1 dan 500 file.
+            </p>
+          }
+
+          @if (vm.storagePreview(); as preview) {
+            <section class="preview-result" aria-labelledby="preview-result-title">
+              <div>
+                <p>Hasil pemeriksaan file</p>
+                <h3 id="preview-result-title">
+                  {{ preview.result?.planned ?? 0 }} file akan dihapus
+                </h3>
+              </div>
+              <dl>
+                <div>
+                  <dt>Dipindai</dt>
+                  <dd>{{ preview.result?.scanned ?? 0 }}</dd>
+                </div>
+                <div>
+                  <dt>Memenuhi umur</dt>
+                  <dd>{{ preview.result?.eligible ?? 0 }}</dd>
+                </div>
+                <div>
+                  <dt>Tanpa referensi</dt>
+                  <dd>{{ preview.result?.orphaned ?? 0 }}</dd>
+                </div>
+                <div>
+                  <dt>Menunggu proses berikutnya</dt>
+                  <dd>{{ preview.result?.deferred ?? 0 }}</dd>
+                </div>
+              </dl>
+              @if ((preview.result?.planned ?? 0) === 0) {
+                <p class="preview-empty">Tidak ada file yang perlu dihapus dengan parameter ini.</p>
+              }
+            </section>
+          }
+
+          <div class="cleanup-actions">
+            <button
+              type="button"
+              class="btn secondary"
+              [disabled]="
+                !vm.storageFormValid() || vm.storageAction() !== null || vm.storageNamespaceBusy()
+              "
+              (click)="vm.runStoragePreview()"
+            >
+              <svg iconEye size="17"></svg>
+              {{ vm.storageAction() === 'preview' ? 'Memeriksa...' : 'Periksa file' }}
+            </button>
+            <button
+              type="button"
+              class="btn danger"
+              [disabled]="!vm.canRunStorageCleanup()"
+              (click)="vm.openCleanupConfirmation()"
+            >
+              <svg iconDeleteBin size="17"></svg>
+              Bersihkan file
+            </button>
+          </div>
+          <p class="cleanup-guard">
+            Tombol penghapusan hanya aktif setelah pemeriksaan terakhir menemukan objek yang aman
+            dibersihkan dengan parameter yang sama.
+          </p>
+        </div>
+      </article>
+    </section>
+  }
+
+  <section class="panel history-panel">
+    <div class="history-header">
+      <div>
+        <h2>Riwayat pembersihan {{ vm.storageNamespaceLabel(vm.selectedStorageNamespace()) }}</h2>
+      </div>
+      <div class="history-filters">
+        <label>
+          <span>Mode</span>
+          <select [value]="vm.storageModeFilter()" (change)="vm.updateStorageModeFilter($event)">
+            <option value="">Semua</option>
+            <option value="DRY_RUN">Pratinjau</option>
+            <option value="DELETE">Hapus</option>
+          </select>
+        </label>
+        <label>
+          <span>Pemicu</span>
+          <select
+            [value]="vm.storageTriggerFilter()"
+            (change)="vm.updateStorageTriggerFilter($event)"
+          >
+            <option value="">Semua</option>
+            <option value="ADMIN">Admin</option>
+            <option value="SCHEDULED">Terjadwal</option>
+          </select>
+        </label>
+        <label>
+          <span>Status</span>
+          <select
+            [value]="vm.storageStatusFilter()"
+            (change)="vm.updateStorageStatusFilter($event)"
+          >
+            <option value="">Semua</option>
+            <option value="RUNNING">Berjalan</option>
+            <option value="SUCCEEDED">Berhasil</option>
+            <option value="PARTIAL">Sebagian</option>
+            <option value="FAILED">Gagal</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data-table storage-history-table">
+        <thead>
+          <tr>
+            <th>Waktu</th>
+            <th>Mode</th>
+            <th>Pemicu</th>
+            <th>Status</th>
+            <th>Hasil</th>
+            <th>Dijalankan oleh</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (run of vm.storageRuns(); track run.id) {
+            <tr>
+              <td data-label="Waktu">
+                <strong>{{ run.startedAt | date: 'd MMM y' }}</strong>
+                <div class="muted">{{ run.startedAt | date: 'HH.mm.ss' }}</div>
+              </td>
+              <td data-label="Mode">{{ vm.storageModeLabel(run.mode) }}</td>
+              <td data-label="Pemicu">{{ vm.storageTriggerLabel(run.trigger) }}</td>
+              <td data-label="Status">
+                <span
+                  class="status"
+                  [class.ok]="vm.statusClass(run.status) === 'ok'"
+                  [class.wait]="vm.statusClass(run.status) === 'wait'"
+                  [class.stop]="vm.statusClass(run.status) === 'stop'"
+                >
+                  {{ vm.storageStatusLabel(run.status) }}
+                </span>
+                @if (run.failureCode) {
+                  <div class="failure-code">{{ run.failureCode }}</div>
+                }
+              </td>
+              <td data-label="Hasil">
+                @if (run.result) {
+                  @if (run.mode === 'DRY_RUN') {
+                    <strong>{{ run.result.planned }} direncanakan</strong>
+                    <div class="muted">
+                      {{ run.result.orphaned }} tanpa referensi · {{ run.result.deferred }} ditunda
+                    </div>
+                  } @else {
+                    <strong>{{ run.result.deleted }} dihapus</strong>
+                    <div class="muted">
+                      {{ run.result.planned }} direncanakan · {{ run.result.failed }} gagal
+                    </div>
+                  }
+                } @else {
+                  <span class="muted">Belum tersedia</span>
+                }
+              </td>
+              <td data-label="Dijalankan oleh">
+                {{ run.actor?.name || (run.trigger === 'SCHEDULED' ? 'Penjadwal' : 'Admin') }}
+                @if (run.actor?.email) {
+                  <div class="muted">{{ run.actor?.email }}</div>
+                }
+              </td>
+            </tr>
+          }
+          @if (vm.storageHistoryError()) {
+            <tr>
+              <td colspan="6" class="history-empty" role="alert">
+                {{ vm.storageHistoryError() }}
+              </td>
+            </tr>
+          }
+          @if (
+            vm.storageRuns().length === 0 &&
+            !vm.storageHistoryLoading() &&
+            !vm.storageHistoryError()
+          ) {
+            <tr>
+              <td colspan="6" class="history-empty">Belum ada riwayat dengan filter ini.</td>
+            </tr>
+          }
+          @if (vm.storageHistoryLoading()) {
+            <tr>
+              <td colspan="6" class="history-empty">Memperbarui riwayat...</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <footer class="history-pagination">
+      <span>
+        Halaman {{ vm.storageHistoryMeta().page }} dari
+        {{ vm.storageHistoryMeta().totalPages || 1 }} · {{ vm.storageHistoryMeta().total }} proses
+      </span>
+      <div>
+        <button
+          type="button"
+          class="btn secondary"
+          [disabled]="vm.storageHistoryMeta().page <= 1 || vm.storageHistoryLoading()"
+          (click)="vm.previousStorageHistoryPage()"
+        >
+          Sebelumnya
+        </button>
+        <button
+          type="button"
+          class="btn secondary"
+          [disabled]="
+            vm.storageHistoryMeta().page >= vm.storageHistoryMeta().totalPages ||
+            vm.storageHistoryLoading()
+          "
+          (click)="vm.nextStorageHistoryPage()"
+        >
+          Berikutnya
+        </button>
+      </div>
+    </footer>
+  </section>
+}
+
+@if (vm.cleanupConfirmationOpen()) {
+  <div class="dialog-backdrop" (click)="vm.closeCleanupConfirmation()">
+    <dialog
+      appModal
+      (modalDismiss)="vm.closeCleanupConfirmation()"
+      [modalBusy]="vm.storageAction() === 'cleanup'"
+      class="cleanup-dialog"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="cleanup-dialog-title"
+      (click)="$event.stopPropagation()"
+    >
+      <header>
+        <div class="dialog-warning-icon"><svg iconAlert size="25"></svg></div>
+        <button
+          type="button"
+          aria-label="Tutup konfirmasi penghapusan file"
+          [disabled]="vm.storageAction() === 'cleanup'"
+          (click)="vm.closeCleanupConfirmation()"
+        >
+          <svg iconClose size="20"></svg>
+        </button>
+      </header>
+      <div class="cleanup-dialog-body">
+        <p>Konfirmasi penghapusan</p>
+        <h2 id="cleanup-dialog-title">
+          Hapus {{ vm.storagePreview()?.result?.planned ?? 0 }} file tanpa referensi?
+        </h2>
+        <p class="dialog-copy">
+          File pada {{ vm.storageNamespaceLabel(vm.selectedStorageNamespace()) }} yang lebih lama
+          dari {{ vm.storageMinimumAgeHours() }} jam akan dihapus permanen dari storage lokal.
+        </p>
+        <dl>
+          <div>
+            <dt>Kelompok penyimpanan</dt>
+            <dd>{{ vm.storageNamespaceLabel(vm.selectedStorageNamespace()) }}</dd>
+          </div>
+          <div>
+            <dt>Batas proses</dt>
+            <dd>{{ vm.storageBatchSize() }} objek</dd>
+          </div>
+          <div>
+            <dt>Pemeriksaan tanpa penghapusan</dt>
+            <dd>{{ vm.storagePreview()?.startedAt | date: 'd MMM, HH.mm.ss' }}</dd>
+          </div>
+        </dl>
+        <div class="destructive-warning">
+          <svg iconDeleteBin size="18"></svg>
+          Penghapusan file tidak dapat dibatalkan. Record database tidak ikut dihapus.
+        </div>
+      </div>
+      <footer>
+        <button
+          type="button"
+          class="btn secondary"
+          [disabled]="vm.storageAction() === 'cleanup'"
+          (click)="vm.closeCleanupConfirmation()"
+        >
+          Batal
+        </button>
+        <button
+          type="button"
+          class="btn danger solid"
+          [disabled]="vm.storageAction() === 'cleanup'"
+          (click)="vm.confirmStorageCleanup()"
+        >
+          <svg iconDeleteBin size="17"></svg>
+          {{ vm.storageAction() === 'cleanup' ? 'Menghapus...' : 'Ya, hapus file' }}
+        </button>
+      </footer>
+    </dialog>
+  </div>
+}

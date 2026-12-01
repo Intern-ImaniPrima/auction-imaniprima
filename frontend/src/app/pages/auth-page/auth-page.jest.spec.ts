@@ -1,13 +1,15 @@
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 
 import { ApiClientService } from '../../core/api-client.service';
+import { AuthApiService } from '../../core/auth-api.service';
 import { AuthData } from '../../core/models';
 import { SessionService } from '../../core/session.service';
-import { AuthPage } from './auth-page';
+import { AuthPage, retryAfterCopy } from './auth-page';
+import { savedAuthReturnUrl } from '../../core/auth-return-url';
 
 const AUTH_DATA = {
   user: {
@@ -27,6 +29,10 @@ const AUTH_DATA = {
 } satisfies AuthData;
 
 describe('AuthPage', () => {
+  afterEach(() => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+  });
   let fixture: ComponentFixture<AuthPage>;
   let component: AuthPage;
   let session: { [K in 'login' | 'register' | 'homeRoute']: jest.Mock<SessionService[K]> };
@@ -54,6 +60,10 @@ describe('AuthPage', () => {
           },
         },
         { provide: SessionService, useValue: session },
+        {
+          provide: AuthApiService,
+          useValue: { requestEmailVerification: jest.fn().mockReturnValue(of({ sent: true })) },
+        },
       ],
     }).compileComponents();
 
@@ -230,7 +240,38 @@ describe('AuthPage', () => {
       'BUYER',
     );
     expect(router.navigateByUrl).toHaveBeenCalledTimes(1);
-    expect(router.navigateByUrl).toHaveBeenCalledWith('/account/email-verification');
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/account/email-verification', {
+      state: { verificationRequested: true },
+    });
+    expect(TestBed.inject(AuthApiService).requestEmailVerification).toHaveBeenCalledWith(
+      AUTH_DATA.user.email,
+    );
+  });
+
+  it('keeps the booking continuation and sends the user to retry when email delivery fails', () => {
+    const target = '/rentals/123?start=2099-10-01T09:00&quantity=2';
+    jest
+      .spyOn(TestBed.inject(ActivatedRoute).snapshot.queryParamMap, 'get')
+      .mockImplementation((key) => (key === 'returnUrl' ? target : null));
+    (
+      TestBed.inject(AuthApiService).requestEmailVerification as jest.MockedFunction<
+        AuthApiService['requestEmailVerification']
+      >
+    ).mockReturnValue(throwError(() => new Error('mail unavailable')));
+    component.registerForm.setValue({
+      name: 'Buyer acara',
+      email: AUTH_DATA.user.email,
+      password: 'Password-acara-123!',
+      role: 'BUYER',
+    });
+    component.register();
+    expect(savedAuthReturnUrl(AUTH_DATA.user.id)).toBe(target);
+    expect(router.navigateByUrl).toHaveBeenCalledWith(
+      `/account/email-verification?returnUrl=${encodeURIComponent(target)}`,
+      { state: { verificationRequested: false } },
+    );
+    expect(component.busy()).toBe(false);
+    expect(component.registerForm.controls.password.value).toBe('');
   });
 
   for (const password of ['Abcd1!?', 'abcdefgh', 'abcdef12', 'abcdef!?', 'abcdef1 ']) {
@@ -300,5 +341,13 @@ describe('AuthPage', () => {
       'Password tidak dapat digunakan. Gunakan password lain.',
     );
     expect(fixture.nativeElement.textContent).not.toMatch(/72|maksimal|byte/);
+  });
+});
+
+describe('retryAfterCopy', () => {
+  it('turns the limiter wait into plain minutes', () => {
+    expect(retryAfterCopy(227)).toBe('Coba lagi dalam sekitar 4 menit.');
+    expect(retryAfterCopy(30)).toBe('Coba lagi dalam kurang dari satu menit.');
+    expect(retryAfterCopy(undefined)).toBe('Tunggu beberapa saat sebelum mencoba kembali.');
   });
 });

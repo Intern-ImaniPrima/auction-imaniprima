@@ -34,10 +34,14 @@ export class ThemeService {
     });
   }
 
-  /** Cycles system -> light -> dark -> system. */
+  /**
+   * Flips what the viewer sees, light <-> dark, on every press. A choice that matches the
+   * operating system is stored as "system" so it keeps following later OS changes.
+   */
   cycle(): void {
-    const order: ThemePreference[] = ['system', 'light', 'dark'];
-    this.preference.set(order[(order.indexOf(this.preference()) + 1) % order.length]);
+    const next = this.resolved() === 'dark' ? 'light' : 'dark';
+    const system = this.systemDark() ? 'dark' : 'light';
+    this.preference.set(next === system ? 'system' : next);
   }
 
   private mediaQuery(): MediaQueryList | null {

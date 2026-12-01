@@ -4,7 +4,8 @@ jest.mock('../../assets/listing-media-cleanup.service', () => ({
 
 jest.mock('../../idempotency/idempotency.service', () => ({
   claim: jest.fn(),
-  complete: jest.fn()
+  complete: jest.fn(),
+  releaseClaim: jest.fn()
 }));
 
 jest.mock('../../fulfillment-evidence/fulfillment-evidence-cleanup.service', () => ({
@@ -81,6 +82,7 @@ describe('Admin storage cleanup service', () => {
       replayed: false
     });
     idempotencyService.complete.mockResolvedValue(undefined);
+    idempotencyService.releaseClaim.mockResolvedValue({ count: 1 });
   });
 
   it('executes a non-destructive listing cleanup preview with explicit safety limits', async () => {
@@ -149,6 +151,28 @@ describe('Admin storage cleanup service', () => {
       minAgeHours: 48,
       batchSize: 15
     });
+  });
+
+  it('releases a failed cleanup claim so the same request can retry', async () => {
+    const error = Object.assign(new Error('Storage cleanup is already running'), { statusCode: 409 });
+    executeListingMediaCleanup.mockRejectedValueOnce(error);
+    const payload = { namespace: STORAGE_CLEANUP_NAMESPACES.LISTINGS };
+    await expect(storageCleanupService.cleanup(auth, payload, idempotencyKey)).rejects.toBe(error);
+    expect(idempotencyService.releaseClaim).toHaveBeenCalledWith('44444444-4444-4444-8444-444444444444');
+    expect(idempotencyService.complete).not.toHaveBeenCalled();
+    await expect(storageCleanupService.cleanup(auth, payload, idempotencyKey)).resolves.toMatchObject({
+      replayed: false
+    });
+    expect(executeListingMediaCleanup).toHaveBeenCalledTimes(2);
+  });
+
+  it('retains the claim if cleanup succeeded but saving its response failed', async () => {
+    const error = new Error('Response persistence unavailable');
+    idempotencyService.complete.mockRejectedValueOnce(error);
+    await expect(
+      storageCleanupService.cleanup(auth, { namespace: STORAGE_CLEANUP_NAMESPACES.LISTINGS }, idempotencyKey)
+    ).rejects.toBe(error);
+    expect(idempotencyService.releaseClaim).not.toHaveBeenCalled();
   });
 
   it('returns a completed idempotency replay without running storage cleanup again', async () => {

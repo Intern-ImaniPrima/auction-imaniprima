@@ -1,5 +1,5 @@
 <div class="chat-page" [class.has-conversation]="conversation() || loading()">
-  <header class="page-heading">
+  <header class="page-heading page-heading-surface">
     <h1>Chat</h1>
     @if (unread()) {
       <span>{{ unread() }} pesan belum dibaca</span>
@@ -28,7 +28,7 @@
           type="button"
           [class.active]="inboxFilter() === 'ALL'"
           [attr.aria-pressed]="inboxFilter() === 'ALL'"
-          (click)="inboxFilter.set('ALL')"
+          (click)="setInboxFilter('ALL')"
         >
           Semua
         </button>
@@ -36,7 +36,7 @@
           type="button"
           [class.active]="inboxFilter() === 'UNREAD'"
           [attr.aria-pressed]="inboxFilter() === 'UNREAD'"
-          (click)="inboxFilter.set('UNREAD')"
+          (click)="setInboxFilter('UNREAD')"
         >
           Belum dibaca
           @if (unread()) {
@@ -72,8 +72,10 @@
                   }
                   <span class="you">Anda:</span>
                 }
-                @if (item.lastMessage?.listingName) {
-                  <span class="listing-hint">[{{ item.lastMessage?.listingName }}]</span>
+                @if (item.lastMessage?.orderLabel || item.lastMessage?.listingName) {
+                  <span class="listing-hint"
+                    >[{{ item.lastMessage?.orderLabel || item.lastMessage?.listingName }}]</span
+                  >
                 }
                 {{ item.lastMessage?.body || 'Percakapan baru' }}
               </p>
@@ -88,14 +90,14 @@
             </div>
           </a>
         } @empty {
-          <div class="empty-inbox">
+          <div class="empty-inbox" [class.first-run]="inboxFilter() === 'ALL' && !query()">
             <svg iconChat3 size="30"></svg>
             <p>
               {{ inboxFilter() === 'UNREAD' ? 'Semua pesan sudah dibaca' : 'Belum ada percakapan' }}
             </p>
             @if (inboxFilter() === 'ALL' && !query()) {
               <small
-                >Mulai chat dari halaman listing atau profil
+                >Mulai chat dari halaman produk atau profil
                 {{ session.hasRole('VENDOR') ? 'buyer' : 'seller' }}.</small
               >
             }
@@ -124,7 +126,11 @@
     <section class="thread" aria-label="Pesan">
       @if (conversation(); as conversation) {
         <header class="thread-heading">
-          <a routerLink="/chat" class="back" aria-label="Kembali ke daftar chat"
+          <a
+            routerLink="/chat"
+            class="back"
+            [class.app-bar-has-back]="session.hasRole('BUYER')"
+            aria-label="Kembali ke daftar chat"
             ><svg iconArrowLeft size="20"></svg></a
           ><span class="avatar" [attr.data-role]="conversation.member.role">{{
             initials(conversation.member.name)
@@ -137,7 +143,7 @@
               }</strong
             ><small
               >{{ conversation.member.role === 'VENDOR' ? 'Seller' : 'Buyer' }} · Bergabung
-              {{ conversation.member.joinedAt | date: 'MMM yyyy' : '+0700' }} · Lihat profil</small
+              {{ conversation.member.joinedAt | date: 'MMM y' : '+0700' }} · Lihat profil</small
             ></a
           ><button
             type="button"
@@ -195,6 +201,22 @@
                     [class.group-end]="item.groupEnd"
                   >
                     <article class="bubble">
+                      @if (item.message.orderId && item.message.orderType) {
+                        <a
+                          class="listing-card order-card"
+                          [routerLink]="orderLink(item.message.orderType, item.message.orderId)"
+                        >
+                          <span class="listing-thumb"
+                            ><svg iconFileList3 size="18" aria-hidden="true"></svg
+                          ></span>
+                          <span class="listing-copy">
+                            <small>Tentang pesanan</small>
+                            <strong>{{ item.message.orderLabel || 'Pesanan' }}</strong>
+                            <b>#{{ shortOrderId(item.message.orderId) }}</b>
+                          </span>
+                          <svg iconArrowRightS size="16" aria-hidden="true"></svg>
+                        </a>
+                      }
                       @if (item.message.listingId; as listingId) {
                         <a class="listing-card" [routerLink]="listingLink(listingId)">
                           @if (listings()[listingId]?.image; as image) {
@@ -205,7 +227,7 @@
                             ></span>
                           }
                           <span class="listing-copy">
-                            <small>Menanyakan listing</small>
+                            <small>Menanyakan produk</small>
                             <strong>{{
                               listings()[listingId]?.name || item.message.listingName
                             }}</strong>
@@ -267,7 +289,25 @@
           </p>
         } @else {
           <form class="composer" (submit)="send($event)">
-            @if (listingId(); as pendingId) {
+            @if (orderRef(); as order) {
+              <div class="pending-context">
+                <span class="listing-thumb"
+                  ><svg iconFileList3 size="16" aria-hidden="true"></svg
+                ></span>
+                <span class="listing-copy">
+                  <small>Pesan berikutnya menyertakan pesanan</small>
+                  <strong>#{{ shortOrderId(order.id) }}</strong>
+                </span>
+                <button
+                  type="button"
+                  aria-label="Lepas pesanan"
+                  title="Lepas pesanan"
+                  (click)="orderRef.set(null)"
+                >
+                  <svg iconClose size="16"></svg>
+                </button>
+              </div>
+            } @else if (listingId(); as pendingId) {
               <div class="pending-context">
                 @if (listings()[pendingId]?.image; as image) {
                   <img [src]="image" alt="" />
@@ -277,8 +317,8 @@
                   ></span>
                 }
                 <span class="listing-copy">
-                  <small>Pesan berikutnya akan menyertakan listing</small>
-                  <strong>{{ listings()[pendingId]?.name || 'Listing yang ditanyakan' }}</strong>
+                  <small>Pesan berikutnya akan menyertakan produk</small>
+                  <strong>{{ listings()[pendingId]?.name || 'Produk yang ditanyakan' }}</strong>
                   @if (listings()[pendingId]?.price; as price) {
                     <b
                       >{{ price | money: listings()[pendingId]?.currency }} /
@@ -288,8 +328,8 @@
                 </span>
                 <button
                   type="button"
-                  aria-label="Lepas listing"
-                  title="Lepas listing"
+                  aria-label="Lepas produk"
+                  title="Lepas produk"
                   (click)="listingId.set(null)"
                 >
                   <svg iconClose size="16"></svg>
@@ -298,7 +338,9 @@
             }
             <div class="quick-replies" role="group" aria-label="Pesan cepat">
               @for (reply of quickReplies(); track reply) {
-                <button type="button" (click)="useQuickReply(reply)">{{ reply }}</button>
+                <button type="button" [disabled]="sending()" (click)="useQuickReply(reply)">
+                  {{ reply }}
+                </button>
               }
             </div>
             <div class="compose-row">
@@ -335,13 +377,21 @@
           <svg iconChat3 size="44"></svg>
           @if (loading()) {
             <app-spinner size="large" label="Memuat percakapan" />
-          } @else {
+          } @else if (conversations().length) {
             <h2>Pilih percakapan</h2>
+          } @else {
+            <!-- With no conversations at all, only this pane speaks (the list stays quiet). -->
+            <h2>Belum ada percakapan</h2>
           }
           @if (!loading()) {
             <p>
-              Tanyakan jadwal, jumlah unit, atau detail layanan langsung ke
-              {{ session.hasRole('VENDOR') ? 'buyer' : 'seller' }}.
+              @if (conversations().length) {
+                Tanyakan jadwal, jumlah unit, atau detail layanan langsung ke
+                {{ session.hasRole('VENDOR') ? 'buyer' : 'seller' }}.
+              } @else {
+                Mulai chat dari halaman produk atau profil
+                {{ session.hasRole('VENDOR') ? 'buyer' : 'seller' }}.
+              }
             </p>
           }
         </div>

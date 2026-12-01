@@ -121,7 +121,7 @@ describe('Wallet routes', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Idempotency-Key header is required');
+    expect(response.body.message).toBe('Permintaan belum lengkap. Muat ulang halaman lalu coba lagi.');
     expect(walletService.topUp).not.toHaveBeenCalled();
   });
 
@@ -135,7 +135,7 @@ describe('Wallet routes', () => {
       });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(walletService.topUp).not.toHaveBeenCalled();
   });
 

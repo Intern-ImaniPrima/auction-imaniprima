@@ -329,7 +329,13 @@
   overscroll-behavior-x: contain;
   padding-bottom: var(--space-2);
   scroll-snap-type: x proximity;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  /* The faded edge shows that the row scrolls, instead of a chip cut off mid-word. */
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+
+.category-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .category-strip > .category-card {
@@ -387,6 +393,14 @@
   color: var(--color-text);
 }
 
+.search-selection {
+  display: block;
+  margin-top: var(--space-2);
+  color: var(--color-text);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .sort-control {
   display: flex;
   align-items: center;
@@ -411,6 +425,10 @@
   background: var(--color-danger-soft);
   color: var(--color-danger-text);
   font-size: var(--text-md);
+}
+
+.filter-rail .catalog-alert {
+  margin: 0;
 }
 
 .results-layout,
@@ -614,8 +632,9 @@
 }
 
 @media (min-width: 960px) {
+  // Tighter rhythm on wide screens so the first row of results starts above the fold.
   .catalog-experience {
-    gap: var(--space-8);
+    gap: var(--space-5);
   }
 
   .catalog-intro {
@@ -646,7 +665,37 @@
 }
 
 @media (min-width: 1200px) {
+  // The filter takes column one for the first rows, cards fill the three columns beside it and then
+  // all four below it. A real grid (not inline blocks) keeps every card in a row the same height
+  // and every row on the same four columns.
+  .catalog-main {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: stretch;
+    gap: var(--space-4);
+  }
+
+  .filter-rail,
+  .filter-rail.mobile-open {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+    align-self: start;
+  }
+
+  .catalog-results,
+  .results-layout,
+  .listing-feed,
   .listing-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    display: contents;
+  }
+
+  .results-heading,
+  .catalog-results > .catalog-alert,
+  .results-layout > .empty-state {
+    grid-column: 2 / -1;
+  }
+
+  .listing-feed > app-load-more,
+  .request-cta {
+    grid-column: 1 / -1;
   }
 }

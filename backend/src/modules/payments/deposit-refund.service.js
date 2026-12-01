@@ -5,6 +5,7 @@ const {
   PAYMENT_TARGET_TYPES
 } = require('../../constants/payments');
 const { WALLET_TRANSACTION_STATUSES, WALLET_TRANSACTION_TYPES } = require('../../constants/wallets');
+const { creditWallet } = require('../wallets/wallet-credit');
 
 const TARGETS = {
   [PAYMENT_TARGET_TYPES.RENTAL_ORDER]: { model: 'rentalOrder', paymentKey: 'rentalOrderId' },
@@ -30,10 +31,7 @@ async function refundDeposit(tx, targetType, order, now) {
   if (payment?.simulationMode !== PAYMENT_SIMULATION_MODES.WALLET || !payment.walletId) {
     return `Deposit ${amountLabel} dicatat dikembalikan penuh (pembayaran ditandai lunas di luar wallet).`;
   }
-  const wallet = await tx.wallet.update({
-    where: { id: payment.walletId },
-    data: { balance: { increment: deposit } }
-  });
+  const wallet = await creditWallet(tx, payment.walletId, deposit);
   await tx.walletTransaction.create({
     data: {
       walletId: wallet.id,

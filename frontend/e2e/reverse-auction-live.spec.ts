@@ -165,8 +165,8 @@ async function submitBidViaUi(
   await page.getByRole('button', { name: 'Ajukan penawaran' }).click();
 
   const composer = page.getByRole('dialog', { name: 'Ajukan penawaran' });
-  await composer.getByLabel('Listing yang ditawarkan').selectOption(assetId);
-  await composer.getByLabel('Harga total penawaran').fill(String(amount));
+  await composer.getByLabel('Produk yang ditawarkan').selectOption(assetId);
+  await composer.getByLabel('Total harga penawaran').fill(String(amount));
   await composer
     .getByLabel('Catatan penawaran')
     .fill(`Armada ${account} siap menjalankan jadwal yang diminta.`);
@@ -270,18 +270,27 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
   await addressDialog.getByRole('button', { name: 'Gambir', exact: true }).click();
   await editor.getByLabel('Alamat lengkap').fill('Jalan Medan Merdeka 12, titik layanan UAT');
   await editor.getByRole('checkbox', { name: 'Layanan memerlukan lokasi tujuan berbeda' }).check();
-  await editor.getByLabel('Lokasi tujuan', { exact: true }).fill('Jakarta Pusat');
+  const destination = editor.getByRole('group', { name: 'Lokasi tujuan', exact: true });
+  await destination.getByRole('button', { name: 'Provinsi', exact: true }).click();
+  const destinationDialog = destination.locator('dialog[open]');
+  await destinationDialog.getByRole('button', { name: 'DKI Jakarta', exact: true }).click();
+  await destinationDialog
+    .getByRole('button', { name: 'Kota Administrasi Jakarta Pusat', exact: true })
+    .click();
+  await destinationDialog.getByRole('button', { name: 'Gambir', exact: true }).click();
+  await destinationDialog.getByRole('button', { name: 'Gambir', exact: true }).click();
+  await destination.getByLabel('Alamat lengkap').fill('Jalan Medan Merdeka 27, lokasi tujuan UAT');
   await fillDateTime(editor, 'Mulai layanan', localDateTime(serviceStart));
   await fillDateTime(editor, 'Selesai layanan', localDateTime(serviceEnd));
   await editor.getByLabel('Anggaran maksimum').fill('500000');
-  await page.getByRole('button', { name: 'Review draft' }).click();
+  await page.getByRole('button', { name: 'Periksa draf' }).click();
   await capture(page, testInfo, 'reverse-request-review');
 
   const requestResponse = page.waitForResponse(
     (candidate) =>
       candidate.url() === `${API}/service-requests` && candidate.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: 'Simpan draft' }).click();
+  await page.getByRole('button', { name: 'Simpan draf' }).click();
   const serviceRequest = await data<ServiceRequest>(await requestResponse);
   await expect(page).toHaveURL(new RegExp(`/buyer/requests/${serviceRequest.id}$`));
   expect(serviceRequest.status).toBe('DRAFT');

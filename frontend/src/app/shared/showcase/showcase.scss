@@ -245,3 +245,21 @@
     display: none;
   }
 }
+
+// Catalogue variant: keeps the promotion but lets the first row of results sit above the fold.
+:host(.compact) .featured-main,
+:host(.compact) .featured-side {
+  min-height: 168px;
+}
+
+@media (max-width: 960px) {
+  :host(.compact) .featured-main {
+    min-height: 180px;
+  }
+}
+
+@media (max-width: 559px) {
+  :host(.compact) .featured-main {
+    min-height: 160px;
+  }
+}

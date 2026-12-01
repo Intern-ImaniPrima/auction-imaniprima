@@ -1,24 +1,25 @@
 const env = require('../config/env');
 const { errorResponse } = require('../utils/api-response');
 const logger = require('../utils/logger');
+const publicErrorMessage = require('../utils/public-error-message');
 const { isRetryableTransactionError } = require('../utils/transaction-lock');
 
 const CONTENTION_MESSAGE = 'Data sedang diproses permintaan lain. Muat ulang lalu coba kembali.';
 
 function resolveMessage(err, statusCode) {
   if (statusCode === 500) {
-    return 'Internal server error';
+    return 'Terjadi gangguan pada sistem. Coba lagi sebentar.';
   }
 
   if (err.type === 'entity.parse.failed') {
-    return 'Invalid JSON payload';
+    return 'Format data tidak valid. Muat ulang halaman lalu coba lagi.';
   }
 
   if (err.type === 'entity.too.large') {
-    return 'Request payload is too large';
+    return 'Data yang dikirim terlalu besar. Kurangi ukuran file atau isian.';
   }
 
-  return err.message;
+  return publicErrorMessage(err.message, statusCode);
 }
 
 function errorMiddleware(err, req, res, _next) {
@@ -40,7 +41,10 @@ function errorMiddleware(err, req, res, _next) {
   return errorResponse(res, {
     statusCode,
     message,
-    errors: env.nodeEnv === 'development' ? err.errors || null : null,
+    errors:
+      statusCode < 500
+        ? err.publicErrors || (env.nodeEnv === 'development' ? err.errors || null : null)
+        : null,
     requestId: req.id || null
   });
 }

@@ -267,8 +267,8 @@ test('real three-role booking, reverse quote, deposit return and access boundari
     await sellerPage.goto('/auctions/' + auction.id);
     await sellerPage.getByRole('button', { name: 'Kirim penawaran', exact: true }).click();
     const dialog = sellerPage.getByRole('dialog');
-    await dialog.getByLabel('Listing yang ditawarkan', { exact: true }).selectOption(listing.id);
-    await dialog.getByLabel('Harga total penawaran', { exact: true }).fill('250000');
+    await dialog.getByLabel('Produk yang ditawarkan', { exact: true }).selectOption(listing.id);
+    await dialog.getByLabel('Total harga penawaran', { exact: true }).fill('250000');
     await dialog.locator('input[formcontrolname="confirmed"]').check();
     const bidResponse = sellerPage.waitForResponse(
       (response) =>
@@ -383,7 +383,10 @@ test('real three-role booking, reverse quote, deposit return and access boundari
     const otherQuantity = otherBid.getByRole('spinbutton');
     await otherQuantity.fill('1');
     await otherQuantity.blur();
-    const allocate = buyerPage.getByRole('button', { name: 'Konfirmasi alokasi', exact: true });
+    const allocate = buyerPage.getByRole('button', {
+      name: 'Konfirmasi pilihan Seller',
+      exact: true,
+    });
     await expect(allocate).toBeEnabled();
     await capture(buyerPage, '09-multi-seller-allocation-preview');
     const allocationResponse = buyerPage.waitForResponse(

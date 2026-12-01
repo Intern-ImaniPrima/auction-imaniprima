@@ -24,10 +24,57 @@
   background: var(--color-accent-hover);
 }
 
+:host-context(.map-shell) .category-trigger {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  padding-inline: 12px;
+  border: 1px solid var(--map-button-border);
+  border-radius: var(--radius-sm);
+  background: var(--map-button-bg);
+  color: var(--map-button-text);
+  box-shadow: var(--map-button-shadow);
+  backdrop-filter: blur(10px);
+  transition: background-color 160ms ease;
+  font-size: var(--map-action-font-size, var(--text-md));
+}
+
+:host-context(.map-shell) .category-panel {
+  --color-surface: var(--map-control-bg);
+  --color-surface-muted: var(--color-brand-hover);
+  --color-text: var(--map-control-text);
+  --color-text-secondary: var(--map-control-muted);
+
+  border: 1px solid var(--map-control-border);
+  border-radius: var(--radius-sm);
+  background: var(--map-control-bg);
+  color: var(--map-control-text);
+  backdrop-filter: blur(16px);
+}
+
 // Dark theme keeps colour for primary actions only
 :host-context([data-theme='dark']) .category-trigger {
   background: var(--color-surface-muted);
   color: var(--color-text);
+}
+
+:host-context(.map-shell):host-context([data-theme='dark']) .category-trigger {
+  background: var(--map-button-bg);
+  color: var(--map-button-text);
+}
+
+:host-context(.map-shell) .category-trigger:hover {
+  background: var(--map-button-hover);
+  color: var(--map-button-text);
+}
+
+:host-context(.map-shell) .category-trigger[aria-expanded='true'] {
+  background: var(--map-button-bg);
+  border-color: var(--map-button-border);
+  color: var(--map-button-text);
+  box-shadow:
+    inset 0 -2px 0 var(--map-button-text),
+    var(--map-button-shadow);
 }
 
 .category-trigger:focus-visible {
@@ -39,7 +86,7 @@
   width: 300px;
   max-height: min(70vh, 520px);
   position: absolute;
-  z-index: 30;
+  z-index: var(--z-dropdown);
   top: calc(100% + var(--space-2));
   left: 0;
   overflow-y: auto;

@@ -27,23 +27,6 @@
     padding-block: 0;
     background: transparent;
   }
-  .section-tabs {
-    gap: 0;
-  }
-  .section-tabs .btn {
-    min-height: 48px;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-    padding: 10px 12px;
-    background: transparent;
-    font-size: var(--text-md);
-  }
-  .section-tabs .btn.primary {
-    border-bottom-color: var(--ui-brand);
-    color: var(--color-brand-text);
-    background: transparent;
-  }
   .operations-priority-links :is(a, button) svg {
     color: var(--color-brand-text);
   }
@@ -108,8 +91,7 @@
     min-height: 96px;
   }
   .market-intro,
-  .finance-intro,
-  .activity-intro {
+  .finance-intro {
     border: 0;
     padding: 0;
     background: transparent;

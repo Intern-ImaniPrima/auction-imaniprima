@@ -46,6 +46,32 @@ describe('rental capacity', () => {
     expect(quantityRangeLabel(6, null)).toBe('6 unit');
     expect(quantityRangeLabel(undefined, undefined)).toBe('1 unit');
   });
+  it('does not invent free capacity outside a source window or across incomplete segments', () => {
+    expect(availableQuantity(pool, at(7), at(9))).toBe(0);
+    expect(availableQuantity(pool, at(19), at(21))).toBe(0);
+    expect(
+      availableQuantity(
+        { ...pool, capacitySegments: [pool.capacitySegments![0], pool.capacitySegments![2]] },
+        at(9),
+        at(13),
+      ),
+    ).toBe(0);
+    expect(availableQuantity(pool, 'bad', at(12))).toBe(0);
+  });
+  it('blocks preparation and cleanup even when the requested usage itself has free capacity', () => {
+    const slot = {
+      ...pool,
+      totalQuantity: 1,
+      bufferBeforeMinutes: 60,
+      bufferAfterMinutes: 60,
+      inventorySegments: [
+        { startAt: at(7), endAt: at(10), reservedQuantity: 1, availableQuantity: 0 },
+        { startAt: at(10), endAt: at(21), reservedQuantity: 0, availableQuantity: 1 },
+      ],
+    };
+    expect(availableQuantity(slot, at(10), at(11))).toBe(0);
+    expect(availableQuantity(slot, at(11), at(12))).toBe(1);
+  });
 
   it('multiplies the direct booking estimate by quantity', () => {
     const { estimate } = calculateRentalBookingEstimate(pool, at(8), at(16), 'hour', false, 6);

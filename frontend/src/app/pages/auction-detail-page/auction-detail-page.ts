@@ -1,4 +1,5 @@
 import { DOCUMENT, DatePipe } from '@angular/common';
+import { isNoPreference } from '../../core/request-preference';
 import { MemberActions } from '../../shared/member-actions/member-actions';
 import { RequestReferenceGallery } from '../../shared/request-reference-gallery/request-reference-gallery';
 import {
@@ -32,6 +33,7 @@ import {
   EMPTY,
   Observable,
   catchError,
+  distinctUntilChanged,
   exhaustMap,
   filter,
   finalize,
@@ -59,7 +61,6 @@ import {
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
 import { SellerApiService } from '../../core/seller-api.service';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import {
   SellerAssetMatch,
   evaluateSellerAssetMatch,
@@ -106,8 +107,7 @@ export class AuctionDetailPage implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly session = inject(SessionService);
-  readonly store = inject(WorkspaceStoreService);
-  readonly auctionId =
+  auctionId =
     this.route.snapshot.paramMap.get('id') || this.route.snapshot.paramMap.get('auctionId') || '';
   readonly bidDialog = viewChild<ElementRef<HTMLDialogElement>>('bidDialog');
   readonly detailTab = signal<'SUMMARY' | 'SPECIFICATIONS'>('SUMMARY');
@@ -252,8 +252,13 @@ export class AuctionDetailPage implements OnInit {
     const overlapping = slots.filter(
       (slot) => Date.parse(slot.startAt) < endAt && Date.parse(slot.endAt) > startAt,
     );
-    if (overlapping.some((slot) => ['RESERVED', 'BLOCKED'].includes(slot.status)))
-      return 'Aset sudah dipesan atau diblokir pada jadwal ini. Pilih aset atau waktu lain.';
+    const pooled = (match.asset.totalQuantity ?? 1) > 1 || match.asset.sharedInventory;
+    if (
+      overlapping.some(
+        (slot) => slot.status === 'BLOCKED' || (!pooled && slot.status === 'RESERVED'),
+      )
+    )
+      return 'Produk sudah dipesan atau diblokir pada jadwal ini. Pilih produk atau waktu lain.';
     if (
       overlapping.some(
         (slot) =>
@@ -309,6 +314,11 @@ export class AuctionDetailPage implements OnInit {
   readonly ownActiveBids = computed(() =>
     this.activeBids().filter((bid) => bid.bidderId === this.session.user().id),
   );
+  /** The Seller's active offer for the listing selected in the form; a new submission replaces it. */
+  readonly revisedOffer = computed(() => {
+    const assetId = this.selectedMatch()?.asset.id;
+    return assetId ? this.ownActiveBids().find((bid) => bid.assetId === assetId) || null : null;
+  });
   readonly sellerMatches = computed<SellerAssetMatch[]>(() => {
     const request = this.request();
     if (!request) return [];
@@ -345,7 +355,19 @@ export class AuctionDetailPage implements OnInit {
       this.activeBids().length > 0,
     );
   });
-  readonly clock = computed(() => this.clockDisplay(this.auction(), this.now()));
+  readonly clock = computed(() => {
+    const auction = this.auction();
+    const winner = this.winningBid();
+    // Once a Seller is chosen the header badge already says "Ditutup"; the card names the outcome.
+    if (auction?.status === 'CLOSED' && winner) {
+      return {
+        label: 'Seller terpilih',
+        value: winner.bidder?.name || 'Seller',
+        tone: 'closed' as const,
+      };
+    }
+    return this.clockDisplay(auction, this.now());
+  });
   readonly workflowStage = computed(() => {
     const auction = this.auction();
     if (!auction) return 1;
@@ -370,7 +392,6 @@ export class AuctionDetailPage implements OnInit {
           const auction = this.auction();
           return (
             document.visibilityState !== 'hidden' &&
-            this.session.mode() === 'api' &&
             auction?.auctionType === 'REVERSE' &&
             auction.status === 'SCHEDULED' &&
             Date.parse(auction.startAt) <= Date.now() &&
@@ -408,18 +429,13 @@ export class AuctionDetailPage implements OnInit {
 
     effect(() => {
       const notification = this.notificationRealtime.latestNotification();
-      const auction = this.auction();
-
-      if (
-        !notification ||
-        !auction ||
-        this.session.mode() !== 'api' ||
-        !this.notificationAffectsRoom(notification, auction.id)
-      ) {
-        return;
-      }
-
-      this.load(true);
+      // A refresh replaces auction(); it must not become a dependency of the event consumer.
+      untracked(() => {
+        const auction = this.auction();
+        if (!notification || !auction || !this.notificationAffectsRoom(notification, auction.id))
+          return;
+        this.load(true);
+      });
     });
 
     effect(() => {
@@ -427,13 +443,27 @@ export class AuctionDetailPage implements OnInit {
       const shouldCatchUp = connected && !this.wasConnected && Boolean(this.auction());
       this.wasConnected = connected;
 
-      if (shouldCatchUp && this.session.mode() === 'api') {
+      if (shouldCatchUp) {
         this.load(true);
       }
     });
   }
 
   ngOnInit(): void {
+    const paramMap$ = this.route.paramMap;
+    if (paramMap$) {
+      paramMap$
+        .pipe(
+          map((params) => params.get('id') || params.get('auctionId') || ''),
+          distinctUntilChanged(),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        .subscribe((id) => {
+          this.auctionId = id;
+          this.load();
+        });
+      return;
+    }
     this.load();
   }
 
@@ -441,11 +471,6 @@ export class AuctionDetailPage implements OnInit {
     if (!this.auctionId) {
       this.loading.set(false);
       this.error.set('Referensi lelang tidak valid.');
-      return;
-    }
-
-    if (this.session.mode() === 'demo') {
-      this.loadDemo();
       return;
     }
 
@@ -504,26 +529,39 @@ export class AuctionDetailPage implements OnInit {
     }
 
     const eligible = this.eligibleMatches();
-    const referenceAmount = this.ownActiveBids()[0]?.amount || auction.startingPrice;
+    // Reopen on the listing the Seller already offered, so the form starts as a revision.
+    const current = this.ownActiveBids().find((bid) =>
+      eligible.some((match) => match.asset.id === bid.assetId),
+    );
+    const referenceAmount =
+      current?.priceBasis === 'PER_UNIT' ? (current.unitOfferAmount ?? 0) : current?.amount || 0;
     this.bidForm.controls.amount.setValidators([
       Validators.required,
       Validators.min(1),
       Validators.max(auction.startingPrice),
     ]);
     this.bidForm.reset({
-      assetId: eligible[0]?.asset.id || '',
+      assetId: current?.assetId || eligible[0]?.asset.id || '',
       amount: referenceAmount,
-      quantity: this.multiSeller()
-        ? Math.min(
-            eligible[0]?.asset.totalQuantity ?? 1,
-            this.request()?.maxQuantity ?? this.request()?.quantity ?? 1,
-          )
-        : (this.request()?.quantity ?? 1),
-      priceBasis: 'FIXED_PACKAGE',
-      notes: '',
-      alternativeTime: false,
-      offeredStartAt: this.localTime(this.request()?.startAt),
-      offeredEndAt: this.localTime(this.request()?.endAt),
+      quantity:
+        current?.quantity ??
+        (this.multiSeller()
+          ? Math.min(
+              eligible.find((match) => match.asset.id === current?.assetId)?.asset.totalQuantity ??
+                eligible[0]?.asset.totalQuantity ??
+                1,
+              this.request()?.maxQuantity ?? this.request()?.quantity ?? 1,
+            )
+          : (this.request()?.quantity ?? 1)),
+      priceBasis: current?.priceBasis ?? 'FIXED_PACKAGE',
+      notes: current?.notes ?? '',
+      alternativeTime: Boolean(
+        current &&
+        ((current.offeredStartAt && current.offeredStartAt !== this.request()?.startAt) ||
+          (current.offeredEndAt && current.offeredEndAt !== this.request()?.endAt)),
+      ),
+      offeredStartAt: this.localTime(current?.offeredStartAt || this.request()?.startAt),
+      offeredEndAt: this.localTime(current?.offeredEndAt || this.request()?.endAt),
       confirmed: false,
       ...this.savedDrafts.read(this.auctionId)?.value,
     });
@@ -575,7 +613,7 @@ export class AuctionDetailPage implements OnInit {
     const value = this.bidForm.getRawValue();
     const selectedMatch = this.eligibleMatches().find((match) => match.asset.id === value.assetId);
     if (!selectedMatch) {
-      this.error.set('Listing yang dipilih tidak lagi memenuhi kebutuhan buyer.');
+      this.error.set('Produk yang dipilih tidak lagi memenuhi kebutuhan buyer.');
       return;
     }
 
@@ -584,28 +622,6 @@ export class AuctionDetailPage implements OnInit {
       (!value.offeredStartAt || !value.offeredEndAt || value.offeredEndAt <= value.offeredStartAt)
     ) {
       this.error.set('Lengkapi waktu alternatif. Waktu selesai harus setelah waktu mulai.');
-      return;
-    }
-
-    if (this.session.mode() === 'demo') {
-      const created = this.store.createBid(this.session.user(), {
-        auctionId: auction.id,
-        amount: value.amount,
-        currency: auction.currency,
-        notes: value.notes.trim() || undefined,
-      });
-      if (!created) {
-        this.error.set('Penawaran demo tidak memenuhi aturan harga lelang.');
-        return;
-      }
-      this.bids.update((items) => [
-        { ...created, assetId: selectedMatch.asset.id, asset: selectedMatch.asset },
-        ...items,
-      ]);
-      this.savedDrafts.clear(this.auctionId);
-      this.showBidForm.set(false);
-      this.bidDialog()?.nativeElement.close();
-      this.notice.set('Penawaran demo berhasil dikirim.');
       return;
     }
 
@@ -631,11 +647,28 @@ export class AuctionDetailPage implements OnInit {
       .pipe(finalize(() => this.action.set(null)))
       .subscribe({
         next: (bid) => {
+          const revised = new Set(bid.revisedBidIds || []);
           this.savedDrafts.clear(this.auctionId);
-          this.bids.update((items) => [bid, ...items]);
+          // The server replaced this Seller's previous active offer in the same transaction.
+          this.bids.update((items) => [
+            bid,
+            ...items.map((item) =>
+              revised.has(item.id) ? { ...item, status: 'WITHDRAWN' as const } : item,
+            ),
+          ]);
           this.showBidForm.set(false);
           this.bidDialog()?.nativeElement.close();
-          this.notice.set('Penawaran berhasil dikirim kepada buyer.');
+          this.notice.set(
+            revised.size
+              ? 'Penawaran direvisi. Buyer sekarang melihat penawaran terbaru Anda.'
+              : 'Penawaran berhasil dikirim kepada buyer.',
+          );
+          if (this.route.snapshot.data['pageMode'] === 'BID') {
+            void this.router.navigate(['/auctions', auction.id], {
+              replaceUrl: true,
+              queryParams: { offerSent: '1' },
+            });
+          }
         },
         error: (error) =>
           this.error.set(this.errorMessage(error, 'Penawaran belum berhasil dikirim.')),
@@ -746,17 +779,6 @@ export class AuctionDetailPage implements OnInit {
       return;
     }
 
-    if (this.session.mode() === 'demo') {
-      if (this.activeBids()[0]?.id !== bid.id) {
-        this.error.set('Mode demo hanya dapat memilih penawaran terbaik.');
-        return;
-      }
-      this.store.closeAuction(auction.id);
-      this.loadDemo();
-      this.notice.set('Seller demo terpilih dan pesanan dibuat.');
-      return;
-    }
-
     this.action.set(`SELECT_WINNER:${bid.id}`);
     this.clearFeedback();
     this.marketApi
@@ -795,23 +817,6 @@ export class AuctionDetailPage implements OnInit {
   withdrawBid(bid: Bid): void {
     if (bid.status !== 'ACTIVE' || this.action()) return;
 
-    if (this.session.mode() === 'demo') {
-      if (!this.store.withdrawBid(bid.id, this.session.user())) {
-        this.error.set('Penawaran demo belum dapat ditarik.');
-        return;
-      }
-      this.bids.update((items) =>
-        items.map((item) =>
-          item.id === bid.id
-            ? { ...item, status: 'WITHDRAWN', withdrawnAt: new Date().toISOString() }
-            : item,
-        ),
-      );
-      this.withdrawConfirmationId.set(null);
-      this.notice.set('Penawaran demo telah ditarik.');
-      return;
-    }
-
     this.action.set(`WITHDRAW_BID:${bid.id}`);
     this.clearFeedback();
     this.marketApi
@@ -833,13 +838,6 @@ export class AuctionDetailPage implements OnInit {
   publishAuction(): void {
     const auction = this.auction();
     if (!auction || !this.isBuyerOwner() || auction.status !== 'DRAFT' || this.action()) {
-      return;
-    }
-
-    if (this.session.mode() === 'demo') {
-      this.store.publishAuction(auction.id);
-      this.loadDemo();
-      this.notice.set('Lelang demo sudah diterbitkan.');
       return;
     }
 
@@ -870,13 +868,6 @@ export class AuctionDetailPage implements OnInit {
       !['DRAFT', 'SCHEDULED', 'OPEN'].includes(auction.status) ||
       this.action()
     ) {
-      return;
-    }
-
-    if (this.session.mode() === 'demo') {
-      this.store.cancelAuction(auction.id);
-      this.loadDemo();
-      this.notice.set('Lelang demo dibatalkan.');
       return;
     }
 
@@ -911,7 +902,7 @@ export class AuctionDetailPage implements OnInit {
     }
 
     const labels: Record<Auction['status'], string> = {
-      DRAFT: 'Draft',
+      DRAFT: 'Draf',
       SCHEDULED: 'Terjadwal',
       OPEN: 'Menerima penawaran',
       CLOSED: 'Ditutup',
@@ -936,6 +927,7 @@ export class AuctionDetailPage implements OnInit {
 
   attributeDisplay(attribute: RequestedAttributeValue): string {
     const value = attribute.value;
+    if (isNoPreference(value)) return 'Tidak ada preferensi';
     if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
     if (value && typeof value === 'object') return JSON.stringify(value);
     return attributeOptionLabel(
@@ -945,6 +937,7 @@ export class AuctionDetailPage implements OnInit {
   }
 
   displayValue(value: unknown, options?: unknown): string {
+    if (isNoPreference(value)) return 'Tidak ada preferensi';
     if (value === null || value === undefined) return 'Belum dicantumkan';
     if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
     return attributeOptionLabel(String(value), options);
@@ -960,6 +953,10 @@ export class AuctionDetailPage implements OnInit {
 
   hasDifferences(bid: Bid): boolean {
     return Boolean(bid.offerSnapshot?.attributes.some((item) => item.needsReview));
+  }
+
+  differenceCount(bid: Bid): number {
+    return bid.offerSnapshot?.attributes.filter((item) => item.needsReview).length || 0;
   }
 
   alternativeSchedule(bid: Bid): boolean {
@@ -1026,49 +1023,16 @@ export class AuctionDetailPage implements OnInit {
     );
   }
 
-  private loadDemo(): void {
-    const source = this.store.auctions().find((auction) => auction.id === this.auctionId);
-    if (!source) {
-      this.auction.set(null);
-      this.loading.set(false);
-      this.error.set('Lelang demo tidak ditemukan.');
-      return;
-    }
-
-    const request =
-      source.serviceRequest ||
-      this.store.serviceRequests().find((item) => item.id === source.serviceRequestId) ||
-      null;
-    const order =
-      source.order || this.store.orders().find((item) => item.auctionId === source.id) || null;
-    const auction = { ...source, serviceRequest: request, order };
-    const user = this.session.user();
-    const allBids = this.store.bidsForAuction(source.id);
-
-    this.auction.set(auction);
-    this.bids.set(
-      source.creatorId === user.id ? allBids : allBids.filter((bid) => bid.bidderId === user.id),
-    );
-    const assets = this.store
-      .assets()
-      .filter((asset) => asset.ownerId === user.id && asset.status === 'ACTIVE');
-    this.assets.set(assets);
-    this.availabilityByAsset.set(
-      Object.fromEntries(
-        assets.map((asset) => [
-          asset.id,
-          this.store.availabilities().filter((slot) => slot.assetId === asset.id),
-        ]),
-      ),
-    );
-    this.loading.set(false);
-  }
-
   private applyRoom(room: AuctionRoomData): void {
     this.auction.set(room.auction);
     this.bids.set(room.bids);
     this.assets.set(room.assets);
     this.availabilityByAsset.set(room.availabilityByAsset);
+    if (this.route.snapshot.queryParamMap?.get('offerSent') === '1') {
+      this.notice.set(
+        'Penawaran berhasil dikirim. Pantau perkembangan dan balasan Buyer di halaman ini.',
+      );
+    }
   }
 
   private clockDisplay(
@@ -1116,8 +1080,24 @@ export class AuctionDetailPage implements OnInit {
   }
 
   private notificationAffectsRoom(notification: Notification, auctionId: string): boolean {
+    // Legacy award notifications point to the new order, which this room has not loaded yet.
+    if (
+      notification.type === 'AUCTION_WINNER_SELECTED' &&
+      ['REVERSE_AUCTION', 'ORDER_GROUP'].includes(notification.referenceType || '')
+    )
+      return true;
     if (notification.referenceType === 'AUCTION' && notification.referenceId === auctionId) {
       return true;
+    }
+
+    if (notification.referenceType === 'AUCTION_ORDER') {
+      const auction = this.auction();
+      return (
+        notification.referenceId === auction?.order?.id ||
+        Boolean(
+          auction?.orderGroup?.orders?.some((order) => order?.id === notification.referenceId),
+        )
+      );
     }
 
     return (

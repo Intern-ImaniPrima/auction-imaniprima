@@ -46,6 +46,7 @@ jest.mock('../asset.service', () => ({
 }));
 
 jest.mock('../asset-media.service', () => ({
+  preflightUpload: jest.fn().mockResolvedValue(),
   remove: jest.fn(),
   reorder: jest.fn(),
   upload: jest.fn()
@@ -147,7 +148,7 @@ describe('Asset routes', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(assetService.create).not.toHaveBeenCalled();
   });
 
@@ -233,7 +234,7 @@ describe('Asset routes', () => {
     const response = await request(app).get('/api/v1/assets/me');
 
     expect(response.status).toBe(403);
-    expect(response.body.message).toBe('Insufficient role permission');
+    expect(response.body.message).toBe('Akun Anda tidak memiliki akses untuk tindakan ini.');
     expect(assetService.listMine).not.toHaveBeenCalled();
   });
 
@@ -303,7 +304,7 @@ describe('Asset routes', () => {
       .send({ mediaIds: [mediaId, mediaId] });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(assetMediaService.reorder).not.toHaveBeenCalled();
   });
 
@@ -385,7 +386,7 @@ describe('Asset routes', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(assetService.review).not.toHaveBeenCalled();
   });
 
@@ -395,7 +396,7 @@ describe('Asset routes', () => {
     });
 
     expect(response.status).toBe(400);
-    expect(response.body.message).toBe('Validation failed');
+    expect(response.body.message).toBe('Periksa kembali isian Anda.');
     expect(assetService.update).not.toHaveBeenCalled();
   });
 

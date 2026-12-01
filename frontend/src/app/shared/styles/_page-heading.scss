@@ -1,0 +1,25 @@
+// Explicit page headers only; hero, map, receipt and dialog headings keep their own surfaces.
+.page-heading-surface {
+  min-width: 0;
+  padding: var(--space-6);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.page-heading-surface > div {
+  min-width: 0;
+}
+
+.page-heading-surface h1 {
+  overflow-wrap: anywhere;
+}
+
+.page-heading-surface :is(a, button) {
+  max-width: 100%;
+}
+
+@media (max-width: 760px) {
+  .page-heading-surface {
+    padding: var(--space-4);
+  }
+}

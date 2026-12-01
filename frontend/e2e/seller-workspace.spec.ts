@@ -29,7 +29,7 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
 }, testInfo) => {
   await loginAsSeller(page);
 
-  await expect(page.getByRole('heading', { name: 'Listing & jadwal' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Produk & jadwal' })).toBeVisible();
   await expect(page.locator('.listing-summary')).toContainText('tayang');
   await expect(page.locator('.listing-summary')).toContainText('periode bisa dipesan');
   await expect(page.getByText('Secure Document Courier Fleet')).toBeVisible();
@@ -38,8 +38,8 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-listings.png'));
 
-  await page.getByRole('button', { name: 'Tambah listing' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Buat listing baru' });
+  await page.getByRole('button', { name: 'Tambah produk' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Buat produk baru' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('Pilih jenis layanan yang akan ditawarkan')).toBeVisible();
   await dialog.getByRole('button', { name: 'Lanjut' }).click();
@@ -49,10 +49,10 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
 
   await expect(dialog.getByText('Jelaskan layanan kepada Buyer')).toBeVisible();
   await dialog.getByRole('button', { name: 'Lanjut' }).click();
-  await expect(dialog.getByText('Nama listing minimal 2 karakter.')).toBeVisible();
+  await expect(dialog.getByText('Nama produk minimal 2 karakter.')).toBeVisible();
   await expect(dialog.getByText('Lengkapi wilayah dan alamat jalan.')).toBeVisible();
   await expect(dialog.getByText('Isi tarif dasar minimal Rp1.')).toBeVisible();
-  await dialog.getByLabel('Nama listing').fill('Forklift Gudang Produksi');
+  await dialog.getByLabel('Nama produk').fill('Forklift Gudang Produksi');
   await dialog
     .getByLabel('Deskripsi')
     .fill('Forklift diesel dan operator untuk pemindahan material produksi perusahaan.');
@@ -81,7 +81,7 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
   await dialog.getByLabel('Specification').fill('Forklift diesel dengan operator bersertifikat.');
   await dialog.getByRole('button', { name: 'Lanjut' }).click();
 
-  await expect(dialog.getByText('Tinjau draft sebelum disimpan')).toBeVisible();
+  await expect(dialog.getByText('Periksa draf sebelum disimpan')).toBeVisible();
   await expect(dialog.getByText('Forklift Gudang Produksi')).toBeVisible();
   await expect(dialog.getByText('5/5 terisi')).toBeVisible();
   await expectNoHorizontalOverflow(page);
@@ -116,11 +116,11 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
       json: { success: true, message: 'Created', data: createdListing },
     });
   });
-  await dialog.getByRole('button', { name: 'Simpan draft' }).click();
-  const successDialog = page.getByRole('dialog', { name: 'Lanjutkan persiapan listing' });
+  await dialog.getByRole('button', { name: 'Simpan draf' }).click();
+  const successDialog = page.getByRole('dialog', { name: 'Lanjutkan persiapan produk' });
   await expect(successDialog).toBeVisible();
-  await expect(successDialog.getByText('Draft berhasil dibuat')).toBeVisible();
-  await expect(successDialog.getByRole('button', { name: 'Lengkapi listing' })).toBeVisible();
+  await expect(successDialog.getByText('Draf berhasil dibuat')).toBeVisible();
+  await expect(successDialog.getByRole('button', { name: 'Lengkapi produk' })).toBeVisible();
   await capture(page, testInfo.outputPath('seller-listing-wizard-success.png'));
   const createdId = String(createdListing['id']);
   await page.route(`**/api/v1/assets/${createdId}`, (route) =>
@@ -138,15 +138,15 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
       },
     }),
   );
-  await successDialog.getByRole('button', { name: 'Lengkapi listing' }).click();
+  await successDialog.getByRole('button', { name: 'Lengkapi produk' }).click();
   await expect(page).toHaveURL(new RegExp(`/assets/${createdId}\\?setup=1$`));
   await expect(page.getByRole('heading', { name: 'Forklift Gudang Produksi' })).toBeVisible();
   await expect(
-    page.getByRole('region', { name: 'Lengkapi listing, selangkah demi selangkah' }),
+    page.getByRole('region', { name: 'Lengkapi produk, selangkah demi selangkah' }),
   ).toContainText('0/4 langkah selesai');
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-wizard-to-setup.png'));
-  await page.getByRole('link', { name: 'Kembali ke Listing & Jadwal' }).click();
+  await page.getByRole('link', { name: 'Kembali ke Produk & Jadwal' }).click();
 
   await page.locator('.workspace-tabs button').filter({ hasText: 'Jadwal' }).click();
   await page
@@ -156,7 +156,7 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
   await expect(
     page.getByRole('heading', { name: 'Warehouse Transit & Cross-Dock Service' }),
   ).toBeVisible();
-  await expect(page.locator('.schedule-context')).toContainText('slot siap dipesan buyer');
+  await expect(page.locator('.schedule-context')).toContainText('jadwal bisa dipesan');
   await expect(
     page.locator('.schedule-row .slot-status').filter({ hasText: 'Dipesan' }),
   ).toBeVisible();

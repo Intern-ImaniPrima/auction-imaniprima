@@ -6,7 +6,6 @@ import { of, throwError } from 'rxjs';
 import { User, VerificationRequest, VerificationStatus } from '../../core/models';
 import { SessionService, SessionMode } from '../../core/session.service';
 import { VerificationApiService } from '../../core/verification-api.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { VerificationPage } from './verification-page';
 
 const seller: User = {
@@ -50,8 +49,6 @@ describe('VerificationPage', () => {
   let sessionMode: ReturnType<typeof signal<SessionMode>>;
   let updateVerificationStatus: jest.Mock<SessionService['updateVerificationStatus']>;
   let refreshCurrentUser: jest.Mock;
-  let demoRequests: ReturnType<typeof signal<VerificationRequest[]>>;
-  let submitDemoVerification: jest.Mock;
 
   beforeEach(async () => {
     sessionUser = signal({ ...seller });
@@ -66,8 +63,6 @@ describe('VerificationPage', () => {
       .fn()
       .mockName('refreshCurrentUser')
       .mockImplementation(() => of(sessionUser()));
-    demoRequests = signal<VerificationRequest[]>([]);
-    submitDemoVerification = jest.fn().mockName('submitVerification');
 
     verificationApi = {
       downloadDocument: jest.fn<VerificationApiService['downloadDocument']>(),
@@ -87,13 +82,6 @@ describe('VerificationPage', () => {
             hasRole: (role: string) => sessionUser().roles.includes(role as never),
             refreshCurrentUser,
             updateVerificationStatus,
-          },
-        },
-        {
-          provide: WorkspaceStoreService,
-          useValue: {
-            verifications: demoRequests,
-            submitVerification: submitDemoVerification,
           },
         },
         { provide: VerificationApiService, useValue: verificationApi },
@@ -200,5 +188,17 @@ describe('VerificationPage', () => {
     expect(component.historyLoadFailed()).toBe(false);
     expect(fixture.nativeElement.querySelector('.history-recovery')).toBeNull();
     expect(fixture.nativeElement.querySelector('.empty-state')).not.toBeNull();
+  });
+
+  it('ignores duplicate submit calls while submission is already in progress', () => {
+    component.form.patchValue({
+      documentType: 'PERSONAL_ID',
+      documentNumber: '3174010101010001',
+    });
+    component.selectedFile.set(new File(['doc'], 'ktp.pdf', { type: 'application/pdf' }));
+    component.submitting.set(true);
+
+    component.submit();
+    expect(verificationApi.submitWithUpload).not.toHaveBeenCalled();
   });
 });

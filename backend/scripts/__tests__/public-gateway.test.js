@@ -37,6 +37,48 @@ it('keeps application and files behind a gate distinct from application authenti
   expect(signed).toMatch(/SameSite=Strict/);
   expect((await get().set('Cookie', signed.split(';')[0])).status).toBe(200);
 });
+it.each([
+  [],
+  ['session=first; Path=/; HttpOnly; Secure'],
+  ['session=first; Path=/; HttpOnly; Secure', 'refresh=second; Expires=Wed, 01 Jan 2031 00:00:00 GMT; Path=/']
+])(
+  'preserves whole gateway and upstream cookies on the first API request: %j',
+  async (...upstreamCookies) => {
+    const http = require('node:http');
+    const received = [];
+    const upstream = http.createServer((req, res) => {
+      received.push({ authorization: req.headers.authorization, cookie: req.headers.cookie });
+      if (upstreamCookies.length) res.setHeader('Set-Cookie', upstreamCookies);
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ ok: true }));
+    });
+    await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+    try {
+      gateway = createGateway({
+        publicOrigin: origin,
+        backendPort: upstream.address().port,
+        dist: directory,
+        username: 'qa',
+        password
+      });
+      const first = await get('/api/v1/cookie-check').set('Authorization', basic);
+      expect(first.status).toBe(200);
+      expect(first.headers['set-cookie']).toHaveLength(upstreamCookies.length + 1);
+      const [signed, ...forwarded] = first.headers['set-cookie'];
+      expect(signed.startsWith(COOKIE + '=')).toBe(true);
+      expect(signed.slice(COOKIE.length + 1)).toMatch(/^\d{13}\.[a-f0-9]{64};/);
+      expect(signed).toMatch(/HttpOnly; Secure; SameSite=Strict/);
+      expect(forwarded).toEqual(upstreamCookies);
+      expect(received[0].authorization).toBeUndefined();
+      const next = await get('/api/v1/cookie-check').set('Cookie', signed.split(';')[0]);
+      expect(next.status).toBe(200);
+      expect(received[1].cookie || '').not.toContain(COOKIE);
+    } finally {
+      upstream.closeAllConnections();
+      await new Promise((resolve) => upstream.close(resolve));
+    }
+  }
+);
 it('rejects foreign host, cross-origin requests and insecure forwarded transport', async () => {
   expect((await get().set('Host', 'other.example.test').set('Authorization', basic)).status).toBe(421);
   expect((await get().set('Origin', 'https://other.example.test').set('Authorization', basic)).status).toBe(

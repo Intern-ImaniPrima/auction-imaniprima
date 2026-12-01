@@ -295,3 +295,70 @@
   border-radius: var(--radius-md);
   background: var(--color-surface);
 }
+
+// Status notes have the same rounded corners as the cards around them.
+:host .order-page {
+  .readiness-status,
+  .confirmation-banner {
+    border-radius: var(--radius-md);
+  }
+}
+
+// Phone: the five stages stay one horizontal progress line (like delivery tracking), and the
+// status note keeps its icon beside the text instead of on a row of its own.
+@media (max-width: 680px) {
+  :host .order-page {
+    .order-flow {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0;
+      padding: 14px 4px 12px;
+    }
+
+    .order-flow li {
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      text-align: center;
+    }
+
+    .order-flow li::after {
+      display: block;
+      position: absolute;
+      top: 13px;
+      left: calc(50% + 15px);
+      right: calc(-50% + 15px);
+      margin: 0;
+      height: 2px;
+    }
+
+    .order-flow li:last-child::after {
+      display: none;
+    }
+
+    .order-flow li > span {
+      width: 28px;
+      height: 28px;
+    }
+
+    .order-flow strong {
+      font-size: 12px;
+      line-height: 1.25;
+    }
+
+    .order-flow small {
+      display: none;
+    }
+
+    .readiness-status,
+    .confirmation-banner {
+      flex-wrap: nowrap;
+      gap: 12px;
+      padding: 14px 16px;
+    }
+
+    .readiness-status p {
+      font-size: var(--text-sm);
+    }
+  }
+}

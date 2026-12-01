@@ -10,10 +10,10 @@
   .requirements-heading {
     min-height: 0;
     display: flex;
-    flex-direction: row;
-    align-items: center;
+    flex-direction: column;
+    align-items: stretch;
     gap: 12px;
-    padding: 0;
+    padding: var(--space-4);
   }
   .requirements-heading h1,
   .creation-heading h1,
@@ -28,15 +28,11 @@
     display: none;
   }
   .heading-action {
-    width: auto;
-    flex: 0 0 auto;
+    width: 100%;
+    flex: none;
   }
   .heading-action .primary-action {
     width: auto;
-    min-height: 44px;
-    padding: 0 14px;
-    border: 0;
-    border-radius: var(--radius-sm);
   }
   .mobile-create-label {
     display: inline;

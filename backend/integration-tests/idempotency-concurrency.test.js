@@ -16,6 +16,7 @@ const { PAYMENT_TARGET_TYPES } = require('../src/constants/payments');
 const ROLES = require('../src/constants/roles');
 const { cleanupExpiredRecords } = require('../src/modules/idempotency/idempotency-cleanup.service');
 const paymentService = require('../src/modules/payments/payment.service');
+const idempotency = require('../src/modules/idempotency/idempotency.service');
 const walletService = require('../src/modules/wallets/wallet.service');
 
 const fixture = {
@@ -261,6 +262,23 @@ describe('PostgreSQL idempotency and payment concurrency', () => {
         }
       })
     ).toBe(1);
+  });
+
+  it('can retry a released unfinished cleanup claim but never deletes a completed replay', async () => {
+    const options = {
+      userId: fixture.buyerId,
+      operation: IDEMPOTENCY_OPERATIONS.STORAGE_CLEANUP,
+      key: crypto.randomUUID(),
+      payload: { namespace: 'LISTINGS', minimumAgeHours: 48, batchSize: 10 }
+    };
+    const first = await idempotency.claim(options);
+    await expect(idempotency.claim(options)).rejects.toMatchObject({ statusCode: 409 });
+    expect((await idempotency.releaseClaim(first.recordId)).count).toBe(1);
+    const retry = await idempotency.claim(options);
+    expect(retry.recordId).not.toBe(first.recordId);
+    await idempotency.complete(retry.recordId, { id: 'finished-run', status: 'SUCCEEDED' });
+    expect((await idempotency.releaseClaim(retry.recordId)).count).toBe(0);
+    expect(await idempotency.claim(options)).toMatchObject({ replayed: true, data: { id: 'finished-run' } });
   });
 
   it('charges a concurrent payment retry with the same key exactly once', async () => {

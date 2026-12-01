@@ -148,6 +148,53 @@ describe('AvailabilityCalendar', () => {
       expect.objectContaining({ endAt: toDatetimeLocalValue('2099-08-11T01:00:00Z') }),
     );
   });
+  // Business decision 2026-11-11 (mentor ratification pending): a final day that is only partly
+  // inside the availability window stays selectable, and its hours stop where the window ends.
+  it('keeps a partly available final day selectable with hours bounded to the window', () => {
+    fixture.componentRef.setInput('slots', [
+      {
+        id: 'partial',
+        status: 'AVAILABLE',
+        startAt: '2099-08-10T01:00:00Z', // 08:00 WIB
+        endAt: '2099-08-12T10:00:00Z', // 17:00 WIB on the final day
+      },
+    ]);
+    fixture.componentRef.setInput('durationUnit', 'hour');
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const finalDay = () =>
+      component.days().find((day) => day.current && day.date.getUTCDate() === 12);
+    expect(finalDay()?.available).toBe(true);
+    expect(
+      component.days().find((day) => day.current && day.date.getUTCDate() === 13)?.available,
+    ).toBe(false);
+
+    const emit = jest.spyOn(component.rangeSelected, 'emit');
+    fixture.componentRef.setInput('startAt', '2099-08-12T16:00');
+    fixture.detectChanges();
+    component.choose(new Date('2099-08-12T00:00:00Z'));
+    expect(emit).toHaveBeenLastCalledWith({
+      slotId: 'partial',
+      startAt: '2099-08-12T16:00',
+      endAt: '2099-08-12T17:00',
+    });
+    const chips = component.timeChips();
+    expect(chips.at(-1)?.end.toISOString()).toBe('2099-08-12T10:00:00.000Z');
+    expect(chips.every((chip) => chip.state === 'available')).toBe(true);
+
+    // A multi-day range may end on that final day, but never after the window closes.
+    fixture.componentRef.setInput('startAt', '2099-08-10T09:00');
+    fixture.componentRef.setInput('endAt', '2099-08-10T20:00');
+    component.mode.set('end');
+    fixture.detectChanges();
+    expect(finalDay()?.available).toBe(true);
+    component.choose(new Date('2099-08-12T00:00:00Z'));
+    expect(emit).toHaveBeenLastCalledWith({
+      slotId: 'partial',
+      startAt: '2099-08-10T09:00',
+      endAt: '2099-08-12T17:00',
+    });
+  });
   it('allows checkout at the exclusive end boundary and rejects a range beyond it', () => {
     const component = fixture.componentInstance;
     fixture.componentRef.setInput('startAt', toDatetimeLocalValue(start));
@@ -283,7 +330,7 @@ describe('AvailabilityCalendar', () => {
       expect(emit).not.toHaveBeenCalled();
     });
   });
-  describe('multi-unit listing', () => {
+  describe('multi-unit produk', () => {
     const at = (hour: number) => `2099-08-10T${String(hour).padStart(2, '0')}:00:00+07:00`;
     beforeEach(() => {
       fixture.componentRef.setInput('durationUnit', 'hour');
@@ -338,6 +385,18 @@ describe('AvailabilityCalendar', () => {
       const states = fixture.componentInstance.timeChips().map((chip) => chip.state);
       expect(states).toEqual(['available', 'booked', 'booked', 'booked']);
       expect(fixture.nativeElement.textContent).toContain('Sisa 3 unit');
+    });
+
+    it('refuses selecting an end date whose span exceeds remaining pooled capacity', () => {
+      fixture.componentRef.setInput('quantity', 4);
+      fixture.componentRef.setInput('startAt', '2099-08-10T09:00');
+      fixture.componentRef.setInput('endAt', '2099-08-10T12:00');
+      fixture.detectChanges();
+      fixture.componentInstance.mode.set('end');
+      const emit = jest.spyOn(fixture.componentInstance.rangeSelected, 'emit');
+
+      fixture.componentInstance.choose(new Date('2099-08-10T00:00:00Z'));
+      expect(emit).not.toHaveBeenCalled();
     });
   });
 });

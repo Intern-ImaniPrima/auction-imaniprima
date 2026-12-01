@@ -154,10 +154,11 @@ test('wallet visibility follows the real stylesheet on load failure and recovery
         '/wallet/transactions',
         '/notifications/me',
         '/categories',
+        '/public/categories',
       ].includes(path)
     ) {
       data = { items: [], meta: { page: 1, limit: 100, total: 0, totalPages: 0 } };
-    } else if (path === '/rentals/catalog') {
+    } else if (path === '/rentals/catalog' || path === '/public/catalog') {
       data = {
         items: [],
         meta: { page: 1, limit: 1, total: 0, totalPages: 0 },

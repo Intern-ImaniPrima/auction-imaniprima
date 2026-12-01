@@ -5,7 +5,7 @@ import { Observable, catchError, finalize, map, of, shareReplay, tap } from 'rxj
 import { ApiClientService } from './api-client.service';
 import { AuthData, LoginResult, RoleName, User, VerificationStatus } from './models';
 
-export type SessionMode = 'guest' | 'demo' | 'api';
+export type SessionMode = 'guest' | 'api';
 
 const GUEST_USER: User = {
   id: 'guest',
@@ -14,33 +14,6 @@ const GUEST_USER: User = {
   verificationStatus: 'UNVERIFIED',
   status: 'ACTIVE',
   roles: [],
-};
-
-const DEMO_USERS: Record<RoleName, User> = {
-  BUYER: {
-    id: 'demo-buyer',
-    name: 'Buyer Demo',
-    email: 'buyer.demo@imaniprima.local',
-    verificationStatus: 'VERIFIED',
-    status: 'ACTIVE',
-    roles: ['BUYER'],
-  },
-  VENDOR: {
-    id: 'demo-vendor',
-    name: 'Vendor Demo',
-    email: 'vendor.demo@imaniprima.local',
-    verificationStatus: 'VERIFIED',
-    status: 'ACTIVE',
-    roles: ['VENDOR'],
-  },
-  ADMIN: {
-    id: 'demo-admin',
-    name: 'Admin Demo',
-    email: 'admin.demo@imaniprima.local',
-    verificationStatus: 'VERIFIED',
-    status: 'ACTIVE',
-    roles: ['ADMIN'],
-  },
 };
 
 const ACCESS_TOKEN_KEY = 'auction_access_token';
@@ -151,6 +124,13 @@ export class SessionService {
       .pipe(tap((data) => this.setApiSession(data)));
   }
 
+  // Other sessions are revoked by the server; this one continues with the fresh session it returns.
+  changePassword(currentPassword: string, newPassword: string): Observable<AuthData> {
+    return this.api
+      .post<AuthData>('/auth/password/change', { currentPassword, newPassword })
+      .pipe(tap((data) => this.setApiSession(data)));
+  }
+
   refreshCurrentUser(): Observable<User> {
     if (this.mode() !== 'api') {
       return of(this.user());
@@ -164,13 +144,6 @@ export class SessionService {
       ...this.user(),
       verificationStatus: status,
     });
-  }
-
-  useDemo(role: RoleName): void {
-    this.restored = true;
-    this.clearApiSessionStorage();
-    this.mode.set('demo');
-    this.user.set(DEMO_USERS[role]);
   }
 
   logout(): Observable<void> {
@@ -204,10 +177,10 @@ export class SessionService {
 
   homeRoute(): string {
     if (this.user().mfaEnrollmentRequired) return '/account/security';
-    if (this.hasRole('BUYER')) return '/beranda';
+    if (this.hasRole('BUYER')) return '/peta';
     if (this.hasRole('VENDOR')) return '/assets';
     if (this.hasRole('ADMIN')) return '/admin';
-    return '/dashboard';
+    return '/peta';
   }
 
   private setApiSession(data: AuthData, announce = true): void {
@@ -230,12 +203,6 @@ export class SessionService {
 
   updateSecurityUser(user: User): void {
     if (this.mode() === 'api' && user.id === this.user().id) this.storeCurrentUser(user);
-  }
-
-  private setDemoSession(role: RoleName): void {
-    this.clearApiSessionStorage();
-    this.mode.set('demo');
-    this.user.set(DEMO_USERS[role]);
   }
 
   private setGuestSession(): void {

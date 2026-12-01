@@ -18,6 +18,76 @@ let listingId;
 let categoryId;
 let locationTypeId;
 
+async function runContendedChatOperations(userId, operations) {
+  let markReady;
+  let rejectReady;
+  let release;
+  const ready = new Promise((resolve, reject) => {
+    markReady = resolve;
+    rejectReady = reject;
+  });
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const holder = prisma.$transaction(
+    async (tx) => {
+      const [{ pid }] = await tx.$queryRaw`SELECT pg_backend_pid() AS pid`;
+      await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = CAST(${userId} AS uuid) FOR UPDATE`;
+      markReady(pid);
+      await gate;
+    },
+    { maxWait: 10000, timeout: 15000 }
+  );
+  const holderDone = holder.then(
+    () => ({ status: 'fulfilled' }),
+    (reason) => {
+      rejectReady(reason);
+      return { status: 'rejected', reason };
+    }
+  );
+  let attempts = Promise.resolve([]);
+  let results;
+  let holderResult;
+  try {
+    const holderPid = await ready;
+    attempts = Promise.allSettled(operations.map((operation) => Promise.resolve().then(operation)));
+    const deadline = Date.now() + 2000;
+    let waitingCount = 0;
+    while (Date.now() < deadline) {
+      // Follow queued row-lock waiters as well as direct blockers of this fixture's holder.
+      const [observed] = await prisma.$queryRaw`
+        WITH RECURSIVE blocked(pid) AS (
+          SELECT a.pid FROM pg_stat_activity a
+          WHERE a.datname = current_database()
+            AND CAST(${holderPid} AS int) = ANY(pg_blocking_pids(a.pid))
+          UNION
+          SELECT a.pid FROM pg_stat_activity a
+          JOIN blocked b ON b.pid = ANY(pg_blocking_pids(a.pid))
+          WHERE a.datname = current_database()
+        )
+        SELECT COUNT(DISTINCT a.pid)::int AS "waitingCount"
+        FROM pg_stat_activity a JOIN blocked b ON b.pid = a.pid
+        WHERE a.wait_event_type = 'Lock'
+          AND a.query ILIKE '%FROM "users"%FOR UPDATE%'
+      `;
+      waitingCount = observed.waitingCount;
+      if (waitingCount === operations.length) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    if (waitingCount !== operations.length) {
+      throw new Error(`Expected ${operations.length} chat lock waiters; observed ${waitingCount}`);
+    }
+  } finally {
+    release();
+    [holderResult, results] = await Promise.all([holderDone, attempts]);
+  }
+  if (holderResult.status === 'rejected') throw holderResult.reason;
+  return results.map((result) => {
+    if (result.status === 'rejected') throw result.reason;
+    return result.value;
+  });
+}
+
 describe('Private marketplace chat on real PostgreSQL and authenticated HTTP', () => {
   beforeAll(async () => {
     assertFixtureDatabase();
@@ -65,6 +135,11 @@ describe('Private marketplace chat on real PostgreSQL and authenticated HTTP', (
     await prisma.chatConversation.deleteMany({
       where: { OR: [{ buyerId: { in: participants } }, { sellerId: { in: participants } }] }
     });
+    await prisma.rentalOrder.deleteMany({ where: { vendorId: ids.seller } });
+    await prisma.order.deleteMany({ where: { vendorId: ids.seller } });
+    await prisma.bid.deleteMany({ where: { bidderId: ids.seller } });
+    await prisma.auction.deleteMany({ where: { creatorId: ids.buyer } });
+    await prisma.assetAvailability.deleteMany({ where: { asset: { ownerId: ids.seller } } });
     await prisma.asset.deleteMany({ where: { ownerId: ids.seller } });
     await prisma.serviceRequest.deleteMany({ where: { buyerId: ids.buyer } });
     if (categoryId) await prisma.category.delete({ where: { id: categoryId } });
@@ -137,11 +212,15 @@ describe('Private marketplace chat on real PostgreSQL and authenticated HTTP', (
     expect(result.body.data.listings.items).toEqual([]);
   });
   it('resumes one conversation under concurrent starts', async () => {
-    const result = await Promise.all(
-      Array.from({ length: 3 }, () => chat.start(auth('buyer'), { memberId: ids.seller }))
+    const result = await runContendedChatOperations(
+      ids.buyer,
+      Array.from({ length: 3 }, () => () => chat.start(auth('buyer'), { memberId: ids.seller }))
     );
     conversationId = result[0].id;
     expect(new Set(result.map((row) => row.id)).size).toBe(1);
+    expect(await prisma.chatConversation.count({ where: { buyerId: ids.buyer, sellerId: ids.seller } })).toBe(
+      1
+    );
   });
   it('prevents unsolicited seller initiation without a relevant request/order', async () => {
     const result = await request(app)
@@ -170,8 +249,9 @@ describe('Private marketplace chat on real PostgreSQL and authenticated HTTP', (
   });
   it('sends a context listing and deduplicates concurrent retries', async () => {
     const payload = { clientMessageId: randomUUID(), body: 'Is this available?', listingId };
-    const rows = await Promise.all(
-      Array.from({ length: 3 }, () => chat.send(auth('buyer'), conversationId, payload))
+    const rows = await runContendedChatOperations(
+      ids.buyer,
+      Array.from({ length: 3 }, () => () => chat.send(auth('buyer'), conversationId, payload))
     );
     expect(new Set(rows.map((row) => row.id)).size).toBe(1);
     expect(rows[0].listingName).toBe('Chat Rental QA');
@@ -243,7 +323,159 @@ describe('Private marketplace chat on real PostgreSQL and authenticated HTTP', (
     ).toBe(404);
     await prisma.user.update({ where: { id: ids.seller }, data: { status: 'ACTIVE' } });
   });
+  it('attaches only an order of these two participants and labels it with the listing', async () => {
+    const start = new Date(Date.now() + 7 * 86400000);
+    const end = new Date(start.getTime() + 86400000);
+    const rental = async (buyerId, dayOffset = 0) => {
+      const from = new Date(start.getTime() + dayOffset * 86400000);
+      const until = new Date(end.getTime() + dayOffset * 86400000);
+      const availability = await prisma.assetAvailability.create({
+        data: {
+          assetId: listingId,
+          status: 'RESERVED',
+          startAt: from,
+          endAt: until,
+          priceAmount: 500000,
+          currency: 'IDR'
+        }
+      });
+      return prisma.rentalOrder.create({
+        data: {
+          buyerId,
+          vendorId: ids.seller,
+          assetId: listingId,
+          availabilityId: availability.id,
+          bookingStartAt: from,
+          bookingEndAt: until,
+          unitPriceAmount: 500000,
+          durationUnit: 'day',
+          billableUnits: 1,
+          priceAmount: 500000,
+          currency: 'IDR',
+          status: 'CONFIRMED',
+          specificationSnapshot: { version: 1 },
+          confirmedAt: new Date()
+        }
+      });
+    };
+    const own = await rental(ids.buyer);
+    const foreign = await rental(ids.other, 1);
+    const clientMessageId = randomUUID();
+    const accepted = await send(conversationId, 'buyer', 'Soal pesanan ini', {
+      clientMessageId,
+      order: { type: 'RENTAL_ORDER', id: own.id }
+    });
+    expect(accepted.status).toBe(201);
+    expect(accepted.body.data).toMatchObject({
+      orderType: 'RENTAL_ORDER',
+      orderId: own.id,
+      orderLabel: 'Chat Rental QA',
+      listingId: null
+    });
+    const retry = await send(conversationId, 'buyer', 'Soal pesanan ini', {
+      clientMessageId,
+      order: { type: 'RENTAL_ORDER', id: own.id }
+    });
+    expect(retry.status).toBe(201);
+    expect(retry.body.data.id).toBe(accepted.body.data.id);
+    const changedType = await send(conversationId, 'buyer', 'Soal pesanan ini', {
+      clientMessageId,
+      order: { type: 'AUCTION_ORDER', id: own.id }
+    });
+    expect(changedType.status).toBe(409);
+    const rejected = await send(conversationId, 'buyer', 'Pesanan orang lain', {
+      order: { type: 'RENTAL_ORDER', id: foreign.id }
+    });
+    expect(rejected.status).toBe(400);
+    expect(rejected.body.message).toBe('Pesanan tidak terkait dengan percakapan ini.');
+    const both = await send(conversationId, 'buyer', 'Dua konteks', {
+      listingId,
+      order: { type: 'RENTAL_ORDER', id: own.id }
+    });
+    expect(both.status).toBe(400);
+    const page = await chat.messages(auth('seller'), conversationId, {});
+    expect(page.items.at(-1)).toMatchObject({ orderId: own.id, orderLabel: 'Chat Rental QA' });
+  });
+  it('attaches a reverse-auction order for both parties but never for an outsider', async () => {
+    const startAt = new Date(Date.now() + 14 * 86400000);
+    const endAt = new Date(startAt.getTime() + 3600000);
+    const auction = await prisma.auction.create({
+      data: {
+        creatorId: ids.buyer,
+        title: 'Reverse context QA',
+        auctionType: 'REVERSE',
+        startAt,
+        endAt,
+        startingPrice: 500000
+      }
+    });
+    const bid = await prisma.bid.create({
+      data: { auctionId: auction.id, bidderId: ids.seller, assetId: listingId, amount: 500000 }
+    });
+    const slot = await prisma.assetAvailability.create({
+      data: { assetId: listingId, status: 'RESERVED', startAt, endAt, priceAmount: 500000 }
+    });
+    const order = await prisma.order.create({
+      data: {
+        orderType: 'REVERSE_AUCTION',
+        auctionId: auction.id,
+        winningBidId: bid.id,
+        buyerId: ids.buyer,
+        vendorId: ids.seller,
+        assetId: listingId,
+        availabilityId: slot.id,
+        bookingStartAt: startAt,
+        bookingEndAt: endAt,
+        unitPriceAmount: 500000,
+        durationUnit: 'auction',
+        billableUnits: 1,
+        amount: 500000,
+        specificationSnapshot: { version: 1 }
+      }
+    });
+    for (const name of ['buyer', 'seller']) {
+      const accepted = await send(conversationId, name, 'Konfirmasi pesanan lelang', {
+        order: { type: 'AUCTION_ORDER', id: order.id }
+      });
+      expect(accepted.status).toBe(201);
+      expect(accepted.body.data).toMatchObject({
+        orderId: order.id,
+        orderType: 'AUCTION_ORDER',
+        orderLabel: 'Reverse context QA'
+      });
+    }
+    expect(
+      (
+        await send(conversationId, 'other', 'Tidak berhak', {
+          order: { type: 'AUCTION_ORDER', id: order.id }
+        })
+      ).status
+    ).toBe(404);
+    const otherConversation = await chat.start(auth('other'), { memberId: ids.seller });
+    expect(
+      (
+        await request(app)
+          .get(`/api/v1/chat/${otherConversation.id}/messages`)
+          .auth(tokens.other, { type: 'bearer' })
+      ).status
+    ).toBe(200);
+    for (const name of ['other', 'seller']) {
+      const clientMessageId = randomUUID();
+      const rejected = await send(otherConversation.id, name, 'Pesanan di percakapan lain', {
+        clientMessageId,
+        order: { type: 'AUCTION_ORDER', id: order.id }
+      });
+      expect(rejected.status).toBe(400);
+      expect(rejected.body.message).toBe('Pesanan tidak terkait dengan percakapan ini.');
+      expect(
+        await prisma.chatMessage.count({
+          where: { conversationId: otherConversation.id, senderId: ids[name], clientMessageId }
+        })
+      ).toBe(0);
+    }
+  });
   it('paginates bounded message history without duplicates', async () => {
+    const previousCount = await prisma.chatMessage.count({ where: { conversationId } });
     await prisma.chatMessage.createMany({
       data: Array.from({ length: 55 }, (_, index) => ({
         conversationId,
@@ -257,7 +489,7 @@ describe('Private marketplace chat on real PostgreSQL and authenticated HTTP', (
     expect(latest.nextBefore).not.toBeNull();
     const older = await chat.messages(auth('seller'), conversationId, { before: latest.nextBefore });
     expect(older.items.length).toBeGreaterThan(0);
-    expect(new Set([...older.items, ...latest.items].map((row) => row.id)).size).toBe(57);
+    expect(new Set([...older.items, ...latest.items].map((row) => row.id)).size).toBe(previousCount + 55);
   });
   it('enforces per-sender rate limits across conversations', async () => {
     expect((await send(conversationId, 'buyer', 'Too many')).status).toBe(429);

@@ -71,7 +71,7 @@ describe('CatalogIndexService', () => {
     expect(spy).toHaveBeenLastCalledWith({ categoryId: 'boats', page: 1, limit: 6 });
   });
 
-  it('pictures each category with its newest listing that has several photos', async () => {
+  it('pictures each category with its newest produk that has several photos', async () => {
     const { service } = setup(() =>
       of(
         page([

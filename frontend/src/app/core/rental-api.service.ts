@@ -31,6 +31,9 @@ export interface CatalogAssetFilters {
 export type RentalCatalogSort = 'SOONEST' | 'PRICE_ASC' | 'PRICE_DESC';
 
 export interface RentalCatalogFilters {
+  bookingStartAt?: string;
+  bookingEndAt?: string;
+  quantity?: number;
   query?: string;
   categoryId?: string;
   attributeFilters?: CatalogAttributeFilter[];
@@ -76,6 +79,7 @@ export interface AvailableSlotFilters {
 }
 
 export interface CreateRentalPayload {
+  usageAddress?: import('./region-address').RegionAddress;
   availabilityId: string;
   startAt: string;
   endAt: string;
@@ -98,6 +102,9 @@ export interface RentalChangeList {
   providedIn: 'root',
 })
 export class RentalApiService {
+  getBookingPolicy(): Observable<import('./models').BookingPolicy> {
+    return this.api.get<import('./models').BookingPolicy>('/meta/booking-policy');
+  }
   private readonly api = inject(ApiClientService);
   private readonly finance = inject(FinanceApiService);
 
@@ -105,8 +112,8 @@ export class RentalApiService {
     return this.api.get<PageResult<RentalOrder>>('/rentals/me?limit=20');
   }
 
-  getAsset(id: string): Observable<Asset> {
-    return this.api.get<Asset>(`/assets/${id}`);
+  getAsset(id: string, publicView = false): Observable<Asset> {
+    return this.api.get<Asset>(`${publicView ? '/public/listings' : '/assets'}/${id}`);
   }
 
   listCatalogAssets(filters: CatalogAssetFilters = {}): Observable<PageResult<Asset>> {
@@ -123,7 +130,10 @@ export class RentalApiService {
     return this.api.get<PageResult<Asset>>(`/assets?${params.toString()}`);
   }
 
-  listCatalog(filters: RentalCatalogFilters = {}): Observable<RentalCatalogPage> {
+  listCatalog(
+    filters: RentalCatalogFilters = {},
+    publicView = false,
+  ): Observable<RentalCatalogPage> {
     const params = new URLSearchParams({
       page: String(filters.page || 1),
       limit: String(filters.limit || 6),
@@ -131,6 +141,9 @@ export class RentalApiService {
     });
 
     if (filters.query) params.set('q', filters.query);
+    if (filters.bookingStartAt) params.set('bookingStartAt', filters.bookingStartAt);
+    if (filters.bookingEndAt) params.set('bookingEndAt', filters.bookingEndAt);
+    if (filters.quantity !== undefined) params.set('quantity', String(filters.quantity));
     if (filters.categoryId) params.set('categoryId', filters.categoryId);
     if (filters.attributeFilters?.length) {
       params.set('attributeFilters', JSON.stringify(filters.attributeFilters));
@@ -141,13 +154,18 @@ export class RentalApiService {
     if (filters.maxPrice !== undefined) params.set('maxPrice', String(filters.maxPrice));
     if (filters.provinceCodes?.length) params.set('provinceCodes', filters.provinceCodes.join(','));
 
-    return this.api.get<RentalCatalogPage>(`/rentals/catalog?${params.toString()}`);
+    return this.api.get<RentalCatalogPage>(
+      `${publicView ? '/public/catalog' : '/rentals/catalog'}?${params.toString()}`,
+    );
   }
 
-  listAssetAvailabilities(assetId: string): Observable<PageResult<Availability>> {
+  listAssetAvailabilities(
+    assetId: string,
+    publicView = false,
+  ): Observable<PageResult<Availability>> {
     const fetchPage = (page: number) =>
       this.api.get<PageResult<Availability>>(
-        `/assets/${assetId}/availabilities?view=calendar&limit=100&page=${page}`,
+        `${publicView ? '/public/listings' : '/assets'}/${assetId}/availabilities?view=calendar&limit=100&page=${page}`,
       );
     return fetchPage(1).pipe(
       expand((result) => {

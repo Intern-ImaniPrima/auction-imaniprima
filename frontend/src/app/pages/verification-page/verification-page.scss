@@ -3,9 +3,9 @@
 }
 
 .verification-page {
-  width: min(1180px, 100%);
+  width: 100%;
   margin: 0 auto;
-  padding: 4px 0 44px;
+  padding: 0 0 44px;
   color: var(--color-text);
 }
 
@@ -186,7 +186,7 @@ button:disabled {
 .history-count {
   flex: 0 0 auto;
   padding: 6px 10px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: var(--text-md);
   font-weight: var(--weight-bold);
 }
@@ -460,9 +460,7 @@ button:disabled {
   color: var(--color-text-secondary);
   font-size: var(--text-md);
 }
-
 .select-file,
-.primary-action,
 .download-action {
   min-height: 40px;
   display: inline-flex;
@@ -519,13 +517,6 @@ button:disabled {
 
 .primary-action {
   flex: 0 0 auto;
-  border: 1px solid var(--color-success-text);
-  background: var(--color-brand);
-  color: var(--color-text-inverse);
-}
-
-.primary-action:hover {
-  background: var(--color-brand);
 }
 
 .document-checklist {
@@ -917,8 +908,6 @@ button:disabled {
     align-items: stretch;
     flex-direction: column;
   }
-
-  .primary-action,
   .download-action {
     width: 100%;
   }

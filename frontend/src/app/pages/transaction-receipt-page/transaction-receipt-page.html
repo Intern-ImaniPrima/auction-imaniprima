@@ -40,7 +40,7 @@
         </div>
         <div>
           <dt>Diterbitkan</dt>
-          <dd>{{ currentReceipt.issuedAt | date: 'dd MMM y, HH:mm' : '+0700' }} WIB</dd>
+          <dd>{{ currentReceipt.issuedAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB</dd>
         </div>
         <div>
           <dt>Jenis transaksi</dt>
@@ -127,7 +127,7 @@
             <span>Total dibayar</span>
             <small>
               Lunas pada
-              {{ currentReceipt.payment.paidAt | date: 'dd MMM y, HH:mm:ss' : '+0700' }} WIB
+              {{ currentReceipt.payment.paidAt | date: 'd MMM y, HH.mm.ss' : '+0700' }} WIB
             </small>
           </div>
           <strong>{{
@@ -168,7 +168,7 @@
           <div>
             <dt>Pesanan dibuat</dt>
             <dd>
-              {{ currentReceipt.transaction.createdAt | date: 'dd MMM y, HH:mm' : '+0700' }} WIB
+              {{ currentReceipt.transaction.createdAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
             </dd>
           </div>
           <div>

@@ -9,9 +9,9 @@
         <div class="seller-identity">
           <span class="seller-avatar" aria-hidden="true">{{ initials() }}</span>
           <div>
-            <h1 id="seller-hero-title">{{ greeting() }}, {{ firstName() }}</h1>
+            <h1 id="seller-hero-title">{{ session.user().name }}</h1>
             <p>
-              {{ session.user().name }}
+              {{ greeting() }}
               @if (session.user().verificationStatus === 'VERIFIED') {
                 <span class="seller-verified">
                   <svg iconVerifiedBadge size="15"></svg>
@@ -24,18 +24,18 @@
         <div class="seller-hero-actions">
           <a routerLink="/seller/requests" class="hero-pill ghost">
             <svg iconAuction size="17"></svg>
-            Permintaan buyer
+            Kebutuhan Buyer
           </a>
           <a routerLink="/assets" class="hero-pill light">
             <svg iconBox3 size="17"></svg>
-            Kelola listing
+            Kelola produk
           </a>
         </div>
       </div>
 
       <div class="seller-stats">
         <a routerLink="/assets">
-          <span class="stat-label">Listing aktif</span>
+          <span class="stat-label">Produk aktif</span>
           <strong class="stat-value">{{ sellerMetrics().activeAssets }}</strong>
         </a>
         <a routerLink="/orders">
@@ -47,7 +47,7 @@
           <strong class="stat-value">{{ sellerMetrics().availableSlots }}</strong>
         </a>
         <a routerLink="/seller/requests">
-          <span class="stat-label">Permintaan terbuka</span>
+          <span class="stat-label">Kebutuhan terbuka</span>
           <strong class="stat-value">{{ sellerMetrics().openOpportunities }}</strong>
         </a>
       </div>
@@ -77,7 +77,7 @@
           <a routerLink="/seller/requests">
             <span class="task-icon"><svg iconAuction size="20"></svg></span>
             <span class="task-copy">
-              <strong>Permintaan menunggu penawaran</strong>
+              <strong>Kebutuhan menunggu penawaran</strong>
               <small>Kebutuhan buyer yang masih terbuka</small>
             </span>
             <span class="task-count">{{ sellerMetrics().openOpportunities }}</span>
@@ -86,7 +86,7 @@
             <span class="task-icon"><svg iconCalendar size="20"></svg></span>
             <span class="task-copy">
               <strong>Atur jadwal sewa</strong>
-              <small>{{ sellerMetrics().availableSlots }} periode terbuka di listing aktif</small>
+              <small>{{ sellerMetrics().availableSlots }} periode terbuka di produk aktif</small>
             </span>
             <svg class="task-arrow" iconArrowRight size="18"></svg>
           </a>
@@ -95,7 +95,7 @@
 
       <section class="seller-panel" aria-labelledby="seller-opportunity-title">
         <header class="panel-head">
-          <h2 id="seller-opportunity-title">Permintaan terbaru</h2>
+          <h2 id="seller-opportunity-title">Kebutuhan terbaru</h2>
           <a routerLink="/seller/requests">Semua <svg iconArrowRight size="16"></svg></a>
         </header>
         <div class="request-feed">
@@ -104,7 +104,7 @@
               <span class="request-icon"><svg iconAuction size="18"></svg></span>
               <span class="request-copy">
                 <strong>{{ auction.title }}</strong>
-                <small>Berakhir {{ auction.endAt | date: 'dd MMM, HH.mm' : '+0700' }} WIB</small>
+                <small>Berakhir {{ auction.endAt | date: 'd MMM, HH.mm' : '+0700' }} WIB</small>
               </span>
               <span class="request-budget">{{
                 auction.startingPrice | money: auction.currency
@@ -120,7 +120,7 @@
 
     <section class="seller-listings" aria-labelledby="seller-listing-title">
       <header class="panel-head">
-        <h2 id="seller-listing-title">Listing Anda</h2>
+        <h2 id="seller-listing-title">Produk Anda</h2>
         <a routerLink="/assets">Lihat semua <svg iconArrowRight size="16"></svg></a>
       </header>
       <div class="listing-tiles">
@@ -142,22 +142,22 @@
         }
         <a class="listing-tile add-tile" routerLink="/assets">
           <span class="tile-photo"><svg iconAdd size="28" aria-hidden="true"></svg></span>
-          <strong>Tambah listing</strong>
+          <strong>Tambah produk</strong>
           <small>Foto, spesifikasi, tarif dan jadwal</small>
         </a>
       </div>
     </section>
   } @else if (session.hasRole('ADMIN')) {
-    <header class="home-header">
+    <header class="home-header page-heading-surface">
       <div>
         <h1>Ringkasan operasional</h1>
       </div>
       <div class="header-actions">
-        <a routerLink="/admin/configuration" class="secondary-action">
+        <a routerLink="/admin/configuration" class="secondary-action" appButton="secondary">
           <svg iconShieldCheck size="17"></svg>
           Konfigurasi
         </a>
-        <a routerLink="/admin" class="primary-action">
+        <a routerLink="/admin" class="primary-action" appButton>
           <svg iconPulse size="17"></svg>
           Buka operasional
         </a>
@@ -171,159 +171,164 @@
       </div>
     }
 
-    <section class="admin-command" aria-label="Ringkasan administrasi">
-      <div class="admin-priority">
-        <p>Keputusan tertunda</p>
-        <div class="admin-priority-heading">
-          <strong>{{
-            adminMetrics().pendingVerifications + adminMetrics().pendingListings
-          }}</strong>
-          <span>pengajuan perlu ditinjau</span>
-        </div>
-        <p class="admin-priority-copy">
-          Dahulukan verifikasi akun dan listing agar buyer serta seller dapat melanjutkan transaksi.
-        </p>
-
-        <div class="admin-priority-links">
-          <a routerLink="/admin/verifications">
-            <span><svg iconShieldCheck size="18"></svg> Verifikasi akun</span>
-            <b>{{ adminMetrics().pendingVerifications }}</b>
-            <svg iconArrowRight size="17"></svg>
-          </a>
-          <a routerLink="/admin/listings">
-            <span><svg iconBox3 size="18"></svg> Review listing</span>
-            <b>{{ adminMetrics().pendingListings }}</b>
-            <svg iconArrowRight size="17"></svg>
-          </a>
-        </div>
-      </div>
-
-      <aside class="admin-pulse" aria-label="Kondisi marketplace">
-        <header>
-          <div>
-            <h2>Marketplace dalam pemantauan</h2>
+    @if (adminLoading()) {
+      <section role="status" aria-label="Memuat ringkasan administrasi"><app-spinner /></section>
+    } @else if (!adminError() || adminApiSummary()) {
+      <section class="admin-command" aria-label="Ringkasan administrasi">
+        <div class="admin-priority">
+          <p>Keputusan tertunda</p>
+          <div class="admin-priority-heading">
+            <strong>{{
+              adminMetrics().pendingVerifications + adminMetrics().pendingListings
+            }}</strong>
+            <span>pengajuan perlu ditinjau</span>
           </div>
-          <span><i aria-hidden="true"></i> Aktif</span>
-        </header>
+          <p class="admin-priority-copy">
+            Dahulukan verifikasi akun dan produk agar buyer serta seller dapat melanjutkan
+            transaksi.
+          </p>
+
+          <div class="admin-priority-links">
+            <a routerLink="/admin/verifications">
+              <span><svg iconShieldCheck size="18"></svg> Verifikasi akun</span>
+              <b>{{ adminMetrics().pendingVerifications }}</b>
+              <svg iconArrowRight size="17"></svg>
+            </a>
+            <a routerLink="/admin/listings">
+              <span><svg iconBox3 size="18"></svg> Periksa produk</span>
+              <b>{{ adminMetrics().pendingListings }}</b>
+              <svg iconArrowRight size="17"></svg>
+            </a>
+          </div>
+        </div>
+
+        <aside class="admin-pulse" aria-label="Kondisi marketplace">
+          <header>
+            <div>
+              <h2>Marketplace dalam pemantauan</h2>
+            </div>
+            <span><i aria-hidden="true"></i> Aktif</span>
+          </header>
+          <dl>
+            <div>
+              <dt>Lelang berjalan</dt>
+              <dd>{{ adminMetrics().runningAuctions }}</dd>
+            </div>
+            <div>
+              <dt>Notifikasi baru</dt>
+              <dd>{{ adminMetrics().unreadNotifications }}</dd>
+            </div>
+          </dl>
+          <a routerLink="/admin">
+            Buka pusat operasional
+            <svg iconArrowRight size="17"></svg>
+          </a>
+        </aside>
+      </section>
+
+      <div class="admin-context-strip" aria-label="Akses administrasi cepat">
+        <span>Kontrol utama</span>
         <dl>
           <div>
-            <dt>Lelang berjalan</dt>
-            <dd>{{ adminMetrics().runningAuctions }}</dd>
+            <dt>Keputusan identitas</dt>
+            <dd>Buyer dan seller</dd>
           </div>
           <div>
-            <dt>Notifikasi baru</dt>
-            <dd>{{ adminMetrics().unreadNotifications }}</dd>
+            <dt>Kelayakan supply</dt>
+            <dd>Produk marketplace</dd>
+          </div>
+          <div>
+            <dt>Pengawasan transaksi</dt>
+            <dd>Sewa dan lelang balik</dd>
+          </div>
+          <div>
+            <dt>Jejak perubahan</dt>
+            <dd>Audit dan penyimpanan</dd>
           </div>
         </dl>
-        <a routerLink="/admin">
-          Buka pusat operasional
-          <svg iconArrowRight size="17"></svg>
-        </a>
-      </aside>
-    </section>
+      </div>
 
-    <div class="admin-context-strip" aria-label="Akses administrasi cepat">
-      <span>Kontrol utama</span>
-      <dl>
-        <div>
-          <dt>Keputusan identitas</dt>
-          <dd>Buyer dan seller</dd>
-        </div>
-        <div>
-          <dt>Kelayakan supply</dt>
-          <dd>Listing marketplace</dd>
-        </div>
-        <div>
-          <dt>Pengawasan transaksi</dt>
-          <dd>Sewa dan lelang balik</dd>
-        </div>
-        <div>
-          <dt>Jejak perubahan</dt>
-          <dd>Audit dan penyimpanan</dd>
-        </div>
-      </dl>
-    </div>
-
-    <div class="home-columns admin-columns">
-      <section class="work-section" aria-labelledby="admin-work-title">
-        <header>
-          <div>
-            <h2 id="admin-work-title">Yang perlu ditangani</h2>
-          </div>
-          <span>Berdasarkan antrean</span>
-        </header>
-
-        <div class="work-list">
-          <a routerLink="/admin/verifications">
-            <span class="work-icon verification"><svg iconShieldCheck size="20"></svg></span>
+      <div class="home-columns admin-columns">
+        <section class="work-section" aria-labelledby="admin-work-title">
+          <header>
             <div>
-              <strong>Verifikasi akun buyer dan seller</strong>
-              <small>Periksa identitas dan dokumen legal yang baru diajukan.</small>
+              <h2 id="admin-work-title">Yang perlu ditangani</h2>
             </div>
-            <span class="work-count">{{ adminMetrics().pendingVerifications }}</span>
-            <svg iconArrowRight size="17"></svg>
-          </a>
-          <a routerLink="/admin/listings">
-            <span class="work-icon listing"><svg iconBox3 size="20"></svg></span>
-            <div>
-              <strong>Review listing marketplace</strong>
-              <small>Pastikan informasi, atribut, dan media layak ditayangkan.</small>
-            </div>
-            <span class="work-count">{{ adminMetrics().pendingListings }}</span>
-            <svg iconArrowRight size="17"></svg>
-          </a>
-          <a routerLink="/admin">
-            <span class="work-icon operations"><svg iconPulse size="20"></svg></span>
-            <div>
-              <strong>Pantau transaksi dan sistem</strong>
-              <small>Buka kontrol pesanan, audit aktivitas, dan kondisi penyimpanan.</small>
-            </div>
-            <span class="work-count">{{ adminMetrics().runningAuctions }}</span>
-            <svg iconArrowRight size="17"></svg>
-          </a>
-        </div>
-      </section>
+            <span>Berdasarkan antrean</span>
+          </header>
 
-      <section class="latest-section" aria-labelledby="admin-market-title">
-        <header>
-          <div>
-            <h2 id="admin-market-title">Aktivitas lelang</h2>
-          </div>
-          <a routerLink="/admin">Lihat kontrol <svg iconArrowRight size="16"></svg></a>
-        </header>
-
-        <div class="admin-auction-list">
-          @for (auction of adminRecentAuctions(); track auction.id) {
-            <article>
+          <div class="work-list">
+            <a routerLink="/admin/verifications">
+              <span class="work-icon verification"><svg iconShieldCheck size="20"></svg></span>
               <div>
-                <strong>{{ auction.title }}</strong>
-                <small>
-                  {{ auctionTypeLabel(auction.auctionType) }} |
-                  {{ auction.startAt | date: 'dd MMM, HH.mm' }} WIB
-                </small>
+                <strong>Verifikasi akun buyer dan seller</strong>
+                <small>Periksa identitas dan dokumen legal yang baru diajukan.</small>
               </div>
-              <span class="item-status" [attr.data-status]="auction.status">
-                {{ auctionStatusLabel(auction.status) }}
-              </span>
-            </article>
-          }
-          @if (adminRecentAuctions().length === 0) {
-            <div class="compact-empty">Belum ada aktivitas lelang untuk ditampilkan.</div>
-          }
-        </div>
-      </section>
-    </div>
+              <span class="work-count">{{ adminMetrics().pendingVerifications }}</span>
+              <svg iconArrowRight size="17"></svg>
+            </a>
+            <a routerLink="/admin/listings">
+              <span class="work-icon listing"><svg iconBox3 size="20"></svg></span>
+              <div>
+                <strong>Periksa produk marketplace</strong>
+                <small>Pastikan informasi, atribut, dan media layak ditayangkan.</small>
+              </div>
+              <span class="work-count">{{ adminMetrics().pendingListings }}</span>
+              <svg iconArrowRight size="17"></svg>
+            </a>
+            <a routerLink="/admin">
+              <span class="work-icon operations"><svg iconPulse size="20"></svg></span>
+              <div>
+                <strong>Pantau transaksi dan sistem</strong>
+                <small>Buka kontrol pesanan, audit aktivitas, dan kondisi penyimpanan.</small>
+              </div>
+              <span class="work-count">{{ adminMetrics().runningAuctions }}</span>
+              <svg iconArrowRight size="17"></svg>
+            </a>
+          </div>
+        </section>
+
+        <section class="latest-section" aria-labelledby="admin-market-title">
+          <header>
+            <div>
+              <h2 id="admin-market-title">Aktivitas lelang</h2>
+            </div>
+            <a routerLink="/admin">Lihat kontrol <svg iconArrowRight size="16"></svg></a>
+          </header>
+
+          <div class="admin-auction-list">
+            @for (auction of adminRecentAuctions(); track auction.id) {
+              <article>
+                <div>
+                  <strong>{{ auction.title }}</strong>
+                  <small>
+                    {{ auctionTypeLabel(auction.auctionType) }} |
+                    {{ auction.startAt | date: 'd MMM, HH.mm' }} WIB
+                  </small>
+                </div>
+                <span class="item-status" [attr.data-status]="auction.status">
+                  {{ auctionStatusLabel(auction.status) }}
+                </span>
+              </article>
+            }
+            @if (adminRecentAuctions().length === 0) {
+              <div class="compact-empty">Belum ada aktivitas lelang untuk ditampilkan.</div>
+            }
+          </div>
+        </section>
+      </div>
+    }
   } @else {
-    <header class="home-header">
+    <header class="home-header page-heading-surface">
       <div>
         <h1>Selamat datang, {{ firstName() }}</h1>
       </div>
       <div class="header-actions">
-        <a routerLink="/buyer/requests" class="secondary-action">
+        <a routerLink="/buyer/requests" class="secondary-action" appButton="secondary">
           <svg iconAuction size="17"></svg>
           Buat kebutuhan
         </a>
-        <a routerLink="/rentals" class="primary-action">
+        <a routerLink="/rentals" class="primary-action" appButton>
           <svg iconShakeHands size="17"></svg>
           Cari layanan
         </a>
@@ -351,7 +356,7 @@
           <a routerLink="/orders">Pantau pesanan <svg iconArrowRight size="17"></svg></a>
         } @else {
           <h2 id="buyer-resume-title">Temukan layanan untuk kebutuhan berikutnya</h2>
-          <span>Bandingkan listing siap sewa atau publikasikan kebutuhan khusus Anda.</span>
+          <span>Bandingkan produk siap sewa atau publikasikan kebutuhan khusus Anda.</span>
           <a routerLink="/rentals">Jelajahi layanan <svg iconArrowRight size="17"></svg></a>
         }
       </div>
@@ -383,7 +388,7 @@
           <span><svg iconShakeHands size="24"></svg></span>
           <div>
             <strong>Sewa langsung</strong>
-            <small>Pilih listing dan jadwal yang sudah tersedia.</small>
+            <small>Pilih produk dan jadwal yang sudah tersedia.</small>
           </div>
           <svg iconArrowRight size="18"></svg>
         </a>
@@ -437,7 +442,7 @@
                 <strong>{{ activity.title }}</strong>
                 <small>
                   {{ activity.kind === 'RENTAL' ? 'Sewa langsung' : 'Lelang balik' }} |
-                  {{ activity.createdAt | date: 'dd MMM yyyy' }}
+                  {{ activity.createdAt | date: 'd MMM y' }}
                 </small>
               </div>
               <div class="buyer-activity-value">
@@ -462,7 +467,7 @@
       <section class="buyer-request-preview" aria-labelledby="buyer-request-preview-title">
         <header>
           <div>
-            <h2 id="buyer-request-preview-title">Permintaan terbaru</h2>
+            <h2 id="buyer-request-preview-title">Kebutuhan terbaru</h2>
           </div>
           <a routerLink="/buyer/requests">Kelola <svg iconArrowRight size="16"></svg></a>
         </header>
@@ -472,7 +477,7 @@
             <a [routerLink]="['/buyer/requests', request.id]">
               <div>
                 <strong>{{ request.title }}</strong>
-                <small>Jadwal {{ request.startAt | date: 'dd MMM yyyy, HH.mm' }} WIB</small>
+                <small>Jadwal {{ request.startAt | date: 'd MMM y, HH.mm' }} WIB</small>
               </div>
               <span class="item-status" [attr.data-status]="request.status">
                 {{ requestStatusLabel(request.status) }}

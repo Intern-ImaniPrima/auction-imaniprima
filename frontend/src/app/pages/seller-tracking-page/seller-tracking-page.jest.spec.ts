@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
 import { Asset, Order, RentalOrder } from '../../core/models';
@@ -8,6 +8,7 @@ import { OperationsApiService, OrderWorkspaceItem } from '../../core/operations-
 import { SellerApiService } from '../../core/seller-api.service';
 import { OwnedTrackingUnit, TrackingApiService } from '../../core/tracking-api.service';
 import { SellerTrackingPage, assignableOrders } from './seller-tracking-page';
+import { ToastService } from '../../shared/feedback/toast.service';
 
 class ResizeObserverStub {
   observe(): void {}
@@ -158,6 +159,83 @@ describe('SellerTrackingPage', () => {
     return fixture;
   }
 
+  it('restores the previous route on cancel and supports undo, removal and manual coordinates', () => {
+    const fixture = render();
+    const component = fixture.componentInstance;
+    component.openRouteEditor(unit);
+    const saved = component.draft().route.map((point) => [...point]);
+    component.startDrawing();
+    component.addRoutePoint([117.3, -0.5]);
+    expect(component.draft().route).toHaveLength(3);
+    component.undoRoutePoint();
+    expect(component.draft().route).toEqual(saved);
+    component.addRoutePoint([117.4, -0.5]);
+    component.cancelDrawing();
+    expect(component.draft().route).toEqual(saved);
+    expect(component.drawing()).toBe(false);
+    component.updateRoutePoint(0, '-0.6', '117.2');
+    expect(component.draft().route[0]).toEqual([117.2, -0.6]);
+    component.updateRoutePoint(0, '91', '117.2');
+    expect(component.routeInputError()).toContain('latitude');
+    component.updateRoutePoint(1, '-0.5', '117.2');
+    expect(component.hasInvalidRoutePoints()).toBe(true);
+    component.submit();
+    expect(tracking.updateRoute).not.toHaveBeenCalled();
+    component.updateRoutePoint(0, '-0.6', '117.2');
+    expect(component.hasInvalidRoutePoints()).toBe(false);
+    component.removeRoutePoint(1);
+    expect(component.draft().route).toHaveLength(1);
+    component.clearRoute();
+    expect(component.draft().route).toEqual([]);
+  });
+
+  it('does not publish while selecting points and accepts manual place results', () => {
+    const fixture = render();
+    const component = fixture.componentInstance;
+    component.openRouteEditor(unit);
+    component.startDrawing();
+    component.submit();
+    expect(tracking.updateRoute).not.toHaveBeenCalled();
+    component.cancelDrawing();
+    component.clearRoute();
+    component.addPlace({
+      id: 'a',
+      label: 'Awal',
+      address: 'Awal',
+      point: { latitude: -0.5, longitude: 117.1 },
+    });
+    component.addPlace({
+      id: 'b',
+      label: 'Tujuan',
+      address: 'Tujuan',
+      point: { latitude: -0.5, longitude: 117.2 },
+    });
+    expect(component.draft().route).toEqual([
+      [117.1, -0.5],
+      [117.2, -0.5],
+    ]);
+  });
+
+  it('removes only the clicked draft point and preserves the other points and drawing session', () => {
+    const fixture = render();
+    const component = fixture.componentInstance;
+    component.openRouteEditor(unit);
+    component.startDrawing();
+    component.addRoutePoint([117.3, -0.5]);
+    component.removeMapRoutePoint({ routeId: 'draft', index: 2 });
+    expect(component.draft().route).toEqual(unit.routeCoordinates);
+    expect(component.drawing()).toBe(true);
+    component.finishDrawing();
+    component.removeMapRoutePoint({ routeId: 'draft', index: 1 });
+    expect(component.draft().route).toEqual([unit.routeCoordinates[0]]);
+    component.removeMapRoutePoint({ routeId: 'other', index: 0 });
+    component.removeMapRoutePoint({ routeId: 'draft', index: -1 });
+    expect(component.draft().route).toHaveLength(1);
+    component.closeForm();
+    component.removeMapRoutePoint({ routeId: 'draft', index: 0 });
+    expect(component.draft().route).toHaveLength(1);
+  });
+
   it('offers only listings whose category the Admin opened for tracking', () => {
     const fixture = render();
     fixture.componentInstance.openForm();
@@ -170,7 +248,32 @@ describe('SellerTrackingPage', () => {
     expect(options[0]).toContain('Truk CDD Box');
   });
 
-  it('keeps a fixed listing out of tracking even in a tracked category', () => {
+  it('opens the unit form with the produk supplied by the setup link and provides a return link', () => {
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: {
+          queryParamMap: convertToParamMap({ assetId: 'truck', create: '1', setup: '1' }),
+        },
+      },
+    });
+    const fixture = render();
+    expect(fixture.componentInstance.formOpen()).toBe(true);
+    expect(fixture.componentInstance.draft().assetId).toBe('truck');
+    expect(fixture.nativeElement.querySelector('a[href="/assets/truck?setup=1"]')).not.toBeNull();
+  });
+
+  it('does not silently select another produk for an invalid tracking context', () => {
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        snapshot: { queryParamMap: convertToParamMap({ assetId: 'unknown', create: '1' }) },
+      },
+    });
+    const fixture = render();
+    expect(fixture.componentInstance.formOpen()).toBe(false);
+    expect(fixture.componentInstance.contextError()).toContain('Produk yang dipilih');
+  });
+
+  it('keeps a fixed produk out of tracking even in a tracked category', () => {
     const fixture = render();
     const page = fixture.componentInstance;
     page.listings.update((items) => [
@@ -196,7 +299,9 @@ describe('SellerTrackingPage', () => {
 
     expect(tracking.create).not.toHaveBeenCalled();
     expect(tracking.updateRoute).toHaveBeenCalledWith('unit-1', expect.any(Array), 1800);
-    expect(page.notice()).toContain('Rute Truk CDD 01 diperbarui');
+    expect(TestBed.inject(ToastService).toasts().at(-1)?.message).toContain(
+      'Rute Truk CDD 01 diperbarui',
+    );
     expect(page.formOpen()).toBe(false);
   });
 
@@ -266,5 +371,21 @@ describe('SellerTrackingPage', () => {
 
     expect(assign).toHaveBeenCalledWith('unit-1', target);
     expect(select.value).toBe('');
+  });
+
+  it('keeps routeInputError visible while invalid route points remain', () => {
+    const fixture = render();
+    const page = fixture.componentInstance;
+    page.openRouteEditor(page.units()[0]);
+    page.updateRoutePoint(0, '999', '106.8');
+    expect(page.hasInvalidRoutePoints()).toBe(true);
+    expect(page.routeInputError()).toBeTruthy();
+
+    page.addPlace({
+      label: 'Bandung',
+      point: { latitude: -6.9175, longitude: 107.6191 },
+    } as never);
+    expect(page.hasInvalidRoutePoints()).toBe(true);
+    expect(page.routeInputError()).toBeTruthy();
   });
 });

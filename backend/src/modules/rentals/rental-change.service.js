@@ -2,13 +2,9 @@ const { Prisma } = require('@prisma/client');
 const prisma = require('../../config/prisma');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const { ORDER_TIMELINE_EVENT_TYPES } = require('../../constants/order-timeline');
-const {
-  PAYMENT_SIMULATION_MODES,
-  PAYMENT_STATUSES,
-  PAYMENT_TARGET_TYPES
-} = require('../../constants/payments');
+const { PAYMENT_TARGET_TYPES } = require('../../constants/payments');
 const { RENTAL_ORDER_STATUSES } = require('../../constants/rentals');
-const { WALLET_TRANSACTION_STATUSES, WALLET_TRANSACTION_TYPES } = require('../../constants/wallets');
+const { settleScheduleDifference } = require('../payments/schedule-settlement.service');
 const HttpError = require('../../utils/http-error');
 const notificationService = require('../notifications/notification.service');
 const orderTimelineService = require('../order-timeline/order-timeline.service');
@@ -262,7 +258,11 @@ async function accept(id, requestId, auth, payload = {}) {
     const reserved = await moveReservation(tx, rental, request.proposedStartAt, request.proposedEndAt);
 
     const difference = money(request.proposedPriceAmount).sub(request.previousPriceAmount);
-    const settlement = await settleDifference(tx, rental, difference);
+    const settlement = await settleScheduleDifference(tx, rental, difference, {
+      targetType: PAYMENT_TARGET_TYPES.RENTAL_ORDER,
+      unchangedMessage: 'Total sewa tidak berubah.',
+      noun: 'sewa'
+    });
 
     // Accepted first: the database only lets the frozen schedule change to match an accepted request.
     const answered = await tx.rentalChangeRequest.update({
@@ -317,59 +317,6 @@ async function accept(id, requestId, auth, payload = {}) {
     return answered;
   });
   return serializeChange(result);
-}
-
-// A higher price is taken from the Buyer's wallet, a lower one returned to it. A payment an
-// Admin marked as paid outside the wallet records the difference without moving wallet money.
-async function settleDifference(tx, rental, difference) {
-  if (difference.eq(0)) return 'Total sewa tidak berubah.';
-  const label = `${rental.currency} ${Number(difference.abs())}`;
-  const payment = await tx.payment.findFirst({
-    where: { rentalOrderId: rental.id, status: PAYMENT_STATUSES.SUCCEEDED }
-  });
-  if (payment?.simulationMode !== PAYMENT_SIMULATION_MODES.WALLET || !payment.walletId) {
-    return `Selisih ${label} dicatat untuk diselesaikan di luar wallet.`;
-  }
-  let wallet;
-  if (difference.gt(0)) {
-    const debited = await tx.wallet.updateMany({
-      where: { id: payment.walletId, balance: { gte: difference } },
-      data: { balance: { decrement: difference } }
-    });
-    if (debited.count !== 1) {
-      throw new HttpError(
-        409,
-        `Saldo wallet Buyer kurang untuk selisih ${label}. Isi saldo lalu terima pengajuan lagi.`
-      );
-    }
-    wallet = await tx.wallet.findUnique({ where: { id: payment.walletId } });
-  } else {
-    wallet = await tx.wallet.update({
-      where: { id: payment.walletId },
-      data: { balance: { increment: difference.abs() } }
-    });
-  }
-  await tx.walletTransaction.create({
-    data: {
-      walletId: wallet.id,
-      userId: rental.buyerId,
-      paymentId: payment.id,
-      type: difference.gt(0) ? WALLET_TRANSACTION_TYPES.PAYMENT : WALLET_TRANSACTION_TYPES.REFUND,
-      status: WALLET_TRANSACTION_STATUSES.SUCCEEDED,
-      amount: difference.abs(),
-      currency: rental.currency,
-      balanceBefore: money(wallet.balance).add(difference),
-      balanceAfter: wallet.balance,
-      description: difference.gt(0)
-        ? 'Selisih perubahan jadwal sewa'
-        : 'Pengembalian selisih perubahan jadwal sewa',
-      referenceType: PAYMENT_TARGET_TYPES.RENTAL_ORDER,
-      referenceId: rental.id
-    }
-  });
-  return difference.gt(0)
-    ? `Selisih ${label} dibayar dari wallet Buyer.`
-    : `Selisih ${label} dikembalikan ke wallet Buyer.`;
 }
 
 async function answerWithoutChange(id, requestId, auth, payload, status) {

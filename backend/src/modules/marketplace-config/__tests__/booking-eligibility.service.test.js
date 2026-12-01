@@ -32,6 +32,15 @@ it('locks and re-reads both accounts at the transaction boundary', async () => {
     expect.objectContaining({ where: { id: { in: [buyerId, sellerId] } } })
   );
 });
+it.each([1000000000000, Infinity, NaN])(
+  'rejects out-of-range gross totals before any reservation or money movement: %s',
+  async (total) => {
+    await expect(assertBookingActors(tx, buyerId, sellerId, total, 'IDR')).rejects.toMatchObject({
+      statusCode: 409
+    });
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
+  }
+);
 it.each([0, 1])('rejects suspended participant %s despite a previously valid login', async (index) => {
   users[index].status = 'SUSPENDED';
   await expect(assertBookingActors(tx, buyerId, sellerId, 100000, 'IDR')).rejects.toMatchObject({

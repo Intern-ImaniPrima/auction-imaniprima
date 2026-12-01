@@ -68,20 +68,6 @@
   margin: 0 auto;
 }
 
-.back-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--color-text-secondary);
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-  text-decoration: none;
-}
-
-.back-link:hover {
-  color: var(--color-success-text);
-}
-
 .order-header {
   margin-top: 18px;
   display: flex;
@@ -137,7 +123,7 @@
   display: inline-flex;
   align-items: center;
   padding: 3px 8px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--color-accent-soft);
   color: var(--color-accent-text);
   font-size: var(--text-xs);
@@ -600,8 +586,6 @@ app-fulfillment-evidence-panel {
   gap: 13px;
   border-top: 1px solid var(--color-border);
 }
-
-.primary-action,
 .receipt-action,
 .complete-action,
 .cancel-action {
@@ -617,8 +601,6 @@ app-fulfillment-evidence-panel {
   text-decoration: none;
   cursor: pointer;
 }
-
-.primary-action,
 .complete-action {
   margin-top: 18px;
   border: 1px solid var(--color-success-text);
@@ -854,14 +836,6 @@ app-fulfillment-evidence-panel {
 /* Seller fulfillment workspace */
 .rental-order-page.seller-view {
   width: min(100%, 1180px);
-}
-
-.seller-view .back-link {
-  color: var(--color-brand-text);
-}
-
-.seller-view .back-link:hover {
-  color: var(--color-success-text);
 }
 
 .seller-view .order-header {

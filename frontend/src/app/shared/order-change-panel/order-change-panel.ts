@@ -1,3 +1,4 @@
+import { ButtonDirective } from '../button/button.directive';
 import { DatePipe } from '@angular/common';
 import {
   Component,
@@ -27,7 +28,7 @@ type Answer = 'accept' | 'reject' | 'withdraw';
 // parties agree on (unchanged by default). Until the other party accepts, the order stays as is.
 @Component({
   selector: 'app-order-change-panel',
-  imports: [DatePipe, FormsModule, DateTimeField, MoneyPipe, AppIcon],
+  imports: [DatePipe, FormsModule, DateTimeField, MoneyPipe, AppIcon, ButtonDirective],
   templateUrl: './order-change-panel.html',
   styleUrl: '../rental-change-panel/rental-change-panel.scss',
 })
@@ -50,6 +51,7 @@ export class OrderChangePanel {
   readonly startAt = signal('');
   readonly endAt = signal('');
   readonly amount = signal<number | null>(null);
+  private readonly nowMs = signal(Date.now());
   note = '';
   responseNote = '';
 
@@ -65,14 +67,18 @@ export class OrderChangePanel {
       !order.orderGroupId &&
       order.status === 'CONFIRMED' &&
       Boolean(order.bookingStartAt) &&
-      Date.parse(order.bookingStartAt!) > Date.now()
+      Date.parse(order.bookingStartAt!) > this.nowMs()
     );
   });
-  readonly minStart = computed(() => nextWibMinute());
+  readonly minStart = computed(() => {
+    this.nowMs();
+    return nextWibMinute();
+  });
   readonly difference = computed(() => (this.amount() ?? 0) - this.order().amount);
   readonly abs = Math.abs;
 
   constructor() {
+    const timer = setInterval(() => this.nowMs.set(Date.now()), 30_000);
     effect(() => {
       const order = this.order();
       const key = `${order.id}:${this.viewerId()}`;
@@ -87,7 +93,10 @@ export class OrderChangePanel {
         this.load(order.id);
       });
     });
-    this.destroyRef.onDestroy(() => this.loadSubscription?.unsubscribe());
+    this.destroyRef.onDestroy(() => {
+      clearInterval(timer);
+      this.loadSubscription?.unsubscribe();
+    });
   }
 
   proposedByMe(request: OrderChangeRequest): boolean {

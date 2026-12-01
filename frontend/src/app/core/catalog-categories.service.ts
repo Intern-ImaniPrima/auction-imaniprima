@@ -20,8 +20,8 @@ export class CatalogCategoriesService {
 
   list(): Observable<CatalogCategory[]> {
     this.cached ??= forkJoin({
-      categories: this.marketApi.listCategories(),
-      catalog: this.rentalApi.listCatalog({ page: 1, limit: 1 }),
+      categories: this.marketApi.listCategories(true),
+      catalog: this.rentalApi.listCatalog({ page: 1, limit: 1 }, true),
     }).pipe(
       map(({ categories, catalog }) =>
         categories.items

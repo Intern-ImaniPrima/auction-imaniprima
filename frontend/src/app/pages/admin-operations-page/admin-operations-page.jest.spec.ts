@@ -20,7 +20,6 @@ import {
   WalletTransaction,
 } from '../../core/models';
 import { SessionMode, SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { AdminOperationsPage } from './admin-operations-page';
 
 const admin: User = {
@@ -234,6 +233,7 @@ describe('AdminOperationsPage storage operations', () => {
         | 'markPaymentAsPaid'
         | 'cancelOrder'
         | 'completeOrder'
+        | 'completeRental'
     ]: jest.Mock<AdminApiService[K]>;
   };
   let marketplaceApi: { [K in 'getConfig']: jest.Mock<AdminMarketplaceApiService[K]> };
@@ -270,6 +270,7 @@ describe('AdminOperationsPage storage operations', () => {
       markPaymentAsPaid: jest.fn<AdminApiService['markPaymentAsPaid']>(),
       cancelOrder: jest.fn<AdminApiService['cancelOrder']>(),
       completeOrder: jest.fn<AdminApiService['completeOrder']>(),
+      completeRental: jest.fn<AdminApiService['completeRental']>(),
     };
     adminApi.listAssets.mockReturnValue(of(emptyPage));
     adminApi.listAuctions.mockReturnValue(of(emptyPage));
@@ -320,6 +321,7 @@ describe('AdminOperationsPage storage operations', () => {
     );
     adminApi.cancelOrder.mockReturnValue(of({ ...pendingOrder, status: 'CANCELLED' }));
     adminApi.completeOrder.mockReturnValue(of({ ...pendingOrder, status: 'COMPLETED' }));
+    adminApi.completeRental.mockReturnValue(of({ ...demoRental, status: 'COMPLETED' }));
     marketplaceApi = { getConfig: jest.fn<AdminMarketplaceApiService['getConfig']>() };
     marketplaceApi.getConfig.mockReturnValue(of(markAsPaidConfig));
 
@@ -332,21 +334,6 @@ describe('AdminOperationsPage storage operations', () => {
           useValue: {
             user: sessionUser,
             mode: sessionMode,
-          },
-        },
-        {
-          provide: WorkspaceStoreService,
-          useValue: {
-            assets: signal([]),
-            auctions: signal([]),
-            bids: signal([]),
-            orders: signal([]),
-            rentals: signal([]),
-            payments: signal([]),
-            serviceRequests: signal([]),
-            verifications: signal([]),
-            walletTransactions: signal([]),
-            notifications: signal([]),
           },
         },
         { provide: AdminApiService, useValue: adminApi },
@@ -372,13 +359,13 @@ describe('AdminOperationsPage storage operations', () => {
       page: 1,
       limit: 10,
     });
-    expect(component.storageMinimumAgeHours()).toBe(48);
+    expect(component.storage.storageMinimumAgeHours()).toBe(48);
     expect(fixture.nativeElement.querySelector('.storage-intro h2')?.textContent).toContain(
-      'Integritas penyimpanan',
+      'Pemeriksaan file',
     );
     expect(fixture.nativeElement.querySelector('.storage-health[role="status"]')).not.toBeNull();
     expect(fixture.nativeElement.textContent).toContain('Temuan integritas');
-    expect(fixture.nativeElement.textContent).toContain('Media listing');
+    expect(fixture.nativeElement.textContent).toContain('Media produk');
   });
 
   it('tracks diagnostics and history loading independently without starting cleanup', () => {
@@ -388,18 +375,18 @@ describe('AdminOperationsPage storage operations', () => {
     adminApi.listStorageCleanupRuns.mockReturnValue(historyResponse);
 
     component.setSection('storage');
-    expect(component.storageLoading()).toBe(true);
-    expect(component.storageHistoryLoading()).toBe(true);
+    expect(component.storage.storageLoading()).toBe(true);
+    expect(component.storage.storageHistoryLoading()).toBe(true);
 
     diagnosticResponse.next(diagnostics());
     diagnosticResponse.complete();
-    expect(component.storageLoading()).toBe(false);
-    expect(component.storageHistoryLoading()).toBe(true);
-    expect(component.storageMinimumAgeHours()).toBe(48);
+    expect(component.storage.storageLoading()).toBe(false);
+    expect(component.storage.storageHistoryLoading()).toBe(true);
+    expect(component.storage.storageMinimumAgeHours()).toBe(48);
 
     historyResponse.next(pageResult([cleanupRun()]));
     historyResponse.complete();
-    expect(component.storageHistoryLoading()).toBe(false);
+    expect(component.storage.storageHistoryLoading()).toBe(false);
     expect(adminApi.previewStorageCleanup).not.toHaveBeenCalled();
     expect(adminApi.runStorageCleanup).not.toHaveBeenCalled();
   });
@@ -417,23 +404,23 @@ describe('AdminOperationsPage storage operations', () => {
     );
 
     component.setSection('storage');
-    component.loadStorage();
+    component.storage.loadStorage();
     expect(oldDiagnostics.observed).toBe(false);
     expect(oldHistory.observed).toBe(false);
 
     oldDiagnostics.error(new HttpErrorResponse({ status: 503 }));
     oldHistory.next(pageResult([cleanupRun({ id: 'obsolete-run' })]));
-    expect(component.storageLoading()).toBe(true);
-    expect(component.storageHistoryLoading()).toBe(true);
-    expect(component.storageError()).toBeNull();
-    expect(component.storageRuns()).toEqual([]);
+    expect(component.storage.storageLoading()).toBe(true);
+    expect(component.storage.storageHistoryLoading()).toBe(true);
+    expect(component.storage.storageError()).toBeNull();
+    expect(component.storage.storageRuns()).toEqual([]);
 
     latestDiagnostics.next({ ...diagnostics(), status: 'HEALTHY' });
     latestDiagnostics.complete();
     latestHistory.next(pageResult([cleanupRun({ id: 'latest-run' })]));
     latestHistory.complete();
-    expect(component.storageDiagnostics()?.status).toBe('HEALTHY');
-    expect(component.storageRuns()[0].id).toBe('latest-run');
+    expect(component.storage.storageDiagnostics()?.status).toBe('HEALTHY');
+    expect(component.storage.storageRuns()[0].id).toBe('latest-run');
   });
 
   it('keeps the current namespace history when the initial history arrives late', () => {
@@ -446,7 +433,7 @@ describe('AdminOperationsPage storage operations', () => {
     );
 
     component.setSection('storage');
-    component.setStorageNamespace('VERIFICATIONS');
+    component.storage.setStorageNamespace('VERIFICATIONS');
     expect(listingHistory.observed).toBe(false);
     verificationHistory.next(pageResult([cleanupRun({ namespace: 'VERIFICATIONS' })]));
     verificationHistory.complete();
@@ -454,10 +441,10 @@ describe('AdminOperationsPage storage operations', () => {
     diagnosticResponse.complete();
     listingHistory.next(pageResult([cleanupRun({ id: 'obsolete-listing-run' })]));
 
-    expect(component.selectedStorageReport()?.namespace).toBe('verifications');
-    expect(component.storageMinimumAgeHours()).toBe(72);
-    expect(component.storageRuns()[0].namespace).toBe('VERIFICATIONS');
-    expect(component.storageHistoryMeta().page).toBe(1);
+    expect(component.storage.selectedStorageReport()?.namespace).toBe('verifications');
+    expect(component.storage.storageMinimumAgeHours()).toBe(72);
+    expect(component.storage.storageRuns()[0].namespace).toBe('VERIFICATIONS');
+    expect(component.storage.storageHistoryMeta().page).toBe(1);
   });
 
   it('cancels obsolete filter reads without ending the latest loading state', () => {
@@ -468,13 +455,15 @@ describe('AdminOperationsPage storage operations', () => {
       adminApi.listStorageCleanupRuns.mockReturnValueOnce(response),
     );
 
-    component.updateStorageModeFilter({ target: { value: 'DELETE' } } as unknown as Event);
-    component.updateStorageStatusFilter({ target: { value: 'FAILED' } } as unknown as Event);
+    component.storage.updateStorageModeFilter({ target: { value: 'DELETE' } } as unknown as Event);
+    component.storage.updateStorageStatusFilter({
+      target: { value: 'FAILED' },
+    } as unknown as Event);
     expect(oldHistory.observed).toBe(false);
     oldHistory.error(new HttpErrorResponse({ status: 503 }));
-    expect(component.storageHistoryLoading()).toBe(true);
-    expect(component.storageHistoryError()).toBeNull();
-    expect(component.storageRuns()).toEqual([]);
+    expect(component.storage.storageHistoryLoading()).toBe(true);
+    expect(component.storage.storageHistoryError()).toBeNull();
+    expect(component.storage.storageRuns()).toEqual([]);
     expect(adminApi.listStorageCleanupRuns.mock.calls.at(-1)![0]).toEqual({
       namespace: 'LISTINGS',
       mode: 'DELETE',
@@ -486,8 +475,8 @@ describe('AdminOperationsPage storage operations', () => {
 
     latestHistory.next(pageResult([cleanupRun({ mode: 'DELETE', status: 'FAILED' })]));
     latestHistory.complete();
-    expect(component.storageHistoryLoading()).toBe(false);
-    expect(component.storageRuns()[0].status).toBe('FAILED');
+    expect(component.storage.storageHistoryLoading()).toBe(false);
+    expect(component.storage.storageRuns()[0].status).toBe('FAILED');
   });
 
   it('cancels pending reads on tab leave and reloads interrupted history on return', () => {
@@ -497,16 +486,16 @@ describe('AdminOperationsPage storage operations', () => {
     );
 
     component.setSection('storage');
-    expect(component.storageDiagnostics()).not.toBeNull();
+    expect(component.storage.storageDiagnostics()).not.toBeNull();
     component.setSection('overview');
     expect(oldHistory.observed).toBe(false);
-    expect(component.storageHistoryLoading()).toBe(false);
+    expect(component.storage.storageHistoryLoading()).toBe(false);
     oldHistory.next(pageResult([cleanupRun({ id: 'obsolete-run' })]));
-    expect(component.storageRuns()).toEqual([]);
+    expect(component.storage.storageRuns()).toEqual([]);
 
     component.setSection('storage');
     expect(adminApi.listStorageCleanupRuns).toHaveBeenCalledTimes(2);
-    expect(component.storageRuns()[0].id).toBe('cleanup-run-1');
+    expect(component.storage.storageRuns()[0].id).toBe('cleanup-run-1');
   });
 
   it('cancels all read subscriptions when the page is destroyed', () => {
@@ -519,19 +508,19 @@ describe('AdminOperationsPage storage operations', () => {
     fixture.destroy();
     expect(diagnosticResponse.observed).toBe(false);
     expect(historyResponse.observed).toBe(false);
-    expect(component.storageLoading()).toBe(false);
-    expect(component.storageHistoryLoading()).toBe(false);
+    expect(component.storage.storageLoading()).toBe(false);
+    expect(component.storage.storageHistoryLoading()).toBe(false);
     diagnosticResponse.next(diagnostics());
     historyResponse.next(pageResult([cleanupRun()]));
-    expect(component.storageDiagnostics()).toBeNull();
-    expect(component.storageRuns()).toEqual([]);
+    expect(component.storage.storageDiagnostics()).toBeNull();
+    expect(component.storage.storageRuns()).toEqual([]);
   });
 
   it('cancels a preview on tab leave and refreshes its history on return', () => {
     const previewResponse = new Subject<StorageCleanupRun>();
     adminApi.previewStorageCleanup.mockReturnValue(previewResponse);
     component.setSection('storage');
-    component.runStoragePreview();
+    component.storage.runStoragePreview();
     component.setSection('overview');
     expect(previewResponse.observed).toBe(false);
 
@@ -539,27 +528,27 @@ describe('AdminOperationsPage storage operations', () => {
     previewResponse.complete();
     expect(adminApi.listStorageCleanupRuns).toHaveBeenCalledTimes(1);
     expect(adminApi.getStorageDiagnostics).toHaveBeenCalledTimes(1);
-    expect(component.storagePreview()).toBeNull();
-    expect(component.storageAction()).toBeNull();
+    expect(component.storage.storagePreview()).toBeNull();
+    expect(component.storage.storageAction()).toBeNull();
 
     component.setSection('storage');
     expect(adminApi.listStorageCleanupRuns).toHaveBeenCalledTimes(2);
     expect(adminApi.getStorageDiagnostics).toHaveBeenCalledTimes(2);
-    expect(component.storageRuns()).toHaveLength(1);
+    expect(component.storage.storageRuns()).toHaveLength(1);
     expect(adminApi.runStorageCleanup).not.toHaveBeenCalled();
   });
 
   it('clears loaded storage data when the session loses the Admin role', () => {
     component.setSection('storage');
-    expect(component.storageRuns()).toHaveLength(1);
+    expect(component.storage.storageRuns()).toHaveLength(1);
     sessionUser.set({ ...admin, roles: ['BUYER'] });
     fixture.detectChanges();
 
-    expect(component.canUseStorageOperations()).toBe(false);
-    expect(component.storageDiagnostics()).toBeNull();
-    expect(component.storageRuns()).toEqual([]);
-    expect(component.storageHistoryMeta().total).toBe(0);
-    expect(component.storageHistoryError()).toBeNull();
+    expect(component.storage.canUseStorageOperations()).toBe(false);
+    expect(component.storage.storageDiagnostics()).toBeNull();
+    expect(component.storage.storageRuns()).toEqual([]);
+    expect(component.storage.storageHistoryMeta().total).toBe(0);
+    expect(component.storage.storageHistoryError()).toBeNull();
   });
 
   it('rejects a late read immediately after leaving API mode, before change detection', () => {
@@ -569,12 +558,12 @@ describe('AdminOperationsPage storage operations', () => {
     adminApi.listStorageCleanupRuns.mockReturnValue(historyResponse);
 
     component.setSection('storage');
-    sessionMode.set('demo');
+    sessionMode.set('guest');
     diagnosticResponse.next(diagnostics());
-    expect(component.storageDiagnostics()).toBeNull();
-    expect(component.storageRuns()).toEqual([]);
-    expect(component.storageLoading()).toBe(false);
-    expect(component.storageHistoryLoading()).toBe(false);
+    expect(component.storage.storageDiagnostics()).toBeNull();
+    expect(component.storage.storageRuns()).toEqual([]);
+    expect(component.storage.storageLoading()).toBe(false);
+    expect(component.storage.storageHistoryLoading()).toBe(false);
     expect(diagnosticResponse.observed).toBe(false);
     expect(historyResponse.observed).toBe(false);
   });
@@ -584,16 +573,16 @@ describe('AdminOperationsPage storage operations', () => {
       (response) => adminApi.getStorageDiagnostics.mockReturnValueOnce(response),
     );
     component.setSection('storage');
-    expect(component.storageLoading()).toBe(false);
-    expect(component.storageHistoryLoading()).toBe(false);
-    expect(component.storageError()).toContain('Status storage tidak dapat dimuat');
-    expect(component.storageRuns()).toHaveLength(1);
+    expect(component.storage.storageLoading()).toBe(false);
+    expect(component.storage.storageHistoryLoading()).toBe(false);
+    expect(component.storage.storageError()).toContain('Status storage tidak dapat dimuat');
+    expect(component.storage.storageRuns()).toHaveLength(1);
 
-    component.loadStorage();
-    expect(component.storageError()).toBeNull();
-    expect(component.storageDiagnostics()).not.toBeNull();
-    expect(component.storageRuns()).toHaveLength(1);
-    expect(component.storageMinimumAgeHours()).toBe(48);
+    component.storage.loadStorage();
+    expect(component.storage.storageError()).toBeNull();
+    expect(component.storage.storageDiagnostics()).not.toBeNull();
+    expect(component.storage.storageRuns()).toHaveLength(1);
+    expect(component.storage.storageMinimumAgeHours()).toBe(48);
   });
 
   it('keeps diagnostics available when cleanup history fails and recovers on refresh', () => {
@@ -605,40 +594,42 @@ describe('AdminOperationsPage storage operations', () => {
     component.setSection('storage');
     fixture.detectChanges();
 
-    expect(component.storageDiagnostics()).not.toBeNull();
-    expect(component.storageHistoryError()).toContain('Riwayat cleanup tidak dapat dimuat');
-    expect(component.storageRuns()).toEqual([]);
-    expect(fixture.nativeElement.textContent).toContain('Integritas penyimpanan');
+    expect(component.storage.storageDiagnostics()).not.toBeNull();
+    expect(component.storage.storageHistoryError()).toContain('Riwayat cleanup tidak dapat dimuat');
+    expect(component.storage.storageRuns()).toEqual([]);
+    expect(fixture.nativeElement.textContent).toContain('Pemeriksaan file');
 
-    component.loadStorage();
+    component.storage.loadStorage();
     fixture.detectChanges();
 
-    expect(component.storageHistoryError()).toBeNull();
-    expect(component.storageRuns()).toHaveLength(1);
+    expect(component.storage.storageHistoryError()).toBeNull();
+    expect(component.storage.storageRuns()).toHaveLength(1);
   });
 
   it('clears rows from another namespace when history refresh fails', () => {
     component.setSection('storage');
-    expect(component.storageRuns()).toHaveLength(1);
+    expect(component.storage.storageRuns()).toHaveLength(1);
     adminApi.listStorageCleanupRuns.mockReturnValue(
       throwError(() => new HttpErrorResponse({ status: 503 })),
     );
 
-    component.setStorageNamespace('VERIFICATIONS');
+    component.storage.setStorageNamespace('VERIFICATIONS');
     fixture.detectChanges();
 
-    expect(component.storageRuns()).toEqual([]);
-    expect(component.storageHistoryError()).toContain('Riwayat cleanup tidak dapat diperbarui');
+    expect(component.storage.storageRuns()).toEqual([]);
+    expect(component.storage.storageHistoryError()).toContain(
+      'Riwayat cleanup tidak dapat diperbarui',
+    );
     expect(fixture.nativeElement.textContent).not.toContain('2 dihapus');
   });
 
   it('opens fulfillment evidence diagnostics with its retention defaults', () => {
     component.setSection('storage');
-    component.setStorageNamespace('FULFILLMENT_EVIDENCE');
+    component.storage.setStorageNamespace('FULFILLMENT_EVIDENCE');
     fixture.detectChanges();
 
-    expect(component.selectedStorageReport()?.namespace).toBe('fulfillment-evidence');
-    expect(component.storageMinimumAgeHours()).toBe(24);
+    expect(component.storage.selectedStorageReport()?.namespace).toBe('fulfillment-evidence');
+    expect(component.storage.storageMinimumAgeHours()).toBe(24);
     expect(adminApi.listStorageCleanupRuns.mock.calls.at(-1)![0]).toEqual({
       namespace: 'FULFILLMENT_EVIDENCE',
       mode: undefined,
@@ -647,14 +638,14 @@ describe('AdminOperationsPage storage operations', () => {
       page: 1,
       limit: 10,
     });
-    expect(fixture.nativeElement.textContent).toContain('Bukti pemenuhan');
+    expect(fixture.nativeElement.textContent).toContain('Bukti pelaksanaan');
   });
 
   it('requires a current dry-run before destructive cleanup', () => {
     component.setSection('storage');
 
-    expect(component.canRunStorageCleanup()).toBe(false);
-    component.runStoragePreview();
+    expect(component.storage.canRunStorageCleanup()).toBe(false);
+    component.storage.runStoragePreview();
 
     expect(adminApi.previewStorageCleanup).toHaveBeenCalledTimes(1);
     expect(adminApi.previewStorageCleanup).toHaveBeenCalledWith({
@@ -662,11 +653,11 @@ describe('AdminOperationsPage storage operations', () => {
       minimumAgeHours: 48,
       batchSize: 100,
     });
-    expect(component.canRunStorageCleanup()).toBe(true);
+    expect(component.storage.canRunStorageCleanup()).toBe(true);
 
-    component.openCleanupConfirmation();
-    expect(component.cleanupConfirmationOpen()).toBe(true);
-    component.confirmStorageCleanup();
+    component.storage.openCleanupConfirmation();
+    expect(component.storage.cleanupConfirmationOpen()).toBe(true);
+    component.storage.confirmStorageCleanup();
 
     expect(adminApi.runStorageCleanup).toHaveBeenCalledTimes(1);
     expect(adminApi.runStorageCleanup.mock.calls.at(-1)![0]).toEqual({
@@ -675,19 +666,19 @@ describe('AdminOperationsPage storage operations', () => {
       batchSize: 100,
     });
     expect(adminApi.runStorageCleanup.mock.calls.at(-1)![1]).toBeTruthy();
-    expect(component.cleanupConfirmationOpen()).toBe(false);
-    expect(component.storageNotice()).toContain('2 objek dihapus');
+    expect(component.storage.cleanupConfirmationOpen()).toBe(false);
+    expect(component.storage.storageNotice()).toContain('2 objek dihapus');
   });
 
   it('invalidates the cleanup permission when a previewed parameter changes', () => {
     component.setSection('storage');
-    component.runStoragePreview();
-    expect(component.canRunStorageCleanup()).toBe(true);
+    component.storage.runStoragePreview();
+    expect(component.storage.canRunStorageCleanup()).toBe(true);
 
-    component.updateStorageBatchSize({ target: { value: '25' } } as unknown as Event);
+    component.storage.updateStorageBatchSize({ target: { value: '25' } } as unknown as Event);
 
-    expect(component.storagePreview()).toBeNull();
-    expect(component.canRunStorageCleanup()).toBe(false);
+    expect(component.storage.storagePreview()).toBeNull();
+    expect(component.storage.canRunStorageCleanup()).toBe(false);
   });
 
   it('cancels a pending preview when inputs change even if they later return to the same values', () => {
@@ -696,20 +687,20 @@ describe('AdminOperationsPage storage operations', () => {
     [oldPreview, of(cleanupRun())].forEach((response) =>
       adminApi.previewStorageCleanup.mockReturnValueOnce(response),
     );
-    component.runStoragePreview();
-    component.runStoragePreview();
+    component.storage.runStoragePreview();
+    component.storage.runStoragePreview();
     expect(adminApi.previewStorageCleanup).toHaveBeenCalledTimes(1);
 
-    component.updateStorageBatchSize({ target: { value: '25' } } as unknown as Event);
-    component.updateStorageBatchSize({ target: { value: '100' } } as unknown as Event);
+    component.storage.updateStorageBatchSize({ target: { value: '25' } } as unknown as Event);
+    component.storage.updateStorageBatchSize({ target: { value: '100' } } as unknown as Event);
     expect(oldPreview.observed).toBe(false);
     oldPreview.next(cleanupRun());
-    expect(component.storagePreview()).toBeNull();
-    expect(component.canRunStorageCleanup()).toBe(false);
-    expect(component.storageAction()).toBeNull();
+    expect(component.storage.storagePreview()).toBeNull();
+    expect(component.storage.canRunStorageCleanup()).toBe(false);
+    expect(component.storage.storageAction()).toBeNull();
 
-    component.runStoragePreview();
-    expect(component.canRunStorageCleanup()).toBe(true);
+    component.storage.runStoragePreview();
+    expect(component.storage.canRunStorageCleanup()).toBe(true);
     expect(adminApi.runStorageCleanup).not.toHaveBeenCalled();
   });
 
@@ -719,15 +710,15 @@ describe('AdminOperationsPage storage operations', () => {
     [oldPreview, of(cleanupRun({ namespace: 'VERIFICATIONS', minimumAgeHours: 72 }))].forEach(
       (response) => adminApi.previewStorageCleanup.mockReturnValueOnce(response),
     );
-    component.runStoragePreview();
-    component.setStorageNamespace('VERIFICATIONS');
-    component.runStoragePreview();
+    component.storage.runStoragePreview();
+    component.storage.setStorageNamespace('VERIFICATIONS');
+    component.storage.runStoragePreview();
     oldPreview.error(new HttpErrorResponse({ status: 503 }));
 
-    expect(component.storagePreview()?.namespace).toBe('VERIFICATIONS');
-    expect(component.storagePreviewSignature()).toBe('VERIFICATIONS:72:100');
-    expect(component.storageError()).toBeNull();
-    expect(component.canRunStorageCleanup()).toBe(true);
+    expect(component.storage.storagePreview()?.namespace).toBe('VERIFICATIONS');
+    expect(component.storage.storagePreviewSignature()).toBe('VERIFICATIONS:72:100');
+    expect(component.storage.storageError()).toBeNull();
+    expect(component.storage.canRunStorageCleanup()).toBe(true);
   });
 
   for (const invalidPreview of [
@@ -739,14 +730,14 @@ describe('AdminOperationsPage storage operations', () => {
     it(`rejects a preview with an incompatible response: ${JSON.stringify(invalidPreview)}`, () => {
       component.setSection('storage');
       adminApi.previewStorageCleanup.mockReturnValue(of(cleanupRun(invalidPreview)));
-      component.runStoragePreview();
+      component.storage.runStoragePreview();
 
-      expect(component.storagePreview()).toBeNull();
-      expect(component.canRunStorageCleanup()).toBe(false);
-      expect(component.storageAction()).toBeNull();
-      expect(component.storageError()).toContain('Hasil pratinjau tidak sesuai');
-      component.openCleanupConfirmation();
-      component.confirmStorageCleanup();
+      expect(component.storage.storagePreview()).toBeNull();
+      expect(component.storage.canRunStorageCleanup()).toBe(false);
+      expect(component.storage.storageAction()).toBeNull();
+      expect(component.storage.storageError()).toContain('Hasil pratinjau tidak sesuai');
+      component.storage.openCleanupConfirmation();
+      component.storage.confirmStorageCleanup();
       expect(adminApi.runStorageCleanup).not.toHaveBeenCalled();
     });
   }
@@ -755,92 +746,92 @@ describe('AdminOperationsPage storage operations', () => {
     component.setSection('storage');
     const response = new Subject<StorageCleanupRun>();
     adminApi.previewStorageCleanup.mockReturnValue(response);
-    component.runStoragePreview();
+    component.storage.runStoragePreview();
     sessionUser.set({ ...admin, roles: ['BUYER'] });
     response.next(cleanupRun());
 
     expect(response.observed).toBe(false);
-    expect(component.storagePreview()).toBeNull();
-    expect(component.storageAction()).toBeNull();
-    expect(component.canRunStorageCleanup()).toBe(false);
-    expect(component.storageNotice()).toBeNull();
+    expect(component.storage.storagePreview()).toBeNull();
+    expect(component.storage.storageAction()).toBeNull();
+    expect(component.storage.canRunStorageCleanup()).toBe(false);
+    expect(component.storage.storageNotice()).toBeNull();
   });
 
   it('cannot reuse an approved preview after the active Admin account changes', () => {
     component.setSection('storage');
-    component.runStoragePreview();
-    component.openCleanupConfirmation();
+    component.storage.runStoragePreview();
+    component.storage.openCleanupConfirmation();
     sessionUser.set({ ...admin, id: 'admin-other' });
 
-    expect(component.canRunStorageCleanup()).toBe(false);
-    component.confirmStorageCleanup();
+    expect(component.storage.canRunStorageCleanup()).toBe(false);
+    component.storage.confirmStorageCleanup();
     expect(adminApi.runStorageCleanup).not.toHaveBeenCalled();
     fixture.detectChanges();
-    expect(component.storagePreview()).toBeNull();
-    expect(component.cleanupConfirmationOpen()).toBe(false);
+    expect(component.storage.storagePreview()).toBeNull();
+    expect(component.storage.cleanupConfirmationOpen()).toBe(false);
   });
 
   it('cancels pending preview subscriptions when the page is destroyed', () => {
     component.setSection('storage');
     const response = new Subject<StorageCleanupRun>();
     adminApi.previewStorageCleanup.mockReturnValue(response);
-    component.runStoragePreview();
+    component.storage.runStoragePreview();
     fixture.destroy();
     response.next(cleanupRun());
 
     expect(response.observed).toBe(false);
-    expect(component.storagePreview()).toBeNull();
-    expect(component.storageAction()).toBeNull();
-    expect(component.canRunStorageCleanup()).toBe(false);
+    expect(component.storage.storagePreview()).toBeNull();
+    expect(component.storage.storageAction()).toBeNull();
+    expect(component.storage.canRunStorageCleanup()).toBe(false);
   });
 
   it('requires an open confirmation before issuing a cleanup request', () => {
     component.setSection('storage');
-    component.runStoragePreview();
-    component.confirmStorageCleanup();
+    component.storage.runStoragePreview();
+    component.storage.confirmStorageCleanup();
     expect(adminApi.runStorageCleanup).not.toHaveBeenCalled();
-    expect(component.storageAction()).toBeNull();
+    expect(component.storage.storageAction()).toBeNull();
   });
 
   it('keeps a running cleanup bound to its original inputs and blocks duplicate commands', () => {
     component.setSection('storage');
     const response = new Subject<StorageCleanupRun>();
     adminApi.runStorageCleanup.mockReturnValue(response);
-    component.runStoragePreview();
-    component.openCleanupConfirmation();
-    component.confirmStorageCleanup();
-    component.confirmStorageCleanup();
-    component.runStoragePreview();
-    component.updateStorageMinimumAge({ target: { value: '72' } } as unknown as Event);
-    component.updateStorageBatchSize({ target: { value: '25' } } as unknown as Event);
-    component.setStorageNamespace('VERIFICATIONS');
+    component.storage.runStoragePreview();
+    component.storage.openCleanupConfirmation();
+    component.storage.confirmStorageCleanup();
+    component.storage.confirmStorageCleanup();
+    component.storage.runStoragePreview();
+    component.storage.updateStorageMinimumAge({ target: { value: '72' } } as unknown as Event);
+    component.storage.updateStorageBatchSize({ target: { value: '25' } } as unknown as Event);
+    component.storage.setStorageNamespace('VERIFICATIONS');
 
     expect(adminApi.runStorageCleanup).toHaveBeenCalledTimes(1);
     expect(adminApi.previewStorageCleanup).toHaveBeenCalledTimes(1);
-    expect(component.selectedStorageNamespace()).toBe('LISTINGS');
-    expect(component.storageMinimumAgeHours()).toBe(48);
-    expect(component.storageBatchSize()).toBe(100);
-    expect(component.storageAction()).toBe('cleanup');
-    expect(component.cleanupConfirmationOpen()).toBe(true);
+    expect(component.storage.selectedStorageNamespace()).toBe('LISTINGS');
+    expect(component.storage.storageMinimumAgeHours()).toBe(48);
+    expect(component.storage.storageBatchSize()).toBe(100);
+    expect(component.storage.storageAction()).toBe('cleanup');
+    expect(component.storage.cleanupConfirmationOpen()).toBe(true);
     response.next(cleanupRun({ mode: 'DELETE' }));
     response.complete();
-    expect(component.storageAction()).toBeNull();
+    expect(component.storage.storageAction()).toBeNull();
   });
 
   it('allows an in-flight cleanup to finish across tabs without automatically submitting it again', () => {
     component.setSection('storage');
     const response = new Subject<StorageCleanupRun>();
     adminApi.runStorageCleanup.mockReturnValue(response);
-    component.runStoragePreview();
-    component.openCleanupConfirmation();
-    component.confirmStorageCleanup();
+    component.storage.runStoragePreview();
+    component.storage.openCleanupConfirmation();
+    component.storage.confirmStorageCleanup();
     component.setSection('overview');
 
     expect(response.observed).toBe(true);
     response.next(cleanupRun({ mode: 'DELETE' }));
     response.complete();
-    expect(component.storagePreview()).toBeNull();
-    expect(component.storageAction()).toBeNull();
+    expect(component.storage.storagePreview()).toBeNull();
+    expect(component.storage.storageAction()).toBeNull();
     component.setSection('storage');
     expect(adminApi.getStorageDiagnostics).toHaveBeenCalledTimes(2);
     expect(adminApi.runStorageCleanup).toHaveBeenCalledTimes(1);
@@ -850,16 +841,16 @@ describe('AdminOperationsPage storage operations', () => {
     component.setSection('storage');
     const response = new Subject<StorageCleanupRun>();
     adminApi.runStorageCleanup.mockReturnValue(response);
-    component.runStoragePreview();
-    component.openCleanupConfirmation();
-    component.confirmStorageCleanup();
+    component.storage.runStoragePreview();
+    component.storage.openCleanupConfirmation();
+    component.storage.confirmStorageCleanup();
     sessionUser.set({ ...admin, id: 'admin-other' });
     response.next(cleanupRun({ mode: 'DELETE' }));
     response.complete();
 
-    expect(component.storageNotice()).toBeNull();
-    expect(component.storagePreview()).toBeNull();
-    expect(component.storageAction()).toBeNull();
+    expect(component.storage.storageNotice()).toBeNull();
+    expect(component.storage.storagePreview()).toBeNull();
+    expect(component.storage.storageAction()).toBeNull();
     expect(adminApi.getStorageDiagnostics).toHaveBeenCalledTimes(1);
   });
 
@@ -867,16 +858,16 @@ describe('AdminOperationsPage storage operations', () => {
     component.setSection('storage');
     const response = new Subject<StorageCleanupRun>();
     adminApi.runStorageCleanup.mockReturnValue(response);
-    component.runStoragePreview();
-    component.openCleanupConfirmation();
-    component.confirmStorageCleanup();
+    component.storage.runStoragePreview();
+    component.storage.openCleanupConfirmation();
+    component.storage.confirmStorageCleanup();
     fixture.destroy();
     response.next(cleanupRun({ mode: 'DELETE' }));
 
     expect(response.observed).toBe(false);
-    expect(component.storageNotice()).toBeNull();
-    expect(component.storagePreview()).toBeNull();
-    expect(component.storageAction()).toBeNull();
+    expect(component.storage.storageNotice()).toBeNull();
+    expect(component.storage.storagePreview()).toBeNull();
+    expect(component.storage.storageAction()).toBeNull();
     expect(adminApi.runStorageCleanup).toHaveBeenCalledTimes(1);
     expect(adminApi.getStorageDiagnostics).toHaveBeenCalledTimes(1);
   });
@@ -888,40 +879,40 @@ describe('AdminOperationsPage storage operations', () => {
       throwError(() => new HttpErrorResponse({ status: 0 })),
       of(cleanupRun({ mode: 'DELETE', batchSize: 25 })),
     ].forEach((response) => adminApi.runStorageCleanup.mockReturnValueOnce(response));
-    component.runStoragePreview();
-    component.openCleanupConfirmation();
-    component.confirmStorageCleanup();
+    component.storage.runStoragePreview();
+    component.storage.openCleanupConfirmation();
+    component.storage.confirmStorageCleanup();
     const firstKey = adminApi.runStorageCleanup.mock.calls[0]![1];
 
-    component.runStoragePreview();
-    component.openCleanupConfirmation();
-    component.confirmStorageCleanup();
+    component.storage.runStoragePreview();
+    component.storage.openCleanupConfirmation();
+    component.storage.confirmStorageCleanup();
     expect(adminApi.runStorageCleanup.mock.calls[1]![1]).toBe(firstKey);
     expect(adminApi.runStorageCleanup.mock.calls[1]![0]).toEqual(
       adminApi.runStorageCleanup.mock.calls[0]![0],
     );
 
-    component.updateStorageBatchSize({ target: { value: '25' } } as unknown as Event);
-    component.runStoragePreview();
-    component.openCleanupConfirmation();
-    component.confirmStorageCleanup();
+    component.storage.updateStorageBatchSize({ target: { value: '25' } } as unknown as Event);
+    component.storage.runStoragePreview();
+    component.storage.openCleanupConfirmation();
+    component.storage.confirmStorageCleanup();
     expect(adminApi.runStorageCleanup.mock.calls[2]![1]).not.toBe(firstKey);
     expect(adminApi.runStorageCleanup.mock.calls[2]![0].batchSize).toBe(25);
   });
 
   it('invalidates an earlier preview when a repeated dry-run fails', () => {
     component.setSection('storage');
-    component.runStoragePreview();
-    expect(component.canRunStorageCleanup()).toBe(true);
+    component.storage.runStoragePreview();
+    expect(component.storage.canRunStorageCleanup()).toBe(true);
     adminApi.previewStorageCleanup.mockReturnValue(
       throwError(() => new HttpErrorResponse({ status: 503 })),
     );
 
-    component.runStoragePreview();
+    component.storage.runStoragePreview();
 
-    expect(component.storagePreview()).toBeNull();
-    expect(component.canRunStorageCleanup()).toBe(false);
-    expect(component.storageError()).toContain('Pratinjau cleanup tidak dapat dijalankan');
+    expect(component.storage.storagePreview()).toBeNull();
+    expect(component.storage.canRunStorageCleanup()).toBe(false);
+    expect(component.storage.storageError()).toBe('File belum bisa diperiksa. Coba lagi.');
   });
 
   it('reuses the cleanup idempotency key when an uncertain network failure is retried', () => {
@@ -933,20 +924,20 @@ describe('AdminOperationsPage storage operations', () => {
       adminApi.runStorageCleanup.mockReturnValueOnce(response),
     );
     component.setSection('storage');
-    component.runStoragePreview();
-    component.openCleanupConfirmation();
-    component.confirmStorageCleanup();
+    component.storage.runStoragePreview();
+    component.storage.openCleanupConfirmation();
+    component.storage.confirmStorageCleanup();
     const firstKey = adminApi.runStorageCleanup.mock.calls[0]![1];
 
-    expect(component.cleanupConfirmationOpen()).toBe(false);
-    expect(component.storageError()).toContain('Backend tidak dapat dijangkau');
+    expect(component.storage.cleanupConfirmationOpen()).toBe(false);
+    expect(component.storage.storageError()).toContain('Backend tidak dapat dijangkau');
 
-    component.openCleanupConfirmation();
-    component.confirmStorageCleanup();
+    component.storage.openCleanupConfirmation();
+    component.storage.confirmStorageCleanup();
     const retryKey = adminApi.runStorageCleanup.mock.calls[1]![1];
 
     expect(retryKey).toBe(firstKey);
-    expect(component.storageNotice()).toContain('2 objek dihapus');
+    expect(component.storage.storageNotice()).toContain('2 objek dihapus');
   });
 
   it('reports a partially successful cleanup without leaving an active preview', () => {
@@ -960,16 +951,16 @@ describe('AdminOperationsPage storage operations', () => {
       ),
     );
     component.setSection('storage');
-    component.runStoragePreview();
-    component.openCleanupConfirmation();
-    component.confirmStorageCleanup();
+    component.storage.runStoragePreview();
+    component.storage.openCleanupConfirmation();
+    component.storage.confirmStorageCleanup();
 
-    expect(component.storageNotice()).toBe('Cleanup selesai. 1 objek dihapus, 1 gagal.');
-    expect(component.storagePreview()).toBeNull();
-    expect(component.canRunStorageCleanup()).toBe(false);
+    expect(component.storage.storageNotice()).toBe('Cleanup selesai. 1 objek dihapus, 1 gagal.');
+    expect(component.storage.storagePreview()).toBeNull();
+    expect(component.storage.canRunStorageCleanup()).toBe(false);
   });
 
-  it('loads and filters the audit trail only when Activity is opened', () => {
+  it('loads and filters the riwayat aktivitas only when Activity is opened', () => {
     expect(adminApi.listAuditLogs).not.toHaveBeenCalled();
 
     component.setSection('activity');
@@ -989,12 +980,16 @@ describe('AdminOperationsPage storage operations', () => {
     expect(fixture.nativeElement.textContent).toContain('Pesanan ditandai selesai');
     expect(fixture.nativeElement.textContent).toContain('Admin Storage');
 
-    component.updateAuditActionFilter({
+    component.audit.updateAuditActionFilter({
       target: { value: 'payment_mark_paid' },
     } as unknown as Event);
-    component.updateAuditEntityTypeFilter({ target: { value: 'PAYMENT' } } as unknown as Event);
-    component.updateAuditEntityIdFilter({ target: { value: 'payment-1' } } as unknown as Event);
-    component.applyAuditFilters();
+    component.audit.updateAuditEntityTypeFilter({
+      target: { value: 'PAYMENT' },
+    } as unknown as Event);
+    component.audit.updateAuditEntityIdFilter({
+      target: { value: 'payment-1' },
+    } as unknown as Event);
+    component.audit.applyAuditFilters();
 
     expect(adminApi.listAuditLogs.mock.calls.at(-1)![0]).toEqual({
       action: 'PAYMENT_MARK_PAID',
@@ -1006,8 +1001,10 @@ describe('AdminOperationsPage storage operations', () => {
       page: 1,
       limit: 20,
     });
-    expect(component.auditActivityTitle('ASSET_SUBMIT')).toBe('Listing diajukan untuk ditinjau');
-    expect(component.auditEntityLabel('ORDER')).toBe('Pesanan lelang');
+    expect(component.audit.auditActivityTitle('ASSET_SUBMIT')).toBe(
+      'Produk diajukan untuk ditinjau',
+    );
+    expect(component.audit.auditEntityLabel('ORDER')).toBe('Pesanan lelang');
   });
 
   it('applies server-side Market search and status filters to both order sources', () => {
@@ -1037,6 +1034,44 @@ describe('AdminOperationsPage storage operations', () => {
     expect(component.marketSearch()).toBe('Buyer Operasional');
     expect(component.pendingFulfillment()).toBe(12);
     expect(component.priorityWorkCount()).toBe(12);
+  });
+
+  it('does not let an older transaction search overwrite the latest filter', () => {
+    const oldOrders = new Subject<PageResult<Order>>();
+    const oldRentals = new Subject<PageResult<RentalOrder>>();
+    const newOrders = new Subject<PageResult<Order>>();
+    const newRentals = new Subject<PageResult<RentalOrder>>();
+    adminApi.listOrders.mockReturnValueOnce(oldOrders).mockReturnValueOnce(newOrders);
+    adminApi.listRentals.mockReturnValueOnce(oldRentals).mockReturnValueOnce(newRentals);
+    component.loadMarket();
+    component.marketSearch.set('latest');
+    component.loadMarket();
+    newOrders.next(pageResult([{ ...pendingOrder, id: 'latest-order' }]));
+    newOrders.complete();
+    newRentals.next(pageResult([]));
+    newRentals.complete();
+    oldOrders.next(pageResult([{ ...pendingOrder, id: 'outdated-order' }]));
+    oldOrders.complete();
+    oldRentals.next(pageResult([]));
+    oldRentals.complete();
+    expect(component.orders().map((order) => order.id)).toEqual(['latest-order']);
+    expect(component.marketLoading()).toBe(false);
+  });
+
+  it('discards transaction results after the active account changes without leaving a spinner', () => {
+    const pendingOrders = new Subject<PageResult<Order>>();
+    const pendingRentals = new Subject<PageResult<RentalOrder>>();
+    adminApi.listOrders.mockReturnValueOnce(pendingOrders);
+    adminApi.listRentals.mockReturnValueOnce(pendingRentals);
+    component.loadMarket();
+    sessionUser.set({ ...admin, id: 'another-admin' });
+    pendingOrders.next(pageResult([pendingOrder]));
+    pendingOrders.complete();
+    pendingRentals.next(pageResult([]));
+    pendingRentals.complete();
+    expect(component.orders()).toEqual([]);
+    expect(component.marketLoading()).toBe(false);
+    expect(component.marketError()).toContain('Sesi akun berubah');
   });
 
   it('moves only the requested Market page before refreshing both result sets', () => {
@@ -1134,7 +1169,7 @@ describe('AdminOperationsPage storage operations', () => {
         currency: 'IDR',
         balanceBefore: 0,
         balanceAfter: 1000000,
-        description: 'Top up saldo demo',
+        description: 'Isi saldo demo',
         createdAt: '2026-08-04T09:00:00.000Z',
       },
       {
@@ -1162,7 +1197,7 @@ describe('AdminOperationsPage storage operations', () => {
     expect(component.walletPaymentAmount()).toBe(650000);
     expect(fixture.nativeElement.querySelector('.finance-simulation-notice')).toBeNull();
     expect(fixture.nativeElement.textContent).toContain('Bukti SIM-2026-0001');
-    expect(fixture.nativeElement.textContent).toContain('Top up saldo demo');
+    expect(fixture.nativeElement.textContent).toContain('Isi saldo demo');
   });
 
   it('loads eligible pending targets when the finance workspace opens', () => {
@@ -1246,7 +1281,7 @@ describe('AdminOperationsPage storage operations', () => {
     component.requestMarketOrderAction('COMPLETE', 'AUCTION', confirmedOrder);
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Catatan pemenuhan');
+    expect(fixture.nativeElement.textContent).toContain('Catatan pelaksanaan');
     component.confirmMarketOrderAction({
       action: 'COMPLETE',
       completionNote: 'Pemenuhan telah diperiksa dan sesuai dengan pesanan.',
@@ -1259,35 +1294,112 @@ describe('AdminOperationsPage storage operations', () => {
     );
   });
 
+  it.each(['AUCTION', 'RENTAL'] as const)(
+    'shows a blocking explanation instead of a completion form for a future %s service',
+    (kind) => {
+      const item = {
+        ...(kind === 'AUCTION' ? pendingOrder : demoRental),
+        status: 'CONFIRMED' as const,
+        bookingStartAt: '2099-11-16T02:00:00.000Z',
+        bookingEndAt: '2099-11-16T10:00:00.000Z',
+      };
+
+      component.requestMarketOrderAction('COMPLETE', kind, item);
+      fixture.detectChanges();
+
+      const dialog = fixture.nativeElement.querySelector('[role="alertdialog"]') as HTMLElement;
+      expect(dialog.textContent).toContain('Pesanan belum dapat diselesaikan');
+      expect(dialog.textContent).toContain('Jadwal layanan belum dimulai');
+      expect(dialog.textContent).toContain('09.00 WIB');
+      expect(dialog.querySelector('textarea')).toBeNull();
+      expect(dialog.textContent).not.toContain('Ya, selesai');
+      component.confirmMarketOrderAction({
+        action: 'COMPLETE',
+        completionNote: 'Catatan ini tidak boleh dikirim sebelum layanan dimulai.',
+      });
+      expect(adminApi.completeOrder).not.toHaveBeenCalled();
+      expect(adminApi.completeRental).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['AUCTION', 'RENTAL'] as const)(
+    'keeps the existing admin early-completion policy for a started %s service',
+    (kind) => {
+      const item = {
+        ...(kind === 'AUCTION' ? pendingOrder : demoRental),
+        status: 'CONFIRMED' as const,
+        bookingStartAt: new Date(Date.now() - 60_000).toISOString(),
+        bookingEndAt: '2099-11-16T10:00:00.000Z',
+      };
+
+      component.requestMarketOrderAction('COMPLETE', kind, item);
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('[role="alertdialog"] textarea')).not.toBeNull();
+      expect(fixture.nativeElement.textContent).toContain('Tandai pesanan selesai?');
+      component.confirmMarketOrderAction({
+        action: 'COMPLETE',
+        completionNote: 'Admin telah memeriksa pelaksanaan layanan lebih awal.',
+      });
+      const complete = kind === 'AUCTION' ? adminApi.completeOrder : adminApi.completeRental;
+      expect(complete).toHaveBeenCalledWith(
+        item.id,
+        'Admin telah memeriksa pelaksanaan layanan lebih awal.',
+      );
+    },
+  );
+
+  it('rechecks the schedule if the completion target changes before confirmation', () => {
+    const item: Order = {
+      ...pendingOrder,
+      status: 'CONFIRMED',
+      bookingStartAt: new Date(Date.now() - 60_000).toISOString(),
+    };
+    component.requestMarketOrderAction('COMPLETE', 'AUCTION', item);
+    item.bookingStartAt = '2099-11-16T02:00:00.000Z';
+
+    component.confirmMarketOrderAction({
+      action: 'COMPLETE',
+      completionNote: 'Jadwal berubah sehingga aksi harus diperiksa kembali.',
+    });
+    fixture.detectChanges();
+
+    expect(adminApi.completeOrder).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain('Pesanan belum dapat diselesaikan');
+    component.dismissMarketOrderAction();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
   it('loads the latest audit detail before presenting its metadata', () => {
     component.setSection('activity');
-    component.openAuditDetail(auditLog());
+    component.audit.openAuditDetail(auditLog());
 
     expect(adminApi.getAuditLog).toHaveBeenCalledTimes(1);
     expect(adminApi.getAuditLog).toHaveBeenCalledWith('audit-log-1');
-    expect(component.selectedAuditLog()?.metadata?.['requestId']).toBe('request-1');
-    expect(component.auditDetailLoading()).toBe(false);
+    expect(component.audit.selectedAuditLog()?.metadata?.['requestId']).toBe('request-1');
+    expect(component.audit.auditDetailLoading()).toBe(false);
   });
 
   it('refreshes storage only while an opened namespace has a running cleanup', () => {
     component.setSection('storage');
-    component.storageRuns.set([
+    component.storage.storageRuns.set([
       cleanupRun({ status: 'RUNNING', completedAt: null, lease: null, result: null }),
     ]);
 
-    component.refreshRunningStorage();
+    component.storage.refreshRunningStorage();
     expect(adminApi.getStorageDiagnostics).toHaveBeenCalledTimes(2);
 
     component.setSection('overview');
-    component.storageRuns.set([
+    component.storage.storageRuns.set([
       cleanupRun({ status: 'RUNNING', completedAt: null, lease: null, result: null }),
     ]);
-    component.refreshRunningStorage();
+    component.storage.refreshRunningStorage();
 
     expect(adminApi.getStorageDiagnostics).toHaveBeenCalledTimes(2);
   });
 
-  it('preserves summary totals separately from visible rows and demo fallback data', () => {
+  it('preserves summary totals separately from visible rows', () => {
     component.orders.set([pendingOrder]);
     component.rentals.set([demoRental]);
     expect(component.marketAllCount()).toBe(12);
@@ -1296,52 +1408,25 @@ describe('AdminOperationsPage storage operations', () => {
     component.orderMeta.set({ page: 1, limit: 10, total: 25, totalPages: 3 });
     component.rentalMeta.set({ page: 1, limit: 10, total: 16, totalPages: 2 });
     component.dashboardSummary.set(null);
-    const store = TestBed.inject(WorkspaceStoreService);
-    store.orders.set([
+    component.orders.set([
       pendingOrder,
-      { ...pendingOrder, id: 'cancelled-demo', status: 'CANCELLED' },
+      { ...pendingOrder, id: 'cancelled-row', status: 'CANCELLED' },
     ]);
-    store.rentals.set([demoRental]);
+    component.rentals.set([demoRental]);
     expect(component.marketAllCount()).toBe(41);
     expect(component.marketPendingPaymentCount()).toBe(1);
     expect(component.marketConfirmedCount()).toBe(1);
     expect(component.pendingFulfillment()).toBe(2);
   });
 
-  it('preserves demo search ordering and independent page clamping', () => {
-    sessionMode.set('demo');
-    const store = TestBed.inject(WorkspaceStoreService);
-    const orders = Array.from({ length: 12 }, (_, index) => ({
-      ...pendingOrder,
-      id: `demo-${index}`,
-      status: 'CONFIRMED' as const,
-      notes: 'Gudang Timur',
-    }));
-    store.orders.set([
-      ...orders,
-      { ...pendingOrder, id: 'excluded', status: 'CANCELLED', notes: 'Gudang Timur' },
-    ]);
-    store.rentals.set([demoRental, { ...demoRental, id: 'unmatched', notes: 'Lokasi lain' }]);
-    component.marketSearch.set('GUDANG TIMUR');
-    component.marketStatusFilter.set('CONFIRMED');
-    component.orderMeta.update((meta) => ({ ...meta, page: 2 }));
-    component.rentalMeta.update((meta) => ({ ...meta, page: 5 }));
-    component.loadMarket();
-    expect(component.orders().map((order) => order.id)).toEqual(['demo-10', 'demo-11']);
-    expect(component.orderMeta()).toEqual({ page: 2, limit: 10, total: 12, totalPages: 2 });
-    expect(component.rentals()).toEqual([demoRental]);
-    expect(component.rentalMeta()).toEqual({ page: 1, limit: 10, total: 1, totalPages: 1 });
-    expect(store.orders()).toHaveLength(13);
-  });
-
   it('preserves normalized audit filters and local calendar day boundaries', () => {
-    component.auditActionFilter.set('  order_complete  ');
-    component.auditActorIdFilter.set(' actor-1 ');
-    component.auditEntityTypeFilter.set(' ORDER ');
-    component.auditEntityIdFilter.set(' order-1 ');
-    component.auditFromDate.set('2026-10-10');
-    component.auditToDate.set('2026-10-12');
-    component.loadAuditLogs();
+    component.audit.auditActionFilter.set('  order_complete  ');
+    component.audit.auditActorIdFilter.set(' actor-1 ');
+    component.audit.auditEntityTypeFilter.set(' ORDER ');
+    component.audit.auditEntityIdFilter.set(' order-1 ');
+    component.audit.auditFromDate.set('2026-10-10');
+    component.audit.auditToDate.set('2026-10-12');
+    component.audit.loadAuditLogs();
     const end = new Date('2026-10-12T00:00:00');
     end.setHours(23, 59, 59, 999);
     expect(adminApi.listAuditLogs.mock.calls.at(-1)![0]).toEqual({
@@ -1354,16 +1439,19 @@ describe('AdminOperationsPage storage operations', () => {
       page: 1,
       limit: 20,
     });
-    expect(component.auditActivityTitle('ORDER_COMPLETE_REPLAYED')).toBe(
+    expect(component.audit.auditActivityTitle('ORDER_COMPLETE_REPLAYED')).toBe(
       'Pesanan ditandai selesai (diproses ulang)',
     );
-    expect(component.auditCodeLabel('CUSTOM__EVENT')).toBe('Custom Event');
-    expect(component.auditRoleLabel('VENDOR')).toBe('Seller');
+    expect(component.audit.auditCodeLabel('CUSTOM__EVENT')).toBe('Custom Event');
+    expect(component.audit.auditRoleLabel('VENDOR')).toBe('Seller');
     expect(
-      component.auditMetadataValue(auditLog({ metadata: { retry: 0, checked: false } }), 'retry'),
+      component.audit.auditMetadataValue(
+        auditLog({ metadata: { retry: 0, checked: false } }),
+        'retry',
+      ),
     ).toBe('0');
     expect(
-      component.auditMetadataValue(auditLog({ metadata: { checked: false } }), 'checked'),
+      component.audit.auditMetadataValue(auditLog({ metadata: { checked: false } }), 'checked'),
     ).toBe('false');
   });
 });

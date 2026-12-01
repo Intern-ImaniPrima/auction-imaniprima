@@ -1,14 +1,14 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AppIcon } from '../../shared/icon/icon';
+import { Subscription, distinctUntilChanged, map } from 'rxjs';
 
 import { FinanceApiService } from '../../core/finance-api.service';
 import { attributeOptionLabel } from '../../core/category-attributes';
 import { transactionAddress } from '../../core/region-address';
 import { PaymentReceipt, PaymentSimulationMode, PaymentTargetType } from '../../core/models';
-import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { serviceDurationLabel } from '../../core/service-pricing';
 import { rentalDurationUnitLabel } from '../../core/rental-booking';
 import { BookingRangePipe } from '../../shared/booking-range.pipe';
@@ -35,8 +35,6 @@ export class TransactionReceiptPage implements OnInit {
   readonly transactionAddress = transactionAddress;
   private readonly route = inject(ActivatedRoute);
   private readonly financeApi = inject(FinanceApiService);
-  private readonly session = inject(SessionService);
-  private readonly store = inject(WorkspaceStoreService);
 
   readonly receipt = signal<PaymentReceipt | null>(null);
   readonly loading = signal(true);
@@ -58,27 +56,43 @@ export class TransactionReceiptPage implements OnInit {
     return start && end ? { start, end, duration: serviceDurationLabel(start, end) } : null;
   });
 
+  private readonly destroyRef = inject(DestroyRef);
   private targetType: PaymentTargetType = 'AUCTION_ORDER';
   private targetId = '';
+  private loadSubscription: Subscription | null = null;
 
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => this.loadSubscription?.unsubscribe());
     this.targetType =
       (this.route.snapshot.data['receiptTargetType'] as PaymentTargetType | undefined) ||
       'AUCTION_ORDER';
-    this.targetId = this.route.snapshot.paramMap.get('id') || '';
+    if (this.route.paramMap) {
+      this.route.paramMap
+        .pipe(
+          map((params) => params.get('id') || ''),
+          distinctUntilChanged(),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        .subscribe((id) => this.loadReceipt(id));
+      return;
+    }
+    this.loadReceipt(this.route.snapshot.paramMap.get('id') || '');
+  }
+
+  private loadReceipt(targetId: string): void {
+    this.loadSubscription?.unsubscribe();
+    this.targetId = targetId;
+    this.error.set(null);
 
     if (!this.targetId) {
+      this.receipt.set(null);
       this.error.set('Bukti transaksi tidak ditemukan.');
       this.loading.set(false);
       return;
     }
 
-    if (this.session.mode() === 'demo') {
-      this.loadDemoReceipt();
-      return;
-    }
-
-    this.financeApi.getReceipt(this.targetType, this.targetId).subscribe({
+    this.loading.set(true);
+    this.loadSubscription = this.financeApi.getReceipt(this.targetType, this.targetId).subscribe({
       next: (receipt) => {
         this.receipt.set(receipt);
         this.loading.set(false);
@@ -122,6 +136,14 @@ export class TransactionReceiptPage implements OnInit {
   }
 
   formatValue(value: unknown, options?: unknown): string {
+    if (
+      value &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      Object.keys(value).length === 1 &&
+      (value as Record<string, unknown>)['preference'] === 'ANY'
+    )
+      return 'Tidak ada preferensi';
     if (value === null || value === undefined || value === '') {
       return 'Tidak dicantumkan';
     }
@@ -149,33 +171,6 @@ export class TransactionReceiptPage implements OnInit {
 
   printReceipt(): void {
     window.print();
-  }
-
-  private loadDemoReceipt(): void {
-    const payment = this.store
-      .payments()
-      .find((item) =>
-        this.targetType === 'AUCTION_ORDER'
-          ? item.orderId === this.targetId
-          : item.rentalOrderId === this.targetId,
-      );
-    const target =
-      this.targetType === 'AUCTION_ORDER'
-        ? this.store.orders().find((item) => item.id === this.targetId)
-        : this.store.rentals().find((item) => item.id === this.targetId);
-    const userId = this.session.user().id;
-    const canView =
-      this.session.hasRole('ADMIN') || target?.buyerId === userId || target?.vendorId === userId;
-
-    if (!canView) {
-      this.error.set('Anda tidak memiliki akses ke bukti transaksi ini.');
-    } else if (!payment?.receiptSnapshot) {
-      this.error.set('Bukti transaksi tersedia setelah pembayaran berhasil.');
-    } else {
-      this.receipt.set(payment.receiptSnapshot);
-    }
-
-    this.loading.set(false);
   }
 
   private humanizeKey(key: string): string {

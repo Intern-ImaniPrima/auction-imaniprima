@@ -3,12 +3,8 @@ const prisma = require('../../config/prisma');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const { ORDER_STATUSES, ORDER_TYPES } = require('../../constants/orders');
 const { ORDER_TIMELINE_EVENT_TYPES } = require('../../constants/order-timeline');
-const {
-  PAYMENT_SIMULATION_MODES,
-  PAYMENT_STATUSES,
-  PAYMENT_TARGET_TYPES
-} = require('../../constants/payments');
-const { WALLET_TRANSACTION_STATUSES, WALLET_TRANSACTION_TYPES } = require('../../constants/wallets');
+const { PAYMENT_TARGET_TYPES } = require('../../constants/payments');
+const { settleScheduleDifference } = require('../payments/schedule-settlement.service');
 const HttpError = require('../../utils/http-error');
 const { isMoney } = require('../../utils/money');
 const { isRetryableTransactionError } = require('../../utils/transaction-lock');
@@ -78,6 +74,12 @@ function assertChangeable(order, now) {
     throw new HttpError(
       409,
       'Pesanan ini bagian dari alokasi beberapa Seller. Perubahan jadwal alokasi belum tersedia.'
+    );
+  }
+  if (!order.availabilityId) {
+    throw new HttpError(
+      409,
+      'Pesanan lama ini tidak memiliki referensi jadwal. Hubungi Admin sebelum mengajukan perubahan.'
     );
   }
   if (order.availability?.quantityPeriods) {
@@ -216,59 +218,6 @@ async function lockPending(tx, orderId, requestId) {
   return { order, request };
 }
 
-// A higher package price is taken from the Buyer's wallet, a lower one returned to it. A payment
-// an Admin marked as paid outside the wallet records the difference without moving wallet money.
-async function settleDifference(tx, order, difference) {
-  if (difference.eq(0)) return 'Harga paket tidak berubah.';
-  const label = `${order.currency} ${Number(difference.abs())}`;
-  const payment = await tx.payment.findFirst({
-    where: { orderId: order.id, status: PAYMENT_STATUSES.SUCCEEDED }
-  });
-  if (payment?.simulationMode !== PAYMENT_SIMULATION_MODES.WALLET || !payment.walletId) {
-    return `Selisih ${label} dicatat untuk diselesaikan di luar wallet.`;
-  }
-  let wallet;
-  if (difference.gt(0)) {
-    const debited = await tx.wallet.updateMany({
-      where: { id: payment.walletId, balance: { gte: difference } },
-      data: { balance: { decrement: difference } }
-    });
-    if (debited.count !== 1) {
-      throw new HttpError(
-        409,
-        `Saldo wallet Buyer kurang untuk selisih ${label}. Isi saldo lalu terima pengajuan lagi.`
-      );
-    }
-    wallet = await tx.wallet.findUnique({ where: { id: payment.walletId } });
-  } else {
-    wallet = await tx.wallet.update({
-      where: { id: payment.walletId },
-      data: { balance: { increment: difference.abs() } }
-    });
-  }
-  await tx.walletTransaction.create({
-    data: {
-      walletId: wallet.id,
-      userId: order.buyerId,
-      paymentId: payment.id,
-      type: difference.gt(0) ? WALLET_TRANSACTION_TYPES.PAYMENT : WALLET_TRANSACTION_TYPES.REFUND,
-      status: WALLET_TRANSACTION_STATUSES.SUCCEEDED,
-      amount: difference.abs(),
-      currency: order.currency,
-      balanceBefore: money(wallet.balance).add(difference),
-      balanceAfter: wallet.balance,
-      description: difference.gt(0)
-        ? 'Selisih perubahan jadwal pesanan'
-        : 'Pengembalian selisih perubahan jadwal pesanan',
-      referenceType: PAYMENT_TARGET_TYPES.AUCTION_ORDER,
-      referenceId: order.id
-    }
-  });
-  return difference.gt(0)
-    ? `Selisih ${label} dibayar dari wallet Buyer.`
-    : `Selisih ${label} dikembalikan ke wallet Buyer.`;
-}
-
 // Moves the reservation, settles the difference and updates the order in one transaction: any
 // refusal (schedule taken, wallet short, KYC) leaves the original order untouched.
 async function accept(id, requestId, auth, payload = {}) {
@@ -304,7 +253,11 @@ async function accept(id, requestId, auth, payload = {}) {
     );
     const reserved = await moveReservation(tx, order, request.proposedStartAt, request.proposedEndAt);
     const difference = money(request.proposedAmount).sub(request.previousAmount);
-    const settlement = await settleDifference(tx, order, difference);
+    const settlement = await settleScheduleDifference(tx, order, difference, {
+      targetType: PAYMENT_TARGET_TYPES.AUCTION_ORDER,
+      unchangedMessage: 'Harga paket tidak berubah.',
+      noun: 'pesanan'
+    });
 
     // Accepted first: the database only lets the frozen schedule change to match an accepted request.
     const answered = await tx.orderChangeRequest.update({
@@ -366,6 +319,9 @@ async function answerWithoutChange(id, requestId, auth, payload, status) {
   const result = await changeTransaction(async (tx) => {
     const { order, request } = await lockPending(tx, id, requestId);
     if (!partyOf(order, auth)) throw new HttpError(404, 'Pesanan tidak ditemukan.');
+    if (order.status !== ORDER_STATUSES.CONFIRMED) {
+      throw new HttpError(409, 'Pengajuan tidak dapat dijawab setelah pesanan ditutup.');
+    }
     const ownProposal = request.proposedById === auth.userId;
     if (status === CHANGE_STATUSES.REJECTED && ownProposal) {
       throw new HttpError(403, 'Tarik pengajuan Anda sendiri, bukan menolaknya.');

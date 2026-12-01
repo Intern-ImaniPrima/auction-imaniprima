@@ -93,4 +93,11 @@ describe('Category attribute rules', () => {
       })
     ).not.toThrow();
   });
+
+  it('rejects numeric attribute values and constraints exceeding DECIMAL(14,2) bounds', () => {
+    expect(() =>
+      normalizeAndValidateNumericAttributeValue(createAttribute({ validation: null }), 1000000000000)
+    ).toThrow('exceeds supported numeric bounds');
+    expect(() => numericConstraints({ max: 1000000000000 })).toThrow('within supported numeric bounds');
+  });
 });

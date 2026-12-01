@@ -1,3 +1,4 @@
+import { ButtonDirective } from '../../shared/button/button.directive';
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -9,6 +10,7 @@ import { map } from 'rxjs';
 import { ApiClientService } from '../../core/api-client.service';
 import { AuthApiService, AuthDelivery } from '../../core/auth-api.service';
 import { SessionService } from '../../core/session.service';
+import { authReturnUrl, savedAuthReturnUrl } from '../../core/auth-return-url';
 import { PasswordRequirements } from '../../shared/password-requirements/password-requirements';
 import {
   newPasswordComposition,
@@ -20,7 +22,14 @@ type AccountAccessOperation = 'forgot-password' | 'reset-password' | 'email-veri
 
 @Component({
   selector: 'app-account-access-page',
-  imports: [DatePipe, ReactiveFormsModule, PasswordRequirements, RouterLink, AppIcon],
+  imports: [
+    DatePipe,
+    ReactiveFormsModule,
+    PasswordRequirements,
+    RouterLink,
+    AppIcon,
+    ButtonDirective,
+  ],
   templateUrl: './account-access-page.html',
   styleUrls: ['./account-access-page.scss', './account-access-seller-clean.scss'],
 })
@@ -99,11 +108,21 @@ export class AccountAccessPage implements OnInit {
 
     return 'Email terverifikasi membantu menjaga keamanan akun dan pemulihan akses.';
   });
-  readonly backRoute = computed(() =>
-    this.session.isActiveSession() ? this.session.homeRoute() : '/auth',
+  readonly continuation = computed(() =>
+    authReturnUrl(
+      this.route.snapshot.queryParamMap.get('returnUrl') ||
+        savedAuthReturnUrl(this.session.user().id),
+      '',
+    ),
   );
+  readonly backRoute = computed(() => {
+    const target = this.continuation();
+    return this.session.isActiveSession()
+      ? this.router.parseUrl(target || this.session.homeRoute())
+      : this.router.createUrlTree(['/auth'], { queryParams: target ? { returnUrl: target } : {} });
+  });
   readonly backLabel = computed(() =>
-    this.session.isActiveSession() ? 'Kembali ke workspace' : 'Kembali ke login',
+    this.session.isActiveSession() ? 'Lanjutkan' : 'Masuk untuk melanjutkan',
   );
   passwordsDoNotMatch(): boolean {
     const value = this.passwordForm.getRawValue();
@@ -134,6 +153,22 @@ export class AccountAccessPage implements OnInit {
 
   ngOnInit(): void {
     this.api.checkHealth();
+    const state = this.router.getCurrentNavigation()?.extras.state ?? window.history.state;
+    if (this.isEmailVerification() && !this.hasToken() && state?.verificationRequested === true) {
+      const pending = this.authApi.verificationDelivery();
+      if (pending?.email === this.session.user().email) {
+        this.finishDelivery(
+          pending.delivery,
+          '/auth/verify-email',
+          'Tautan verifikasi sudah dikirim. Periksa kotak masuk email Anda.',
+        );
+        this.authApi.verificationDelivery.set(null);
+      }
+    } else if (this.isEmailVerification() && state?.verificationRequested === false) {
+      this.error.set(
+        'Akun sudah dibuat, tetapi email verifikasi belum terkirim. Gunakan Kirim tautan verifikasi untuk mencoba lagi.',
+      );
+    }
   }
 
   submitEmailRequest(): void {
@@ -283,6 +318,7 @@ export class AccountAccessPage implements OnInit {
     const route = this.router.createUrlTree([targetPath], {
       queryParams: {
         token: delivery.devPreview.token,
+        ...(this.continuation() ? { returnUrl: this.continuation() } : {}),
       },
     });
 

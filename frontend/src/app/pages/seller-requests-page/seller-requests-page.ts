@@ -1,12 +1,23 @@
+import { ButtonDirective } from '../../shared/button/button.directive';
 import { DatePipe } from '@angular/common';
+import { isNoPreference } from '../../core/request-preference';
 import { requestReferenceImages } from '../../core/request-reference-images';
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  OnDestroy,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { listingImageUrl } from '../../core/listing-media';
 import { Showcase, ShowcaseSide, ShowcaseSlide } from '../../shared/showcase/showcase';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AppIcon } from '../../shared/icon/icon';
-import { Observable, finalize, forkJoin, map, of, switchMap } from 'rxjs';
+import { Observable, Subscription, finalize, forkJoin, map, of, switchMap } from 'rxjs';
 
 import {
   MarketApiService,
@@ -26,6 +37,8 @@ import { attributeOptionLabel } from '../../core/category-attributes';
 import {
   SellerAssetMatch,
   evaluateSellerAssetMatch,
+  pickShowcaseSlides,
+  pickSideImage,
   sortMatchesByFit,
 } from './seller-request-match';
 import { MoneyPipe } from '../../shared/money.pipe';
@@ -38,7 +51,7 @@ type SellerRequestPageMode = 'LIST' | 'DETAIL';
 
 @Component({
   selector: 'app-seller-requests-page',
-  imports: [Showcase, Spinner, LoadMore, MoneyPipe, DatePipe, RouterLink, AppIcon],
+  imports: [Showcase, Spinner, LoadMore, MoneyPipe, DatePipe, RouterLink, AppIcon, ButtonDirective],
   templateUrl: './seller-requests-page.html',
   styleUrls: [
     './seller-requests-page.scss',
@@ -54,6 +67,14 @@ export class SellerRequestsPage implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
+  private workspaceSubscription: Subscription | null = null;
+  private opportunitySubscription: Subscription | null = null;
+  private bidSubscription: Subscription | null = null;
+  private detailSubscription: Subscription | null = null;
+  private workspaceSequence = 0;
+  private opportunitySequence = 0;
+  private bidSequence = 0;
+  private fetchedDetailId: string | null = null;
   private bidSearchTimer: ReturnType<typeof setTimeout> | null = null;
 
   readonly auctions = signal<Auction[]>([]);
@@ -96,33 +117,34 @@ export class SellerRequestsPage implements OnInit, OnDestroy {
     return photos;
   });
   readonly showcaseSlides = computed<ShowcaseSlide[]>(() =>
-    this.auctions()
-      .filter((auction) => auction.status === 'OPEN' && auction.serviceRequest)
-      .slice(0, 5)
-      .map((auction) => {
-        const request = auction.serviceRequest!;
-        const budget = request.maxBudget
-          ? `Anggaran ${new MoneyPipe().transform(request.maxBudget, request.currency)}`
-          : 'Anggaran terbuka';
-        return {
-          image:
-            requestReferenceImages(request.metadata)[0]?.url ??
-            this.categoryPhotos().get(request.categoryId ?? '') ??
-            null,
-          chip: [request.category?.name, request.originLocation?.split(',').slice(-1)[0]?.trim()]
-            .filter(Boolean)
-            .join(' · '),
-          title: request.title,
-          subtitle: budget,
-          link: ['/seller/requests', auction.id],
-        };
-      }),
+    pickShowcaseSlides(
+      this.auctions()
+        .filter((auction) => auction.status === 'OPEN' && auction.serviceRequest)
+        .map((auction) => {
+          const request = auction.serviceRequest!;
+          const budget = request.maxBudget
+            ? `Anggaran ${new MoneyPipe().transform(request.maxBudget, request.currency)}`
+            : 'Anggaran terbuka';
+          return {
+            image:
+              requestReferenceImages(request.metadata)[0]?.url ??
+              this.categoryPhotos().get(request.categoryId ?? '') ??
+              null,
+            chip: [request.category?.name, request.originLocation?.split(',').slice(-1)[0]?.trim()]
+              .filter(Boolean)
+              .join(' · '),
+            title: request.title,
+            subtitle: budget,
+            link: ['/seller/requests', auction.id],
+          };
+        }),
+    ),
   );
   readonly showcaseSide = computed<ShowcaseSide>(() => ({
-    image: [...this.categoryPhotos().values()][1] ?? null,
-    title: 'Listing yang cocok, peluang yang lebih banyak',
-    subtitle: 'Permintaan dicocokkan dengan kategori listing aktif Anda.',
-    action: 'Kelola listing',
+    image: pickSideImage([...this.categoryPhotos().values()], this.showcaseSlides()),
+    title: 'Produk yang cocok, peluang yang lebih banyak',
+    subtitle: 'Permintaan dicocokkan dengan kategori produk aktif Anda.',
+    action: 'Kelola produk',
     link: ['/assets'],
   }));
   readonly bidFacets = signal<SellerBidHistoryFacets>({
@@ -181,6 +203,32 @@ export class SellerRequestsPage implements OnInit, OnDestroy {
   );
   readonly remainingBidCount = computed(() => Math.max(0, this.bidTotal() - this.bids().length));
 
+  constructor() {
+    effect(() => {
+      const detailId = this.detailMode() ? this.selectedAuctionId() : null;
+      const isLoading = this.loading();
+      untracked(() => {
+        if (!detailId || isLoading) return;
+        if (this.auctions().some((auction) => auction.id === detailId)) {
+          this.fetchedDetailId = detailId;
+          return;
+        }
+        if (this.fetchedDetailId === detailId) return;
+        this.fetchedDetailId = detailId;
+        this.detailSubscription?.unsubscribe();
+        this.detailSubscription = this.marketApi.getAuction(detailId).subscribe({
+          next: (auction) => {
+            if (!auction || this.selectedAuctionId() !== detailId) return;
+            this.auctions.update((current) =>
+              current.some((item) => item.id === auction.id) ? current : [...current, auction],
+            );
+          },
+          error: () => {},
+        });
+      });
+    });
+  }
+
   ngOnInit(): void {
     if (this.route.snapshot.queryParamMap.get('tab') === 'bids') {
       this.activeTab.set('MY_BIDS');
@@ -189,11 +237,22 @@ export class SellerRequestsPage implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    ++this.workspaceSequence;
+    ++this.opportunitySequence;
+    ++this.bidSequence;
     if (this.searchTimer) clearTimeout(this.searchTimer);
     if (this.bidSearchTimer) clearTimeout(this.bidSearchTimer);
+    this.workspaceSubscription?.unsubscribe();
+    this.opportunitySubscription?.unsubscribe();
+    this.bidSubscription?.unsubscribe();
+    this.detailSubscription?.unsubscribe();
   }
 
   loadWorkspace(): void {
+    const sequence = ++this.workspaceSequence;
+    this.workspaceSubscription?.unsubscribe();
+    this.opportunitySubscription?.unsubscribe();
+    this.bidSubscription?.unsubscribe();
     this.loading.set(true);
     this.loadFailed.set(false);
     this.opportunityPage.set(1);
@@ -204,12 +263,12 @@ export class SellerRequestsPage implements OnInit, OnDestroy {
     this.clearFeedback();
 
     const detailAuctionId = this.listMode() ? null : this.selectedAuctionId();
-    forkJoin({
+    this.workspaceSubscription = forkJoin({
       opportunities: this.marketApi.listSellerOpportunities(this.toOpportunityFilters(1)),
       bids: this.marketApi.listMyBids(
         detailAuctionId ? { auctionId: detailAuctionId, page: 1, limit: 20 } : this.toBidFilters(1),
       ),
-      assets: this.sellerApi.listBidResources(),
+      assets: this.sellerApi.listBidResources(undefined, true),
       detailAuction: detailAuctionId ? this.marketApi.getAuction(detailAuctionId) : of(null),
     })
       .pipe(
@@ -219,12 +278,14 @@ export class SellerRequestsPage implements OnInit, OnDestroy {
           ),
         ),
         finalize(() => {
+          if (sequence !== this.workspaceSequence) return;
           this.loading.set(false);
           this.bidLoading.set(false);
         }),
       )
       .subscribe({
         next: ({ opportunities, bids, assets, detailAuction, availabilityByAsset }) => {
+          if (sequence !== this.workspaceSequence) return;
           this.loadFailed.set(false);
           this.applyOpportunityPage(opportunities, false);
           if (
@@ -238,8 +299,9 @@ export class SellerRequestsPage implements OnInit, OnDestroy {
           this.availabilityByAsset.set(availabilityByAsset);
         },
         error: (error) => {
+          if (sequence !== this.workspaceSequence) return;
           this.loadFailed.set(true);
-          this.error.set(this.errorMessage(error, 'Permintaan buyer belum dapat dimuat.'));
+          this.error.set(this.errorMessage(error, 'Kebutuhan Buyer belum dapat dimuat.'));
         },
       });
   }
@@ -380,6 +442,7 @@ export class SellerRequestsPage implements OnInit, OnDestroy {
 
   attributeValue(attribute: RequestedAttributeValue): string {
     const value = attribute.value;
+    if (isNoPreference(value)) return 'Tidak ada preferensi';
     if (typeof value === 'boolean') return value ? 'Ya' : 'Tidak';
     if (value && typeof value === 'object') return JSON.stringify(value);
     return attributeOptionLabel(String(value ?? '-'), attribute.categoryAttribute?.options);
@@ -417,22 +480,29 @@ export class SellerRequestsPage implements OnInit, OnDestroy {
   }
 
   private loadOpportunityPage(page: number, append = false): void {
+    const sequence = ++this.opportunitySequence;
+    this.opportunitySubscription?.unsubscribe();
     if (append) this.loadingMore.set(true);
     else this.loading.set(true);
     this.loadMoreFailed.set(false);
     this.error.set(null);
 
-    this.marketApi
+    this.opportunitySubscription = this.marketApi
       .listSellerOpportunities(this.toOpportunityFilters(page))
       .pipe(
         finalize(() => {
+          if (sequence !== this.opportunitySequence) return;
           if (append) this.loadingMore.set(false);
           else this.loading.set(false);
         }),
       )
       .subscribe({
-        next: (result) => this.applyOpportunityPage(result, append),
+        next: (result) => {
+          if (sequence !== this.opportunitySequence) return;
+          this.applyOpportunityPage(result, append);
+        },
         error: (error) => {
+          if (sequence !== this.opportunitySequence) return;
           if (append) this.loadMoreFailed.set(true);
           this.error.set(this.errorMessage(error, 'Peluang seller belum dapat diperbarui.'));
         },
@@ -440,22 +510,29 @@ export class SellerRequestsPage implements OnInit, OnDestroy {
   }
 
   private loadBidPage(page: number, append = false): void {
+    const sequence = ++this.bidSequence;
+    this.bidSubscription?.unsubscribe();
     if (append) this.bidLoadingMore.set(true);
     else this.bidLoading.set(true);
     this.bidLoadMoreFailed.set(false);
     this.error.set(null);
 
-    this.marketApi
+    this.bidSubscription = this.marketApi
       .listMyBids(this.toBidFilters(page))
       .pipe(
         finalize(() => {
+          if (sequence !== this.bidSequence) return;
           if (append) this.bidLoadingMore.set(false);
           else this.bidLoading.set(false);
         }),
       )
       .subscribe({
-        next: (result) => this.applyBidPage(result, append),
+        next: (result) => {
+          if (sequence !== this.bidSequence) return;
+          this.applyBidPage(result, append);
+        },
         error: (error) => {
+          if (sequence !== this.bidSequence) return;
           if (append) this.bidLoadMoreFailed.set(true);
           this.error.set(this.errorMessage(error, 'Riwayat penawaran belum dapat diperbarui.'));
         },

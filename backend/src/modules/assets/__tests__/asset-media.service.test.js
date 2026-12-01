@@ -181,8 +181,10 @@ describe('Asset media service', () => {
       }
     });
     expect(result.status).toBe(ASSET_STATUSES.DRAFT);
-    expect(result.media[0].url).toBe('/uploads/listings/image.webp');
-    expect(result.media[0].thumbnailUrl).toBe('/uploads/listings/image-thumb.webp');
+    expect(result.media[0].url).toMatch(/^\/uploads\/listings\/image\.webp\?preview=\d{13}\.[a-f0-9]{64}$/);
+    expect(result.media[0].thumbnailUrl).toMatch(
+      /^\/uploads\/listings\/image-thumb\.webp\?preview=\d{13}\.[a-f0-9]{64}$/
+    );
   });
 
   it('rejects uploads when the listing already has the configured media limit', async () => {
@@ -337,5 +339,33 @@ describe('Asset media service', () => {
       'listing_media_file_cleanup_failed',
       expect.objectContaining({ assetId, operation: 'UPLOAD_ROLLBACK' })
     );
+  });
+
+  it('locks the asset row FOR UPDATE and maps concurrent P2002 sortOrder collisions to 409', async () => {
+    prisma.$queryRaw = jest.fn().mockResolvedValue([{ id: assetId }]);
+    const activeAsset = createAsset();
+    prisma.asset.findUnique.mockResolvedValue(activeAsset);
+    fileStorage.saveListingImage.mockResolvedValue({
+      storageUrl: 'storage://listings/race.webp',
+      thumbnailStorageUrl: 'storage://listings/race-thumb.webp',
+      originalName: 'race.png',
+      sourceMimetype: 'image/png',
+      sourceSize: 9,
+      mimetype: 'image/webp',
+      size: 9,
+      width: 400,
+      height: 400,
+      thumbnailSize: 4
+    });
+    const p2002 = new Error('Unique constraint failed');
+    p2002.code = 'P2002';
+    prisma.assetMedia.create.mockRejectedValue(p2002);
+
+    await expect(assetMediaService.upload(assetId, auth, user, upload)).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining('Media produk berubah bersamaan')
+    });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(fileStorage.deleteStoredFile).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,5 +1,5 @@
 <div class="notifications-page">
-  <header class="notifications-header">
+  <header class="notifications-header page-heading-surface">
     <div>
       <h1>Pusat Notifikasi</h1>
     </div>
@@ -47,12 +47,9 @@
   <section class="notification-inbox" aria-labelledby="notification-list-title">
     <header>
       <h2 id="notification-list-title">Aktivitas terbaru</h2>
-      <span
-        >{{
-          session.mode() === 'demo' ? filteredNotifications().length : filteredTotal()
-        }}
-        notifikasi</span
-      >
+      @if (!loading() && !loadFailed()) {
+        <span>{{ filteredTotal() }} notifikasi</span>
+      }
     </header>
 
     @if (loading()) {
@@ -78,7 +75,7 @@
       <div class="notification-list">
         @for (notification of filteredNotifications(); track notification.id) {
           <article
-            class="notification-item"
+            class="notification-item clickable-card"
             [class.unread]="!notification.readAt"
             [attr.data-kind]="notificationKind(notification)"
           >
@@ -112,7 +109,7 @@
                     }
                   </div>
                   <span class="notification-time">
-                    {{ notification.createdAt | date: 'dd MMM yyyy, HH:mm' : '+0700' }} WIB
+                    {{ notification.createdAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
                   </span>
                 </div>
                 <span class="notification-category">{{ typeLabel(notification.type) }}</span>
@@ -123,7 +120,7 @@
               <footer class="notification-actions">
                 <button
                   type="button"
-                  class="open-button"
+                  class="open-button card-target"
                   [disabled]="actionBusy()"
                   (click)="openNotification(notification)"
                 >
@@ -157,7 +154,7 @@
       </div>
     }
   </section>
-  @if (session.mode() === 'api' && totalPages() > 1 && !loadFailed()) {
+  @if (totalPages() > 1 && !loadFailed()) {
     <nav class="inbox-pagination" aria-label="Halaman notifikasi">
       <button
         type="button"

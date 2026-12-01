@@ -47,6 +47,7 @@
 
       @if (!isAdmin()) {
         <app-member-actions
+          [orderRef]="'AUCTION_ORDER:' + currentOrder.id"
           [memberId]="isBuyer() ? currentOrder.vendorId : currentOrder.buyerId"
           [name]="isBuyer() ? currentOrder.vendor?.name : currentOrder.buyer?.name"
           [verified]="
@@ -76,7 +77,7 @@
             }}
           </p>
           @if (currentOrder.sellerAcknowledgedAt) {
-            <p>{{ currentOrder.sellerAcknowledgedAt | date: 'dd MMM y, HH:mm' : '+0700' }} WIB</p>
+            <p>{{ currentOrder.sellerAcknowledgedAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB</p>
             @if (currentOrder.sellerAcknowledgementNote) {
               <p>{{ currentOrder.sellerAcknowledgementNote }}</p>
             }
@@ -87,9 +88,6 @@
             </p>
           }
         </div>
-        <a class="readiness-receipt" [routerLink]="['/orders', currentOrder.id, 'receipt']"
-          ><svg iconBill size="17"></svg>Lihat bukti transaksi</a
-        >
       </section>
     }
 
@@ -181,12 +179,8 @@
         <span><svg iconCheckboxCircle size="25"></svg></span>
         <div>
           <strong>Pesanan reverse auction telah selesai</strong>
-          <p>Catatan pemenuhan dan riwayat transaksi tetap tersedia untuk pemeriksaan.</p>
+          <p>Catatan pelaksanaan dan riwayat transaksi tetap tersedia untuk pemeriksaan.</p>
         </div>
-        <a [routerLink]="['/orders', currentOrder.id, 'receipt']">
-          Lihat bukti transaksi
-          <svg iconArrowRight size="16"></svg>
-        </a>
       </section>
     } @else if (isPaid() && currentOrder.orderType !== 'REVERSE_AUCTION') {
       <section class="confirmation-banner">
@@ -196,15 +190,11 @@
           <p>
             {{
               currentOrder.sellerAcknowledgedAt
-                ? 'Kesiapan Seller tercatat. Layanan dipenuhi sesuai jadwal yang disepakati.'
+                ? 'Kesiapan Seller tercatat. Layanan akan dilaksanakan sesuai jadwal.'
                 : 'Seller terpilih perlu mengonfirmasi kesiapan layanan.'
             }}
           </p>
         </div>
-        <a [routerLink]="['/orders', currentOrder.id, 'receipt']">
-          Lihat bukti transaksi
-          <svg iconArrowRight size="16"></svg>
-        </a>
       </section>
     } @else if (currentOrder.status === 'CANCELLED') {
       <section class="cancelled-banner">
@@ -271,12 +261,12 @@
               </div>
             }
             <div>
-              <dt><svg iconBankCard size="16"></svg>Total penawaran pemenang</dt>
+              <dt><svg iconBankCard size="16"></svg>Harga yang disepakati</dt>
               <dd class="winning-amount">
                 {{ currentOrder.amount | money: currentOrder.currency }}
                 <span class="price-basis"
-                  >1 paket untuk {{ currentOrder.quantity ?? 1 }} unit dan seluruh jadwal, bukan
-                  tarif per unit, per jam, atau per hari</span
+                  >Untuk {{ currentOrder.quantity ?? 1 }} unit selama seluruh jadwal yang
+                  disepakati</span
                 >
               </dd>
             </div>
@@ -299,6 +289,15 @@
                 <dd>{{ currentOrder.notes }}</dd>
               </div>
             }
+            <div class="payment-total">
+              <dt>Total bayar</dt>
+              <dd>
+                {{
+                  currentOrder.amount + (currentOrder.depositAmount ?? 0)
+                    | money: currentOrder.currency
+                }}
+              </dd>
+            </div>
             <div>
               <dt>Nomor pesanan</dt>
               <dd class="reference">#{{ shortReference(currentOrder.id) }}</dd>
@@ -333,7 +332,7 @@
           />
         }
 
-        @if (session.mode() === 'api' && (isBuyer() || isSeller())) {
+        @if (isBuyer() || isSeller()) {
           <app-order-change-panel
             class="change-section"
             [order]="currentOrder"
@@ -361,7 +360,7 @@
                       <p>{{ event.message | notificationText }}</p>
                     }
                     <small>
-                      {{ event.occurredAt | date: 'dd MMM y, HH:mm' : '+0700' }} WIB
+                      {{ event.occurredAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
                       @if (event.actor?.name) {
                         oleh {{ event.actor?.name }}
                       }
@@ -376,7 +375,7 @@
               <div>
                 <strong>Pesanan dibuat</strong>
                 <p>Seller pemenang telah dipilih dari lelang.</p>
-                <small>{{ currentOrder.createdAt | date: 'dd MMM y, HH:mm' : '+0700' }} WIB</small>
+                <small>{{ currentOrder.createdAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB</small>
               </div>
             </div>
           }
@@ -404,13 +403,6 @@
               <p>Pesanan tidak lagi aktif dan tidak memerlukan tindakan lanjutan.</p>
             }
           </div>
-
-          @if (isPaid()) {
-            <a class="admin-receipt-action" [routerLink]="['/orders', currentOrder.id, 'receipt']">
-              <svg iconBill size="18"></svg>
-              Lihat bukti transaksi
-            </a>
-          }
 
           @if (canComplete()) {
             <button
@@ -458,50 +450,41 @@
               <span><svg iconWallet3 size="18"></svg></span>
               <div>
                 <p>Pembayaran</p>
-                <h2>Wallet</h2>
+                <h2>{{ isMarkAsPaidMode() ? 'Konfirmasi Admin' : 'Wallet' }}</h2>
               </div>
             </div>
 
-            <div class="wallet-balance">
-              <span>Saldo tersedia</span>
-              <strong>
-                {{ wallet()?.currency || currentOrder.currency }}
-                {{ wallet()?.balance || 0 | number: '1.0-2' }}
-              </strong>
-            </div>
+            @if (!isMarkAsPaidMode()) {
+              <div class="wallet-balance">
+                <span>Saldo tersedia</span>
+                <strong>{{
+                  wallet()?.balance || 0 | money: wallet()?.currency || currentOrder.currency
+                }}</strong>
+              </div>
+            }
           }
 
           @if (currentOrder.status === 'PENDING_PAYMENT') {
-            @if (shortfall() > 0) {
+            @if (isMarkAsPaidMode()) {
+              <div class="shortfall-row" role="status">
+                <span>Mode pembayaran</span>
+                <strong>Menunggu konfirmasi Admin (MARK_AS_PAID)</strong>
+              </div>
+            } @else if (shortfall() > 0) {
               <div class="shortfall-row">
                 <span>Saldo kurang</span>
                 <strong>{{ shortfall() | money: currentOrder.currency }}</strong>
               </div>
 
-              <form class="top-up-form" [formGroup]="topUpForm" (ngSubmit)="topUp()">
-                <label for="auction-top-up">Jumlah top-up</label>
-                <div class="amount-input">
-                  <span>Rp</span>
-                  <input
-                    id="auction-top-up"
-                    type="number"
-                    min="0.01"
-                    step="0.01"
-                    formControlName="amount"
-                  />
-                </div>
-                <button type="button" class="suggestion" (click)="useSuggestedTopUp()">
-                  Isi kekurangan: {{ suggestedTopUp() | money }}
-                </button>
-                <button
-                  type="submit"
-                  class="top-up-button"
-                  [disabled]="topUpForm.invalid || action() !== null"
-                >
-                  <svg iconAdd size="17"></svg>
-                  {{ action() === 'TOP_UP' ? 'Memproses...' : 'Top up saldo' }}
-                </button>
-              </form>
+              <app-top-up-form
+                inputId="auction-top-up"
+                [balance]="wallet()?.balance || 0"
+                [currency]="currentOrder.currency"
+                [amountDue]="totalDue()"
+                [busy]="action() === 'TOP_UP'"
+                [disabled]="action() !== null || paymentExpired()"
+                (submitted)="topUp($event.amount)"
+              />
             } @else {
               <div class="balance-ready">
                 <svg iconCheckboxCircle size="17"></svg>
@@ -516,7 +499,7 @@
                   Batas pembayaran
                   <strong
                     >{{
-                      currentOrder.paymentExpiresAt | date: 'dd MMM y, HH:mm' : '+0700'
+                      currentOrder.paymentExpiresAt | date: 'd MMM y, HH.mm' : '+0700'
                     }}
                     WIB</strong
                   >
@@ -535,15 +518,17 @@
               </strong>
             </div>
 
-            <button
-              type="button"
-              class="pay-button"
-              [disabled]="shortfall() > 0 || action() !== null || paymentExpired()"
-              (click)="paymentReviewOpen.set(true)"
-            >
-              <svg iconBankCard size="18"></svg>
-              {{ action() === 'PAY' ? 'Memproses pembayaran...' : 'Bayar sekarang' }}
-            </button>
+            @if (!isMarkAsPaidMode()) {
+              <button
+                type="button"
+                class="pay-button"
+                [disabled]="shortfall() > 0 || action() !== null || paymentExpired()"
+                (click)="paymentReviewOpen.set(true)"
+              >
+                <svg iconBankCard size="18"></svg>
+                {{ action() === 'PAY' ? 'Memproses pembayaran...' : 'Bayar sekarang' }}
+              </button>
+            }
             @if (paymentExpired()) {
               <p role="alert">
                 Batas pembayaran telah lewat. Pembayaran tidak dapat dilanjutkan; status pesanan
@@ -555,7 +540,7 @@
               <svg iconCheckboxCircle size="25"></svg>
               <strong>Pembayaran selesai</strong>
               <span>Pesanan telah dikonfirmasi.</span>
-              <strong>{{ currentOrder.amount | money: currentOrder.currency }}</strong>
+              <strong>{{ totalDue() | money: currentOrder.currency }}</strong>
               <span
                 >Total untuk
                 {{ serviceDurationLabel(fulfillmentStartAt(), fulfillmentEndAt()) }} layanan</span
@@ -640,7 +625,7 @@
           </div>
 
           @if (isPaid()) {
-            <div class="seller-readiness" aria-label="Kesiapan pemenuhan">
+            <div class="seller-readiness" aria-label="Kesiapan layanan">
               <span>
                 <svg iconCheckboxCircle size="17"></svg>
                 <span>
@@ -662,13 +647,6 @@
                 </span>
               </span>
             </div>
-          }
-
-          @if (isPaid()) {
-            <a class="admin-receipt-action" [routerLink]="['/orders', currentOrder.id, 'receipt']">
-              <svg iconBill size="18"></svg>
-              Lihat bukti transaksi
-            </a>
           }
 
           @if (currentOrder.status === 'CONFIRMED') {
@@ -694,12 +672,18 @@
                 <span>
                   Dapat diselesaikan setelah
                   <strong>
-                    {{ completionReadiness().allowedAt | date: 'dd MMM y, HH:mm' : '+0700' }} WIB
+                    {{ completionReadiness().allowedAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
                   </strong>
                 </span>
               </div>
             }
           }
+        }
+        @if (isPaid()) {
+          <a class="admin-receipt-action" [routerLink]="['/orders', currentOrder.id, 'receipt']">
+            <svg iconBill size="18"></svg>
+            Bukti transaksi
+          </a>
         }
       </aside>
     </div>

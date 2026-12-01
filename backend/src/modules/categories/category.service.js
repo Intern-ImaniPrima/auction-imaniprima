@@ -1,3 +1,4 @@
+const { Prisma } = require('@prisma/client');
 const prisma = require('../../config/prisma');
 const { CATEGORY_STATUSES } = require('../../constants/marketplace');
 const { isAdmin } = require('../../utils/authorization');
@@ -322,8 +323,12 @@ function buildAttributeUpdateData(payload) {
   if (payload.label !== undefined) data.label = payload.label;
   if (payload.isRequired !== undefined) data.isRequired = payload.isRequired;
   if (payload.isFilterable !== undefined) data.isFilterable = payload.isFilterable;
-  if (payload.options !== undefined) data.options = payload.options;
-  if (payload.validation !== undefined) data.validation = payload.validation;
+  if (payload.options !== undefined) {
+    data.options = payload.options === null ? Prisma.DbNull : payload.options;
+  }
+  if (payload.validation !== undefined) {
+    data.validation = payload.validation === null ? Prisma.DbNull : payload.validation;
+  }
   if (payload.sortOrder !== undefined) data.sortOrder = payload.sortOrder;
   if (payload.isActive !== undefined) data.isActive = payload.isActive;
 

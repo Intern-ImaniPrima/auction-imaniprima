@@ -213,6 +213,72 @@ describe('Service request service', () => {
     expect(result.status).toBe(SERVICE_REQUEST_STATUSES.DRAFT);
   });
 
+  it.each(['TEXT', 'SINGLE_SELECT'])(
+    'accepts an explicit no-preference answer for required %s fields',
+    async (valueType) => {
+      prisma.category.findUnique.mockResolvedValue(
+        createCategory({
+          attributes: [
+            {
+              id: loadAttributeId,
+              label: 'Merek',
+              isRequired: true,
+              attributeType: { valueType },
+              options: { values: ['HINO'] }
+            }
+          ]
+        })
+      );
+      prisma.serviceRequest.create.mockResolvedValue(createServiceRequest());
+      prisma.serviceRequest.findUnique.mockResolvedValue(createServiceRequest());
+      await serviceRequestService.create(buyerAuth, createUser(), {
+        categoryId,
+        title: 'Angkutan gudang',
+        description: 'Merek tidak dibatasi',
+        originLocation: 'Jakarta',
+        startAt: new Date('2099-01-01'),
+        endAt: new Date('2099-01-02'),
+        maxBudget: 150000,
+        currency: 'IDR',
+        requestedAttributeValues: [{ categoryAttributeId: loadAttributeId, value: { preference: 'ANY' } }]
+      });
+      expect(prisma.jobRequestAttributeValue.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            serviceRequestId,
+            value: { preference: 'ANY' },
+            normalizedText: null
+          })
+        })
+      );
+    }
+  );
+
+  it.each(['NUMBER', 'BOOLEAN', 'LOCATION'])(
+    'does not waive a required %s constraint through no preference',
+    async (valueType) => {
+      prisma.category.findUnique.mockResolvedValue(
+        createCategory({
+          attributes: [
+            { id: loadAttributeId, label: 'Kapasitas', isRequired: true, attributeType: { valueType } }
+          ]
+        })
+      );
+      await expect(
+        serviceRequestService.create(buyerAuth, createUser(), {
+          categoryId,
+          title: 'Angkutan',
+          originLocation: 'Jakarta',
+          startAt: new Date('2099-01-01'),
+          endAt: new Date('2099-01-02'),
+          maxBudget: 150000,
+          requestedAttributeValues: [{ categoryAttributeId: loadAttributeId, value: { preference: 'ANY' } }]
+        })
+      ).rejects.toMatchObject({ statusCode: 400 });
+      expect(prisma.serviceRequest.create).not.toHaveBeenCalled();
+    }
+  );
+
   it('allows an unverified buyer to save a high-budget service request as draft', async () => {
     marketplaceConfigService.ensureConfig.mockResolvedValue({
       buyerKycRequired: false,
@@ -318,7 +384,7 @@ describe('Service request service', () => {
       )
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: 'Buyer account must be verified before continuing this transaction'
+      message: expect.stringContaining('KYC')
     });
 
     expect(prisma.serviceRequest.create).not.toHaveBeenCalled();
@@ -662,7 +728,7 @@ describe('Service request service', () => {
       )
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: 'Buyer account must be verified before continuing this transaction'
+      message: expect.stringContaining('KYC')
     });
 
     expect(prisma.serviceRequest.updateMany).not.toHaveBeenCalled();
@@ -731,7 +797,7 @@ describe('Service request service', () => {
       )
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: 'Buyer account must be verified before continuing this transaction'
+      message: expect.stringContaining('KYC')
     });
 
     expect(prisma.serviceRequest.updateMany).not.toHaveBeenCalled();

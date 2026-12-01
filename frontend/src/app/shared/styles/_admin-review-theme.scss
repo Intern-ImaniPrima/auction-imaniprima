@@ -225,32 +225,6 @@
     justify-items: end;
   }
 
-  .status-filters {
-    min-height: 46px;
-    border-color: var(--review-border);
-    border-radius: var(--radius-sm);
-  }
-
-  .status-filters button {
-    border-radius: var(--radius-sm);
-    color: var(--review-muted);
-  }
-
-  .status-filters button:hover {
-    background: var(--color-surface-muted);
-    color: var(--color-brand-text);
-  }
-
-  .status-filters button.active {
-    background: var(--review-deep);
-    color: var(--color-text-inverse);
-  }
-
-  .status-filters button.active strong {
-    background: var(--review-orange);
-    color: var(--color-on-accent);
-  }
-
   .review-workspace {
     border-color: var(--color-border-strong);
     border-radius: var(--radius-md);
@@ -311,7 +285,7 @@
 
   .listing-status,
   .request-status {
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-sm);
     background: var(--color-accent-soft);
     color: var(--color-accent-text);
   }

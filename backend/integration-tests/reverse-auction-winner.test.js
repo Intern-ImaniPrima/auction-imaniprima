@@ -493,7 +493,7 @@ describe('PostgreSQL reverse auction winner selection', () => {
     }
   });
 
-  it('rolls back winner selection when the matching availability version changes', async () => {
+  it('rolls back winner selection when Seller blocks availability while selection waits for the listing lock', async () => {
     const fixture = createFixture('availability-version-race');
     await seedFixture(fixture);
 
@@ -506,6 +506,8 @@ describe('PostgreSQL reverse auction winner selection', () => {
       releaseSourceRow = resolve;
     });
     const sourceMutation = prisma.$transaction(async (tx) => {
+      // Follow the service lock order; availability triggers also lock the parent listing.
+      await tx.$queryRaw`SELECT id FROM assets WHERE id = CAST(${fixture.assetIds[1]} AS uuid) FOR UPDATE`;
       await tx.$queryRaw`
         SELECT "id"
         FROM "asset_availabilities"
@@ -519,6 +521,7 @@ describe('PostgreSQL reverse auction winner selection', () => {
           id: fixture.availabilityIds[1]
         },
         data: {
+          status: AVAILABILITY_STATUSES.BLOCKED,
           notes: 'Changed while winner selection was waiting'
         }
       });
@@ -532,7 +535,7 @@ describe('PostgreSQL reverse auction winner selection', () => {
     );
 
     try {
-      await waitForBlockedTableQuery(prisma, 'asset_availabilities');
+      await waitForBlockedTableQuery(prisma, 'assets');
     } finally {
       releaseSourceRow();
     }
@@ -562,7 +565,7 @@ describe('PostgreSQL reverse auction winner selection', () => {
 
     expect(auction.status).toBe(AUCTION_STATUSES.OPEN);
     expect(availability).toMatchObject({
-      status: AVAILABILITY_STATUSES.AVAILABLE,
+      status: AVAILABILITY_STATUSES.BLOCKED,
       notes: 'Changed while winner selection was waiting'
     });
     expect(bids.every((bid) => bid.status === BID_STATUSES.ACTIVE)).toBe(true);

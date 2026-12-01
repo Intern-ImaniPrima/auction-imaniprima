@@ -3,14 +3,19 @@ const env = require('../../config/env');
 const { allowedOrigins } = require('../../config/security-policy');
 const HttpError = require('../../utils/http-error');
 
-function cookieOptions() {
+function cookieOptions(config = env) {
   const secure =
-    new URL(env.frontendBaseUrl).protocol === 'https:' ||
-    (env.nodeEnv === 'production' && env.deploymentProfile === 'public');
+    new URL(config.frontendBaseUrl).protocol === 'https:' ||
+    (config.nodeEnv === 'production' && config.deploymentProfile === 'public');
   return {
     name: secure ? '__Host-auction_refresh' : 'auction_refresh_session',
     options: { httpOnly: true, secure, sameSite: 'strict', path: '/' }
   };
+}
+
+function readBrowserRefreshToken(req, config = env) {
+  const { name } = cookieOptions(config);
+  return cookie.parse(req.headers?.cookie || '')[name] || null;
 }
 
 function browserTransport(req, res, next) {
@@ -31,8 +36,7 @@ function browserTransport(req, res, next) {
       throw new HttpError(403, 'Browser session origin or transport is not allowed');
     }
     req.browserSession = true;
-    const { name } = cookieOptions();
-    req.browserRefreshToken = cookie.parse(req.headers.cookie || '')[name] || null;
+    req.browserRefreshToken = readBrowserRefreshToken(req);
     return next();
   } catch (error) {
     return next(error);
@@ -66,5 +70,6 @@ module.exports = {
   requireBrowserSession,
   setBrowserSession,
   clearBrowserSession,
-  cookieOptions
+  cookieOptions,
+  readBrowserRefreshToken
 };

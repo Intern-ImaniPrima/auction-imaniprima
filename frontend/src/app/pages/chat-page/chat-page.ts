@@ -14,7 +14,14 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AppIcon } from '../../shared/icon/icon';
 import { Subscription, catchError, combineLatest, interval, of, switchMap } from 'rxjs';
-import { ChatApiService, ChatConversation, ChatMessage } from '../../core/chat-api.service';
+import {
+  ChatApiService,
+  ChatConversation,
+  ChatMessage,
+  ChatOrderReference,
+  chatOrderLink,
+  parseChatOrderReference,
+} from '../../core/chat-api.service';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
 import { SessionService } from '../../core/session.service';
 import { RentalApiService } from '../../core/rental-api.service';
@@ -116,6 +123,18 @@ export class ChatPage implements OnInit {
   readonly blockBusy = signal(false);
   readonly nextBefore = signal<number | null>(null);
   readonly listingId = signal<string | null>(null);
+  // An order attached from an order page (?order=RENTAL_ORDER:<id>); it wins over a listing.
+  readonly orderRef = signal<ChatOrderReference | null>(null);
+  readonly orderLink = chatOrderLink;
+
+  shortOrderId(id: string): string {
+    return id.slice(-8).toUpperCase();
+  }
+
+  private orderQuery(): string | null {
+    const order = this.orderRef();
+    return order ? order.type + ':' + order.id : null;
+  }
   readonly listPage = signal(1);
   readonly listPages = signal(1);
   readonly unread = signal(0);
@@ -163,27 +182,34 @@ export class ChatPage implements OnInit {
     });
     return items;
   });
-  /** Short messages people send most, phrased for the viewer's role and any category. */
+  /** Short messages people send most: two before ordering, two after, for the viewer's role. */
   readonly quickReplies = computed(() =>
     this.session.hasRole('VENDOR')
       ? [
           'Halo, terima kasih sudah menghubungi kami.',
-          'Jadwal masih tersedia, silakan pesan langsung dari halaman listing.',
           'Mohon info tanggal, jam, dan jumlah unit yang dibutuhkan.',
-          'Baik, akan kami cek dan kabari segera.',
+          'Pesanan Anda sudah kami siapkan sesuai jadwal.',
+          'Mohon kirim alamat dan jam pengantaran.',
         ]
       : [
           'Halo, apakah jadwal ini masih tersedia?',
-          'Apakah bisa untuk jumlah unit lebih banyak?',
           'Apa saja yang sudah termasuk dalam harga?',
-          'Terima kasih, saya pesan sekarang.',
+          'Saya sudah membayar. Mohon konfirmasi kesiapan layanan.',
+          'Lokasi dan jam pengantaran: ',
         ],
   );
   private activeId = '';
   private lastRead = 0;
   private messageRequest: Subscription | null = null;
   private listRequest: Subscription | null = null;
-  private pending: { clientMessageId: string; body: string; listingId?: string } | null = null;
+  private listError: string | null = null;
+  private messageError: string | null = null;
+  private pending: {
+    clientMessageId: string;
+    body: string;
+    listingId?: string;
+    order?: ChatOrderReference;
+  } | null = null;
   private revision = 0;
 
   constructor() {
@@ -217,7 +243,8 @@ export class ChatPage implements OnInit {
           this.draft.set('');
           this.pending = null;
           this.error.set('');
-          this.listingId.set(query.get('listing'));
+          this.orderRef.set(parseChatOrderReference(query.get('order')));
+          this.listingId.set(this.orderRef() ? null : query.get('listing'));
           this.stickToBottom = true;
           this.firstUnreadId.set(null);
           this.newBelow.set(false);
@@ -241,7 +268,7 @@ export class ChatPage implements OnInit {
           if (conversation) {
             void this.router.navigate(['/chat', conversation.id], {
               replaceUrl: true,
-              queryParams: { listing: this.listingId() },
+              queryParams: { listing: this.listingId(), order: this.orderQuery() },
             });
             this.loadList();
           } else {
@@ -266,16 +293,20 @@ export class ChatPage implements OnInit {
   loadList(): void {
     this.listRequest?.unsubscribe();
     this.listRequest = this.api
-      .list(this.listPage(), this.query())
+      .list(this.listPage(), this.query(), this.inboxFilter() === 'UNREAD')
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (result) => {
+          if (this.error() === this.listError) this.error.set('');
+          this.listError = null;
           this.conversations.set(result.items);
           this.listPages.set(result.meta.totalPages);
           this.unread.set(result.unread);
         },
-        error: (error) =>
-          this.error.set(this.errorMessage(error, 'Daftar chat belum dapat dimuat.')),
+        error: (error) => {
+          this.listError = this.errorMessage(error, 'Daftar chat belum dapat dimuat.');
+          this.error.set(this.listError);
+        },
       });
   }
 
@@ -290,6 +321,8 @@ export class ChatPage implements OnInit {
       .subscribe({
         next: (result) => {
           if (revision !== this.revision) return;
+          if (this.error() === this.messageError) this.error.set('');
+          this.messageError = null;
           this.conversation.set(result.conversation);
           let previous = this.messages();
           if (
@@ -327,7 +360,8 @@ export class ChatPage implements OnInit {
         error: (error) => {
           if (revision === this.revision) {
             this.loading.set(false);
-            this.error.set(this.errorMessage(error, 'Pesan belum dapat dimuat.'));
+            this.messageError = this.errorMessage(error, 'Pesan belum dapat dimuat.');
+            this.error.set(this.messageError);
           }
         },
       });
@@ -378,10 +412,18 @@ export class ChatPage implements OnInit {
       !conversation.available
     )
       return;
-    const listingId = this.listingId() || undefined;
-    if (!this.pending || this.pending.body !== body || this.pending.listingId !== listingId)
-      this.pending = { clientMessageId: crypto.randomUUID(), body, listingId };
+    const order = this.orderRef() || undefined;
+    const listingId = order ? undefined : this.listingId() || undefined;
+    if (
+      !this.pending ||
+      this.pending.body !== body ||
+      this.pending.listingId !== listingId ||
+      this.pending.order?.id !== order?.id ||
+      this.pending.order?.type !== order?.type
+    )
+      this.pending = { clientMessageId: crypto.randomUUID(), body, listingId, order };
     this.sending.set(true);
+    const sentBody = this.pending.body;
     this.error.set('');
     const revision = this.revision;
     this.api
@@ -397,9 +439,10 @@ export class ChatPage implements OnInit {
             ),
           );
           this.pending = null;
-          this.draft.set('');
+          if (this.draft().trim() === sentBody) this.draft.set('');
           this.resizeComposer();
           this.listingId.set(null);
+          this.orderRef.set(null);
           this.firstUnreadId.set(null);
           this.loadList();
           this.scrollBottom();
@@ -437,6 +480,11 @@ export class ChatPage implements OnInit {
     this.listPage.set(1);
     this.loadList();
   }
+  setInboxFilter(value: 'ALL' | 'UNREAD'): void {
+    this.inboxFilter.set(value);
+    this.listPage.set(1);
+    this.loadList();
+  }
   page(value: number): void {
     this.listPage.set(value);
     this.loadList();
@@ -455,6 +503,7 @@ export class ChatPage implements OnInit {
   }
 
   useQuickReply(text: string): void {
+    if (this.sending()) return;
     this.draft.set(text);
     this.resizeComposer();
     this.composerInput()?.nativeElement.focus();

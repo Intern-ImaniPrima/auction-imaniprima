@@ -120,11 +120,11 @@ for (const scenario of scenarios) {
         const category = categories.items.find((item) => item.name === scenario.category)!;
         expect(category).toBeDefined();
 
-        await seller.getByRole('button', { name: 'Tambah listing', exact: true }).click();
-        const wizard = seller.getByRole('dialog', { name: 'Buat listing baru' });
+        await seller.getByRole('button', { name: 'Tambah produk', exact: true }).click();
+        const wizard = seller.getByRole('dialog', { name: 'Buat produk baru' });
         await wizard.getByRole('radio', { name: new RegExp(scenario.category) }).click();
         await wizard.getByRole('button', { name: 'Lanjut', exact: true }).click();
-        await wizard.getByLabel('Nama listing').fill(listingName);
+        await wizard.getByLabel('Nama produk').fill(listingName);
         await wizard
           .getByLabel('Deskripsi')
           .fill(
@@ -143,13 +143,13 @@ for (const scenario of scenarios) {
         const createdResponse = seller.waitForResponse(
           (res) => res.url() === `${API}/assets` && res.request().method() === 'POST',
         );
-        await wizard.getByRole('button', { name: 'Simpan draft' }).click();
+        await wizard.getByRole('button', { name: 'Simpan draf' }).click();
         const created = (await (await createdResponse).json()).data as Asset;
         listingId = created.id;
         expect(created.status).toBe('DRAFT');
         expect(created.categoryId).toBe(category.id);
         expect(created.attributeValues?.length).toBe(Object.keys(scenario.fields).length);
-        await seller.getByRole('button', { name: 'Lengkapi listing', exact: true }).click();
+        await seller.getByRole('button', { name: 'Lengkapi produk', exact: true }).click();
         await expect(seller).toHaveURL(new RegExp(`/assets/${listingId}\\?setup=1$`));
         const guide = seller.locator('.setup-guide');
         await expect(guide).toContainText('0/4 langkah selesai');
@@ -197,9 +197,9 @@ for (const scenario of scenarios) {
         expect(Number(slots.items[0].priceAmount)).toBe(350000);
         await guide
           .locator('footer')
-          .getByRole('button', { name: 'Periksa kesiapan listing' })
+          .getByRole('button', { name: 'Periksa kesiapan produk' })
           .click();
-        await seller.getByRole('button', { name: 'Saya sudah memeriksa listing' }).click();
+        await seller.getByRole('button', { name: 'Saya sudah memeriksa produk' }).click();
         await capture(seller, info, 'seller-ready');
         await seller.getByRole('button', { name: 'Lanjut ke pengiriman' }).click();
         await seller.getByRole('button', { name: 'Konfirmasi kirim', exact: true }).click();
@@ -219,7 +219,7 @@ for (const scenario of scenarios) {
           ).toBe(403);
           await admin.goto('/admin/listings');
           await admin
-            .getByPlaceholder('Nama listing, seller, kategori, atau lokasi')
+            .getByPlaceholder('Nama produk, seller, kategori, atau lokasi')
             .fill(listingName);
           await expect(
             admin.getByRole('heading', { name: listingName, exact: true }),
@@ -238,10 +238,10 @@ for (const scenario of scenarios) {
           await admin
             .getByLabel('Catatan untuk seller')
             .fill('Media, spesifikasi, dan jadwal sudah diperiksa.');
-          await admin.getByRole('button', { name: 'Setujui listing', exact: true }).click();
+          await admin.getByRole('button', { name: 'Setujui produk', exact: true }).click();
           await admin.getByRole('button', { name: 'Konfirmasi tayangkan' }).click();
           await expect(
-            admin.getByText(`Listing ${listingName} telah disetujui dan sekarang aktif.`),
+            admin.getByText(`Produk ${listingName} telah disetujui dan sekarang aktif.`),
           ).toBeVisible();
           expect((await getSaved()).reviewerId).toBe(adminSession.user.id);
         }

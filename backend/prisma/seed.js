@@ -1,3 +1,10 @@
+// Fail closed before Prisma is created: see seed-guard.js for the allowed profiles.
+const seedRefused = require('./seed-guard').seedRefusal();
+if (seedRefused) {
+  console.error(seedRefused);
+  process.exit(1);
+}
+
 const bcrypt = require('bcrypt');
 const { PrismaClient, RoleName } = require('@prisma/client');
 const {

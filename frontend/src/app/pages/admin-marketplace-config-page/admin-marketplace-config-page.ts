@@ -1,3 +1,5 @@
+import { ButtonDirective } from '../../shared/button/button.directive';
+import { AppModal } from '../../shared/modal/modal';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { AppIcon } from '../../shared/icon/icon';
 import { finalize, forkJoin } from 'rxjs';
@@ -20,9 +22,9 @@ import {
   PaymentSimulationMode,
 } from '../../core/models';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { MoneyPipe } from '../../shared/money.pipe';
 import { Spinner } from '../../shared/spinner/spinner';
+import { ToastService } from '../../shared/feedback/toast.service';
 
 type WorkspaceSection = 'POLICIES' | 'CATEGORIES' | 'ATTRIBUTE_TYPES';
 type CategoryFilter = 'ALL' | CategoryStatus;
@@ -83,7 +85,7 @@ const EMPTY_ATTRIBUTE_DRAFT: AttributeDraft = {
 const ATTRIBUTE_TYPE_COPY: Readonly<Record<string, { name: string; description: string }>> = {
   DURATION_UNIT: {
     name: 'Satuan durasi',
-    description: 'Satuan waktu untuk harga listing, seperti jam, hari, malam, atau layanan.',
+    description: 'Satuan waktu untuk harga produk, seperti jam, hari, malam, atau layanan.',
   },
   TEXT_SPEC: {
     name: 'Spesifikasi teks',
@@ -97,6 +99,11 @@ const ATTRIBUTE_TYPE_COPY: Readonly<Record<string, { name: string; description: 
     name: 'Pilihan tunggal',
     description: 'Satu pilihan dari daftar nilai yang ditentukan oleh konfigurasi kategori.',
   },
+  BOOLEAN_SPEC: {
+    name: 'Pilihan ya atau tidak',
+    description:
+      'Menandai fasilitas atau layanan yang tersedia, misalnya pengemudi termasuk atau tidak.',
+  },
   LOCATION: {
     name: 'Lokasi',
     description: 'Informasi lokasi aset, venue, atau cakupan area layanan seller.',
@@ -109,14 +116,14 @@ const ATTRIBUTE_TYPE_COPY: Readonly<Record<string, { name: string; description: 
 
 @Component({
   selector: 'app-admin-marketplace-config-page',
-  imports: [Spinner, MoneyPipe, AppIcon],
+  imports: [AppModal, Spinner, MoneyPipe, AppIcon, ButtonDirective],
   templateUrl: './admin-marketplace-config-page.html',
   styleUrls: ['./admin-marketplace-config-page.scss', './admin-config-mobile.scss'],
 })
 export class AdminMarketplaceConfigPage implements OnInit {
+  private readonly toast = inject(ToastService);
   private readonly marketplaceApi = inject(AdminMarketplaceApiService);
   readonly session = inject(SessionService);
-  readonly store = inject(WorkspaceStoreService);
 
   readonly activeSection = signal<WorkspaceSection>('POLICIES');
   readonly config = signal<MarketplaceConfig | null>(null);
@@ -254,18 +261,6 @@ export class AdminMarketplaceConfigPage implements OnInit {
       return;
     }
 
-    if (this.session.mode() === 'demo') {
-      this.applyLoadedData(
-        this.store.marketplaceConfig(),
-        this.store.categories(),
-        this.store.attributeTypes(),
-      );
-      if (showNotice) {
-        this.notice.set('Konfigurasi demo berhasil diperbarui.');
-      }
-      return;
-    }
-
     this.loading.set(true);
     forkJoin({
       config: this.marketplaceApi.getConfig(),
@@ -277,7 +272,7 @@ export class AdminMarketplaceConfigPage implements OnInit {
         next: ({ config, categories, attributeTypes }) => {
           this.applyLoadedData(config, categories.items, attributeTypes);
           if (showNotice) {
-            this.notice.set('Konfigurasi marketplace berhasil diperbarui.');
+            this.toast.success('Konfigurasi marketplace berhasil diperbarui.');
           }
         },
         error: (requestError) => {
@@ -405,12 +400,6 @@ export class AdminMarketplaceConfigPage implements OnInit {
     this.actionBusy.set('config');
     this.clearFeedback();
 
-    if (this.session.mode() === 'demo') {
-      const updatedConfig = this.store.updateMarketplaceConfig(payload);
-      this.finishConfigSave(updatedConfig);
-      return;
-    }
-
     this.marketplaceApi.updateConfig(payload).subscribe({
       next: (updatedConfig) => this.finishConfigSave(updatedConfig),
       error: (requestError) => {
@@ -483,6 +472,7 @@ export class AdminMarketplaceConfigPage implements OnInit {
   }
 
   closeCategoryEditor(): void {
+    if (this.actionBusy()) return;
     this.categoryEditorMode.set(null);
     this.categoryFormError.set(null);
   }
@@ -506,8 +496,10 @@ export class AdminMarketplaceConfigPage implements OnInit {
       return;
     }
 
-    if (slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
-      this.categoryFormError.set('Slug hanya boleh berisi huruf kecil, angka, dan tanda hubung.');
+    if (slug && (slug.length < 2 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))) {
+      this.categoryFormError.set(
+        'Slug minimal 2 karakter dan hanya boleh berisi huruf kecil, angka, dan tanda hubung.',
+      );
       return;
     }
 
@@ -532,11 +524,6 @@ export class AdminMarketplaceConfigPage implements OnInit {
         trackingEnabled: draft.trackingEnabled,
       };
 
-      if (this.session.mode() === 'demo') {
-        this.finishCategoryCreate(this.store.createCategory(payload));
-        return;
-      }
-
       this.marketplaceApi.createCategory(payload).subscribe({
         next: (createdCategory) => this.finishCategoryCreate(createdCategory),
         error: (requestError) => this.handleCategoryError(requestError),
@@ -546,21 +533,11 @@ export class AdminMarketplaceConfigPage implements OnInit {
 
     const payload: CategoryUpdatePayload = {
       name,
-      slug,
+      ...(slug ? { slug } : {}),
       description: description || null,
       durationUnit,
       trackingEnabled: draft.trackingEnabled,
     };
-
-    if (this.session.mode() === 'demo') {
-      const updatedCategory = this.store.updateCategory(category!.id, payload);
-      if (updatedCategory) {
-        this.finishCategoryUpdate(updatedCategory, 'Kategori berhasil diperbarui.');
-      } else {
-        this.handleCategoryError(new Error('Category not found'));
-      }
-      return;
-    }
 
     this.marketplaceApi.updateCategory(category!.id, payload).subscribe({
       next: (updatedCategory) =>
@@ -579,6 +556,7 @@ export class AdminMarketplaceConfigPage implements OnInit {
   }
 
   cancelCategoryStatus(): void {
+    if (this.actionBusy()) return;
     this.pendingCategoryStatus.set(null);
   }
 
@@ -592,19 +570,6 @@ export class AdminMarketplaceConfigPage implements OnInit {
 
     this.actionBusy.set('category-status');
     this.clearFeedback();
-
-    if (this.session.mode() === 'demo') {
-      const updatedCategory =
-        targetStatus === 'ARCHIVED'
-          ? this.store.archiveCategory(category.id)
-          : this.store.updateCategory(category.id, { status: 'ACTIVE' });
-      if (updatedCategory) {
-        this.finishCategoryStatus(updatedCategory);
-      } else {
-        this.handleCategoryError(new Error('Category not found'));
-      }
-      return;
-    }
 
     const request =
       targetStatus === 'ARCHIVED'
@@ -701,6 +666,7 @@ export class AdminMarketplaceConfigPage implements OnInit {
   }
 
   closeAttributeEditor(): void {
+    if (this.actionBusy()) return;
     this.attributeEditorOpen.set(false);
     this.editingAttributeId.set(null);
     this.attributeFormError.set(null);
@@ -789,20 +755,6 @@ export class AdminMarketplaceConfigPage implements OnInit {
     this.clearFeedback();
 
     if (editingAttribute) {
-      if (this.session.mode() === 'demo') {
-        const updatedAttribute = this.store.updateCategoryAttribute(
-          category.id,
-          editingAttribute.id,
-          commonPayload,
-        );
-        if (updatedAttribute) {
-          this.finishAttributeSave(updatedAttribute, false);
-        } else {
-          this.handleAttributeError(new Error('Category attribute not found'));
-        }
-        return;
-      }
-
       this.marketplaceApi
         .updateCategoryAttribute(category.id, editingAttribute.id, commonPayload)
         .subscribe({
@@ -816,16 +768,6 @@ export class AdminMarketplaceConfigPage implements OnInit {
       attributeTypeId: attributeType.id,
       ...commonPayload,
     };
-
-    if (this.session.mode() === 'demo') {
-      const createdAttribute = this.store.createCategoryAttribute(category.id, createPayload);
-      if (createdAttribute) {
-        this.finishAttributeSave(createdAttribute, true);
-      } else {
-        this.handleAttributeError(new Error('Category attribute could not be created'));
-      }
-      return;
-    }
 
     this.marketplaceApi.createCategoryAttribute(category.id, createPayload).subscribe({
       next: (createdAttribute) => this.finishAttributeSave(createdAttribute, true),
@@ -842,6 +784,7 @@ export class AdminMarketplaceConfigPage implements OnInit {
   }
 
   cancelAttributeStatus(): void {
+    if (this.actionBusy()) return;
     this.pendingAttributeStatus.set(null);
   }
 
@@ -856,18 +799,6 @@ export class AdminMarketplaceConfigPage implements OnInit {
 
     this.actionBusy.set('attribute-status');
     this.clearFeedback();
-
-    if (this.session.mode() === 'demo') {
-      const updatedAttribute = this.store.updateCategoryAttribute(category.id, attribute.id, {
-        isActive: pendingStatus.targetActive,
-      });
-      if (updatedAttribute) {
-        this.finishAttributeStatus(updatedAttribute, pendingStatus.targetActive);
-      } else {
-        this.handleAttributeError(new Error('Category attribute not found'));
-      }
-      return;
-    }
 
     this.marketplaceApi
       .updateCategoryAttribute(category.id, attribute.id, {
@@ -982,7 +913,7 @@ export class AdminMarketplaceConfigPage implements OnInit {
     this.config.set(updatedConfig);
     this.configDraft.set(this.toConfigDraft(updatedConfig));
     this.actionBusy.set(null);
-    this.notice.set('Kebijakan marketplace berhasil disimpan.');
+    this.toast.success('Kebijakan marketplace berhasil disimpan.');
   }
 
   private finishCategoryCreate(createdCategory: Category): void {
@@ -995,7 +926,7 @@ export class AdminMarketplaceConfigPage implements OnInit {
     this.categorySearch.set('');
     this.categoryEditorMode.set(null);
     this.actionBusy.set(null);
-    this.notice.set(`Kategori ${createdCategory.name} berhasil dibuat.`);
+    this.toast.success(`Kategori ${createdCategory.name} berhasil dibuat.`);
   }
 
   private finishCategoryUpdate(updatedCategory: Category, message: string): void {

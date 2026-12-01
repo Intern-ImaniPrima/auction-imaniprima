@@ -209,7 +209,7 @@ test('admin updates marketplace transaction policies', async ({ page }, testInfo
   await expect(page.getByRole('heading', { name: 'Konfigurasi marketplace' })).toBeVisible();
   await expect(page.getByText('Multi seller', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('KYB wajib untuk seller', { exact: true })).toBeVisible();
-  await page.getByText('Persetujuan listing oleh Admin', { exact: true }).click();
+  await page.getByText('Persetujuan produk oleh Admin', { exact: true }).click();
   await page.getByText('KYC wajib untuk seluruh buyer', { exact: true }).click();
   await page.getByRole('button', { name: 'Tandai dibayar', exact: true }).click();
   await page.getByLabel('Batas nominal KYC buyer').fill('7500000');
@@ -322,7 +322,7 @@ test('admin composes category attributes and confirms category archival', async 
     page.getByRole('heading', { name: 'Nonaktifkan atribut Tingkat Kesiapan?' }),
   ).toBeVisible();
   await expect(
-    page.getByText(/Data pada listing dan job request lama tetap tersimpan/),
+    page.getByText(/Data pada produk dan job request lama tetap tersimpan/),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Konfirmasi nonaktifkan' }).click();
 
@@ -340,7 +340,7 @@ test('admin composes category attributes and confirms category archival', async 
 
   await page.getByRole('button', { name: 'Arsipkan kategori' }).click();
   await expect(page.getByRole('heading', { name: 'Arsipkan kategori?' })).toBeVisible();
-  await expect(page.getByText(/tidak lagi tersedia untuk listing baru/)).toBeVisible();
+  await expect(page.getByText(/tidak lagi tersedia untuk produk baru/)).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
   await page.evaluate(() => document.fonts.ready);
@@ -353,8 +353,8 @@ test('admin composes category attributes and confirms category archival', async 
   await expect(page.getByText('Kategori Sewa Peralatan berhasil diarsipkan.')).toBeVisible();
   await expect(page.locator('.status-badge', { hasText: 'Diarsipkan' })).toBeVisible();
 
-  await page.getByRole('tab', { name: 'Pustaka tipe' }).click();
-  await expect(page.getByRole('heading', { name: 'Pustaka tipe atribut' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Jenis atribut' }).click();
+  await expect(page.getByRole('heading', { name: 'Jenis atribut' })).toBeVisible();
   await expect(page.getByText('Pilihan tunggal', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('SINGLE_SELECT_SPEC')).toBeVisible();
   await expectNoHorizontalOverflow(page);

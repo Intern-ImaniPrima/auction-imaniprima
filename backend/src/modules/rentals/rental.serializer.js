@@ -69,7 +69,7 @@ function serializeAssetSummary(asset) {
   };
 }
 
-function serializeAvailabilitySummary(availability) {
+function serializeAvailabilitySummary(availability, { includeNotes = false } = {}) {
   if (!availability) {
     return null;
   }
@@ -86,14 +86,14 @@ function serializeAvailabilitySummary(availability) {
     endAt: availability.endAt,
     priceAmount: decimalToNumber(availability.priceAmount),
     currency: availability.currency,
-    notes: availability.notes,
+    notes: includeNotes ? availability.notes : null,
     operatingHours: availability.operatingHours || null,
     asset: serializeAssetSummary(availability.asset)
   };
 }
 
 function serializeAvailableSlot(availability) {
-  const result = serializeAvailabilitySummary(availability);
+  const result = serializeAvailabilitySummary(availability, { includeNotes: false });
   if (result.asset?.owner) result.asset.owner.email = null;
   return {
     ...result,
@@ -102,7 +102,7 @@ function serializeAvailableSlot(availability) {
   };
 }
 
-function serializeRentalOrder(rental) {
+function serializeRentalOrder(rental, auth = null) {
   return {
     trackingMode: orderTrackingMode(rental),
     id: rental.id,
@@ -136,9 +136,11 @@ function serializeRentalOrder(rental) {
     asset: serializeAssetSummary(rental.asset),
     availability: serializeAvailabilitySummary(rental.availability),
     fulfillmentEvidence: rental.fulfillmentEvidence
-      ? rental.fulfillmentEvidence.map(serializeFulfillmentEvidence)
+      ? rental.fulfillmentEvidence.map((item) => serializeFulfillmentEvidence(item, auth))
       : undefined,
-    timeline: rental.timeline ? rental.timeline.map(serializeOrderTimelineEvent) : undefined
+    timeline: rental.timeline
+      ? rental.timeline.map((item) => serializeOrderTimelineEvent(item, auth))
+      : undefined
   };
 }
 

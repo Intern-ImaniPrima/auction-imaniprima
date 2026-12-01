@@ -82,6 +82,43 @@ describe('Realtime security boundaries', () => {
     await jest.advanceTimersByTimeAsync(30_000);
     expect(socket.disconnect).toHaveBeenCalledWith(true);
   });
+  it('enforces per-session socket budget and releases capacity on disconnect (SEC-09)', async () => {
+    const makeSocket = () => {
+      const handlers = {};
+      return {
+        handshake: { auth: { token: 'access' }, headers: {} },
+        data: {},
+        join: jest.fn(),
+        emit: jest.fn(),
+        on: jest.fn((event, fn) => {
+          handlers[event] = fn;
+        }),
+        triggerDisconnect: () => handlers.disconnect?.(),
+        disconnect: jest.fn()
+      };
+    };
+
+    const opened = [];
+    for (let index = 0; index < 5; index += 1) {
+      const s = makeSocket();
+      const next = jest.fn();
+      await middleware(s, next);
+      expect(next).toHaveBeenCalledWith();
+      connection(s);
+      opened.push(s);
+    }
+
+    const sixth = makeSocket();
+    const sixthNext = jest.fn();
+    await middleware(sixth, sixthNext);
+    expect(sixthNext.mock.calls[0][0]).toBeInstanceOf(Error);
+    expect(sixthNext.mock.calls[0][0].message).toMatch(/too many active realtime connections/i);
+
+    opened[0].triggerDisconnect();
+    const retryNext = jest.fn();
+    await middleware(makeSocket(), retryNext);
+    expect(retryNext).toHaveBeenCalledWith();
+  });
   it('targets only the revoked session or user when forcibly disconnecting', async () => {
     await middleware(socket, jest.fn());
     server.sockets.sockets.set('one', socket);

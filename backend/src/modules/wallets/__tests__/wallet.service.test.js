@@ -1,4 +1,7 @@
 jest.mock('../../../config/prisma', () => ({
+  $queryRaw: jest.fn(),
+  rentalOrder: { aggregate: jest.fn() },
+  order: { aggregate: jest.fn() },
   $transaction: jest.fn(),
   wallet: {
     create: jest.fn(),
@@ -31,6 +34,7 @@ const { IDEMPOTENCY_OPERATIONS } = require('../../../constants/idempotency');
 const idempotencyService = require('../../idempotency/idempotency.service');
 const marketplaceConfigService = require('../../marketplace-config/marketplace-config.service');
 const walletService = require('../wallet.service');
+const { MAX_MONEY } = require('../../../utils/money');
 
 const userId = '11111111-1111-4111-8111-111111111111';
 const walletId = '22222222-2222-4222-8222-222222222222';
@@ -77,6 +81,8 @@ function createWalletTransaction(overrides = {}) {
 describe('Wallet service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.rentalOrder.aggregate.mockResolvedValue({ _sum: { priceAmount: 0, depositAmount: 0 } });
+    prisma.order.aggregate.mockResolvedValue({ _sum: { amount: 0, depositAmount: 0 } });
     marketplaceConfigService.ensureConfig.mockResolvedValue({
       defaultCurrency: 'IDR'
     });
@@ -221,6 +227,39 @@ describe('Wallet service', () => {
 
     expect(prisma.wallet.upsert).not.toHaveBeenCalled();
     expect(prisma.wallet.update).not.toHaveBeenCalled();
+  });
+
+  it('reserves room for wallet-funded rent and deposits from both booking flows', async () => {
+    prisma.wallet.upsert.mockResolvedValue(createWallet());
+    prisma.wallet.update.mockResolvedValue(createWallet({ balance: 100100 }));
+    prisma.rentalOrder.aggregate.mockResolvedValue({ _sum: { priceAmount: 1200, depositAmount: 300 } });
+    prisma.order.aggregate.mockResolvedValue({ _sum: { amount: 2000, depositAmount: 500 } });
+    await walletService.topUp(auth, { amount: 100, currency: 'IDR' }, idempotencyKey);
+    expect(prisma.wallet.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: walletId, balance: { lte: MAX_MONEY - 4100 } }
+      })
+    );
+    expect(prisma.rentalOrder.aggregate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          buyerId: userId,
+          status: 'CONFIRMED',
+          payment: { is: { walletId, simulationMode: 'WALLET', status: 'SUCCEEDED' } }
+        }
+      })
+    );
+    expect(prisma.$queryRaw).toHaveBeenCalled();
+  });
+
+  it('rejects top-ups with no refund headroom before any credit or ledger is written', async () => {
+    prisma.wallet.upsert.mockResolvedValue(createWallet());
+    prisma.rentalOrder.aggregate.mockResolvedValue({ _sum: { priceAmount: MAX_MONEY, depositAmount: 0 } });
+    await expect(
+      walletService.topUp(auth, { amount: 1, currency: 'IDR' }, idempotencyKey)
+    ).rejects.toMatchObject({ statusCode: 409 });
+    expect(prisma.wallet.update).not.toHaveBeenCalled();
+    expect(prisma.walletTransaction.create).not.toHaveBeenCalled();
   });
 
   it('returns an idempotency replay without mutating wallet state again', async () => {

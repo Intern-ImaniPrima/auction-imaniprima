@@ -48,7 +48,7 @@
         </div>
         @if (profile.member.role === 'VENDOR') {
           <div>
-            <dt>Listing tayang</dt>
+            <dt>Produk tayang</dt>
             <dd>{{ profile.listings.meta.total }}</dd>
           </div>
         }
@@ -112,12 +112,12 @@
       <section class="catalog" aria-labelledby="catalog-title">
         <div class="catalog-heading">
           <h2 id="catalog-title">
-            Listing <span>{{ profile.listings.meta.total }}</span>
+            Produk <span>{{ profile.listings.meta.total }}</span>
           </h2>
           <form class="search" (submit)="search($event)">
             <input
               type="search"
-              aria-label="Cari listing di toko"
+              aria-label="Cari produk di toko"
               placeholder="Cari di toko ini"
               [value]="query()"
               (input)="setQuery($event)"
@@ -130,7 +130,7 @@
         @if (!loading() && !profile.listings.items.length) {
           <div class="empty">
             <svg iconStore2 size="32"></svg>
-            <h3>Belum ada listing yang ditampilkan</h3>
+            <h3>Belum ada produk yang ditampilkan</h3>
           </div>
         }
         <div class="listing-grid">
@@ -144,7 +144,6 @@
                       ? ['/assets', listing.id]
                       : null
                 "
-                [attr.aria-label]="listing.name"
               >
                 <div class="image">
                   @if (listing.image) {
@@ -163,7 +162,7 @@
                     </p>
                   }
                   <p class="availability" [class.closed]="!listing.hasAvailability">
-                    {{ listing.hasAvailability ? 'Jadwal tersedia' : 'Jadwal belum tersedia' }}
+                    {{ listing.hasAvailability ? 'Cek jadwal sewa' : 'Jadwal belum dibuka' }}
                   </p>
                 </div>
               </a>
@@ -171,7 +170,7 @@
           }
         </div>
         @if (profile.listings.meta.totalPages > 1) {
-          <nav class="pagination" aria-label="Halaman listing">
+          <nav class="pagination" aria-label="Halaman produk">
             <button
               type="button"
               aria-label="Sebelumnya"

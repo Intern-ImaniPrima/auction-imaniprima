@@ -484,11 +484,24 @@ describe('PostgreSQL partial quotes and read-only buyer allocation preview', () 
     ).toBe(400);
     const unitQuote = await http(app).post('/api/v1/bids').auth(seller, { type: 'bearer' }).send(bidBody);
     expect(unitQuote.status).toBe(201);
-    expect(unitQuote.body.data).toMatchObject({ priceBasis: 'PER_UNIT', unitOfferAmount: 10, amount: 30 });
+    // Same Seller and listing: the HTTP quote revises the earlier unit quote (decision 2026-11-11).
+    expect(unitQuote.body.data).toMatchObject({
+      priceBasis: 'PER_UNIT',
+      unitOfferAmount: 10,
+      amount: 30,
+      revisedBidIds: [unit.id]
+    });
     const ranked = await http(app)
-      .get('/api/v1/bids?auctionId=' + f.auction)
+      .get('/api/v1/bids?auctionId=' + f.auction + '&status=ACTIVE')
       .auth(buyer, { type: 'bearer' });
-    expect(ranked.body.data.items.map((entry) => entry.amount)).toEqual([30, 1500000, 4000000]);
+    expect(ranked.body.data.items.map((entry) => entry.amount)).toEqual([30, 1500000]);
+    const restored = await quote(f.seller, f.asset, {
+      priceBasis: 'PER_UNIT',
+      unitOfferAmount: 1000000,
+      amount: undefined,
+      quantity: 4
+    });
+    selections[0] = { bidId: restored.id, quantity: 4 };
     const url = '/api/v1/auctions/' + f.auction + '/allocation-preview';
     expect((await http(app).post(url).send({ allocations: selections })).status).toBe(401);
     expect(
@@ -498,9 +511,9 @@ describe('PostgreSQL partial quotes and read-only buyer allocation preview', () 
       (await http(app).post(url).auth(outsider, { type: 'bearer' }).send({ allocations: selections })).status
     ).toBe(403);
     for (const body of [
-      { allocations: [{ bidId: unit.id }, { bidId: unit.id }] },
-      { allocations: [{ bidId: unit.id, quantity: '2' }] },
-      { allocations: [{ bidId: unit.id, amount: 1 }] },
+      { allocations: [{ bidId: restored.id }, { bidId: restored.id }] },
+      { allocations: [{ bidId: restored.id, quantity: '2' }] },
+      { allocations: [{ bidId: restored.id, amount: 1 }] },
       { allocations: selections, buyerId: f.otherBuyer },
       { allocations: [] }
     ])

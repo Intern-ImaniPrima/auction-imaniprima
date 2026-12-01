@@ -4,6 +4,19 @@ import { provideHttpClient } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
 import { SessionService } from '../../core/session.service';
 import { MobileNavigation } from './mobile-navigation';
+import { RoleName } from '../../core/models';
+// A signed-in API session without a network round trip; the role decides the shell.
+function signIn(session: SessionService, role: RoleName): void {
+  session.user.set({
+    id: `test-${role.toLowerCase()}`,
+    name: `${role === 'VENDOR' ? 'Seller' : role === 'ADMIN' ? 'Admin' : 'Buyer'} Uji`,
+    email: `${role.toLowerCase()}@example.test`,
+    verificationStatus: 'VERIFIED',
+    status: 'ACTIVE',
+    roles: [role],
+  });
+  session.mode.set('api');
+}
 
 describe('MobileNavigation', () => {
   beforeEach(() => {
@@ -17,42 +30,55 @@ describe('MobileNavigation', () => {
   it('keeps primary destinations specific to each role', () => {
     const fixture = TestBed.createComponent(MobileNavigation);
     const session = TestBed.inject(SessionService);
-    session.useDemo('BUYER');
+    signIn(session, 'BUYER');
     expect(fixture.componentInstance.destinations().map((item) => item.path)).toEqual([
+      '/peta',
       '/beranda',
       '/rentals',
       '/buyer/requests',
-      '/orders',
     ]);
-    session.useDemo('VENDOR');
+    signIn(session, 'VENDOR');
     expect(fixture.componentInstance.destinations().map((item) => item.path)).toEqual([
       '/dashboard',
       '/assets',
       '/seller/requests',
       '/orders',
     ]);
-    session.useDemo('ADMIN');
+    signIn(session, 'ADMIN');
     expect(fixture.componentInstance.destinations().map((item) => item.path)).toEqual([
       '/admin',
       '/admin/listings',
       '/admin/verifications',
     ]);
   });
+  it('exposes map then home with a login action before login, not private account actions', () => {
+    const fixture = TestBed.createComponent(MobileNavigation);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.destinations().map((item) => item.path)).toEqual([
+      '/peta',
+      '/beranda',
+      '/rentals',
+      '/lelang-balik',
+    ]);
+    expect(fixture.nativeElement.querySelector('nav a[href="/auth"]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('nav button[aria-haspopup="dialog"]')).toBeNull();
+  });
 
   it('retains the parent destination on detail and checkout routes', () => {
     const fixture = TestBed.createComponent(MobileNavigation);
     const session = TestBed.inject(SessionService);
     const route = jest.spyOn(TestBed.inject(Router), 'url', 'get');
-    session.useDemo('BUYER');
+    signIn(session, 'BUYER');
     route.mockReturnValue('/checkout/rentals/rental-id?step=confirm');
-    expect(fixture.componentInstance.isActive(fixture.componentInstance.destinations()[1])).toBe(
+    expect(fixture.componentInstance.isActive(fixture.componentInstance.destinations()[2])).toBe(
       true,
     );
     route.mockReturnValue('/orders/rentals/rental-id');
     expect(fixture.componentInstance.isActive(fixture.componentInstance.destinations()[3])).toBe(
-      true,
+      false,
     );
-    session.useDemo('ADMIN');
+    expect(fixture.componentInstance.isAccountActive()).toBe(true);
+    signIn(session, 'ADMIN');
     route.mockReturnValue('/admin/listings');
     expect(fixture.componentInstance.isActive(fixture.componentInstance.destinations()[0])).toBe(
       false,
@@ -62,9 +88,25 @@ describe('MobileNavigation', () => {
     );
   });
 
+  it('keeps reverse discovery and private requests in one primary module, with orders in Account', () => {
+    const fixture = TestBed.createComponent(MobileNavigation);
+    signIn(TestBed.inject(SessionService), 'BUYER');
+    const route = jest.spyOn(TestBed.inject(Router), 'url', 'get');
+    for (const url of ['/buyer/requests/one', '/lelang-balik/two', '/auctions/three?tab=bids']) {
+      route.mockReturnValue(url);
+      expect(fixture.componentInstance.isActive(fixture.componentInstance.destinations()[3])).toBe(
+        true,
+      );
+    }
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('dialog a[href="/lelang-balik"]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('dialog a[href="/orders"]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('dialog a[href="/buyer/requests"]')).toBeNull();
+  });
+
   it('provides administrator configuration access and emits logout from the account sheet', () => {
     const fixture = TestBed.createComponent(MobileNavigation);
-    TestBed.inject(SessionService).useDemo('ADMIN');
+    signIn(TestBed.inject(SessionService), 'ADMIN');
     fixture.detectChanges();
     const emitted = jest.fn();
     fixture.componentInstance.logout.subscribe(emitted);

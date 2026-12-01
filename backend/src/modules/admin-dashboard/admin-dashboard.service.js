@@ -33,9 +33,30 @@ function defaultFromDate(now = new Date()) {
 }
 
 function resolvePeriod(query = {}, now = new Date()) {
+  if (query.from && query.to) {
+    return {
+      from: query.from,
+      to: query.to
+    };
+  }
+
+  if (!query.from && query.to) {
+    return {
+      from: defaultFromDate(query.to),
+      to: query.to
+    };
+  }
+
+  if (query.from && !query.to) {
+    return {
+      from: query.from,
+      to: query.from > now ? query.from : now
+    };
+  }
+
   return {
-    from: query.from || defaultFromDate(now),
-    to: query.to || now
+    from: defaultFromDate(now),
+    to: now
   };
 }
 
@@ -353,11 +374,31 @@ function buildFinanceTransactionWhere(query, period) {
   }
 
   if (query.targetType) {
-    where.payment = {
-      is: {
-        targetType: query.targetType
-      }
-    };
+    if (query.targetType === PAYMENT_TARGET_TYPES.AUCTION_ORDER) {
+      where.AND = [
+        ...(where.AND || []),
+        {
+          OR: [
+            {
+              payment: {
+                is: {
+                  targetType: query.targetType
+                }
+              }
+            },
+            {
+              referenceType: 'ORDER_GROUP'
+            }
+          ]
+        }
+      ];
+    } else {
+      where.payment = {
+        is: {
+          targetType: query.targetType
+        }
+      };
+    }
   }
 
   return where;
@@ -571,7 +612,11 @@ function serializeFinanceTransaction(transaction) {
       expectedBalanceDelta,
       balanceConsistent: Math.abs(balanceDelta - expectedBalanceDelta) < 0.005,
       paymentLinked:
-        transaction.type === WALLET_TRANSACTION_TYPES.PAYMENT ? Boolean(transaction.payment) : null
+        transaction.type === WALLET_TRANSACTION_TYPES.PAYMENT
+          ? Boolean(
+              transaction.payment || (transaction.referenceType === 'ORDER_GROUP' && transaction.referenceId)
+            )
+          : null
     },
     createdAt: transaction.createdAt
   };
@@ -962,20 +1007,24 @@ async function getTimeseriesReport(query = {}) {
 
     if (payment.targetType === PAYMENT_TARGET_TYPES.RENTAL_ORDER) {
       point.directRental.paidOrders += 1;
-      point.directRental.grossPaymentAmount += Number(payment.amount || 0);
+      point.directRental.grossPaymentAmount = roundMoney(
+        point.directRental.grossPaymentAmount + Number(payment.amount || 0)
+      );
       return;
     }
 
     if (payment.targetType === PAYMENT_TARGET_TYPES.AUCTION_ORDER) {
       point.auction.paidOrders += 1;
-      point.auction.grossPaymentAmount += Number(payment.amount || 0);
+      point.auction.grossPaymentAmount = roundMoney(
+        point.auction.grossPaymentAmount + Number(payment.amount || 0)
+      );
     }
   });
 
   topUps.forEach((topUp) => {
     const point = getTimeseriesPoint(buckets, topUp.createdAt, granularity);
     point.finance.topUpCount += 1;
-    point.finance.topUpAmount += Number(topUp.amount || 0);
+    point.finance.topUpAmount = roundMoney(point.finance.topUpAmount + Number(topUp.amount || 0));
   });
 
   return {

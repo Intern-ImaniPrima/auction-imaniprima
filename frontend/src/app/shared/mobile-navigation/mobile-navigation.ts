@@ -41,26 +41,33 @@ export class MobileNavigation {
   private readonly accountDialog = viewChild<ElementRef<HTMLDialogElement>>('accountDialog');
   readonly logout = output<void>();
   readonly destinations = computed<MobileDestination[]>(() => {
+    if (!this.session.isActiveSession())
+      return [
+        { label: 'Peta', path: '/peta', icon: 'map' },
+        { label: 'Beranda', path: '/beranda', icon: 'house' },
+        { label: 'Sewa', path: '/rentals', icon: 'store' },
+        { label: 'Lelang', path: '/lelang-balik', icon: 'requests' },
+      ];
     if (this.session.hasRole('ADMIN')) {
       return [
         { label: 'Operasional', path: '/admin', icon: 'home' },
-        { label: 'Listing', path: '/admin/listings', icon: 'review' },
+        { label: 'Produk', path: '/admin/listings', icon: 'review' },
         { label: 'Verifikasi', path: '/admin/verifications', icon: 'verification' },
       ];
     }
     if (this.session.hasRole('VENDOR')) {
       return [
         { label: 'Beranda', path: '/dashboard', icon: 'home' },
-        { label: 'Listing', path: '/assets', icon: 'catalog' },
-        { label: 'Permintaan', path: '/seller/requests', icon: 'requests' },
+        { label: 'Produk', path: '/assets', icon: 'catalog' },
+        { label: 'Kebutuhan', path: '/seller/requests', icon: 'requests' },
         { label: 'Pesanan', path: '/orders', icon: 'orders' },
       ];
     }
     return [
+      { label: 'Peta', path: '/peta', icon: 'map' },
       { label: 'Beranda', path: '/beranda', icon: 'house' },
       { label: 'Sewa', path: '/rentals', icon: 'store' },
-      { label: 'Kebutuhan', path: '/buyer/requests', icon: 'requests' },
-      { label: 'Pesanan', path: '/orders', icon: 'orders' },
+      { label: 'Lelang', path: '/buyer/requests', icon: 'requests' },
     ];
   });
 
@@ -71,10 +78,14 @@ export class MobileNavigation {
   }
 
   isActive(destination: MobileDestination): boolean {
-    const path = this.router.url.split('?')[0];
+    const path = this.router.url.split(/[?#]/)[0];
     if (destination.path === '/admin') return path === '/admin' || path.startsWith('/orders/');
     if (destination.path === '/rentals' && path.startsWith('/checkout/rentals/')) return true;
-    if (destination.icon === 'requests' && path.startsWith('/auctions')) return true;
+    if (
+      destination.icon === 'requests' &&
+      /^\/(buyer\/requests|seller\/requests|lelang-balik|auctions)(\/|$)/.test(path)
+    )
+      return true;
     return path === destination.path || path.startsWith(`${destination.path}/`);
   }
 
@@ -82,6 +93,9 @@ export class MobileNavigation {
     this.accountDialog()?.nativeElement.showModal();
   }
   isAccountActive(): boolean {
+    if (this.session.hasRole('BUYER') && /^\/(orders|finance)(\/|\?|$)/.test(this.router.url)) {
+      return true;
+    }
     return ['/verifications', '/notifications', '/account/', '/admin/configuration'].some((path) =>
       this.router.url.startsWith(path),
     );

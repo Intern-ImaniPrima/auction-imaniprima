@@ -141,6 +141,16 @@
   --shadow-card: 0 1px 2px rgb(20 36 33 / 4%), 0 6px 20px rgb(20 36 33 / 5%);
   --shadow-overlay: 0 12px 32px rgb(20 36 33 / 16%);
 
+  // Stacking order, low to high. One scale so page bars, navigation and messages never fight
+  // (the mobile booking bar once sat under the tab bar because each picked its own number).
+  --z-sticky: 20;
+  --z-action-bar: 35;
+  --z-nav: 40;
+  --z-dropdown: 50;
+  --z-overlay: 100;
+  --z-toast: 1100;
+  --z-dialog: 1200;
+
   // Motion
   --duration-fast: 120ms;
   --ease-out: cubic-bezier(0.2, 0, 0, 1);

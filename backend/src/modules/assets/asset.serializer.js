@@ -1,4 +1,5 @@
 const { toPublicUploadPath } = require('../../utils/file-storage');
+const { createListingMediaPreviewToken } = require('../../utils/listing-media-preview-token');
 const { serializeBuffer } = require('../availabilities/booking-buffer');
 const { canViewPrivateData } = require('../../utils/authorization');
 const { serializeMarketplaceContact } = require('../../utils/marketplace-contact');
@@ -13,12 +14,36 @@ function decimalToNumber(value) {
   return Number(value);
 }
 
-function serializeAssetMedia(media) {
+function appendPreviewToken(publicPath, { privatePreview, assetId, storageUrl }) {
+  if (!publicPath || !privatePreview || !assetId || !storageUrl) {
+    return publicPath;
+  }
+  const token = createListingMediaPreviewToken({ assetId, storageUrl });
+  if (!token) {
+    return publicPath;
+  }
+  const separator = publicPath.includes('?') ? '&' : '?';
+  return `${publicPath}${separator}preview=${token}`;
+}
+
+function serializeAssetMedia(media, options = {}) {
+  const privatePreview = Boolean(options?.privatePreview);
+  const assetId = options?.assetId || media.assetId;
   return {
     id: media.id,
     assetId: media.assetId,
-    url: toPublicUploadPath(media.storageUrl),
-    thumbnailUrl: media.thumbnailStorageUrl ? toPublicUploadPath(media.thumbnailStorageUrl) : null,
+    url: appendPreviewToken(toPublicUploadPath(media.storageUrl), {
+      privatePreview,
+      assetId,
+      storageUrl: media.storageUrl
+    }),
+    thumbnailUrl: media.thumbnailStorageUrl
+      ? appendPreviewToken(toPublicUploadPath(media.thumbnailStorageUrl), {
+          privatePreview,
+          assetId,
+          storageUrl: media.thumbnailStorageUrl
+        })
+      : null,
     originalName: media.originalName,
     sourceMimeType: media.sourceMimeType || null,
     sourceSizeBytes: media.sourceSizeBytes ?? null,
@@ -132,7 +157,19 @@ function serializeAsset(asset, auth) {
     owner: serializeMarketplaceContact(asset.owner, auth, { includeStatus: true }),
     reviewer: privateView ? serializeMarketplaceContact(asset.reviewer, auth, { includeStatus: true }) : null,
     category: serializeCategory(asset.category),
-    media: asset.media ? asset.media.map(serializeAssetMedia) : undefined,
+    media: asset.media
+      ? asset.media.map((item) =>
+          serializeAssetMedia(item, {
+            privatePreview:
+              privateView &&
+              (asset.status !== 'ACTIVE' ||
+                (asset.category && asset.category.status !== 'ACTIVE') ||
+                (asset.owner &&
+                  (asset.owner.status !== 'ACTIVE' || asset.owner.verificationStatus !== 'VERIFIED'))),
+            assetId: asset.id
+          })
+        )
+      : undefined,
     attributeValues: asset.attributeValues
       ? asset.attributeValues.map(serializeListingAttributeValue)
       : undefined

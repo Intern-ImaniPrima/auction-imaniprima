@@ -9,7 +9,6 @@ import { Asset, Auction, Availability, Bid, Notification, RoleName, User } from 
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
 import { SellerApiService } from '../../core/seller-api.service';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { AuctionDetailPage } from './auction-detail-page';
 
 const BUYER: User = {
@@ -188,7 +187,6 @@ async function render(user: User, bids: Bid[], auction: Auction = AUCTION) {
         },
       },
       { provide: SessionService, useValue: session },
-      { provide: WorkspaceStoreService, useValue: {} },
     ],
   }).compileComponents();
 
@@ -202,6 +200,66 @@ async function render(user: User, bids: Bid[], auction: Auction = AUCTION) {
 }
 
 describe('AuctionDetailPage', () => {
+  it('catches up on a legacy winner event before the newly created order ID is known locally', async () => {
+    const { fixture, marketApi } = await render(SELLER, [BEST_BID]);
+    const before = marketApi.getAuction.mock.calls.length;
+    TestBed.inject(NotificationRealtimeService).latestNotification.set({
+      id: 'award-new-order',
+      type: 'AUCTION_WINNER_SELECTED',
+      referenceType: 'REVERSE_AUCTION',
+      referenceId: 'unknown-new-order',
+    } as Notification);
+    fixture.detectChanges();
+    expect(marketApi.getAuction).toHaveBeenCalledTimes(before + 1);
+  });
+  it('does not consume the same notification again when its asynchronous refresh replaces the room', async () => {
+    const { fixture, marketApi } = await render(SELLER, [BEST_BID]);
+    const response = new Subject<Auction>();
+    marketApi.getAuction.mockReturnValue(response);
+    const before = marketApi.getAuction.mock.calls.length;
+    TestBed.inject(NotificationRealtimeService).latestNotification.set({
+      id: 'notification-once',
+      type: 'BID_SUBMITTED',
+      referenceType: 'BID',
+      referenceId: BEST_BID.id,
+    } as Notification);
+    fixture.detectChanges();
+    expect(marketApi.getAuction).toHaveBeenCalledTimes(before + 1);
+    response.next({ ...AUCTION });
+    response.complete();
+    fixture.detectChanges();
+    fixture.detectChanges();
+    expect(marketApi.getAuction).toHaveBeenCalledTimes(before + 1);
+  });
+  it('refreshes an already open Seller room when its assigned auction order is paid', async () => {
+    const order = {
+      id: 'paid-order',
+      buyerId: BUYER.id,
+      vendorId: SELLER.id,
+      amount: 420000,
+      currency: 'IDR',
+      status: 'PENDING_PAYMENT',
+      orderType: 'REVERSE_AUCTION',
+    } as NonNullable<Auction['order']>;
+    const { fixture, marketApi } = await render(SELLER, [BEST_BID], {
+      ...AUCTION,
+      status: 'CLOSED',
+      order,
+    });
+    const previousCalls = marketApi.getAuction.mock.calls.length;
+    marketApi.getAuction.mockReturnValue(
+      of({ ...AUCTION, status: 'CLOSED', order: { ...order, status: 'CONFIRMED' } }),
+    );
+    TestBed.inject(NotificationRealtimeService).latestNotification.set({
+      id: 'notification-paid',
+      type: 'PAYMENT_SUCCEEDED',
+      referenceType: 'AUCTION_ORDER',
+      referenceId: order.id,
+    } as Notification);
+    fixture.detectChanges();
+    expect(marketApi.getAuction.mock.calls.length).toBeGreaterThan(previousCalls);
+    expect(fixture.componentInstance.auction()?.order?.status).toBe('CONFIRMED');
+  });
   it('uses the catalog schedule calculation only after an explicit seller choice', async () => {
     const { fixture } = await render(SELLER, []);
     const component = fixture.componentInstance;
@@ -259,7 +317,7 @@ describe('AuctionDetailPage', () => {
     component.openBid();
     fixture.detectChanges();
     expect(component.showBidForm()).toBe(true);
-    expect(fixture.nativeElement.textContent).toContain('Buat aset baru');
+    expect(fixture.nativeElement.textContent).toContain('Buat produk baru');
     component.submitBid();
     expect(marketApi.createBid).not.toHaveBeenCalled();
   });
@@ -277,6 +335,7 @@ describe('AuctionDetailPage', () => {
     expect(component.scheduleError()).toContain('sudah dipesan');
     component.bidForm.patchValue({
       alternativeTime: true,
+      amount: 200000,
       offeredStartAt: '2099-08-02T09:17',
       offeredEndAt: '2099-08-02T17:30',
       confirmed: true,
@@ -289,6 +348,51 @@ describe('AuctionDetailPage', () => {
         assetId: SELLER_ASSET.id,
         offeredStartAt: '2099-08-02T02:17:00.000Z',
         offeredEndAt: '2099-08-02T10:30:00.000Z',
+      }),
+    );
+  });
+
+  it('does not treat one reserved pooled unit as an exclusive blackout, but still rejects blocked time', async () => {
+    const { fixture } = await render(SELLER, []);
+    const component = fixture.componentInstance;
+    component.assets.set([{ ...SELLER_ASSET, totalQuantity: 7 }]);
+    component.availabilityByAsset.set({
+      [SELLER_ASSET.id]: [{ ...AVAILABILITY, status: 'RESERVED', quantity: 1 }],
+    });
+    component.openBid();
+    expect(component.scheduleError()).toBeNull();
+    component.availabilityByAsset.set({
+      [SELLER_ASSET.id]: [{ ...AVAILABILITY, status: 'BLOCKED' }],
+    });
+    expect(component.scheduleError()).not.toBeNull();
+  });
+
+  it('restores quantity, per-unit price, notes and alternative dates when revising an offer', async () => {
+    const current: Bid = {
+      ...BEST_BID,
+      quantity: 3,
+      priceBasis: 'PER_UNIT',
+      unitOfferAmount: 120000,
+      amount: 360000,
+      offeredStartAt: '2099-08-02T02:00:00.000Z',
+      offeredEndAt: '2099-08-02T05:00:00.000Z',
+    };
+    const { fixture } = await render(SELLER, [current], {
+      ...AUCTION,
+      serviceRequest: { ...AUCTION.serviceRequest!, fulfillmentMode: 'MULTI_SELLER', quantity: 5 },
+    });
+    const component = fixture.componentInstance;
+    component.assets.set([{ ...SELLER_ASSET, totalQuantity: 7 }]);
+    component.openBid();
+    expect(component.bidForm.getRawValue()).toEqual(
+      expect.objectContaining({
+        quantity: 3,
+        priceBasis: 'PER_UNIT',
+        amount: 120000,
+        notes: current.notes,
+        alternativeTime: true,
+        offeredStartAt: '2099-08-02T09:00',
+        offeredEndAt: '2099-08-02T12:00',
       }),
     );
   });
@@ -361,7 +465,7 @@ describe('AuctionDetailPage', () => {
     expect(fixture.nativeElement.textContent).toContain('Buka pesanan');
   });
 
-  it('loads matching seller supply and submits a bid with the selected listing', async () => {
+  it('loads matching seller supply and submits a bid with the selected produk', async () => {
     const { fixture, marketApi, sellerApi } = await render(SELLER, []);
     const component = fixture.componentInstance;
 
@@ -372,6 +476,8 @@ describe('AuctionDetailPage', () => {
     expect(fixture.nativeElement.textContent).toContain('Penawaran Anda');
 
     component.openBid();
+    expect(component.bidForm.controls.amount.value).toBe(0);
+    component.bidForm.controls.amount.setValue(200000);
     component.bidForm.controls.confirmed.setValue(true);
     component.submitBid();
 
@@ -379,7 +485,7 @@ describe('AuctionDetailPage', () => {
     expect(marketApi.createBid).toHaveBeenCalledWith({
       auctionId: AUCTION.id,
       assetId: SELLER_ASSET.id,
-      amount: AUCTION.startingPrice,
+      amount: 200000,
       quantity: 1,
       currency: AUCTION.currency,
       notes: undefined,

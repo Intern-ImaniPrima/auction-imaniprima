@@ -365,7 +365,7 @@ describe('Auction service', () => {
       )
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: 'Seller account must be verified before managing marketplace supply'
+      message: expect.stringContaining('Verifikasi usaha')
     });
 
     expect(prisma.assetAvailability.findUnique).not.toHaveBeenCalled();
@@ -447,7 +447,7 @@ describe('Auction service', () => {
       )
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: 'Buyer account must be verified before continuing this transaction'
+      message: expect.stringContaining('KYC')
     });
 
     expect(prisma.auction.findFirst).not.toHaveBeenCalled();
@@ -852,7 +852,7 @@ describe('Auction service', () => {
       )
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: 'Buyer account must be verified before continuing this transaction'
+      message: expect.stringContaining('KYC')
     });
 
     expect(prisma.serviceRequest.updateMany).not.toHaveBeenCalled();
@@ -1336,5 +1336,130 @@ describe('Auction service', () => {
     });
 
     expect(prisma.bid.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('blocks forward auctions on multi-unit/pooled/buffered listings and enforces reservePrice on close', async () => {
+    prisma.assetAvailability.findUnique.mockResolvedValue(
+      createAvailability({ asset: createAsset({ totalQuantity: 3 }) })
+    );
+    await expect(
+      auctionService.create(vendorAuth, createUser(), {
+        availabilityId,
+        title: 'Multi-unit Forward',
+        auctionType: AUCTION_TYPES.FORWARD,
+        startAt: new Date('2030-07-02T01:00:00.000Z'),
+        endAt: new Date('2030-07-02T03:00:00.000Z'),
+        startingPrice: 100000,
+        currency: 'IDR'
+      })
+    ).rejects.toMatchObject({ statusCode: 409 });
+
+    prisma.auction.findUnique.mockResolvedValue(
+      createAuction({
+        status: AUCTION_STATUSES.OPEN,
+        reservePrice: 500000
+      })
+    );
+    prisma.bid.findFirst.mockResolvedValue(createBid({ amount: 300000 }));
+    prisma.bid.updateMany.mockResolvedValue({ count: 1 });
+    prisma.assetAvailability.updateMany.mockResolvedValue({ count: 1 });
+    prisma.auction.update.mockResolvedValue(createAuction({ status: AUCTION_STATUSES.CLOSED }));
+
+    const closed = await auctionService.close(auctionId, adminAuth);
+    expect(closed.status).toBe(AUCTION_STATUSES.CLOSED);
+    expect(prisma.order.create).not.toHaveBeenCalled();
+    expect(prisma.assetAvailability.updateMany).toHaveBeenCalled();
+  });
+
+  it('enforces serviceRequest.maxBudget on reverse auction creation and single-seller award', async () => {
+    prisma.serviceRequest.findUnique.mockResolvedValue(createServiceRequest({ maxBudget: 500000 }));
+    await expect(
+      auctionService.create(buyerAuth, createUser({ id: buyerId, roles: [ROLES.BUYER] }), {
+        serviceRequestId,
+        title: 'Over-budget Reverse',
+        auctionType: AUCTION_TYPES.REVERSE,
+        startAt: new Date('2030-07-02T01:00:00.000Z'),
+        endAt: new Date('2030-07-02T03:00:00.000Z'),
+        startingPrice: 700000,
+        currency: 'IDR'
+      })
+    ).rejects.toMatchObject({ statusCode: 400 });
+
+    const openAuction = createReverseAuction({
+      status: AUCTION_STATUSES.OPEN,
+      serviceRequest: createServiceRequest({ status: SERVICE_REQUEST_STATUSES.ON_AUCTION, maxBudget: 500000 })
+    });
+    prisma.auction.findUnique.mockResolvedValue(openAuction);
+    prisma.bid.findUnique.mockResolvedValue(
+      createBid({ bidderId: creatorId, assetId, asset: createAsset({ categoryId }), amount: 600000 })
+    );
+    await expect(auctionService.selectWinner(auctionId, buyerAuth, bidId)).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining('anggaran maksimal')
+    });
+  });
+
+  it('exposes all of a Seller own shares in myOrders and orderGroup.orders during serialization', () => {
+    const { serializeAuction } = require('../auction.serializer');
+    const serialized = serializeAuction(
+      createReverseAuction({
+        status: AUCTION_STATUSES.CLOSED,
+        orderGroup: {
+          id: 'group-1',
+          status: 'PENDING_PAYMENT',
+          buyerId,
+          totalAmount: 300000,
+          currency: 'IDR',
+          paymentExpiresAt: new Date()
+        },
+        orders: [
+          {
+            id: 'order-2',
+            orderType: ORDER_TYPES.REVERSE_AUCTION,
+            orderGroupId: 'group-1',
+            winningBidId: 'bid-2',
+            buyerId,
+            vendorId: creatorId,
+            amount: 200000,
+            depositAmount: 0,
+            quantity: 1,
+            currency: 'IDR',
+            status: 'PENDING_PAYMENT',
+            createdAt: new Date('2026-07-01T00:02:00.000Z')
+          },
+          {
+            id: 'order-1',
+            orderType: ORDER_TYPES.REVERSE_AUCTION,
+            orderGroupId: 'group-1',
+            winningBidId: 'bid-1',
+            buyerId,
+            vendorId: creatorId,
+            amount: 100000,
+            depositAmount: 0,
+            quantity: 1,
+            currency: 'IDR',
+            status: 'PENDING_PAYMENT',
+            createdAt: new Date('2026-07-01T00:01:00.000Z')
+          },
+          {
+            id: 'order-other',
+            orderType: ORDER_TYPES.REVERSE_AUCTION,
+            orderGroupId: 'group-1',
+            winningBidId: 'bid-3',
+            buyerId,
+            vendorId: losingSellerId,
+            amount: 999000,
+            depositAmount: 0,
+            quantity: 1,
+            currency: 'IDR',
+            status: 'PENDING_PAYMENT',
+            createdAt: new Date('2026-07-01T00:00:00.000Z')
+          }
+        ]
+      }),
+      vendorAuth
+    );
+    expect(serialized.myOrders.map((o) => o.id)).toEqual(['order-1', 'order-2']);
+    expect(serialized.orderGroup.orders.map((o) => o.id)).toEqual(['order-1', 'order-2']);
   });
 });

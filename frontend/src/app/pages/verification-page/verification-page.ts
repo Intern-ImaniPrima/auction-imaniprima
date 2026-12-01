@@ -1,3 +1,4 @@
+import { ButtonDirective } from '../../shared/button/button.directive';
 import { DatePipe } from '@angular/common';
 import { Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -15,10 +16,9 @@ import {
   SubmitVerificationUploadPayload,
   VerificationApiService,
 } from '../../core/verification-api.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import { Spinner } from '../../shared/spinner/spinner';
+import { UploadPolicy } from '../../core/upload-policy';
 
-const MAX_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_DOCUMENT_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
 const ALLOWED_DOCUMENT_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png'];
 
@@ -29,16 +29,16 @@ interface DocumentOption {
 
 @Component({
   selector: 'app-verification-page',
-  imports: [Spinner, DatePipe, ReactiveFormsModule, AppIcon],
+  imports: [Spinner, DatePipe, ReactiveFormsModule, AppIcon, ButtonDirective],
   templateUrl: './verification-page.html',
   styleUrls: ['./verification-page.scss', './verification-seller-clean.scss'],
 })
 export class VerificationPage implements OnInit {
+  readonly uploadPolicy = inject(UploadPolicy);
   private readonly fb = inject(FormBuilder);
   private readonly verificationApi = inject(VerificationApiService);
 
   readonly session = inject(SessionService);
-  readonly store = inject(WorkspaceStoreService);
   readonly documentInput = viewChild<ElementRef<HTMLInputElement>>('documentInput');
 
   readonly apiRequests = signal<VerificationRequest[]>([]);
@@ -69,10 +69,7 @@ export class VerificationPage implements OnInit {
         ],
   );
   readonly requests = computed(() => {
-    const items =
-      this.session.mode() === 'demo'
-        ? this.store.verifications().filter((request) => request.userId === this.session.user().id)
-        : this.apiRequests();
+    const items = this.apiRequests();
 
     return [...items].sort(
       (left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime(),
@@ -120,16 +117,13 @@ export class VerificationPage implements OnInit {
   }
 
   ngOnInit(): void {
+    void this.uploadPolicy.load();
     this.load();
   }
 
   load(): void {
     this.clearFeedback();
     this.historyLoadFailed.set(false);
-
-    if (this.session.mode() === 'demo') {
-      return;
-    }
 
     this.loading.set(true);
     this.verificationApi
@@ -148,9 +142,7 @@ export class VerificationPage implements OnInit {
   }
 
   refresh(): void {
-    if (this.session.mode() === 'api') {
-      this.session.refreshCurrentUser().subscribe({ error: () => undefined });
-    }
+    this.session.refreshCurrentUser().subscribe({ error: () => undefined });
 
     this.load();
   }
@@ -190,9 +182,11 @@ export class VerificationPage implements OnInit {
       return;
     }
 
-    if (file.size > MAX_DOCUMENT_SIZE_BYTES) {
+    if (file.size > this.uploadPolicy.limits().verification.maxSizeBytes) {
       this.clearSelectedFile();
-      this.error.set('Ukuran dokumen melebihi batas 5 MB.');
+      this.error.set(
+        `Ukuran dokumen melebihi batas ${this.uploadPolicy.sizeLabel('verification')}.`,
+      );
       return;
     }
 
@@ -215,6 +209,7 @@ export class VerificationPage implements OnInit {
   }
 
   submit(): void {
+    if (this.submitting()) return;
     this.clearFeedback();
     this.form.markAllAsTouched();
 
@@ -243,19 +238,6 @@ export class VerificationPage implements OnInit {
       submittedNote: rawValue.submittedNote,
     };
 
-    if (this.session.mode() === 'demo') {
-      this.store.submitVerification(this.session.user(), {
-        ...payload,
-        documentUrl: `demo-upload://${encodeURIComponent(document.name)}`,
-        documentOriginalName: document.name,
-        documentMimeType: document.type,
-        documentSizeBytes: document.size,
-      });
-      this.session.updateVerificationStatus('PENDING');
-      this.finishSubmission();
-      return;
-    }
-
     this.submitting.set(true);
     this.verificationApi
       .submitWithUpload(payload, document)
@@ -277,20 +259,6 @@ export class VerificationPage implements OnInit {
     }
 
     this.clearFeedback();
-
-    if (this.session.mode() === 'demo') {
-      const demoDocument = new Blob(
-        [
-          `Dokumen demo verifikasi\nJenis: ${this.documentTypeLabel(request.documentType)}\nNomor: ${
-            request.documentNumber || '-'
-          }\n`,
-        ],
-        { type: 'text/plain' },
-      );
-      this.saveBlob(demoDocument, request.documentOriginalName || `verifikasi-${request.id}.txt`);
-      this.notice.set('Dokumen contoh berhasil diunduh.');
-      return;
-    }
 
     this.downloadBusyId.set(request.id);
     this.verificationApi
@@ -398,14 +366,14 @@ export class VerificationPage implements OnInit {
   }
 
   private errorMessage(error: unknown): string {
-    const response = error as { error?: { message?: string } };
+    const response = error as { error?: { message?: string; errors?: { code?: string } } };
     const message = response?.error?.message;
 
-    if (message === 'A pending verification request already exists') {
+    if (response?.error?.errors?.code === 'VERIFICATION_PENDING') {
       return 'Masih ada pengajuan yang sedang ditinjau.';
     }
 
-    if (message === 'User is already verified') {
+    if (response?.error?.errors?.code === 'VERIFICATION_ALREADY_VERIFIED') {
       return 'Akun ini sudah terverifikasi.';
     }
 

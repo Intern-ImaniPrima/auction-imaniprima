@@ -6,7 +6,7 @@ import { of, Subject, throwError } from 'rxjs';
 import { AccountSecurityPage } from './account-security-page';
 import { MfaApiService, MfaChange, MfaSetup } from '../../core/mfa-api.service';
 import { SessionService, SessionMode } from '../../core/session.service';
-import { User } from '../../core/models';
+import { AuthData, User } from '../../core/models';
 const user: User = {
   id: 'user',
   name: 'Admin',
@@ -20,10 +20,9 @@ describe('AccountSecurityPage', () => {
   let component: AccountSecurityPage;
   let mode: ReturnType<typeof signal<SessionMode>>;
   let mfa: { [K in 'status' | 'setup' | 'confirm' | 'change']: jest.Mock<MfaApiService[K]> };
-  let session: { [K in 'homeRoute' | 'updateSecurityUser']: jest.Mock<SessionService[K]> } & Pick<
-    SessionService,
-    'user' | 'mode'
-  >;
+  let session: {
+    [K in 'homeRoute' | 'updateSecurityUser' | 'changePassword']: jest.Mock<SessionService[K]>;
+  } & Pick<SessionService, 'user' | 'mode'>;
   beforeEach(async () => {
     mode = signal<SessionMode>('api');
     mfa = {
@@ -36,6 +35,7 @@ describe('AccountSecurityPage', () => {
     session = {
       homeRoute: jest.fn<SessionService['homeRoute']>(),
       updateSecurityUser: jest.fn<SessionService['updateSecurityUser']>(),
+      changePassword: jest.fn<SessionService['changePassword']>(),
       ...{
         user: signal(user),
         mode,
@@ -53,6 +53,48 @@ describe('AccountSecurityPage', () => {
     fixture = TestBed.createComponent(AccountSecurityPage);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+  it('validates the password change form before calling the API', () => {
+    component.changePassword();
+    expect(session.changePassword).not.toHaveBeenCalled();
+    component.newPasswordForm.setValue({
+      currentPassword: 'Old-password#1',
+      newPassword: 'New-password#2',
+      confirmPassword: 'Different#3',
+    });
+    component.changePassword();
+    expect(session.changePassword).not.toHaveBeenCalled();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('belum sama');
+  });
+  it('changes the password, clears the form and confirms other sessions were signed out', () => {
+    session.changePassword.mockReturnValue(of({ user, tokens: {} } as unknown as AuthData));
+    component.newPasswordForm.setValue({
+      currentPassword: 'Old-password#1',
+      newPassword: 'New-password#2',
+      confirmPassword: 'New-password#2',
+    });
+    component.changePassword();
+    expect(session.changePassword).toHaveBeenCalledWith('Old-password#1', 'New-password#2');
+    expect(component.newPasswordForm.getRawValue().newPassword).toBe('');
+    expect(component.message()).toContain('perangkat lain');
+  });
+  it('shows a rejected current password and clears only that field', () => {
+    session.changePassword.mockReturnValue(
+      throwError(() => ({ status: 400, error: { message: 'Password saat ini tidak sesuai.' } })),
+    );
+    component.newPasswordForm.setValue({
+      currentPassword: 'Wrong#1aaa',
+      newPassword: 'New-password#2',
+      confirmPassword: 'New-password#2',
+    });
+    component.changePassword();
+    expect(component.error()).toBe('Password saat ini tidak sesuai.');
+    expect(component.newPasswordForm.getRawValue()).toEqual({
+      currentPassword: '',
+      newPassword: 'New-password#2',
+      confirmPassword: 'New-password#2',
+    });
   });
   it('shows status without enrolling automatically', () => {
     expect(mfa.setup).not.toHaveBeenCalled();
@@ -126,7 +168,7 @@ describe('AccountSecurityPage', () => {
     expect(component.canLeave()).toBe(true);
   });
 
-  for (const sessionMode of ['guest', 'demo'] as const) {
+  for (const sessionMode of ['guest'] as const) {
     it(`does not request MFA state for a ${sessionMode} session`, () => {
       fixture.destroy();
       mode.set(sessionMode);

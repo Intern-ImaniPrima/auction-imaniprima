@@ -1,10 +1,18 @@
+jest.mock('../../../realtime/socket', () => ({
+  disconnectUser: jest.fn()
+}));
+
 jest.mock('../../../config/prisma', () => ({
+  $queryRaw: jest.fn(),
   $transaction: jest.fn(),
   user: {
     count: jest.fn(),
     findMany: jest.fn(),
     findUnique: jest.fn(),
     update: jest.fn()
+  },
+  refreshToken: {
+    updateMany: jest.fn()
   },
   role: {
     findMany: jest.fn()
@@ -47,6 +55,7 @@ jest.mock('../../../config/prisma', () => ({
 }));
 
 const prisma = require('../../../config/prisma');
+const { disconnectUser } = require('../../../realtime/socket');
 const ROLES = require('../../../constants/roles');
 const { USER_STATUSES, USER_VERIFICATION_STATUSES } = require('../../../constants/users');
 const userService = require('../user.service');
@@ -114,7 +123,7 @@ function createAuditLog(overrides = {}) {
 
 describe('User service', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.resetAllMocks();
     prisma.$transaction.mockImplementation(async (arg) => {
       if (typeof arg === 'function') {
         return arg(prisma);
@@ -355,7 +364,9 @@ describe('User service', () => {
   });
 
   it('updates user status for admin operations', async () => {
-    prisma.user.findUnique.mockResolvedValue(createUser());
+    prisma.user.findUnique.mockImplementation(async ({ where }) =>
+      where.id === adminId ? createUser({ id: adminId, roles: [createRole(ROLES.ADMIN)] }) : createUser()
+    );
     prisma.user.update.mockResolvedValue(
       createUser({
         status: USER_STATUSES.SUSPENDED
@@ -400,26 +411,22 @@ describe('User service', () => {
   });
 
   it('updates user roles transactionally for admin operations', async () => {
-    prisma.user.findUnique.mockResolvedValueOnce(createUser()).mockResolvedValueOnce(
-      createUser({
-        roles: [createRole(ROLES.BUYER), createRole(ROLES.VENDOR)]
-      })
+    prisma.user.findUnique.mockImplementation(async ({ where }) =>
+      where.id === adminId
+        ? createUser({ id: adminId, roles: [createRole(ROLES.ADMIN)] })
+        : createUser({ roles: [createRole(ROLES.VENDOR)] })
     );
     prisma.role.findMany.mockResolvedValue([
-      {
-        id: '33333333-3333-4333-8333-333333333333',
-        name: ROLES.BUYER
-      },
       {
         id: '44444444-4444-4444-8444-444444444444',
         name: ROLES.VENDOR
       }
     ]);
     prisma.userRole.deleteMany.mockResolvedValue({ count: 1 });
-    prisma.userRole.createMany.mockResolvedValue({ count: 2 });
+    prisma.userRole.createMany.mockResolvedValue({ count: 1 });
 
     const result = await userService.updateRoles(buyerId, adminAuth, {
-      roles: [ROLES.BUYER, ROLES.VENDOR]
+      roles: [ROLES.VENDOR]
     });
 
     expect(prisma.userRole.deleteMany).toHaveBeenCalledWith({
@@ -431,15 +438,19 @@ describe('User service', () => {
       data: [
         {
           userId: buyerId,
-          roleId: '33333333-3333-4333-8333-333333333333'
-        },
-        {
-          userId: buyerId,
           roleId: '44444444-4444-4444-8444-444444444444'
         }
       ]
     });
-    expect(result.roles).toEqual([ROLES.BUYER, ROLES.VENDOR]);
+    expect(result.roles).toEqual([ROLES.VENDOR]);
+  });
+
+  it('rejects merged Buyer and Seller roles before changing an account', async () => {
+    await expect(
+      userService.updateRoles(buyerId, adminAuth, { roles: [ROLES.BUYER, ROLES.VENDOR] })
+    ).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining('akun terpisah') });
+    expect(prisma.userRole.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.userRole.createMany).not.toHaveBeenCalled();
   });
 
   it('prevents admin from updating their own roles', async () => {
@@ -463,18 +474,48 @@ describe('User service', () => {
     expect(prisma.userRole.deleteMany).not.toHaveBeenCalled();
   });
 
+  it('revokes refresh tokens and disconnects live sockets when suspending or changing roles', async () => {
+    prisma.user.findUnique.mockImplementation(async ({ where }) =>
+      where.id === adminId ? createUser({ id: adminId, roles: [createRole(ROLES.ADMIN)] }) : createUser()
+    );
+    prisma.user.update.mockResolvedValue(createUser({ status: USER_STATUSES.SUSPENDED }));
+    prisma.refreshToken.updateMany.mockResolvedValue({ count: 2 });
+
+    await userService.updateStatus(buyerId, adminAuth, { status: USER_STATUSES.SUSPENDED });
+
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+      where: { userId: buyerId, revokedAt: null },
+      data: { revokedAt: expect.any(Date) }
+    });
+    expect(disconnectUser).toHaveBeenCalledWith(buyerId);
+
+    jest.clearAllMocks();
+    prisma.user.findUnique.mockImplementation(async ({ where }) =>
+      where.id === adminId
+        ? createUser({ id: adminId, roles: [createRole(ROLES.ADMIN)] })
+        : createUser({ roles: [createRole(ROLES.VENDOR)] })
+    );
+    prisma.role.findMany.mockResolvedValue([{ id: 'role-vendor', name: ROLES.VENDOR }]);
+    prisma.userRole.deleteMany.mockResolvedValue({ count: 1 });
+    prisma.userRole.createMany.mockResolvedValue({ count: 1 });
+    prisma.refreshToken.updateMany.mockResolvedValue({ count: 1 });
+
+    await userService.updateRoles(buyerId, adminAuth, { roles: [ROLES.VENDOR] });
+
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+      where: { userId: buyerId, revokedAt: null },
+      data: { revokedAt: expect.any(Date) }
+    });
+    expect(disconnectUser).toHaveBeenCalledWith(buyerId);
+  });
+
   it('rejects role updates when configured roles are missing', async () => {
     prisma.user.findUnique.mockResolvedValue(createUser());
-    prisma.role.findMany.mockResolvedValue([
-      {
-        id: '33333333-3333-4333-8333-333333333333',
-        name: ROLES.BUYER
-      }
-    ]);
+    prisma.role.findMany.mockResolvedValue([]);
 
     await expect(
       userService.updateRoles(buyerId, adminAuth, {
-        roles: [ROLES.BUYER, ROLES.VENDOR]
+        roles: [ROLES.VENDOR]
       })
     ).rejects.toMatchObject({
       statusCode: 400,

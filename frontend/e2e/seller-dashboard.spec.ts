@@ -21,18 +21,18 @@ test('seller starts daily work from an actionable summary', async ({ page }, tes
   await loginAsSeller(page);
   await page.goto('/dashboard');
 
-  // Seller summary since 2026-10-30: a time-of-day greeting, then tasks, requests and listings.
-  await expect(
-    page.getByRole('heading', { level: 1, name: /^Selamat (pagi|siang|sore|malam), / }),
-  ).toBeVisible();
+  // Seller summary: the business name as the title with a time-of-day greeting under it
+  // (2026-11-11; the first word of a company name made an odd greeting), then tasks and listings.
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.locator('.seller-hero')).toContainText(/Selamat (pagi|siang|sore|malam)/);
   const tasks = page.getByRole('region', { name: 'Perlu tindakan' });
   await expect(tasks.getByRole('link').first()).toHaveAttribute('href', '/orders');
-  await expect(tasks.getByRole('link', { name: /Permintaan menunggu penawaran/ })).toHaveAttribute(
+  await expect(tasks.getByRole('link', { name: /Kebutuhan menunggu penawaran/ })).toHaveAttribute(
     'href',
     '/seller/requests',
   );
-  await expect(page.getByRole('heading', { name: 'Permintaan terbaru' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Listing Anda' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kebutuhan terbaru' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Produk Anda' })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
   await page.evaluate(() => document.fonts.ready);

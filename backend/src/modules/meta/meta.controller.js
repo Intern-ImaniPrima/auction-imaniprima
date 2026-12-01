@@ -2,6 +2,44 @@ const { API_CAPABILITIES, API_ENDPOINTS, CONTRACT_VERSION } = require('../../con
 const { buildOpenApiDocument } = require('../../contracts/openapi');
 const { successResponse } = require('../../utils/api-response');
 const { getSwaggerUiHtml } = require('./meta-swagger-ui');
+const marketplaceConfigService = require('../marketplace-config/marketplace-config.service');
+const env = require('../../config/env');
+
+function getUploadPolicy(req, res) {
+  return successResponse(res, {
+    message: 'Batas unggahan',
+    data: {
+      verification: { maxSizeBytes: env.verificationMaxUploadSizeBytes },
+      evidence: {
+        maxSizeBytes: env.fulfillmentEvidenceMaxUploadSizeBytes,
+        maxFiles: env.fulfillmentEvidenceMaxFiles
+      },
+      listing: { maxSizeBytes: env.listingMediaMaxUploadSizeBytes, maxFiles: env.listingMediaMaxFiles }
+    }
+  });
+}
+
+async function getBookingPolicy(req, res, next) {
+  try {
+    const config = await marketplaceConfigService.ensureConfig();
+    return successResponse(res, {
+      message: 'Ketentuan pemesanan',
+      data: {
+        userId: req.user.id,
+        verificationStatus: req.user.verificationStatus,
+        sellerKybRequired: config.sellerKybRequired,
+        buyerKycRequired: config.buyerKycRequired,
+        buyerKycThresholdAmount:
+          config.buyerKycThresholdAmount == null ? null : Number(config.buyerKycThresholdAmount),
+        listingApprovalRequired: config.listingApprovalRequired,
+        paymentSimulationMode: config.paymentSimulationMode,
+        defaultCurrency: config.defaultCurrency
+      }
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
 
 function getMetadata(req, res) {
   return successResponse(res, {
@@ -38,6 +76,8 @@ function getSwaggerUi(req, res) {
 }
 
 module.exports = {
+  getUploadPolicy,
+  getBookingPolicy,
   getContract,
   getMetadata,
   getOpenApi,

@@ -5,11 +5,12 @@ import { AppIcon } from '../../../shared/icon/icon';
 
 import { Auction, Bid, ServiceRequest, ServiceRequestStatus } from '../../../core/models';
 import { MoneyPipe } from '../../../shared/money.pipe';
+import { BookingRangePipe } from '../../../shared/booking-range.pipe';
 import { quantityRangeLabel } from '../../../core/rental-capacity';
 
 @Component({
   selector: 'app-buyer-request-card',
-  imports: [MoneyPipe, DatePipe, RouterLink, AppIcon],
+  imports: [MoneyPipe, DatePipe, RouterLink, AppIcon, BookingRangePipe],
   templateUrl: './buyer-request-card.html',
   styleUrl: './buyer-request-card.scss',
 })
@@ -56,12 +57,13 @@ export class BuyerRequestCard {
     if (orderStatus === 'CONFIRMED') return 'Pesanan dikonfirmasi';
     if (orderStatus === 'COMPLETED') return 'Pesanan selesai';
     if (orderStatus === 'CANCELLED') return 'Pesanan dibatalkan';
-    if (this.request().status === 'ON_AUCTION') return 'Menerima bid';
+    if (this.request().status === 'ON_AUCTION') return 'Menerima penawaran';
     return this.requestStatusLabel(this.request().status);
   });
 
   readonly actionLabel = computed(() => {
-    if (this.auction()?.orderGroup) return 'Buka alokasi';
+    if (this.auction()?.orderGroup && this.orderStatus() === 'PENDING_PAYMENT')
+      return 'Bayar pesanan';
     if (this.hasOrder()) return 'Buka pesanan';
     if (this.request().status === 'DRAFT') return 'Lanjutkan draft';
     if (this.request().status === 'ON_AUCTION' && this.bids().length) return 'Bandingkan penawaran';
@@ -75,7 +77,7 @@ export class BuyerRequestCard {
     return orderId ? ['/orders', orderId] : ['/buyer/requests', this.request().id];
   });
 
-  readonly actionAriaLabel = computed(() => `Lihat detail ${this.request().title}`);
+  readonly actionAriaLabel = computed(() => `${this.actionLabel()} ${this.request().title}`);
 
   readonly stage = computed(() => {
     if (this.hasOrder() || this.request().status === 'CLOSED') return 4;
@@ -88,7 +90,11 @@ export class BuyerRequestCard {
     const request = this.request();
     const auction = this.auction();
 
-    if (auction?.order) return 'Pesanan menunggu pembayaran';
+    if (this.orderStatus() === 'PENDING_PAYMENT') return 'Pesanan menunggu pembayaran';
+    if (this.orderStatus() === 'CONFIRMED')
+      return 'Pesanan dikonfirmasi, menunggu pelaksanaan layanan';
+    if (this.orderStatus() === 'COMPLETED') return 'Layanan selesai';
+    if (this.orderStatus() === 'CANCELLED') return 'Pesanan dibatalkan';
     if (request.status === 'CANCELLED') return 'Kebutuhan dibatalkan';
     if (request.status === 'CLOSED') return 'Pemilihan seller selesai';
     if (request.status === 'DRAFT') return 'Periksa lalu buka ke seller';
@@ -101,7 +107,7 @@ export class BuyerRequestCard {
 
   requestStatusLabel(status: ServiceRequestStatus): string {
     const labels: Record<ServiceRequestStatus, string> = {
-      DRAFT: 'Draft',
+      DRAFT: 'Draf',
       OPEN: 'Terbuka',
       ON_AUCTION: 'Dalam lelang',
       CLOSED: 'Penawaran ditutup',

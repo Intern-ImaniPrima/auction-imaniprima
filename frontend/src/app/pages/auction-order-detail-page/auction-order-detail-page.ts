@@ -1,21 +1,31 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { TopUpForm } from '../../shared/top-up-form/top-up-form';
+import { DatePipe } from '@angular/common';
 import { OrderUnitPicker } from '../../shared/order-unit-picker/order-unit-picker';
 import { OrderVehicles } from '../../shared/order-vehicles/order-vehicles';
 import { MemberActions } from '../../shared/member-actions/member-actions';
-import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
-import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Component, DestroyRef, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AppIcon } from '../../shared/icon/icon';
-import { forkJoin } from 'rxjs';
+import { Subscription, distinctUntilChanged, forkJoin, map, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 
 import { FinanceApiService } from '../../core/finance-api.service';
-import { FulfillmentEvidence, Order, OrderStatus, Payment, Wallet } from '../../core/models';
+import { RetryIntent } from '../../core/retry-intent';
+import {
+  FulfillmentEvidence,
+  Order,
+  OrderStatus,
+  Payment,
+  PaymentSimulationMode,
+  Wallet,
+} from '../../core/models';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
 import { orderCompletionReadiness } from '../../core/order-completion-readiness';
 import { OperationsApiService } from '../../core/operations-api.service';
 import { RealtimeOrderUpdate, realtimeOrderUpdate } from '../../core/order-realtime';
 import { SessionService } from '../../core/session.service';
-import { WorkspaceStoreService } from '../../core/workspace-store.service';
 import {
   AdminOrderAction,
   AdminOrderActionConfirmation,
@@ -34,6 +44,7 @@ import { showOrderTracking } from '../../core/order-tracking-visibility';
 import { MoneyPipe } from '../../shared/money.pipe';
 import { OrderChangePanel } from '../../shared/order-change-panel/order-change-panel';
 import { NotificationTextPipe } from '../../shared/notification-text.pipe';
+import { ToastService } from '../../shared/feedback/toast.service';
 
 type AuctionOrderStep = 'REQUEST' | 'AUCTION' | 'SELECTED' | 'PAYMENT' | 'FULFILLMENT';
 type StepState = 'complete' | 'active' | 'upcoming';
@@ -50,13 +61,12 @@ type StepState = 'complete' | 'active' | 'upcoming';
     DatePipe,
     BookingRangePipe,
     PaymentReviewDialog,
-    DecimalPipe,
-    ReactiveFormsModule,
     FormsModule,
     RouterLink,
     AppIcon,
     AdminOrderActionDialog,
     FulfillmentEvidencePanel,
+    TopUpForm,
     OrderTrackingPanel,
     OrderSpecificationSnapshotPanel,
   ],
@@ -64,20 +74,22 @@ type StepState = 'complete' | 'active' | 'upcoming';
   styleUrls: ['./auction-order-detail-page.scss', './order-workspace.scss'],
 })
 export class AuctionOrderDetailPage implements OnInit {
+  private readonly topUpIntent = new RetryIntent();
   readonly serviceDurationLabel = serviceDurationLabel;
-  private readonly fb = inject(FormBuilder);
+  private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
   private readonly financeApi = inject(FinanceApiService);
   private readonly notificationRealtime = inject(NotificationRealtimeService);
   private readonly operationsApi = inject(OperationsApiService);
   readonly session = inject(SessionService);
-  private readonly store = inject(WorkspaceStoreService);
 
   readonly order = signal<Order | null>(null);
   readonly originalContractAmount = computed(() => originalOrderAmount(this.order()));
   readonly showTracking = computed(() => showOrderTracking(this.order()));
   readonly wallet = signal<Wallet | null>(null);
   readonly payment = signal<Payment | null>(null);
+  readonly paymentMode = signal<PaymentSimulationMode>('WALLET');
+  readonly isMarkAsPaidMode = computed(() => this.paymentMode() === 'MARK_AS_PAID');
   readonly acknowledgementBusy = signal(false);
   acknowledgementNote = '';
   readonly trackingUnitIds = signal<string[] | null>(null);
@@ -105,10 +117,6 @@ export class AuctionOrderDetailPage implements OnInit {
   readonly notice = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   private readonly completionClock = signal(new Date());
-
-  readonly topUpForm = this.fb.nonNullable.group({
-    amount: [100000, [Validators.required, Validators.min(0.01), Validators.max(999999999999.99)]],
-  });
 
   readonly isBuyer = computed(() => this.order()?.buyerId === this.session.user().id);
   readonly isSeller = computed(() => this.order()?.vendorId === this.session.user().id);
@@ -184,6 +192,8 @@ export class AuctionOrderDetailPage implements OnInit {
   private lastRealtimeNotificationId = this.notificationRealtime.latestNotification()?.id || null;
   private realtimeWasConnected = this.notificationRealtime.connected();
   private realtimeRefreshSequence = 0;
+  private readonly destroyRef = inject(DestroyRef);
+  private loadSubscription: Subscription | null = null;
 
   constructor() {
     effect(() => {
@@ -199,7 +209,6 @@ export class AuctionOrderDetailPage implements OnInit {
       const order = this.order();
 
       if (
-        this.session.mode() !== 'api' ||
         !update ||
         !order ||
         update.notificationId === this.lastRealtimeNotificationId ||
@@ -219,13 +228,32 @@ export class AuctionOrderDetailPage implements OnInit {
       const reconnected = connected && !this.realtimeWasConnected;
       this.realtimeWasConnected = connected;
 
-      if (reconnected && order && this.session.mode() === 'api') {
+      if (reconnected && order) {
         this.refreshFromRealtime(order.id);
       }
     });
   }
 
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => this.loadSubscription?.unsubscribe());
+    if (this.route.paramMap) {
+      this.route.paramMap
+        .pipe(
+          map((params) => params.get('id')),
+          distinctUntilChanged(),
+          takeUntilDestroyed(this.destroyRef),
+        )
+        .subscribe((orderId) => {
+          if (!orderId) {
+            this.error.set('Pesanan tidak ditemukan.');
+            this.loading.set(false);
+            return;
+          }
+          this.load(orderId);
+        });
+      return;
+    }
+
     const orderId = this.route.snapshot.paramMap.get('id');
 
     if (!orderId) {
@@ -242,36 +270,32 @@ export class AuctionOrderDetailPage implements OnInit {
     if (orderId) this.load(orderId);
   }
 
-  topUp(): void {
+  topUp(amount: number): void {
     const order = this.order();
-    if (!order || !this.isBuyer() || this.topUpForm.invalid || this.action()) {
-      this.topUpForm.markAllAsTouched();
+    if (this.isMarkAsPaidMode()) {
+      this.error.set(
+        'Pembayaran dikonfirmasi langsung oleh Admin (mode MARK_AS_PAID); saldo wallet tidak digunakan.',
+      );
       return;
     }
+    if (!order || !this.isBuyer() || !(amount > 0) || this.paymentExpired() || this.action())
+      return;
 
-    const amount = this.topUpForm.controls.amount.value;
     this.action.set('TOP_UP');
     this.clearFeedback();
 
-    if (this.session.mode() === 'demo') {
-      this.wallet.set(
-        this.store.topUpWallet(this.session.user(), {
-          amount,
-          currency: order.currency,
-          description: 'Top up untuk pembayaran pesanan lelang',
-        }),
-      );
-      this.notice.set('Saldo wallet berhasil ditambahkan.');
-      this.action.set(null);
-      return;
-    }
-
     this.financeApi
-      .topUp(amount, order.currency, 'Top up untuk pembayaran pesanan lelang')
+      .topUp(
+        amount,
+        order.currency,
+        'Isi saldo untuk pembayaran pesanan lelang',
+        this.topUpIntent.forPayload({ amount, orderId: order.id, currency: order.currency }),
+      )
       .subscribe({
         next: (wallet) => {
+          this.topUpIntent.clear();
           this.wallet.set(wallet);
-          this.notice.set('Saldo wallet berhasil ditambahkan.');
+          this.toast.success('Saldo wallet berhasil ditambahkan.');
           this.action.set(null);
         },
         error: (error) => {
@@ -283,6 +307,12 @@ export class AuctionOrderDetailPage implements OnInit {
 
   pay(): void {
     const order = this.order();
+    if (this.isMarkAsPaidMode()) {
+      this.error.set(
+        'Pembayaran dikonfirmasi langsung oleh Admin (mode MARK_AS_PAID); saldo wallet tidak digunakan.',
+      );
+      return;
+    }
 
     if (
       !order ||
@@ -298,20 +328,6 @@ export class AuctionOrderDetailPage implements OnInit {
     this.action.set('PAY');
     this.clearFeedback();
 
-    if (this.session.mode() === 'demo') {
-      try {
-        this.payment.set(this.store.payAuctionOrder(this.session.user(), order.id));
-        this.order.set(this.store.orders().find((item) => item.id === order.id) || order);
-        this.wallet.set(this.store.ensureWallet(this.session.user()));
-        this.paymentReviewOpen.set(false);
-      } catch (error) {
-        this.error.set(error instanceof Error ? error.message : 'Pembayaran belum berhasil.');
-      } finally {
-        this.action.set(null);
-      }
-      return;
-    }
-
     this.financeApi.pay('AUCTION_ORDER', order.id).subscribe({
       next: (payment) => {
         this.paymentReviewOpen.set(false);
@@ -323,11 +339,6 @@ export class AuctionOrderDetailPage implements OnInit {
         this.action.set(null);
       },
     });
-  }
-
-  suggestedTopUp(): number {
-    const shortfall = this.shortfall();
-    return shortfall > 0 ? Math.ceil(shortfall / 10000) * 10000 : 100000;
   }
 
   acknowledgeReadiness(): void {
@@ -352,19 +363,7 @@ export class AuctionOrderDetailPage implements OnInit {
     }
     this.clearFeedback();
     this.acknowledgementBusy.set(true);
-    if (this.session.mode() === 'demo') {
-      const success = this.store.acknowledgeAuctionOrder(
-        this.session.user(),
-        order.id,
-        this.acknowledgementNote,
-      );
-      if (success) {
-        this.order.set(this.store.orders().find((item) => item.id === order.id) || order);
-        this.notice.set('Kesiapan dikonfirmasi. Buyer telah diberi tahu.');
-      } else this.error.set('Kesiapan belum dapat dikonfirmasi.');
-      this.acknowledgementBusy.set(false);
-      return;
-    }
+
     const request =
       order.trackingMode === 'SIMULATED'
         ? this.operationsApi.acknowledgeOrder(
@@ -413,10 +412,6 @@ export class AuctionOrderDetailPage implements OnInit {
         );
       },
     });
-  }
-
-  useSuggestedTopUp(): void {
-    this.topUpForm.controls.amount.setValue(this.suggestedTopUp());
   }
 
   stepState(step: AuctionOrderStep): StepState {
@@ -480,26 +475,6 @@ export class AuctionOrderDetailPage implements OnInit {
     this.orderActionBusy.set(action);
     this.clearFeedback();
 
-    if (this.session.mode() === 'demo') {
-      const successful =
-        action === 'CANCEL'
-          ? this.store.cancelAuctionOrder(this.session.user(), order.id)
-          : this.store.completeAuctionOrder(this.session.user(), order.id, completionNote!);
-      this.order.set(this.store.orders().find((item) => item.id === order.id) || order);
-      this.orderActionBusy.set(null);
-
-      if (successful) {
-        this.notice.set(
-          action === 'CANCEL'
-            ? 'Pesanan reverse auction berhasil dibatalkan.'
-            : 'Pesanan reverse auction berhasil diselesaikan.',
-        );
-      } else {
-        this.error.set('Status pesanan sudah berubah dan tindakan tidak dapat dijalankan.');
-      }
-      return;
-    }
-
     const request =
       action === 'CANCEL'
         ? this.operationsApi.cancelOrder(order.id, confirmation.reason)
@@ -544,27 +519,25 @@ export class AuctionOrderDetailPage implements OnInit {
   }
 
   private load(orderId: string): void {
+    this.loadSubscription?.unsubscribe();
     this.loading.set(true);
     this.loadFailed.set(false);
     this.error.set(null);
 
-    if (this.session.mode() === 'demo') {
-      const order = (
-        this.isAdmin() ? this.store.orders() : this.store.ordersForUser(this.session.user())
-      ).find((item) => item.id === orderId);
-      this.order.set(order || null);
-      if (order?.buyerId === this.session.user().id) {
-        this.wallet.set(this.store.ensureWallet(this.session.user()));
-      }
-      this.syncSuggestedAmount();
-      this.loading.set(false);
-      return;
-    }
+    const policy$ = (this.financeApi.getBookingPolicy?.() ?? of(null)).pipe(
+      catchError(() => of(null)),
+    );
 
-    this.operationsApi.getOrder(orderId).subscribe({
-      next: (order) => {
+    this.loadSubscription = forkJoin({
+      order: this.operationsApi.getOrder(orderId),
+      policy: policy$,
+    }).subscribe({
+      next: ({ order, policy }) => {
+        if (policy?.paymentSimulationMode) {
+          this.paymentMode.set(policy.paymentSimulationMode);
+        }
         this.order.set(order);
-        if (order.buyerId !== this.session.user().id) {
+        if (order.buyerId !== this.session.user().id || this.isMarkAsPaidMode()) {
           this.loading.set(false);
           return;
         }
@@ -572,7 +545,6 @@ export class AuctionOrderDetailPage implements OnInit {
         this.financeApi.getWallet().subscribe({
           next: (wallet) => {
             this.wallet.set(wallet);
-            this.syncSuggestedAmount();
             this.loading.set(false);
           },
           error: (error) => {
@@ -626,10 +598,6 @@ export class AuctionOrderDetailPage implements OnInit {
         this.error.set('Perubahan realtime diterima, tetapi detail terbaru belum dapat dimuat.');
       },
     });
-  }
-
-  private syncSuggestedAmount(): void {
-    this.topUpForm.controls.amount.setValue(this.suggestedTopUp());
   }
 
   private clearFeedback(): void {
