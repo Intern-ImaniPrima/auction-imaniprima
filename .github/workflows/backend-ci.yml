@@ -22,7 +22,7 @@ permissions:
 
 env:
   NODE_ENV: test
-  DATABASE_URL: postgresql://auction_ci:ci_password@127.0.0.1:5432/auction_ci?schema=public
+  DATABASE_URL: postgresql://auction_ci:ci_password@127.0.0.1:5432/auction_ci?schema=public&connection_limit=20
   JWT_ACCESS_SECRET: ci-only-access-secret-ci-only-access-secret
   JWT_REFRESH_SECRET: ci-only-refresh-secret-ci-only-refresh-secret
   AUCTION_AUTO_CLOSE_ENABLED: "false"

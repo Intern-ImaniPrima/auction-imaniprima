@@ -528,7 +528,7 @@ test('buyer selects a reverse-auction winner and completes simulated payment', a
   const winnerPanel = page
     .getByRole('complementary')
     .filter({ hasText: 'Seller berhasil dipilih' });
-  await expect(winnerPanel.getByText('Rp420.000')).toBeVisible();
+  await expect(winnerPanel.locator('.created-order-card').getByText('Rp420.000')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('buyer-winner-selected.png'));
 
