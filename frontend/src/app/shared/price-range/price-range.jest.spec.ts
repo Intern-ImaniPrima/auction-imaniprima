@@ -63,4 +63,22 @@ describe('PriceRange', () => {
     expect([range.low(), range.high()]).toEqual([0, range.steps]);
     expect(emitted.at(-1)).toEqual({});
   });
+
+  it('shows a single available rate and emits manual min/max bounds', () => {
+    const fixture = TestBed.createComponent(PriceRange);
+    fixture.componentRef.setInput('prices', [1_800_000]);
+    fixture.componentRef.setInput('value', {});
+    fixture.detectChanges();
+
+    const emitted: PriceRangeValue[] = [];
+    fixture.componentInstance.changed.subscribe((range) => emitted.push(range));
+
+    expect(fixture.nativeElement.textContent).toContain('1 tarif tersedia');
+    const minInput = fixture.nativeElement.querySelector(
+      'input[aria-label="Batas harga minimum"]',
+    ) as HTMLInputElement;
+    minInput.value = '1000000';
+    minInput.dispatchEvent(new Event('change'));
+    expect(emitted.at(-1)).toEqual({ min: 1_000_000 });
+  });
 });

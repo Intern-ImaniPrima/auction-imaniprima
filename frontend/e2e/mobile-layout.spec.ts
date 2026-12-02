@@ -64,6 +64,9 @@ async function enterWorkspace(
         socket.send('40{"sid":"layout-fixture"}');
     });
   });
+  await page.addInitScript(() => {
+    document.cookie = 'auction_session_hint=1; path=/';
+  });
   await page.route('**/api/v1/**', async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace('/api/v1', '');

@@ -300,6 +300,12 @@ async function setup(
         listingApprovalRequired: false,
         defaultCurrency: 'IDR',
       };
+    else if (path === '/meta/upload-policy')
+      data = {
+        verification: { maxSizeBytes: 5 * 1024 * 1024 },
+        evidence: { maxSizeBytes: 10 * 1024 * 1024, maxFiles: 5 },
+        listing: { maxSizeBytes: 5 * 1024 * 1024, maxFiles: 8 },
+      };
     else throw new Error(`Unexpected reverse fixture request: ${path}`);
     await route.fulfill({ json: { success: true, data } });
   });

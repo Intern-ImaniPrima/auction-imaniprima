@@ -42,6 +42,7 @@ import {
   sortMatchesByFit,
 } from './seller-request-match';
 import { MoneyPipe } from '../../shared/money.pipe';
+import { AppFeedback } from '../../shared/feedback/feedback';
 import { LoadMore } from '../../shared/load-more/load-more';
 import { Spinner } from '../../shared/spinner/spinner';
 
@@ -51,7 +52,17 @@ type SellerRequestPageMode = 'LIST' | 'DETAIL';
 
 @Component({
   selector: 'app-seller-requests-page',
-  imports: [Showcase, Spinner, LoadMore, MoneyPipe, DatePipe, RouterLink, AppIcon, ButtonDirective],
+  imports: [
+    Showcase,
+    Spinner,
+    LoadMore,
+    MoneyPipe,
+    DatePipe,
+    RouterLink,
+    AppIcon,
+    ButtonDirective,
+    AppFeedback,
+  ],
   templateUrl: './seller-requests-page.html',
   styleUrls: [
     './seller-requests-page.scss',

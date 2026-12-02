@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 
 import { ShellIcon } from '../shell-icon/shell-icon';
 import { ToastService } from './toast.service';
@@ -6,6 +6,7 @@ import { ToastService } from './toast.service';
 /** One host in the app shell. Desktop: top right. Phone: above the tab bar or action bar. */
 @Component({
   selector: 'app-toast-host',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   // Lives in the always-loaded shell: shell icons only, never the full page icon set.
   imports: [ShellIcon],
   template: `

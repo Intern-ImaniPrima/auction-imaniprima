@@ -83,8 +83,11 @@ function wibFilterTime(value: string): number {
   styleUrl: './rentals-page.scss',
 })
 export class RentalsPage implements OnInit {
-  // 12 fills complete rows in the 1, 2 and 3 column grids.
+  // 12 keeps API pages divisible by 2 and 4; placing the CTA after 10 cards fills
+  // 2 rows of 3 beside the desktop filter rail plus 1 full 4-column row (and 5 rows of 2
+  // on narrower viewports) with no empty slots before the banner.
   readonly pageSize = 12;
+  readonly ctaAfterCount = 10;
   readonly mobileFiltersOpen = signal(false);
   private readonly fb = inject(FormBuilder);
   private readonly marketApi = inject(MarketApiService);
@@ -239,7 +242,15 @@ export class RentalsPage implements OnInit {
     });
   });
 
-  readonly visibleListings = computed(() => this.listings());
+  readonly visibleListings = computed(() => {
+    const list = this.listings();
+    const hasMoreFromServer = this.catalogAssets().length < this.catalogTotal();
+    if (!hasMoreFromServer || list.length <= this.ctaAfterCount) {
+      return list;
+    }
+    const fullRowsAfterCta = Math.floor((list.length - this.ctaAfterCount) / 4) * 4;
+    return list.slice(0, this.ctaAfterCount + fullRowsAfterCta);
+  });
   readonly remainingListingCount = computed(() => {
     return Math.max(0, this.catalogTotal() - this.catalogAssets().length);
   });

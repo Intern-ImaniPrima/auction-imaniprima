@@ -1,4 +1,5 @@
 jest.mock('../../../config/prisma', () => ({
+  $queryRaw: jest.fn().mockResolvedValue([]),
   $transaction: jest.fn(),
   user: {
     count: jest.fn(),
@@ -174,16 +175,20 @@ describe('Admin dashboard service', () => {
           }
         }
       ],
-      1,
       [
         {
           status: 'ACTIVE',
           _count: {
             _all: 3
           }
+        },
+        {
+          status: 'PENDING_APPROVAL',
+          _count: {
+            _all: 2
+          }
         }
       ],
-      2,
       [
         {
           status: 'ACTIVE',
@@ -208,7 +213,6 @@ describe('Admin dashboard service', () => {
           }
         }
       ],
-      1,
       [
         {
           status: 'OPEN',
@@ -217,7 +221,6 @@ describe('Admin dashboard service', () => {
           }
         }
       ],
-      2,
       [
         {
           status: 'PENDING_PAYMENT',
@@ -226,7 +229,6 @@ describe('Admin dashboard service', () => {
           }
         }
       ],
-      1,
       [
         {
           status: 'PENDING_PAYMENT',
@@ -235,7 +237,6 @@ describe('Admin dashboard service', () => {
           }
         }
       ],
-      1,
       [
         {
           status: 'SUCCEEDED',
@@ -333,11 +334,8 @@ describe('Admin dashboard service', () => {
       }
     });
     expect(result.finance.wallets.totalBalance).toBe(2750000);
-    expect(prisma.asset.count).toHaveBeenCalledWith({
-      where: {
-        status: 'PENDING_APPROVAL'
-      }
-    });
+    expect(prisma.asset.count).not.toHaveBeenCalled();
+    expect(result.marketplace.assetsByStatus.PENDING_APPROVAL).toBe(2);
     expect(result.actionQueue.pendingAssetApprovals).toBe(2);
     expect(result.actionQueue.total).toBe(8);
     expect(result.operations.authEmailOutbox).toEqual({
@@ -676,65 +674,40 @@ describe('Admin dashboard service', () => {
   it('returns daily timeseries report with zero-filled dates', async () => {
     prisma.$transaction.mockResolvedValueOnce([
       [
-        {
-          createdAt: new Date('2026-07-01T02:00:00.000Z')
-        },
-        {
-          createdAt: new Date('2026-07-03T02:00:00.000Z')
-        }
+        { bucket: new Date('2026-07-01T00:00:00.000Z'), count: 1 },
+        { bucket: new Date('2026-07-03T00:00:00.000Z'), count: 1 }
       ],
+      [{ bucket: new Date('2026-07-01T00:00:00.000Z'), count: 1 }],
+      [{ bucket: new Date('2026-07-02T00:00:00.000Z'), count: 1 }],
+      [{ bucket: new Date('2026-07-02T00:00:00.000Z'), count: 2 }],
+      [{ bucket: new Date('2026-07-02T00:00:00.000Z'), count: 1 }],
       [
         {
-          createdAt: new Date('2026-07-01T03:00:00.000Z')
-        }
-      ],
-      [
-        {
-          createdAt: new Date('2026-07-02T03:00:00.000Z')
-        }
-      ],
-      [
-        {
-          createdAt: new Date('2026-07-02T04:00:00.000Z')
-        },
-        {
-          createdAt: new Date('2026-07-02T05:00:00.000Z')
-        }
-      ],
-      [
-        {
-          createdAt: new Date('2026-07-02T06:00:00.000Z')
-        }
-      ],
-      [
-        {
-          amount: 100000,
-          createdAt: new Date('2026-07-01T07:00:00.000Z'),
-          simulationMode: 'WALLET',
+          bucket: new Date('2026-07-01T00:00:00.000Z'),
           status: 'SUCCEEDED',
-          targetType: 'RENTAL_ORDER'
+          simulationMode: 'WALLET',
+          targetType: 'RENTAL_ORDER',
+          count: 1,
+          amount: '100000.00'
         },
         {
-          amount: 250000,
-          createdAt: new Date('2026-07-02T07:00:00.000Z'),
+          bucket: new Date('2026-07-02T00:00:00.000Z'),
+          status: 'SUCCEEDED',
           simulationMode: 'MARK_AS_PAID',
-          status: 'SUCCEEDED',
-          targetType: 'AUCTION_ORDER'
+          targetType: 'AUCTION_ORDER',
+          count: 1,
+          amount: '250000.00'
         },
         {
-          amount: 50000,
-          createdAt: new Date('2026-07-03T07:00:00.000Z'),
-          simulationMode: 'WALLET',
+          bucket: new Date('2026-07-03T00:00:00.000Z'),
           status: 'FAILED',
-          targetType: 'RENTAL_ORDER'
+          simulationMode: 'WALLET',
+          targetType: 'RENTAL_ORDER',
+          count: 1,
+          amount: '50000.00'
         }
       ],
-      [
-        {
-          amount: 300000,
-          createdAt: new Date('2026-07-03T08:00:00.000Z')
-        }
-      ]
+      [{ bucket: new Date('2026-07-03T00:00:00.000Z'), count: 1, amount: '300000.00' }]
     ]);
 
     const result = await adminDashboardService.getTimeseriesReport({
@@ -742,26 +715,9 @@ describe('Admin dashboard service', () => {
       to: new Date('2026-07-03T23:59:59.000Z')
     });
 
-    expect(prisma.user.findMany).toHaveBeenCalledWith({
-      where: {
-        createdAt: {
-          gte: new Date('2026-07-01T00:00:00.000Z'),
-          lte: new Date('2026-07-03T23:59:59.000Z')
-        }
-      },
-      select: {
-        createdAt: true
-      }
-    });
-    expect(prisma.payment.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          status: {
-            in: ['SUCCEEDED', 'FAILED']
-          }
-        })
-      })
-    );
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(7);
+    expect(prisma.user.findMany).not.toHaveBeenCalled();
+    expect(prisma.payment.findMany).not.toHaveBeenCalled();
     expect(result.granularity).toBe('day');
     expect(result.points).toEqual([
       {
@@ -869,12 +825,8 @@ describe('Admin dashboard service', () => {
   it('groups timeseries metrics into UTC weeks starting on Monday', async () => {
     prisma.$transaction.mockResolvedValueOnce([
       [
-        {
-          createdAt: new Date('2026-07-01T02:00:00.000Z')
-        },
-        {
-          createdAt: new Date('2026-07-14T02:00:00.000Z')
-        }
+        { bucket: new Date('2026-06-29T00:00:00.000Z'), count: 1 },
+        { bucket: new Date('2026-07-13T00:00:00.000Z'), count: 1 }
       ],
       [],
       [],
@@ -882,19 +834,15 @@ describe('Admin dashboard service', () => {
       [],
       [
         {
-          amount: 125000,
-          createdAt: new Date('2026-07-14T07:00:00.000Z'),
-          simulationMode: 'WALLET',
+          bucket: new Date('2026-07-13T00:00:00.000Z'),
           status: 'SUCCEEDED',
-          targetType: 'RENTAL_ORDER'
+          simulationMode: 'WALLET',
+          targetType: 'RENTAL_ORDER',
+          count: 1,
+          amount: '125000.00'
         }
       ],
-      [
-        {
-          amount: 500000,
-          createdAt: new Date('2026-07-05T08:00:00.000Z')
-        }
-      ]
+      [{ bucket: new Date('2026-06-29T00:00:00.000Z'), count: 1, amount: '500000.00' }]
     ]);
 
     const result = await adminDashboardService.getTimeseriesReport({
@@ -946,12 +894,8 @@ describe('Admin dashboard service', () => {
       [],
       [],
       [
-        {
-          createdAt: new Date('2026-02-28T20:00:00.000Z')
-        },
-        {
-          createdAt: new Date('2026-03-01T01:00:00.000Z')
-        }
+        { bucket: new Date('2026-02-01T00:00:00.000Z'), count: 1 },
+        { bucket: new Date('2026-03-01T00:00:00.000Z'), count: 1 }
       ],
       [],
       [],
@@ -1397,24 +1341,15 @@ describe('Admin dashboard service', () => {
       [],
       [
         {
-          amount: 100.1,
-          createdAt: new Date('2026-07-05T10:00:00.000Z'),
-          simulationMode: 'WALLET',
+          bucket: new Date('2026-07-05T00:00:00.000Z'),
           status: 'SUCCEEDED',
-          targetType: 'RENTAL_ORDER'
-        },
-        {
-          amount: 200.2,
-          createdAt: new Date('2026-07-05T11:00:00.000Z'),
           simulationMode: 'WALLET',
-          status: 'SUCCEEDED',
-          targetType: 'RENTAL_ORDER'
+          targetType: 'RENTAL_ORDER',
+          count: 2,
+          amount: '300.30'
         }
       ],
-      [
-        { amount: 0.1, createdAt: new Date('2026-07-05T09:00:00.000Z') },
-        { amount: 0.2, createdAt: new Date('2026-07-05T09:30:00.000Z') }
-      ]
+      [{ bucket: new Date('2026-07-05T00:00:00.000Z'), count: 2, amount: '0.30' }]
     ]);
 
     const result = await adminDashboardService.getTimeseriesReport({

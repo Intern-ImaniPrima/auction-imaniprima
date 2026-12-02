@@ -27,29 +27,39 @@ const logger = require('./utils/logger');
 validateSecurityConfiguration(env);
 const server = createHttpServer(app);
 initializeRealtime(server);
-void storageCleanupRunService
-  .recoverExpiredRuns()
-  .then((result) => {
-    if (result.recovered > 0) {
-      logger.warn('storage_cleanup_expired_runs_recovered', result);
-    }
-  })
-  .catch((error) => {
-    logger.error('storage_cleanup_expired_run_recovery_failed', {
-      error: logger.serializeError(error)
-    });
-  });
-const stopAuctionAutoCloseScheduler = startAuctionAutoCloseScheduler();
-const stopListingMediaCleanupScheduler = startListingMediaCleanupScheduler();
-const stopFulfillmentEvidenceCleanupScheduler = startFulfillmentEvidenceCleanupScheduler();
-const stopAuthEmailOutboxCleanupScheduler = startAuthEmailOutboxCleanupScheduler();
-const stopAuthEmailOutboxPublisher = startAuthEmailOutboxPublisher();
-const stopIdempotencyCleanupScheduler = startIdempotencyCleanupScheduler();
-const stopNotificationOutboxCleanupScheduler = startNotificationOutboxCleanupScheduler();
-const stopNotificationOutboxPublisher = startNotificationOutboxPublisher();
-const stopOrderPaymentExpiryScheduler = startOrderPaymentExpiryScheduler();
-const stopRentalPaymentExpiryScheduler = startRentalPaymentExpiryScheduler();
-const stopVerificationDocumentCleanupScheduler = startVerificationDocumentCleanupScheduler();
+const backgroundStopHandlers = env.backgroundWorkersEnabled
+  ? (() => {
+      void storageCleanupRunService
+        .recoverExpiredRuns()
+        .then((result) => {
+          if (result.recovered > 0) {
+            logger.warn('storage_cleanup_expired_runs_recovered', result);
+          }
+        })
+        .catch((error) => {
+          logger.error('storage_cleanup_expired_run_recovery_failed', {
+            error: logger.serializeError(error)
+          });
+        });
+
+      return [
+        startAuctionAutoCloseScheduler(),
+        startListingMediaCleanupScheduler(),
+        startFulfillmentEvidenceCleanupScheduler(),
+        startAuthEmailOutboxCleanupScheduler(),
+        startAuthEmailOutboxPublisher(),
+        startIdempotencyCleanupScheduler(),
+        startNotificationOutboxCleanupScheduler(),
+        startNotificationOutboxPublisher(),
+        startOrderPaymentExpiryScheduler(),
+        startRentalPaymentExpiryScheduler(),
+        startVerificationDocumentCleanupScheduler()
+      ];
+    })()
+  : (() => {
+      logger.info('background_workers_disabled');
+      return [];
+    })();
 let shuttingDown = false;
 
 server.listen(env.port, env.bindHost, () => {
@@ -98,17 +108,9 @@ async function shutdown(signal, { exitCode = 0, error = null } = {}) {
     error: logger.serializeError(error)
   });
 
-  stopAuctionAutoCloseScheduler();
-  stopListingMediaCleanupScheduler();
-  stopFulfillmentEvidenceCleanupScheduler();
-  stopAuthEmailOutboxCleanupScheduler();
-  stopAuthEmailOutboxPublisher();
-  stopIdempotencyCleanupScheduler();
-  stopNotificationOutboxCleanupScheduler();
-  stopNotificationOutboxPublisher();
-  stopOrderPaymentExpiryScheduler();
-  stopRentalPaymentExpiryScheduler();
-  stopVerificationDocumentCleanupScheduler();
+  for (const stopWorker of backgroundStopHandlers) {
+    stopWorker();
+  }
 
   const forceTimeout = setTimeout(() => {
     logger.error('server_shutdown_timeout', {

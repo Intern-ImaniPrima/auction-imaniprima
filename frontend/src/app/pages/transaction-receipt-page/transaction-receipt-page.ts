@@ -9,6 +9,7 @@ import { FinanceApiService } from '../../core/finance-api.service';
 import { attributeOptionLabel } from '../../core/category-attributes';
 import { transactionAddress } from '../../core/region-address';
 import { PaymentReceipt, PaymentSimulationMode, PaymentTargetType } from '../../core/models';
+import { shortReference } from '../../core/order-display';
 import { serviceDurationLabel } from '../../core/service-pricing';
 import { rentalDurationUnitLabel } from '../../core/rental-booking';
 import { BookingRangePipe } from '../../shared/booking-range.pipe';
@@ -132,7 +133,7 @@ export class TransactionReceiptPage implements OnInit {
   }
 
   shortReference(reference: string): string {
-    return reference.length > 12 ? reference.slice(-8).toUpperCase() : reference.toUpperCase();
+    return shortReference(reference);
   }
 
   formatValue(value: unknown, options?: unknown): string {

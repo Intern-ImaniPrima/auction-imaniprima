@@ -917,6 +917,12 @@ describe('Rental service', () => {
       )
       .mockResolvedValueOnce(
         createRental({
+          status: RENTAL_ORDER_STATUSES.CONFIRMED,
+          bookingEndAt: new Date('2026-07-01T01:00:00.000Z')
+        })
+      )
+      .mockResolvedValueOnce(
+        createRental({
           status: RENTAL_ORDER_STATUSES.COMPLETED,
           bookingEndAt: new Date('2026-07-01T01:00:00.000Z'),
           completedAt: new Date('2026-07-01T02:00:00.000Z')
@@ -1007,6 +1013,13 @@ describe('Rental service', () => {
   it('allows admin to complete a started rental before the scheduled end time', async () => {
     const completionNote = 'Penyelesaian administratif telah diverifikasi oleh admin.';
     prisma.rentalOrder.findUnique
+      .mockResolvedValueOnce(
+        createRental({
+          status: RENTAL_ORDER_STATUSES.CONFIRMED,
+          bookingStartAt: new Date(Date.now() - 60 * 60 * 1000),
+          bookingEndAt: new Date(Date.now() + 60 * 60 * 1000)
+        })
+      )
       .mockResolvedValueOnce(
         createRental({
           status: RENTAL_ORDER_STATUSES.CONFIRMED,

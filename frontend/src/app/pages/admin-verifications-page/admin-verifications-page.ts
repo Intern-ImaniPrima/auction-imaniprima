@@ -19,6 +19,7 @@ import { AppIcon } from '../../shared/icon/icon';
 import { Subscription, finalize, forkJoin } from 'rxjs';
 
 import { AdminApiService } from '../../core/admin-api.service';
+import { apiErrorMessage, shortReference } from '../../core/order-display';
 import {
   DocumentType,
   UserStatus,
@@ -26,6 +27,7 @@ import {
   VerificationRequestStatus,
 } from '../../core/models';
 import { SessionService } from '../../core/session.service';
+import { AppFeedback } from '../../shared/feedback/feedback';
 import { Spinner } from '../../shared/spinner/spinner';
 import { ToastService } from '../../shared/feedback/toast.service';
 
@@ -46,7 +48,7 @@ interface VerificationDocumentPreview {
 
 @Component({
   selector: 'app-admin-verifications-page',
-  imports: [PageNavigation, AppModal, Spinner, DatePipe, AppIcon],
+  imports: [PageNavigation, AppModal, Spinner, DatePipe, AppIcon, AppFeedback],
   templateUrl: './admin-verifications-page.html',
   styleUrls: [
     './admin-verifications-page.scss',
@@ -293,7 +295,7 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
   }
 
   shortReference(reference: string): string {
-    return reference.length > 12 ? reference.slice(-8).toUpperCase() : reference.toUpperCase();
+    return shortReference(reference);
   }
 
   updateReviewNote(event: Event): void {
@@ -579,7 +581,6 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
   }
 
   private apiErrorMessage(error: unknown, fallback: string): string {
-    const response = error as { error?: { message?: string } };
-    return response?.error?.message || fallback;
+    return apiErrorMessage(error, fallback);
   }
 }

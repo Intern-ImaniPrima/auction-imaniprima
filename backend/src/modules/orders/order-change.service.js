@@ -1,4 +1,3 @@
-const { Prisma } = require('@prisma/client');
 const prisma = require('../../config/prisma');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const { ORDER_STATUSES, ORDER_TYPES } = require('../../constants/orders');
@@ -7,7 +6,7 @@ const { PAYMENT_TARGET_TYPES } = require('../../constants/payments');
 const { settleScheduleDifference } = require('../payments/schedule-settlement.service');
 const HttpError = require('../../utils/http-error');
 const { isMoney } = require('../../utils/money');
-const { isRetryableTransactionError } = require('../../utils/transaction-lock');
+const { CHANGE_STATUSES, money, changeTransaction, partyOf } = require('../../utils/schedule-change-helpers');
 const { releaseAvailability } = require('../availabilities/availability-release.service');
 const { reserveReverseOfferRange } = require('../availabilities/availability-reservation.service');
 const {
@@ -23,34 +22,6 @@ const { assertTrackingReschedule } = require('../tracking/tracking-schedule');
 // agreed package, so the proposer states the package price for the new schedule (unchanged by
 // default) and the other party accepts or rejects both together. The difference is settled in the
 // simulated wallet; the original payment receipt and the deposit are never rewritten.
-
-const CHANGE_STATUSES = Object.freeze({
-  PENDING: 'PENDING',
-  ACCEPTED: 'ACCEPTED',
-  REJECTED: 'REJECTED',
-  WITHDRAWN: 'WITHDRAWN'
-});
-
-function money(value) {
-  return new Prisma.Decimal(value ?? 0);
-}
-
-async function changeTransaction(operation) {
-  try {
-    return await prisma.$transaction(operation);
-  } catch (error) {
-    if (isRetryableTransactionError(error)) {
-      throw new HttpError(409, 'Pesanan sedang diperbarui. Muat ulang dan coba kembali.');
-    }
-    throw error;
-  }
-}
-
-function partyOf(order, auth) {
-  if (order.buyerId === auth.userId) return 'BUYER';
-  if (order.vendorId === auth.userId) return 'SELLER';
-  return null;
-}
 
 async function loadOrder(client, id) {
   const order = await client.order.findUnique({

@@ -810,8 +810,8 @@ model AssetAvailability {
   supplySnapshot Json?           @map("supply_snapshot")
   bufferBeforeMinutes Int        @default(0) @map("buffer_before_minutes")
   bufferAfterMinutes Int         @default(0) @map("buffer_after_minutes")
-  occupiedStartAt DateTime       @default(dbgenerated()) @map("occupied_start_at")
-  occupiedEndAt DateTime         @default(dbgenerated()) @map("occupied_end_at")
+  occupiedStartAt DateTime?      @default(dbgenerated()) @map("occupied_start_at")
+  occupiedEndAt DateTime?        @default(dbgenerated()) @map("occupied_end_at")
   createdAt   DateTime           @default(now()) @map("created_at")
   updatedAt   DateTime           @updatedAt @map("updated_at")
 
@@ -1169,9 +1169,9 @@ model TrackingUnit {
   createdAt        DateTime  @default(now()) @map("created_at")
   updatedAt        DateTime  @updatedAt @map("updated_at")
 
-  asset       Asset        @relation(fields: [assetId], references: [id], onDelete: Restrict)
-  order       Order?       @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  rentalOrder RentalOrder? @relation(fields: [rentalOrderId], references: [id], onDelete: Restrict)
+  asset       Asset        @relation(fields: [assetId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  order       Order?       @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  rentalOrder RentalOrder? @relation(fields: [rentalOrderId], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@index([assetId])
   @@index([orderId])
@@ -1227,7 +1227,7 @@ model OrderTimelineEvent {
 }
 
 model FulfillmentEvidence {
-  id            String            @id @default(uuid()) @db.Uuid
+  id            String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   targetType    PaymentTargetType @map("target_type")
   orderId       String?           @map("order_id") @db.Uuid
   rentalOrderId String?           @map("rental_order_id") @db.Uuid

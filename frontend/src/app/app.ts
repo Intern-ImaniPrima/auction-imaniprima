@@ -220,9 +220,9 @@ export class App implements OnInit {
     let lastPath = this.router.url.split(/[?#]/)[0];
     let fromHistory = false;
     this.router.events.subscribe((event) => {
-      this.revealActiveNav();
       if (event instanceof NavigationStart) fromHistory = event.navigationTrigger === 'popstate';
       if (!(event instanceof NavigationEnd)) return;
+      this.revealActiveNav();
       const path = event.urlAfterRedirects.split(/[?#]/)[0];
       if (path !== lastPath && !fromHistory) scroller.scrollToPosition([0, 0]);
       lastPath = path;

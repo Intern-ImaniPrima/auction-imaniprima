@@ -204,30 +204,6 @@
   font-size: var(--text-sm);
 }
 
-.feedback {
-  min-height: 46px;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  border: 1px solid;
-  border-radius: var(--radius-md);
-  padding: 10px 13px;
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-}
-
-.feedback.success {
-  border-color: var(--color-success-border);
-  background: var(--color-success-soft);
-  color: var(--color-success-text);
-}
-
-.feedback.error {
-  border-color: var(--color-danger-border);
-  background: var(--color-danger-soft);
-  color: var(--color-danger-text);
-}
-
 .auction-flow {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

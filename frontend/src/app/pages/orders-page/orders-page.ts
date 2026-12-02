@@ -9,6 +9,7 @@ import { listingImageUrl as resolveListingImageUrl } from '../../core/listing-me
 import { Order, OrderStatus, RentalOrder } from '../../core/models';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
 import { orderCompletionReadiness } from '../../core/order-completion-readiness';
+import { orderStatusLabel, shortReference } from '../../core/order-display';
 import {
   OperationsApiService,
   OrderWorkspaceFacets,
@@ -259,13 +260,7 @@ export class OrdersPage implements OnInit, OnDestroy {
   }
 
   statusLabel(status: OrderStatus): string {
-    const labels: Record<OrderStatus, string> = {
-      PENDING_PAYMENT: 'Menunggu pembayaran',
-      CONFIRMED: 'Dikonfirmasi',
-      COMPLETED: 'Selesai',
-      CANCELLED: 'Dibatalkan',
-    };
-    return labels[status];
+    return orderStatusLabel(status);
   }
 
   itemImageUrl(item: OrderListItem): string | null {
@@ -281,7 +276,7 @@ export class OrdersPage implements OnInit, OnDestroy {
   }
 
   shortReference(reference: string): string {
-    return reference.length > 12 ? reference.slice(-8).toUpperCase() : reference.toUpperCase();
+    return shortReference(reference);
   }
 
   sellerFulfillmentPosition(item: OrderListItem): number {

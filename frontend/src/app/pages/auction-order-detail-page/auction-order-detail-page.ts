@@ -8,7 +8,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AppIcon } from '../../shared/icon/icon';
-import { Subscription, distinctUntilChanged, forkJoin, map, of } from 'rxjs';
+import { Subscription, distinctUntilChanged, forkJoin, map, of, switchMap } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 
 import { FinanceApiService } from '../../core/finance-api.service';
@@ -23,6 +23,11 @@ import {
 } from '../../core/models';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
 import { orderCompletionReadiness } from '../../core/order-completion-readiness';
+import {
+  resolveOrderStepState,
+  validateReadinessAcknowledgement,
+} from '../../core/order-detail-helpers';
+import { orderStatusLabel, shortReference } from '../../core/order-display';
 import { OperationsApiService } from '../../core/operations-api.service';
 import { RealtimeOrderUpdate, realtimeOrderUpdate } from '../../core/order-realtime';
 import { SessionService } from '../../core/session.service';
@@ -200,6 +205,10 @@ export class AuctionOrderDetailPage implements OnInit {
       if (this.order()?.status !== 'PENDING_PAYMENT') this.paymentReviewOpen.set(false);
     });
     effect((onCleanup) => {
+      const order = this.order();
+      if (!order || order.status === 'COMPLETED' || order.status === 'CANCELLED') {
+        return;
+      }
       const intervalId = window.setInterval(() => this.completionClock.set(new Date()), 1_000);
       onCleanup(() => window.clearInterval(intervalId));
     });
@@ -343,24 +352,21 @@ export class AuctionOrderDetailPage implements OnInit {
 
   acknowledgeReadiness(): void {
     const order = this.order();
-    if (order?.trackingMode === 'SIMULATED' && !this.trackingUnitIds()) {
-      this.error.set('Pilih kendaraan sesuai jumlah pesanan terlebih dahulu.');
+    const guard = validateReadinessAcknowledgement({
+      hasOrder: Boolean(order && order.orderType === 'REVERSE_AUCTION'),
+      trackingMode: order?.trackingMode,
+      trackingUnitIds: this.trackingUnitIds(),
+      status: order?.status,
+      isSeller: this.isSeller(),
+      sellerAcknowledgedAt: order?.sellerAcknowledgedAt,
+      busy: Boolean(this.acknowledgementBusy() || this.orderActionBusy()),
+      note: this.acknowledgementNote,
+    });
+    if (guard.error) {
+      this.error.set(guard.error);
       return;
     }
-    if (
-      !order ||
-      order.orderType !== 'REVERSE_AUCTION' ||
-      !this.isSeller() ||
-      order.status !== 'CONFIRMED' ||
-      order.sellerAcknowledgedAt ||
-      this.acknowledgementBusy() ||
-      this.orderActionBusy()
-    )
-      return;
-    if (this.acknowledgementNote.trim().length > 500) {
-      this.error.set('Catatan kesiapan maksimal 500 karakter.');
-      return;
-    }
+    if (!guard.canSubmit || !order) return;
     this.clearFeedback();
     this.acknowledgementBusy.set(true);
 
@@ -426,17 +432,13 @@ export class AuctionOrderDetailPage implements OnInit {
       FULFILLMENT: 4,
     };
 
-    if (order.status === 'COMPLETED') return 'complete';
-    if (order.status === 'CANCELLED') {
-      if (stepIndex[step] <= stepIndex.SELECTED) return 'complete';
-      if (step === 'PAYMENT' && order.confirmedAt) return 'complete';
-      return 'upcoming';
-    }
-
-    const activeIndex = order.status === 'CONFIRMED' ? stepIndex.FULFILLMENT : stepIndex.PAYMENT;
-    if (stepIndex[step] < activeIndex) return 'complete';
-    if (stepIndex[step] === activeIndex) return 'active';
-    return 'upcoming';
+    return resolveOrderStepState(step, order.status, stepIndex, {
+      confirmedStepIndex: stepIndex.FULFILLMENT,
+      pendingStepIndex: stepIndex.PAYMENT,
+      cancelledComplete: (candidate) =>
+        stepIndex[candidate] <= stepIndex.SELECTED ||
+        (candidate === 'PAYMENT' && Boolean(order.confirmedAt)),
+    });
   }
 
   canCancel(): boolean {
@@ -497,17 +499,11 @@ export class AuctionOrderDetailPage implements OnInit {
   }
 
   statusLabel(status: OrderStatus): string {
-    const labels: Record<OrderStatus, string> = {
-      PENDING_PAYMENT: 'Menunggu pembayaran',
-      CONFIRMED: 'Dikonfirmasi',
-      COMPLETED: 'Selesai',
-      CANCELLED: 'Dibatalkan',
-    };
-    return labels[status];
+    return orderStatusLabel(status);
   }
 
   shortReference(reference: string): string {
-    return reference.length > 12 ? reference.slice(-8).toUpperCase() : reference.toUpperCase();
+    return shortReference(reference);
   }
 
   orderTypeLabel(order: Order): string {
@@ -531,37 +527,49 @@ export class AuctionOrderDetailPage implements OnInit {
     this.loadSubscription = forkJoin({
       order: this.operationsApi.getOrder(orderId),
       policy: policy$,
-    }).subscribe({
-      next: ({ order, policy }) => {
-        if (policy?.paymentSimulationMode) {
-          this.paymentMode.set(policy.paymentSimulationMode);
-        }
-        this.order.set(order);
-        if (order.buyerId !== this.session.user().id || this.isMarkAsPaidMode()) {
-          this.loading.set(false);
-          return;
-        }
-
-        this.financeApi.getWallet().subscribe({
-          next: (wallet) => {
-            this.wallet.set(wallet);
-            this.loading.set(false);
-          },
-          error: (error) => {
+    })
+      .pipe(
+        switchMap(({ order, policy }) => {
+          if (policy?.paymentSimulationMode) {
+            this.paymentMode.set(policy.paymentSimulationMode);
+          }
+          this.order.set(order);
+          if (order.buyerId !== this.session.user().id || this.isMarkAsPaidMode()) {
+            return of<{ wallet: Wallet | null; walletError: string | null }>({
+              wallet: null,
+              walletError: null,
+            });
+          }
+          return this.financeApi.getWallet().pipe(
+            map((wallet) => ({ wallet, walletError: null as string | null })),
+            catchError((error) =>
+              of({
+                wallet: null,
+                walletError: (error?.error?.message as string) || 'Wallet belum dapat dimuat.',
+              }),
+            ),
+          );
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: ({ wallet, walletError }) => {
+          if (walletError) {
             this.loadFailed.set(true);
-            this.error.set(error?.error?.message || 'Wallet belum dapat dimuat.');
-            this.loading.set(false);
-          },
-        });
-      },
-      error: (error) => {
-        this.order.set(null);
-        this.wallet.set(null);
-        this.loadFailed.set(true);
-        this.error.set(error?.error?.message || 'Detail pesanan belum dapat dimuat.');
-        this.loading.set(false);
-      },
-    });
+            this.error.set(walletError);
+          } else if (wallet) {
+            this.wallet.set(wallet);
+          }
+          this.loading.set(false);
+        },
+        error: (error) => {
+          this.order.set(null);
+          this.wallet.set(null);
+          this.loadFailed.set(true);
+          this.error.set(error?.error?.message || 'Detail pesanan belum dapat dimuat.');
+          this.loading.set(false);
+        },
+      });
   }
 
   private refreshAfterPayment(orderId: string): void {

@@ -230,4 +230,35 @@ describe('Rental payment expiration service', () => {
     );
     expect(prisma.rentalOrder.findMany).not.toHaveBeenCalled();
   });
+
+  it('drains backlog across multiple batches while excluding already seen rental IDs', async () => {
+    const secondRentalId = '88888888-8888-8888-8888-888888888888';
+    const first = createExpiredRental({ id: rentalId });
+    const second = createExpiredRental({ id: secondRentalId });
+
+    prisma.rentalOrder.findMany
+      .mockResolvedValueOnce([first])
+      .mockResolvedValueOnce([second])
+      .mockResolvedValueOnce([]);
+
+    const result = await expirePendingRentals({
+      now: new Date('2026-07-20T02:00:00.000Z'),
+      batchSize: 1
+    });
+
+    expect(result).toEqual({
+      scanned: 2,
+      expired: 2,
+      skipped: 0,
+      failed: 0
+    });
+    expect(prisma.rentalOrder.findMany).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: { notIn: [rentalId] }
+        })
+      })
+    );
+  });
 });

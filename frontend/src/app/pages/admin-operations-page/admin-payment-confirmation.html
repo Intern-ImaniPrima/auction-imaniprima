@@ -1,5 +1,5 @@
 @let settlement = target();
-<div class="payment-dialog-backdrop" (click)="dismissed.emit()">
+<div class="payment-dialog-backdrop">
   <dialog
     appModal
     (modalDismiss)="dismissed.emit()"
@@ -9,7 +9,6 @@
     aria-modal="true"
     aria-labelledby="payment-confirmation-title"
     aria-describedby="payment-confirmation-description"
-    (click)="$event.stopPropagation()"
   >
     <header>
       <div class="payment-confirmation-icon"><svg iconCheckboxCircle size="25"></svg></div>

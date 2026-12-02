@@ -9,7 +9,7 @@ jest.mock('../auth.service', () => ({
 const app = require('../../../app');
 const env = require('../../../config/env');
 const auth = require('../auth.service');
-const { cookieOptions } = require('../browser-session');
+const { cookieOptions, hintCookieOptions } = require('../browser-session');
 const HttpError = require('../../../utils/http-error');
 const origin = new URL(env.frontendBaseUrl).origin;
 const browser = (path) =>
@@ -42,6 +42,10 @@ describe('Browser session transport boundaries', () => {
     expect(cookie).toContain('SameSite=Strict');
     expect(cookie).toContain('Path=/');
     expect(cookie).not.toContain('Domain=');
+    const hintCookie = response.headers['set-cookie'][1];
+    expect(hintCookie).toContain(`${hintCookieOptions().name}=1`);
+    expect(hintCookie).not.toContain('HttpOnly');
+    expect(hintCookie).toContain('SameSite=Strict');
   });
   it('sets Secure and the __Host prefix for HTTPS deployments', () => {
     const previous = env.frontendBaseUrl;

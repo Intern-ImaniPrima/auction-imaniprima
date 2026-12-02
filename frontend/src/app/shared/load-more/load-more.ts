@@ -1,4 +1,4 @@
-import { Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 
 import { InfiniteScrollDirective } from '../infinite-scroll.directive';
 import { Spinner } from '../spinner/spinner';
@@ -8,6 +8,7 @@ import { Spinner } from '../spinner/spinner';
 // IntersectionObserver.
 @Component({
   selector: 'app-load-more',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [InfiniteScrollDirective, Spinner],
   template: `
     @if (loading()) {

@@ -1,0 +1,596 @@
+@let p = vm();
+<a routerLink="/buyer/requests" class="back-link">
+  <svg iconArrowLeftS size="18"></svg>
+  Kembali ke kebutuhan saya
+</a>
+
+@if (p.loading()) {
+  <div class="page-loading"><app-spinner size="large" label="Memuat detail kebutuhan" /></div>
+} @else if (p.selectedRequest(); as request) {
+  <article class="request-detail">
+    <header class="detail-heading page-heading-surface">
+      <div>
+        <p>
+          {{ request.category?.name || 'Tanpa kategori' }} ·
+          {{ p.requestStatusLabel(request.status) }}
+        </p>
+        <h1>{{ request.title }}</h1>
+      </div>
+      @if (request.status === 'DRAFT') {
+        <button
+          type="button"
+          class="primary-action"
+          appButton
+          [disabled]="p.action() === 'OPEN_REQUEST:' + request.id || p.scheduleStarted(request)"
+          (click)="p.openRequest(request)"
+        >
+          Buka kebutuhan <svg iconArrowRight size="16"></svg>
+        </button>
+      } @else if (
+        request.status === 'OPEN' &&
+        (!p.selectedAuction() || p.selectedAuction()?.status === 'CANCELLED')
+      ) {
+        <button type="button" class="primary-action" appButton (click)="p.openAuctionForm()">
+          Atur lelang balik <svg iconArrowRight size="16"></svg>
+        </button>
+      } @else if (p.selectedAuction()?.order; as order) {
+        <a class="brand-action" [routerLink]="['/orders', order.id]"
+          >Buka pesanan <svg iconArrowRight size="16"></svg
+        ></a>
+      } @else if (p.selectedAuction(); as auction) {
+        @if (request.status === 'CANCELLED' || auction.status === 'CANCELLED') {
+          <a class="secondary-action" appButton="secondary" [routerLink]="['/auctions', auction.id]"
+            >Lihat ruang lelang</a
+          >
+        } @else {
+          <a class="primary-action" appButton [routerLink]="['/auctions', auction.id]"
+            >Ruang lelang <svg iconArrowRight size="16"></svg
+          ></a>
+        }
+      }
+    </header>
+
+    @if (request.status === 'CANCELLED') {
+      <div class="closed-notice" role="status">
+        <svg iconCloseCircle size="18"></svg>
+        <div>
+          <strong>Kebutuhan ini dibatalkan</strong>
+          <span>Tidak ada pemenang dan seller tidak dapat mengirim penawaran lagi.</span>
+        </div>
+      </div>
+    } @else {
+      <ol class="workflow" aria-label="Tahap lelang balik">
+        <li
+          [class.complete]="p.workflowStage(request, p.selectedAuction()) > 1"
+          [class.active]="p.workflowStage(request, p.selectedAuction()) === 1"
+        >
+          <span>
+            @if (p.workflowStage(request, p.selectedAuction()) > 1) {
+              <svg iconCheck size="15"></svg>
+            } @else {
+              1
+            }
+          </span>
+          <div>
+            <strong>Draf permintaan</strong>
+            <small>Spesifikasi dan jadwal</small>
+          </div>
+        </li>
+        <li
+          [class.complete]="p.workflowStage(request, p.selectedAuction()) > 2"
+          [class.active]="p.workflowStage(request, p.selectedAuction()) === 2"
+        >
+          <span>
+            @if (p.workflowStage(request, p.selectedAuction()) > 2) {
+              <svg iconCheck size="15"></svg>
+            } @else {
+              2
+            }
+          </span>
+          <div>
+            <strong>Buka ke seller</strong>
+            <small>Lelang balik diterbitkan</small>
+          </div>
+        </li>
+        <li
+          [class.complete]="p.workflowStage(request, p.selectedAuction()) > 3"
+          [class.active]="p.workflowStage(request, p.selectedAuction()) === 3"
+        >
+          <span>
+            @if (p.workflowStage(request, p.selectedAuction()) > 3) {
+              <svg iconCheck size="15"></svg>
+            } @else {
+              3
+            }
+          </span>
+          <div>
+            <strong>{{
+              p.selectedWinningBid() ? 'Seller dipilih' : 'Bandingkan penawaran'
+            }}</strong>
+            <small>Anda memilih seller</small>
+          </div>
+        </li>
+        <li
+          [class.complete]="
+            request.status === 'CLOSED' && p.selectedAuction()?.order?.status !== 'PENDING_PAYMENT'
+          "
+          [class.active]="p.workflowStage(request, p.selectedAuction()) === 4"
+        >
+          <span>
+            @if (
+              request.status === 'CLOSED' &&
+              p.selectedAuction()?.order?.status !== 'PENDING_PAYMENT'
+            ) {
+              <svg iconCheck size="15"></svg>
+            } @else {
+              4
+            }
+          </span>
+          <div>
+            <strong>Pesanan</strong>
+            <small>Pembayaran wallet</small>
+          </div>
+        </li>
+      </ol>
+    }
+
+    <section class="commercial-summary auction-commercials" aria-label="Ringkasan kebutuhan">
+      <div>
+        <span>Anggaran maksimum</span
+        ><strong>{{ request.maxBudget || 0 | money: request.currency }}</strong>
+      </div>
+      <div>
+        <span>Jadwal layanan</span>
+        <strong>{{ request.startAt | bookingRange: request.endAt }}</strong>
+        <small>{{ p.quantityRangeLabel(request.quantity, request.maxQuantity) }}</small>
+      </div>
+      <div>
+        <span>Penawaran diterima</span><strong>{{ p.selectedBids().length }}</strong
+        ><small>
+          @if (p.selectedWinningBid()) {
+            1 seller terpilih
+          } @else if (p.selectedBids().length) {
+            {{ p.activeSelectedBids().length }} masih aktif
+          } @else {
+            {{
+              request.status === 'DRAFT'
+                ? 'Belum dibuka ke seller'
+                : request.status === 'CANCELLED'
+                  ? 'Kebutuhan dibatalkan'
+                  : 'Menunggu penawaran'
+            }}
+          }
+        </small>
+      </div>
+    </section>
+
+    <div class="detail-main" [class.has-offers]="p.selectedBids().length > 0">
+      <section class="scope-panel">
+        <header>
+          <h2>Ruang lingkup layanan</h2>
+          <p>Periksa spesifikasi dan catatan kebutuhan buyer.</p>
+        </header>
+        <div class="scope-section">
+          <small>Lokasi layanan</small>
+          <strong>{{ request.originLocation || 'Tidak ditentukan' }}</strong>
+          <span>{{
+            request.destinationLocation || 'Layanan dilaksanakan di lokasi yang sama.'
+          }}</span>
+        </div>
+        <div class="scope-section">
+          <small>Spesifikasi kategori</small>
+          @if (request.requestedAttributeValues?.length) {
+            <dl class="specification-list">
+              @for (attribute of request.requestedAttributeValues; track attribute.id) {
+                <div>
+                  <dt>
+                    {{ attribute.categoryAttribute?.label || 'Spesifikasi' }}
+                    @if (attribute.categoryAttribute?.isActive === false) {
+                      <em>Historis</em>
+                    }
+                  </dt>
+                  <dd>{{ p.attributeDisplay(attribute) }}</dd>
+                </div>
+              }
+            </dl>
+          } @else {
+            <span>Tidak ada spesifikasi tambahan.</span>
+          }
+        </div>
+        <div class="scope-section">
+          <small>Catatan buyer</small>
+          <span>{{ request.description || 'Tidak ada catatan tambahan.' }}</span>
+        </div>
+      </section>
+
+      <aside class="auction-state-panel" aria-label="Penawaran dan keputusan">
+        @if (!p.selectedAuction() && request.status === 'CANCELLED') {
+          <h2>Kebutuhan dibatalkan</h2>
+          <p>Buat kebutuhan baru jika layanan ini masih diperlukan.</p>
+          <button type="button" class="panel-action" (click)="p.openRequestForm()">
+            Buat kebutuhan
+          </button>
+        } @else if (!p.selectedAuction()) {
+          <h2>
+            {{
+              request.status === 'DRAFT' ? 'Kebutuhan masih berupa draf' : 'Belum ada lelang balik'
+            }}
+          </h2>
+          <p>
+            {{
+              request.status === 'DRAFT'
+                ? 'Buka kebutuhan setelah spesifikasi dan jadwal sudah benar.'
+                : 'Atur periode penawaran yang selesai sebelum layanan dimulai.'
+            }}
+          </p>
+          @if (request.status === 'DRAFT' && p.scheduleStarted(request)) {
+            <div class="schedule-warning" role="status">
+              <strong>Jadwal layanan sudah lewat</strong>
+              <span
+                >Draf ini tidak dapat dibuka ke seller. Batalkan, lalu buat kebutuhan baru dengan
+                jadwal yang akan datang.</span
+              >
+            </div>
+          }
+          <div
+            class="visibility-notice"
+            [class.open]="request.status === 'OPEN'"
+            [hidden]="request.status === 'DRAFT' && p.scheduleStarted(request)"
+          >
+            <strong>{{
+              request.status === 'OPEN'
+                ? 'Kebutuhan sudah terlihat oleh seller'
+                : 'Belum terlihat oleh seller'
+            }}</strong>
+            <span>{{
+              request.status === 'OPEN'
+                ? 'Seller dapat membaca spesifikasi; penawaran dibuka setelah lelang diterbitkan.'
+                : 'Setelah dibuka, Anda dapat mengatur periode lelang balik.'
+            }}</span>
+          </div>
+          @if (request.status === 'OPEN') {
+            <button type="button" class="panel-action" (click)="p.openAuctionForm()">
+              Atur lelang balik
+            </button>
+          } @else if (request.status === 'DRAFT' && !p.scheduleStarted(request)) {
+            <button
+              type="button"
+              class="panel-action"
+              [disabled]="p.action() === 'OPEN_REQUEST:' + request.id"
+              (click)="p.openRequest(request)"
+            >
+              Buka kebutuhan ke seller
+            </button>
+          }
+        } @else if (p.selectedAuction(); as auction) {
+          @if (auction.orderGroup; as group) {
+            <div class="winner-intro">
+              <span><svg iconCheck size="26"></svg></span>
+              <div>
+                <h2>Alokasi sudah dikonfirmasi</h2>
+                <p>
+                  {{ group.orders?.length ?? 0 }} Seller dipilih. Jadwal mereka dikunci bersama.
+                </p>
+              </div>
+            </div>
+            <div class="created-order-card">
+              <span>{{
+                group.depositAmount ? 'Total pilihan termasuk deposit' : 'Total pilihan'
+              }}</span>
+              <strong>{{
+                (group.totalAmount ?? 0) + (group.depositAmount ?? 0)
+                  | money: group.currency || auction.currency
+              }}</strong>
+              <small>{{ p.orderStatusLabel(group.status) }}</small>
+            </div>
+            @if (group.status === 'PENDING_PAYMENT') {
+              <div class="payment-pending">
+                <strong>Saldo wallet belum dipotong</strong
+                ><span>Bayar seluruh alokasi sekaligus dari halaman alokasi.</span>
+              </div>
+            }
+            <a class="panel-brand-action" [routerLink]="['/orders/groups', group.id]"
+              >Pilih beberapa Seller <svg iconArrowRight size="16"></svg
+            ></a>
+            @if (p.selectedBids().length > 1) {
+              <details class="awarded-bids-history">
+                <summary>Riwayat perbandingan penawaran ({{ p.selectedBids().length }})</summary>
+                <div class="compact-bid-list">
+                  @for (bid of p.selectedBids(); track bid.id; let position = $index) {
+                    <article class="bid-row" [class.winner]="bid.status === 'WINNING'">
+                      <span class="bid-rank">{{ position + 1 }}</span>
+                      <div class="bid-seller">
+                        <strong>{{ bid.bidder?.name || 'Seller marketplace' }}</strong>
+                        <span>{{ bid.asset?.name || 'Produk layanan' }}</span>
+                        @if (p.specDifferences(bid); as labels) {
+                          @if (labels.length) {
+                            <small class="bid-deviation">Berbeda: {{ labels.join(', ') }}</small>
+                          }
+                        }
+                        @if (bid.notes) {
+                          <p class="bid-note">{{ bid.notes }}</p>
+                        }
+                      </div>
+                      <div class="bid-commercial">
+                        <strong>{{ bid.amount | money: bid.currency }}</strong>
+                        <small>{{ p.bidStatusLabel(bid.status) }}</small>
+                      </div>
+                    </article>
+                  }
+                </div>
+              </details>
+            }
+          } @else if (auction.order; as order) {
+            <div class="winner-intro">
+              <span><svg iconCheck size="26"></svg></span>
+              <div>
+                <h2>Seller berhasil dipilih</h2>
+                <p>Penawaran lain ditutup dan pesanan baru sudah dibuat.</p>
+              </div>
+            </div>
+            <div class="selected-seller-card">
+              <strong>{{ p.selectedWinningBid()?.bidder?.name || 'Seller terpilih' }}</strong>
+              <span>{{ p.selectedWinningBid()?.asset?.name || 'Produk layanan terpilih' }}</span>
+              @if (p.selectedWinningBid()?.bidder?.verificationStatus === 'VERIFIED') {
+                <small>Seller terverifikasi</small>
+              }
+            </div>
+            <div class="created-order-card">
+              <span
+                >Pesanan <span class="ref-code">{{ order.id.slice(-8).toUpperCase() }}</span></span
+              >
+              <strong>{{ order.amount | money: order.currency }}</strong>
+              <small>{{ p.orderStatusLabel(order.status) }}</small>
+            </div>
+            @if (order.status === 'PENDING_PAYMENT') {
+              <div class="payment-pending">
+                <strong>Saldo wallet belum dipotong</strong
+                ><span>Buka pesanan untuk melanjutkan pembayaran menggunakan wallet.</span>
+              </div>
+            }
+            <a class="panel-brand-action" [routerLink]="['/orders', order.id]"
+              >Buka pesanan <svg iconArrowRight size="16"></svg
+            ></a>
+            @if (p.selectedBids().length > 1) {
+              <details class="awarded-bids-history">
+                <summary>Riwayat perbandingan penawaran ({{ p.selectedBids().length }})</summary>
+                <div class="compact-bid-list">
+                  @for (bid of p.selectedBids(); track bid.id; let position = $index) {
+                    <article class="bid-row" [class.winner]="bid.status === 'WINNING'">
+                      <span class="bid-rank">{{ position + 1 }}</span>
+                      <div class="bid-seller">
+                        <strong>{{ bid.bidder?.name || 'Seller marketplace' }}</strong>
+                        <span>{{ bid.asset?.name || 'Produk layanan' }}</span>
+                        @if (p.specDifferences(bid); as labels) {
+                          @if (labels.length) {
+                            <small class="bid-deviation">Berbeda: {{ labels.join(', ') }}</small>
+                          }
+                        }
+                        @if (bid.notes) {
+                          <p class="bid-note">{{ bid.notes }}</p>
+                        }
+                      </div>
+                      <div class="bid-commercial">
+                        <strong>{{ bid.amount | money: bid.currency }}</strong>
+                        @if (p.savingsFromBudget(bid, request); as difference) {
+                          <span [class.over-budget]="difference < 0"
+                            >{{ difference >= 0 ? 'Hemat' : 'Lebih' }}
+                            {{
+                              (difference < 0 ? -difference : difference) | money: bid.currency
+                            }}</span
+                          >
+                        }
+                        <small>{{ p.bidStatusLabel(bid.status) }}</small>
+                      </div>
+                    </article>
+                  }
+                </div>
+              </details>
+            }
+          } @else if (p.selectedBids().length === 0) {
+            <h2>
+              {{
+                auction.status === 'DRAFT' ? 'Lelang siap diterbitkan' : 'Menunggu penawaran seller'
+              }}
+            </h2>
+            <p>
+              {{
+                auction.status === 'DRAFT'
+                  ? 'Periksa periode lelang, lalu terbitkan agar Seller dapat mengajukan penawaran.'
+                  : 'Lelang telah diterbitkan dan Seller yang cocok dapat mengajukan penawaran.'
+              }}
+            </p>
+            <span class="auction-status" [attr.data-status]="auction.status">{{
+              p.auctionStatusLabel(auction)
+            }}</span>
+            <div class="auction-window">
+              <strong
+                >{{ auction.startAt | date: 'd MMM, HH.mm' : '+0700' }} →
+                {{ auction.endAt | date: 'd MMM, HH.mm' : '+0700' }} WIB</strong
+              >
+              <span>Harga awal {{ auction.startingPrice | money: auction.currency }}</span>
+              <span>Pemenang dipilih oleh Anda</span>
+            </div>
+            <div class="bid-empty">
+              <strong>Belum ada penawaran</strong
+              ><span>Penawaran yang masuk akan muncul dan diurutkan dari harga terendah.</span>
+            </div>
+            @if (auction.status === 'DRAFT') {
+              <button
+                type="button"
+                class="panel-action"
+                [disabled]="p.action() === 'PUBLISH_AUCTION:' + auction.id"
+                (click)="p.publishAuction(auction)"
+              >
+                Terbitkan lelang
+              </button>
+            } @else {
+              <div class="realtime-notice">Penawaran baru diperbarui secara otomatis.</div>
+            }
+          } @else {
+            <header class="offers-heading">
+              <h2>Pilih penawaran terbaik</h2>
+              <p>Harga terendah diurutkan lebih dahulu. Periksa produk dan catatan seller.</p>
+              @if (p.bestSelectedBid(); as bestBid) {
+                <div class="best-offer-summary">
+                  <strong
+                    >{{ p.activeSelectedBids().length }} penawaran aktif · terbaik
+                    {{ bestBid.amount | money: bestBid.currency }}</strong
+                  ><span>
+                    @if (p.savingsFromBudget(bestBid, request); as difference) {
+                      Hemat {{ difference | money: bestBid.currency }} dari anggaran maksimum.
+                    }
+                  </span>
+                </div>
+              }
+            </header>
+            <div class="compact-bid-list">
+              @for (bid of p.selectedBids(); track bid.id; let position = $index) {
+                <article
+                  class="bid-row"
+                  [class.best]="bid.status === 'ACTIVE' && position === 0"
+                  [class.winner]="bid.status === 'WINNING'"
+                >
+                  <span class="bid-rank">{{ position + 1 }}</span>
+                  <div class="bid-seller">
+                    <strong>{{ bid.bidder?.name || 'Seller marketplace' }}</strong
+                    ><span>{{ bid.asset?.name || 'Produk layanan' }}</span
+                    ><small>{{
+                      bid.bidder?.verificationStatus === 'VERIFIED'
+                        ? 'Seller terverifikasi'
+                        : 'Verifikasi belum tersedia'
+                    }}</small>
+                    @if (p.specDifferences(bid); as labels) {
+                      @if (labels.length) {
+                        <small class="bid-deviation">Berbeda: {{ labels.join(', ') }}</small>
+                      }
+                    }
+                    @if (bid.notes) {
+                      <p class="bid-note">{{ bid.notes }}</p>
+                    }
+                  </div>
+                  <div class="bid-commercial">
+                    <strong>{{ bid.amount | money: bid.currency }}</strong>
+                    <small
+                      >Total {{ bid.quantity ?? 1 }} unit ·
+                      {{
+                        p.serviceDurationLabel(
+                          bid.offeredStartAt || request.startAt,
+                          bid.offeredEndAt || request.endAt
+                        )
+                      }}</small
+                    >
+                    @if (p.savingsFromBudget(bid, request); as difference) {
+                      <span [class.over-budget]="difference < 0"
+                        >{{ difference >= 0 ? 'Hemat' : 'Lebih' }}
+                        {{
+                          (difference < 0 ? -difference : difference) | money: bid.currency
+                        }}</span
+                      >
+                    }
+                    @if (bid.offerSnapshot?.depositPerUnit; as deposit) {
+                      <small class="bid-basis"
+                        >+ deposit {{ deposit | money: bid.currency }}/unit, kembali penuh</small
+                      >
+                    }
+                    @if (request.fulfillmentMode === 'MULTI_SELLER') {
+                      <small class="bid-basis">{{
+                        bid.priceBasis === 'PER_UNIT'
+                          ? (bid.unitOfferAmount ?? 0 | money: bid.currency) +
+                            ' per unit, boleh sebagian'
+                          : 'Paket utuh'
+                      }}</small>
+                    }
+                    @if (
+                      bid.status === 'ACTIVE' &&
+                      p.canSelectWinner(auction) &&
+                      request.fulfillmentMode !== 'MULTI_SELLER'
+                    ) {
+                      <button type="button" (click)="p.requestWinnerSelection(bid.id)">
+                        Pilih seller <svg iconArrowRight size="14"></svg>
+                      </button>
+                    } @else if (bid.status !== 'ACTIVE' || !p.canSelectWinner(auction)) {
+                      <small>{{ p.bidStatusLabel(bid.status) }}</small>
+                    }
+                  </div>
+                </article>
+              }
+            </div>
+            @if (request.fulfillmentMode === 'MULTI_SELLER' && p.canSelectWinner(auction)) {
+              <a class="panel-brand-action" [routerLink]="['/auctions', auction.id]"
+                >Susun alokasi beberapa Seller <svg iconArrowRight size="16"></svg
+              ></a>
+            } @else {
+              <a class="panel-link" [routerLink]="['/auctions', auction.id]"
+                >Buka ruang lelang <svg iconArrowRight size="15"></svg
+              ></a>
+            }
+          }
+        }
+      </aside>
+    </div>
+
+    @if (p.selectedAuction(); as auction) {
+      @if (['DRAFT', 'SCHEDULED', 'OPEN'].includes(auction.status)) {
+        <footer class="danger-zone">
+          @if (p.cancelAuctionConfirmationId() === auction.id) {
+            <span>Batalkan lelang ini?</span>
+            <button
+              type="button"
+              class="danger-action"
+              [disabled]="p.action() === 'CANCEL_AUCTION:' + auction.id"
+              (click)="p.cancelAuction(auction)"
+            >
+              Batalkan lelang
+            </button>
+            <button
+              type="button"
+              class="cancel-action"
+              (click)="p.cancelAuctionConfirmationId.set(null)"
+            >
+              Kembali
+            </button>
+          } @else {
+            <button type="button" class="text-danger" (click)="p.requestCancelAuction(auction.id)">
+              Batalkan lelang
+            </button>
+          }
+        </footer>
+      }
+    } @else if (['DRAFT', 'OPEN'].includes(request.status)) {
+      <footer class="danger-zone">
+        @if (p.cancelRequestConfirmationId() === request.id) {
+          <span>Batalkan kebutuhan ini secara permanen?</span>
+          <button
+            type="button"
+            class="danger-action"
+            [disabled]="p.action() === 'CANCEL_REQUEST:' + request.id"
+            (click)="p.cancelRequest(request)"
+          >
+            Ya, batalkan
+          </button>
+          <button
+            type="button"
+            class="cancel-action"
+            (click)="p.cancelRequestConfirmationId.set(null)"
+          >
+            Kembali
+          </button>
+        } @else {
+          <button type="button" class="text-danger" (click)="p.requestCancelRequest(request.id)">
+            Batalkan kebutuhan
+          </button>
+        }
+      </footer>
+    }
+  </article>
+} @else {
+  <section class="empty-state">
+    <span class="empty-icon"><svg iconFileText size="27"></svg></span>
+    <h2>Kebutuhan tidak ditemukan</h2>
+    <p>Data mungkin sudah dihapus atau URL detail tidak lagi valid.</p>
+    <a routerLink="/buyer/requests" class="secondary-action" appButton="secondary"
+      >Kembali ke daftar</a
+    >
+  </section>
+}

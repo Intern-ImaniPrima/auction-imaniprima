@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DOCUMENT, DatePipe } from '@angular/common';
 import {
   Component,
   DestroyRef,
@@ -13,7 +13,16 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AppIcon } from '../../shared/icon/icon';
-import { Subscription, catchError, combineLatest, interval, of, switchMap } from 'rxjs';
+import {
+  Subscription,
+  catchError,
+  combineLatest,
+  filter,
+  fromEvent,
+  interval,
+  of,
+  switchMap,
+} from 'rxjs';
 import {
   ChatApiService,
   ChatConversation,
@@ -105,6 +114,7 @@ export class ChatPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly document = inject(DOCUMENT);
   private readonly rentalApi = inject(RentalApiService);
   private readonly sellerApi = inject(SellerApiService);
   private readonly feed = viewChild<ElementRef<HTMLElement>>('feed');
@@ -281,12 +291,22 @@ export class ChatPage implements OnInit {
         },
       });
     interval(8000)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        filter(() => this.document.visibilityState !== 'hidden'),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe(() => {
-        if (!document.hidden) {
-          this.loadList();
-          this.loadMessages();
-        }
+        this.loadList();
+        this.loadMessages();
+      });
+    fromEvent(this.document, 'visibilitychange')
+      .pipe(
+        filter(() => this.document.visibilityState !== 'hidden'),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        this.loadList();
+        this.loadMessages();
       });
   }
 

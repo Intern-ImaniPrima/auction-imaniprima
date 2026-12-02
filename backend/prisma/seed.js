@@ -171,6 +171,96 @@ function userId(key) {
   return seededUserIds[key] || IDS[key];
 }
 
+const SEEDED_LOCATION_TABLE = [
+  {
+    match: /cilandak|kuningan|pancoran|jakarta selatan/i,
+    provinceCode: '31',
+    province: 'DKI Jakarta',
+    regencyCode: '31.74',
+    regency: 'Kota Administrasi Jakarta Selatan',
+    latitude: -6.2615,
+    longitude: 106.8106
+  },
+  {
+    match: /menteng|jakarta pusat/i,
+    provinceCode: '31',
+    province: 'DKI Jakarta',
+    regencyCode: '31.71',
+    regency: 'Kota Administrasi Jakarta Pusat',
+    latitude: -6.1862,
+    longitude: 106.8341
+  },
+  {
+    match: /marunda|jakarta utara/i,
+    provinceCode: '31',
+    province: 'DKI Jakarta',
+    regencyCode: '31.72',
+    regency: 'Kota Administrasi Jakarta Utara',
+    latitude: -6.1384,
+    longitude: 106.8639
+  },
+  {
+    match: /cakung|jakarta timur/i,
+    provinceCode: '31',
+    province: 'DKI Jakarta',
+    regencyCode: '31.75',
+    regency: 'Kota Administrasi Jakarta Timur',
+    latitude: -6.225,
+    longitude: 106.9004
+  },
+  {
+    match: /slipi|jakarta barat/i,
+    provinceCode: '31',
+    province: 'DKI Jakarta',
+    regencyCode: '31.73',
+    regency: 'Kota Administrasi Jakarta Barat',
+    latitude: -6.1674,
+    longitude: 106.7637
+  },
+  {
+    match: /tangerang/i,
+    provinceCode: '36',
+    province: 'Banten',
+    regencyCode: '36.71',
+    regency: 'Kota Tangerang',
+    latitude: -6.1783,
+    longitude: 106.6319
+  },
+  {
+    match: /cikarang|bekasi/i,
+    provinceCode: '32',
+    province: 'Jawa Barat',
+    regencyCode: '32.16',
+    regency: 'Kabupaten Bekasi',
+    latitude: -6.2849,
+    longitude: 107.1705
+  },
+  {
+    match: /karawang/i,
+    provinceCode: '32',
+    province: 'Jawa Barat',
+    regencyCode: '32.15',
+    regency: 'Kabupaten Karawang',
+    latitude: -6.3227,
+    longitude: 107.3376
+  }
+];
+
+function seededLocationFields(baseLocation) {
+  const entry =
+    SEEDED_LOCATION_TABLE.find((item) => item.match.test(baseLocation || '')) || SEEDED_LOCATION_TABLE[0];
+  return {
+    locationLatitude: entry.latitude,
+    locationLongitude: entry.longitude,
+    address: {
+      provinceCode: entry.provinceCode,
+      province: entry.province,
+      regencyCode: entry.regencyCode,
+      regency: entry.regency
+    }
+  };
+}
+
 function categoryAttributesByLabel(category) {
   return Object.fromEntries((category?.attributes || []).map((attribute) => [attribute.label, attribute]));
 }
@@ -456,11 +546,18 @@ async function seedMarketplaceConfiguration() {
       id: IDS.venueTypeAttribute,
       categoryId: venueCategory.id,
       attributeTypeId: seededAttributeTypes.SINGLE_SELECT_SPEC.id,
-      label: 'Venue Type',
+      label: 'Tipe Ruang',
       isRequired: true,
       isFilterable: true,
       options: {
-        values: ['MEETING_ROOM', 'BALLROOM', 'EVENT_SPACE', 'STUDIO', 'TRAINING_ROOM']
+        values: ['MEETING_ROOM', 'BALLROOM', 'EVENT_SPACE', 'STUDIO', 'TRAINING_ROOM'],
+        labels: {
+          MEETING_ROOM: 'Ruang Rapat',
+          BALLROOM: 'Ballroom',
+          EVENT_SPACE: 'Ruang Acara',
+          STUDIO: 'Studio',
+          TRAINING_ROOM: 'Ruang Pelatihan'
+        }
       },
       sortOrder: 0
     },
@@ -468,7 +565,7 @@ async function seedMarketplaceConfiguration() {
       id: IDS.venueCapacityAttribute,
       categoryId: venueCategory.id,
       attributeTypeId: seededAttributeTypes.NUMERIC_SPEC.id,
-      label: 'Room Capacity',
+      label: 'Kapasitas Ruangan',
       isRequired: true,
       isFilterable: true,
       validation: { min: 1 },
@@ -478,7 +575,7 @@ async function seedMarketplaceConfiguration() {
       id: IDS.venueLocationAttribute,
       categoryId: venueCategory.id,
       attributeTypeId: seededAttributeTypes.LOCATION.id,
-      label: 'Location',
+      label: 'Lokasi',
       isRequired: true,
       isFilterable: true,
       sortOrder: 2
@@ -487,7 +584,7 @@ async function seedMarketplaceConfiguration() {
       id: IDS.venueDimensionAttribute,
       categoryId: venueCategory.id,
       attributeTypeId: seededAttributeTypes.DIMENSION.id,
-      label: 'Dimension',
+      label: 'Dimensi',
       isRequired: false,
       isFilterable: false,
       sortOrder: 3
@@ -496,7 +593,7 @@ async function seedMarketplaceConfiguration() {
       id: IDS.venueFacilityAttribute,
       categoryId: venueCategory.id,
       attributeTypeId: seededAttributeTypes.TEXT_SPEC.id,
-      label: 'Facilities',
+      label: 'Fasilitas',
       isRequired: false,
       isFilterable: false,
       sortOrder: 4
@@ -505,17 +602,26 @@ async function seedMarketplaceConfiguration() {
       id: IDS.equipmentConditionAttribute,
       categoryId: equipmentCategory.id,
       attributeTypeId: seededAttributeTypes.SINGLE_SELECT_SPEC.id,
-      label: 'Equipment Type',
+      label: 'Jenis Alat',
       isRequired: true,
       isFilterable: true,
-      options: { values: ['EXCAVATOR', 'MOBILE_CRANE', 'FORKLIFT', 'BULLDOZER', 'LOADER'] },
+      options: {
+        values: ['EXCAVATOR', 'MOBILE_CRANE', 'FORKLIFT', 'BULLDOZER', 'LOADER'],
+        labels: {
+          EXCAVATOR: 'Excavator',
+          MOBILE_CRANE: 'Mobile Crane',
+          FORKLIFT: 'Forklift',
+          BULLDOZER: 'Bulldozer',
+          LOADER: 'Loader'
+        }
+      },
       sortOrder: 0
     },
     {
       id: IDS.equipmentLoadAttribute,
       categoryId: equipmentCategory.id,
       attributeTypeId: seededAttributeTypes.NUMERIC_SPEC.id,
-      label: 'Max Load (tons)',
+      label: 'Beban Maksimum (ton)',
       isRequired: true,
       isFilterable: true,
       validation: { min: 0 },
@@ -525,7 +631,7 @@ async function seedMarketplaceConfiguration() {
       id: IDS.equipmentBrandAttribute,
       categoryId: equipmentCategory.id,
       attributeTypeId: seededAttributeTypes.TEXT_SPEC.id,
-      label: 'Brand',
+      label: 'Merek',
       isRequired: true,
       isFilterable: true,
       sortOrder: 2
@@ -534,7 +640,7 @@ async function seedMarketplaceConfiguration() {
       id: IDS.equipmentLocationAttribute,
       categoryId: equipmentCategory.id,
       attributeTypeId: seededAttributeTypes.LOCATION.id,
-      label: 'Location',
+      label: 'Lokasi',
       isRequired: true,
       isFilterable: true,
       sortOrder: 3
@@ -543,7 +649,7 @@ async function seedMarketplaceConfiguration() {
       id: IDS.equipmentSpecificationAttribute,
       categoryId: equipmentCategory.id,
       attributeTypeId: seededAttributeTypes.TEXT_SPEC.id,
-      label: 'Specification',
+      label: 'Spesifikasi',
       isRequired: false,
       isFilterable: false,
       sortOrder: 4
@@ -552,7 +658,7 @@ async function seedMarketplaceConfiguration() {
       id: IDS.logisticsServiceTypeAttribute,
       categoryId: logisticsCategory.id,
       attributeTypeId: seededAttributeTypes.SINGLE_SELECT_SPEC.id,
-      label: 'Service Type',
+      label: 'Tipe Layanan',
       isRequired: true,
       isFilterable: true,
       options: {
@@ -563,7 +669,15 @@ async function seedMarketplaceConfiguration() {
           'FREIGHT_SERVICE',
           'DOCUMENT_LOGISTICS',
           'WAREHOUSING'
-        ]
+        ],
+        labels: {
+          TRUCKING: 'Angkutan Truk',
+          CONTAINER_TRANSPORT: 'Angkutan Kontainer',
+          CARGO_TRANSPORT: 'Pengiriman Kargo',
+          FREIGHT_SERVICE: 'Layanan Freight',
+          DOCUMENT_LOGISTICS: 'Logistik Dokumen',
+          WAREHOUSING: 'Pergudangan'
+        }
       },
       sortOrder: 0
     },
@@ -571,7 +685,7 @@ async function seedMarketplaceConfiguration() {
       id: IDS.logisticsLoadCapacityAttribute,
       categoryId: logisticsCategory.id,
       attributeTypeId: seededAttributeTypes.NUMERIC_SPEC.id,
-      label: 'Load Capacity',
+      label: 'Kapasitas Muatan',
       isRequired: true,
       isFilterable: true,
       validation: { min: 1 },
@@ -581,7 +695,7 @@ async function seedMarketplaceConfiguration() {
       id: IDS.logisticsServiceAreaAttribute,
       categoryId: logisticsCategory.id,
       attributeTypeId: seededAttributeTypes.LOCATION.id,
-      label: 'Service Area',
+      label: 'Area Layanan',
       isRequired: true,
       isFilterable: true,
       sortOrder: 2
@@ -590,7 +704,7 @@ async function seedMarketplaceConfiguration() {
       id: IDS.logisticsVehicleTypeAttribute,
       categoryId: logisticsCategory.id,
       attributeTypeId: seededAttributeTypes.TEXT_SPEC.id,
-      label: 'Vehicle Type',
+      label: 'Jenis Kendaraan',
       isRequired: true,
       isFilterable: true,
       sortOrder: 3
@@ -599,7 +713,7 @@ async function seedMarketplaceConfiguration() {
       id: IDS.logisticsTrackingAttribute,
       categoryId: logisticsCategory.id,
       attributeTypeId: seededAttributeTypes.BOOLEAN_SPEC.id,
-      label: 'Tracking Available',
+      label: 'Pelacakan Tersedia',
       isRequired: false,
       isFilterable: true,
       sortOrder: 4
@@ -663,6 +777,7 @@ async function seedAssetsAndAvailabilities() {
     }
   });
 
+  const courier1Location = seededLocationFields('Jakarta Selatan');
   await prisma.asset.upsert({
     where: { id: IDS.vendor1AssetCourier },
     update: {
@@ -673,10 +788,13 @@ async function seedAssetsAndAvailabilities() {
       assetType: 'COURIER_SERVICE',
       status: 'ACTIVE',
       baseLocation: 'Jakarta Selatan',
+      locationLatitude: courier1Location.locationLatitude,
+      locationLongitude: courier1Location.locationLongitude,
       serviceArea: 'Jabodetabek',
       capacityValue: 40,
       capacityUnit: 'dokumen/hari',
       metadata: {
+        address: courier1Location.address,
         imageUrl: '/images/marketplace/secure-document-courier.jpg',
         terms: [
           'Dokumen harus sudah dikemas dan diberi label tujuan sebelum penjemputan.',
@@ -693,10 +811,13 @@ async function seedAssetsAndAvailabilities() {
       assetType: 'COURIER_SERVICE',
       status: 'ACTIVE',
       baseLocation: 'Jakarta Selatan',
+      locationLatitude: courier1Location.locationLatitude,
+      locationLongitude: courier1Location.locationLongitude,
       serviceArea: 'Jabodetabek',
       capacityValue: 40,
       capacityUnit: 'dokumen/hari',
       metadata: {
+        address: courier1Location.address,
         imageUrl: '/images/marketplace/secure-document-courier.jpg',
         terms: [
           'Dokumen harus sudah dikemas dan diberi label tujuan sebelum penjemputan.',
@@ -706,6 +827,7 @@ async function seedAssetsAndAvailabilities() {
     }
   });
 
+  const warehouse1Location = seededLocationFields('Tangerang');
   await prisma.asset.upsert({
     where: { id: IDS.vendor1AssetWarehouse },
     update: {
@@ -716,10 +838,13 @@ async function seedAssetsAndAvailabilities() {
       assetType: 'WAREHOUSE',
       status: 'ACTIVE',
       baseLocation: 'Tangerang',
+      locationLatitude: warehouse1Location.locationLatitude,
+      locationLongitude: warehouse1Location.locationLongitude,
       serviceArea: 'Banten dan Jakarta Barat',
       capacityValue: 120,
       capacityUnit: 'box',
       metadata: {
+        address: warehouse1Location.address,
         imageUrl: '/images/marketplace/warehouse-transit.jpg',
         terms: [
           'Barang wajib memiliki daftar muatan saat diterima di lokasi transit.',
@@ -736,10 +861,13 @@ async function seedAssetsAndAvailabilities() {
       assetType: 'WAREHOUSE',
       status: 'ACTIVE',
       baseLocation: 'Tangerang',
+      locationLatitude: warehouse1Location.locationLatitude,
+      locationLongitude: warehouse1Location.locationLongitude,
       serviceArea: 'Banten dan Jakarta Barat',
       capacityValue: 120,
       capacityUnit: 'box',
       metadata: {
+        address: warehouse1Location.address,
         imageUrl: '/images/marketplace/warehouse-transit.jpg',
         terms: [
           'Barang wajib memiliki daftar muatan saat diterima di lokasi transit.',
@@ -749,6 +877,7 @@ async function seedAssetsAndAvailabilities() {
     }
   });
 
+  const courier2Location = seededLocationFields('Jakarta Pusat');
   await prisma.asset.upsert({
     where: { id: IDS.vendor2AssetCourier },
     update: {
@@ -759,10 +888,13 @@ async function seedAssetsAndAvailabilities() {
       assetType: 'COURIER_SERVICE',
       status: 'ACTIVE',
       baseLocation: 'Jakarta Pusat',
+      locationLatitude: courier2Location.locationLatitude,
+      locationLongitude: courier2Location.locationLongitude,
       serviceArea: 'DKI Jakarta',
       capacityValue: 25,
       capacityUnit: 'dokumen/hari',
       metadata: {
+        address: courier2Location.address,
         imageUrl: '/images/marketplace/courier-service.jpg',
         terms: [
           'Buyer memastikan akses bongkar muat tersedia pada waktu yang dipesan.',
@@ -779,10 +911,13 @@ async function seedAssetsAndAvailabilities() {
       assetType: 'COURIER_SERVICE',
       status: 'ACTIVE',
       baseLocation: 'Jakarta Pusat',
+      locationLatitude: courier2Location.locationLatitude,
+      locationLongitude: courier2Location.locationLongitude,
       serviceArea: 'DKI Jakarta',
       capacityValue: 25,
       capacityUnit: 'dokumen/hari',
       metadata: {
+        address: courier2Location.address,
         imageUrl: '/images/marketplace/courier-service.jpg',
         terms: [
           'Buyer memastikan akses bongkar muat tersedia pada waktu yang dipesan.',
@@ -907,91 +1042,91 @@ async function seedAssetsAndAvailabilities() {
     const logisticsListingValues = [
       {
         assetId: IDS.vendor1AssetCourier,
-        attribute: attributesByLabel['Service Type'],
+        attribute: attributesByLabel['Tipe Layanan'],
         value: 'DOCUMENT_LOGISTICS',
         normalizedText: 'DOCUMENT_LOGISTICS'
       },
       {
         assetId: IDS.vendor1AssetCourier,
-        attribute: attributesByLabel['Load Capacity'],
+        attribute: attributesByLabel['Kapasitas Muatan'],
         value: 40,
         normalizedNumber: 40
       },
       {
         assetId: IDS.vendor1AssetCourier,
-        attribute: attributesByLabel['Service Area'],
+        attribute: attributesByLabel['Area Layanan'],
         value: 'Jabodetabek',
         normalizedText: 'Jabodetabek'
       },
       {
         assetId: IDS.vendor1AssetCourier,
-        attribute: attributesByLabel['Vehicle Type'],
+        attribute: attributesByLabel['Jenis Kendaraan'],
         value: 'Secure cargo van',
         normalizedText: 'Secure cargo van'
       },
       {
         assetId: IDS.vendor1AssetCourier,
-        attribute: attributesByLabel['Tracking Available'],
+        attribute: attributesByLabel['Pelacakan Tersedia'],
         value: true,
         normalizedBoolean: true
       },
       {
         assetId: IDS.vendor1AssetWarehouse,
-        attribute: attributesByLabel['Service Type'],
+        attribute: attributesByLabel['Tipe Layanan'],
         value: 'WAREHOUSING',
         normalizedText: 'WAREHOUSING'
       },
       {
         assetId: IDS.vendor1AssetWarehouse,
-        attribute: attributesByLabel['Load Capacity'],
+        attribute: attributesByLabel['Kapasitas Muatan'],
         value: 120,
         normalizedNumber: 120
       },
       {
         assetId: IDS.vendor1AssetWarehouse,
-        attribute: attributesByLabel['Service Area'],
+        attribute: attributesByLabel['Area Layanan'],
         value: 'Banten dan Jakarta Barat',
         normalizedText: 'Banten dan Jakarta Barat'
       },
       {
         assetId: IDS.vendor1AssetWarehouse,
-        attribute: attributesByLabel['Vehicle Type'],
+        attribute: attributesByLabel['Jenis Kendaraan'],
         value: 'Box truck dan light commercial vehicle',
         normalizedText: 'Box truck dan light commercial vehicle'
       },
       {
         assetId: IDS.vendor1AssetWarehouse,
-        attribute: attributesByLabel['Tracking Available'],
+        attribute: attributesByLabel['Pelacakan Tersedia'],
         value: false,
         normalizedBoolean: false
       },
       {
         assetId: IDS.vendor2AssetCourier,
-        attribute: attributesByLabel['Service Type'],
+        attribute: attributesByLabel['Tipe Layanan'],
         value: 'CARGO_TRANSPORT',
         normalizedText: 'CARGO_TRANSPORT'
       },
       {
         assetId: IDS.vendor2AssetCourier,
-        attribute: attributesByLabel['Load Capacity'],
+        attribute: attributesByLabel['Kapasitas Muatan'],
         value: 25,
         normalizedNumber: 25
       },
       {
         assetId: IDS.vendor2AssetCourier,
-        attribute: attributesByLabel['Service Area'],
+        attribute: attributesByLabel['Area Layanan'],
         value: 'DKI Jakarta',
         normalizedText: 'DKI Jakarta'
       },
       {
         assetId: IDS.vendor2AssetCourier,
-        attribute: attributesByLabel['Vehicle Type'],
+        attribute: attributesByLabel['Jenis Kendaraan'],
         value: 'Priority cargo van',
         normalizedText: 'Priority cargo van'
       },
       {
         assetId: IDS.vendor2AssetCourier,
-        attribute: attributesByLabel['Tracking Available'],
+        attribute: attributesByLabel['Pelacakan Tersedia'],
         value: true,
         normalizedBoolean: true
       }
@@ -1348,27 +1483,27 @@ async function seedReverseAuctionScenario() {
     );
     const requestedValues = [
       {
-        attribute: attributesByLabel['Service Type'],
+        attribute: attributesByLabel['Tipe Layanan'],
         value: 'DOCUMENT_LOGISTICS',
         normalizedText: 'DOCUMENT_LOGISTICS'
       },
       {
-        attribute: attributesByLabel['Load Capacity'],
+        attribute: attributesByLabel['Kapasitas Muatan'],
         value: 20,
         normalizedNumber: 20
       },
       {
-        attribute: attributesByLabel['Service Area'],
+        attribute: attributesByLabel['Area Layanan'],
         value: 'DKI Jakarta',
         normalizedText: 'DKI Jakarta'
       },
       {
-        attribute: attributesByLabel['Vehicle Type'],
+        attribute: attributesByLabel['Jenis Kendaraan'],
         value: 'Secure cargo van',
         normalizedText: 'Secure cargo van'
       },
       {
-        attribute: attributesByLabel['Tracking Available'],
+        attribute: attributesByLabel['Pelacakan Tersedia'],
         value: true,
         normalizedBoolean: true
       }
@@ -1504,16 +1639,16 @@ async function seedShowcaseMarketplaceData() {
       slotStartHours: 168,
       slotDurationHours: 4,
       attributes: [
-        { label: 'Venue Type', value: 'MEETING_ROOM', normalizedText: 'MEETING_ROOM' },
-        { label: 'Room Capacity', value: 12, normalizedNumber: 12 },
+        { label: 'Tipe Ruang', value: 'MEETING_ROOM', normalizedText: 'MEETING_ROOM' },
+        { label: 'Kapasitas Ruangan', value: 12, normalizedNumber: 12 },
         {
-          label: 'Location',
+          label: 'Lokasi',
           value: 'Cilandak, Jakarta Selatan',
           normalizedText: 'Cilandak, Jakarta Selatan'
         },
-        { label: 'Dimension', value: '32 m2', normalizedText: '32 m2' },
+        { label: 'Dimensi', value: '32 m2', normalizedText: '32 m2' },
         {
-          label: 'Facilities',
+          label: 'Fasilitas',
           value: 'Layar 65 inci, video conference, Wi-Fi 200 Mbps, resepsionis',
           normalizedText: 'Layar 65 inci, video conference, Wi-Fi 200 Mbps, resepsionis'
         }
@@ -1537,16 +1672,16 @@ async function seedShowcaseMarketplaceData() {
       slotStartHours: 168,
       slotDurationHours: 8,
       attributes: [
-        { label: 'Venue Type', value: 'AUDITORIUM', normalizedText: 'AUDITORIUM' },
-        { label: 'Room Capacity', value: 80, normalizedNumber: 80 },
+        { label: 'Tipe Ruang', value: 'AUDITORIUM', normalizedText: 'AUDITORIUM' },
+        { label: 'Kapasitas Ruangan', value: 80, normalizedNumber: 80 },
         {
-          label: 'Location',
+          label: 'Lokasi',
           value: 'Kuningan, Jakarta Selatan',
           normalizedText: 'Kuningan, Jakarta Selatan'
         },
-        { label: 'Dimension', value: '180 m2', normalizedText: '180 m2' },
+        { label: 'Dimensi', value: '180 m2', normalizedText: '180 m2' },
         {
-          label: 'Facilities',
+          label: 'Fasilitas',
           value: 'Panggung, sound system, dua proyektor, ruang tunggu pembicara',
           normalizedText: 'Panggung, sound system, dua proyektor, ruang tunggu pembicara'
         }
@@ -1570,16 +1705,16 @@ async function seedShowcaseMarketplaceData() {
       slotStartHours: 168,
       slotDurationHours: 6,
       attributes: [
-        { label: 'Venue Type', value: 'STUDIO', normalizedText: 'STUDIO' },
-        { label: 'Room Capacity', value: 30, normalizedNumber: 30 },
+        { label: 'Tipe Ruang', value: 'STUDIO', normalizedText: 'STUDIO' },
+        { label: 'Kapasitas Ruangan', value: 30, normalizedNumber: 30 },
         {
-          label: 'Location',
+          label: 'Lokasi',
           value: 'Menteng, Jakarta Pusat',
           normalizedText: 'Menteng, Jakarta Pusat'
         },
-        { label: 'Dimension', value: '72 m2', normalizedText: '72 m2' },
+        { label: 'Dimensi', value: '72 m2', normalizedText: '72 m2' },
         {
-          label: 'Facilities',
+          label: 'Fasilitas',
           value: 'Meja modular, whiteboard, projector, pantry, dan Wi-Fi',
           normalizedText: 'Meja modular, whiteboard, projector, pantry, dan Wi-Fi'
         }
@@ -1602,16 +1737,16 @@ async function seedShowcaseMarketplaceData() {
       slotStartHours: 192,
       slotDurationHours: 24,
       attributes: [
-        { label: 'Equipment Type', value: 'EXCAVATOR', normalizedText: 'EXCAVATOR' },
-        { label: 'Max Load (tons)', value: 20, normalizedNumber: 20 },
-        { label: 'Brand', value: 'Komatsu', normalizedText: 'Komatsu' },
+        { label: 'Jenis Alat', value: 'EXCAVATOR', normalizedText: 'EXCAVATOR' },
+        { label: 'Beban Maksimum (ton)', value: 20, normalizedNumber: 20 },
+        { label: 'Merek', value: 'Komatsu', normalizedText: 'Komatsu' },
         {
-          label: 'Location',
+          label: 'Lokasi',
           value: 'Cikarang, Kabupaten Bekasi',
           normalizedText: 'Cikarang, Kabupaten Bekasi'
         },
         {
-          label: 'Specification',
+          label: 'Spesifikasi',
           value: 'Long reach, bucket 0.9 m3, operator dan inspeksi harian termasuk',
           normalizedText: 'Long reach, bucket 0.9 m3, operator dan inspeksi harian termasuk'
         }
@@ -1634,16 +1769,16 @@ async function seedShowcaseMarketplaceData() {
       slotStartHours: 192,
       slotDurationHours: 24,
       attributes: [
-        { label: 'Equipment Type', value: 'MOBILE_CRANE', normalizedText: 'MOBILE_CRANE' },
-        { label: 'Max Load (tons)', value: 25, normalizedNumber: 25 },
-        { label: 'Brand', value: 'Tadano', normalizedText: 'Tadano' },
+        { label: 'Jenis Alat', value: 'MOBILE_CRANE', normalizedText: 'MOBILE_CRANE' },
+        { label: 'Beban Maksimum (ton)', value: 25, normalizedNumber: 25 },
+        { label: 'Merek', value: 'Tadano', normalizedText: 'Tadano' },
         {
-          label: 'Location',
+          label: 'Lokasi',
           value: 'Marunda, Jakarta Utara',
           normalizedText: 'Marunda, Jakarta Utara'
         },
         {
-          label: 'Specification',
+          label: 'Spesifikasi',
           value: 'Boom 30 meter, operator bersertifikat, rigging dasar termasuk',
           normalizedText: 'Boom 30 meter, operator bersertifikat, rigging dasar termasuk'
         }
@@ -1666,16 +1801,16 @@ async function seedShowcaseMarketplaceData() {
       slotStartHours: 192,
       slotDurationHours: 24,
       attributes: [
-        { label: 'Equipment Type', value: 'FORKLIFT', normalizedText: 'FORKLIFT' },
-        { label: 'Max Load (tons)', value: 5, normalizedNumber: 5 },
-        { label: 'Brand', value: 'Toyota', normalizedText: 'Toyota' },
+        { label: 'Jenis Alat', value: 'FORKLIFT', normalizedText: 'FORKLIFT' },
+        { label: 'Beban Maksimum (ton)', value: 5, normalizedNumber: 5 },
+        { label: 'Merek', value: 'Toyota', normalizedText: 'Toyota' },
         {
-          label: 'Location',
+          label: 'Lokasi',
           value: 'Tangerang, Banten',
           normalizedText: 'Tangerang, Banten'
         },
         {
-          label: 'Specification',
+          label: 'Spesifikasi',
           value: 'Mast 4.5 meter, ban solid, operator opsional',
           normalizedText: 'Mast 4.5 meter, ban solid, operator opsional'
         }
@@ -1699,19 +1834,19 @@ async function seedShowcaseMarketplaceData() {
       slotStartHours: 216,
       slotDurationHours: 8,
       attributes: [
-        { label: 'Service Type', value: 'TRUCKING', normalizedText: 'TRUCKING' },
-        { label: 'Load Capacity', value: 4, normalizedNumber: 4 },
+        { label: 'Tipe Layanan', value: 'TRUCKING', normalizedText: 'TRUCKING' },
+        { label: 'Kapasitas Muatan', value: 4, normalizedNumber: 4 },
         {
-          label: 'Service Area',
+          label: 'Area Layanan',
           value: 'DKI Jakarta',
           normalizedText: 'DKI Jakarta'
         },
         {
-          label: 'Vehicle Type',
+          label: 'Jenis Kendaraan',
           value: 'CDD box truck',
           normalizedText: 'CDD box truck'
         },
-        { label: 'Tracking Available', value: true, normalizedBoolean: true }
+        { label: 'Pelacakan Tersedia', value: true, normalizedBoolean: true }
       ]
     },
     {
@@ -1733,22 +1868,22 @@ async function seedShowcaseMarketplaceData() {
       slotDurationHours: 8,
       attributes: [
         {
-          label: 'Service Type',
+          label: 'Tipe Layanan',
           value: 'DOCUMENT_LOGISTICS',
           normalizedText: 'DOCUMENT_LOGISTICS'
         },
-        { label: 'Load Capacity', value: 2, normalizedNumber: 2 },
+        { label: 'Kapasitas Muatan', value: 2, normalizedNumber: 2 },
         {
-          label: 'Service Area',
+          label: 'Area Layanan',
           value: 'Jabodetabek',
           normalizedText: 'Jabodetabek'
         },
         {
-          label: 'Vehicle Type',
+          label: 'Jenis Kendaraan',
           value: 'Secure cargo van',
           normalizedText: 'Secure cargo van'
         },
-        { label: 'Tracking Available', value: true, normalizedBoolean: true }
+        { label: 'Pelacakan Tersedia', value: true, normalizedBoolean: true }
       ]
     },
     {
@@ -1769,19 +1904,19 @@ async function seedShowcaseMarketplaceData() {
       slotStartHours: 216,
       slotDurationHours: 12,
       attributes: [
-        { label: 'Service Type', value: 'CARGO_TRANSPORT', normalizedText: 'CARGO_TRANSPORT' },
-        { label: 'Load Capacity', value: 1, normalizedNumber: 1 },
+        { label: 'Tipe Layanan', value: 'CARGO_TRANSPORT', normalizedText: 'CARGO_TRANSPORT' },
+        { label: 'Kapasitas Muatan', value: 1, normalizedNumber: 1 },
         {
-          label: 'Service Area',
+          label: 'Area Layanan',
           value: 'Jakarta, Bekasi, Karawang, Bandung',
           normalizedText: 'Jakarta, Bekasi, Karawang, Bandung'
         },
         {
-          label: 'Vehicle Type',
+          label: 'Jenis Kendaraan',
           value: 'Long wheelbase cargo van',
           normalizedText: 'Long wheelbase cargo van'
         },
-        { label: 'Tracking Available', value: true, normalizedBoolean: true }
+        { label: 'Pelacakan Tersedia', value: true, normalizedBoolean: true }
       ]
     },
     {
@@ -1801,16 +1936,16 @@ async function seedShowcaseMarketplaceData() {
       slotStartHours: 240,
       slotDurationHours: 8,
       attributes: [
-        { label: 'Venue Type', value: 'TRAINING_ROOM', normalizedText: 'TRAINING_ROOM' },
-        { label: 'Room Capacity', value: 45, normalizedNumber: 45 },
+        { label: 'Tipe Ruang', value: 'TRAINING_ROOM', normalizedText: 'TRAINING_ROOM' },
+        { label: 'Kapasitas Ruangan', value: 45, normalizedNumber: 45 },
         {
-          label: 'Location',
+          label: 'Lokasi',
           value: 'Slipi, Jakarta Barat',
           normalizedText: 'Slipi, Jakarta Barat'
         },
-        { label: 'Dimension', value: '96 m2', normalizedText: '96 m2' },
+        { label: 'Dimensi', value: '96 m2', normalizedText: '96 m2' },
         {
-          label: 'Facilities',
+          label: 'Fasilitas',
           value: 'Dua layar, meja kelas, Wi-Fi, dan area coffee break',
           normalizedText: 'Dua layar, meja kelas, Wi-Fi, dan area coffee break'
         }
@@ -1833,16 +1968,16 @@ async function seedShowcaseMarketplaceData() {
       slotStartHours: 240,
       slotDurationHours: 24,
       attributes: [
-        { label: 'Equipment Type', value: 'BULLDOZER', normalizedText: 'BULLDOZER' },
-        { label: 'Max Load (tons)', value: 20, normalizedNumber: 20 },
-        { label: 'Brand', value: 'Caterpillar', normalizedText: 'Caterpillar' },
+        { label: 'Jenis Alat', value: 'BULLDOZER', normalizedText: 'BULLDOZER' },
+        { label: 'Beban Maksimum (ton)', value: 20, normalizedNumber: 20 },
+        { label: 'Merek', value: 'Caterpillar', normalizedText: 'Caterpillar' },
         {
-          label: 'Location',
+          label: 'Lokasi',
           value: 'Karawang, Jawa Barat',
           normalizedText: 'Karawang, Jawa Barat'
         },
         {
-          label: 'Specification',
+          label: 'Spesifikasi',
           value: 'Blade 3.4 meter; dokumen inspeksi periodik belum lengkap',
           normalizedText: 'Blade 3.4 meter; dokumen inspeksi periodik belum lengkap'
         }
@@ -1869,6 +2004,7 @@ async function seedShowcaseMarketplaceData() {
   for (const [index, listing] of listings.entries()) {
     const category = categoriesBySlug[listing.categorySlug];
     const reviewed = listing.status === 'ACTIVE' || listing.status === 'REJECTED';
+    const location = seededLocationFields(listing.baseLocation);
     const assetData = {
       ownerId: userId(listing.ownerKey),
       categoryId: category.id,
@@ -1877,10 +2013,13 @@ async function seedShowcaseMarketplaceData() {
       assetType: listing.assetType,
       status: listing.status,
       baseLocation: listing.baseLocation,
+      locationLatitude: location.locationLatitude,
+      locationLongitude: location.locationLongitude,
       serviceArea: listing.serviceArea,
       capacityValue: listing.capacityValue,
       capacityUnit: listing.capacityUnit,
       metadata: {
+        address: location.address,
         imageUrl: listing.imageUrl,
         seededShowcase: true,
         responseTimeMinutes: 12 + index * 3
@@ -1964,16 +2103,16 @@ async function seedShowcaseMarketplaceData() {
       maxBudget: 4000000,
       status: 'ON_AUCTION',
       attributes: [
-        { label: 'Venue Type', value: 'BALLROOM', normalizedText: 'BALLROOM' },
-        { label: 'Room Capacity', value: 60, normalizedNumber: 60 },
+        { label: 'Tipe Ruang', value: 'BALLROOM', normalizedText: 'BALLROOM' },
+        { label: 'Kapasitas Ruangan', value: 60, normalizedNumber: 60 },
         {
-          label: 'Location',
+          label: 'Lokasi',
           value: 'Jakarta Selatan',
           normalizedText: 'Jakarta Selatan'
         },
-        { label: 'Dimension', value: '150 m2', normalizedText: '150 m2' },
+        { label: 'Dimensi', value: '150 m2', normalizedText: '150 m2' },
         {
-          label: 'Facilities',
+          label: 'Fasilitas',
           value: 'Panggung, audio, dua layar, registrasi, dan coffee break',
           normalizedText: 'Panggung, audio, dua layar, registrasi, dan coffee break'
         }
@@ -1993,16 +2132,16 @@ async function seedShowcaseMarketplaceData() {
       maxBudget: 6000000,
       status: 'ON_AUCTION',
       attributes: [
-        { label: 'Equipment Type', value: 'EXCAVATOR', normalizedText: 'EXCAVATOR' },
-        { label: 'Max Load (tons)', value: 20, normalizedNumber: 20 },
-        { label: 'Brand', value: 'Komatsu', normalizedText: 'Komatsu' },
+        { label: 'Jenis Alat', value: 'EXCAVATOR', normalizedText: 'EXCAVATOR' },
+        { label: 'Beban Maksimum (ton)', value: 20, normalizedNumber: 20 },
+        { label: 'Merek', value: 'Komatsu', normalizedText: 'Komatsu' },
         {
-          label: 'Location',
+          label: 'Lokasi',
           value: 'Bekasi',
           normalizedText: 'Bekasi'
         },
         {
-          label: 'Specification',
+          label: 'Spesifikasi',
           value: 'Bucket minimum 0.8 m3 dan operator bersertifikat',
           normalizedText: 'Bucket minimum 0.8 m3 dan operator bersertifikat'
         }
@@ -2023,22 +2162,22 @@ async function seedShowcaseMarketplaceData() {
       status: 'ON_AUCTION',
       attributes: [
         {
-          label: 'Service Type',
+          label: 'Tipe Layanan',
           value: 'DOCUMENT_LOGISTICS',
           normalizedText: 'DOCUMENT_LOGISTICS'
         },
-        { label: 'Load Capacity', value: 2, normalizedNumber: 2 },
+        { label: 'Kapasitas Muatan', value: 2, normalizedNumber: 2 },
         {
-          label: 'Service Area',
+          label: 'Area Layanan',
           value: 'Jabodetabek',
           normalizedText: 'Jabodetabek'
         },
         {
-          label: 'Vehicle Type',
+          label: 'Jenis Kendaraan',
           value: 'Secure cargo van',
           normalizedText: 'Secure cargo van'
         },
-        { label: 'Tracking Available', value: true, normalizedBoolean: true }
+        { label: 'Pelacakan Tersedia', value: true, normalizedBoolean: true }
       ]
     },
     {
@@ -2055,16 +2194,16 @@ async function seedShowcaseMarketplaceData() {
       maxBudget: 2500000,
       status: 'OPEN',
       attributes: [
-        { label: 'Venue Type', value: 'TRAINING_ROOM', normalizedText: 'TRAINING_ROOM' },
-        { label: 'Room Capacity', value: 25, normalizedNumber: 25 },
+        { label: 'Tipe Ruang', value: 'TRAINING_ROOM', normalizedText: 'TRAINING_ROOM' },
+        { label: 'Kapasitas Ruangan', value: 25, normalizedNumber: 25 },
         {
-          label: 'Location',
+          label: 'Lokasi',
           value: 'Jakarta Pusat',
           normalizedText: 'Jakarta Pusat'
         },
-        { label: 'Dimension', value: '64 m2', normalizedText: '64 m2' },
+        { label: 'Dimensi', value: '64 m2', normalizedText: '64 m2' },
         {
-          label: 'Facilities',
+          label: 'Fasilitas',
           value: 'Meja modular, projector, whiteboard, dan Wi-Fi',
           normalizedText: 'Meja modular, projector, whiteboard, dan Wi-Fi'
         }
@@ -2084,16 +2223,16 @@ async function seedShowcaseMarketplaceData() {
       maxBudget: 3600000,
       status: 'OPEN',
       attributes: [
-        { label: 'Equipment Type', value: 'FORKLIFT', normalizedText: 'FORKLIFT' },
-        { label: 'Max Load (tons)', value: 5, normalizedNumber: 5 },
-        { label: 'Brand', value: 'Toyota', normalizedText: 'Toyota' },
+        { label: 'Jenis Alat', value: 'FORKLIFT', normalizedText: 'FORKLIFT' },
+        { label: 'Beban Maksimum (ton)', value: 5, normalizedNumber: 5 },
+        { label: 'Merek', value: 'Toyota', normalizedText: 'Toyota' },
         {
-          label: 'Location',
+          label: 'Lokasi',
           value: 'Tangerang',
           normalizedText: 'Tangerang'
         },
         {
-          label: 'Specification',
+          label: 'Spesifikasi',
           value: 'Mast minimum 4 meter dan ban solid',
           normalizedText: 'Mast minimum 4 meter dan ban solid'
         }
@@ -2115,22 +2254,22 @@ async function seedShowcaseMarketplaceData() {
       status: 'ON_AUCTION',
       attributes: [
         {
-          label: 'Service Type',
+          label: 'Tipe Layanan',
           value: 'DOCUMENT_LOGISTICS',
           normalizedText: 'DOCUMENT_LOGISTICS'
         },
-        { label: 'Load Capacity', value: 2, normalizedNumber: 2 },
+        { label: 'Kapasitas Muatan', value: 2, normalizedNumber: 2 },
         {
-          label: 'Service Area',
+          label: 'Area Layanan',
           value: 'Jabodetabek dan Bandung',
           normalizedText: 'Jabodetabek dan Bandung'
         },
         {
-          label: 'Vehicle Type',
+          label: 'Jenis Kendaraan',
           value: 'Secure cargo van',
           normalizedText: 'Secure cargo van'
         },
-        { label: 'Tracking Available', value: true, normalizedBoolean: true }
+        { label: 'Pelacakan Tersedia', value: true, normalizedBoolean: true }
       ]
     },
     {
@@ -2147,12 +2286,12 @@ async function seedShowcaseMarketplaceData() {
       maxBudget: 2200000,
       status: 'DRAFT',
       attributes: [
-        { label: 'Venue Type', value: 'MEETING_ROOM', normalizedText: 'MEETING_ROOM' },
-        { label: 'Room Capacity', value: 18, normalizedNumber: 18 },
-        { label: 'Location', value: 'Jakarta Selatan', normalizedText: 'Jakarta Selatan' },
-        { label: 'Dimension', value: '40 m2', normalizedText: '40 m2' },
+        { label: 'Tipe Ruang', value: 'MEETING_ROOM', normalizedText: 'MEETING_ROOM' },
+        { label: 'Kapasitas Ruangan', value: 18, normalizedNumber: 18 },
+        { label: 'Lokasi', value: 'Jakarta Selatan', normalizedText: 'Jakarta Selatan' },
+        { label: 'Dimensi', value: '40 m2', normalizedText: '40 m2' },
         {
-          label: 'Facilities',
+          label: 'Fasilitas',
           value: 'Konferensi video dan konsumsi ringan',
           normalizedText: 'Konferensi video dan konsumsi ringan'
         }
@@ -2172,12 +2311,12 @@ async function seedShowcaseMarketplaceData() {
       maxBudget: 8500000,
       status: 'DRAFT',
       attributes: [
-        { label: 'Equipment Type', value: 'MOBILE_CRANE', normalizedText: 'MOBILE_CRANE' },
-        { label: 'Max Load (tons)', value: 25, normalizedNumber: 25 },
-        { label: 'Brand', value: 'Tadano', normalizedText: 'Tadano' },
-        { label: 'Location', value: 'Bekasi', normalizedText: 'Bekasi' },
+        { label: 'Jenis Alat', value: 'MOBILE_CRANE', normalizedText: 'MOBILE_CRANE' },
+        { label: 'Beban Maksimum (ton)', value: 25, normalizedNumber: 25 },
+        { label: 'Merek', value: 'Tadano', normalizedText: 'Tadano' },
+        { label: 'Lokasi', value: 'Bekasi', normalizedText: 'Bekasi' },
         {
-          label: 'Specification',
+          label: 'Spesifikasi',
           value: 'Boom minimum 25 meter dan operator bersertifikat',
           normalizedText: 'Boom minimum 25 meter dan operator bersertifikat'
         }
@@ -2197,12 +2336,12 @@ async function seedShowcaseMarketplaceData() {
       maxBudget: 6500000,
       status: 'CANCELLED',
       attributes: [
-        { label: 'Equipment Type', value: 'BULLDOZER', normalizedText: 'BULLDOZER' },
-        { label: 'Max Load (tons)', value: 20, normalizedNumber: 20 },
-        { label: 'Brand', value: 'Caterpillar', normalizedText: 'Caterpillar' },
-        { label: 'Location', value: 'Karawang', normalizedText: 'Karawang' },
+        { label: 'Jenis Alat', value: 'BULLDOZER', normalizedText: 'BULLDOZER' },
+        { label: 'Beban Maksimum (ton)', value: 20, normalizedNumber: 20 },
+        { label: 'Merek', value: 'Caterpillar', normalizedText: 'Caterpillar' },
+        { label: 'Lokasi', value: 'Karawang', normalizedText: 'Karawang' },
         {
-          label: 'Specification',
+          label: 'Spesifikasi',
           value: 'Blade minimum 3 meter dan ripper tersedia',
           normalizedText: 'Blade minimum 3 meter dan ripper tersedia'
         }
@@ -2222,12 +2361,12 @@ async function seedShowcaseMarketplaceData() {
       maxBudget: 1800000,
       status: 'OPEN',
       attributes: [
-        { label: 'Venue Type', value: 'MEETING_ROOM', normalizedText: 'MEETING_ROOM' },
-        { label: 'Room Capacity', value: 20, normalizedNumber: 20 },
-        { label: 'Location', value: 'Jakarta Pusat', normalizedText: 'Jakarta Pusat' },
-        { label: 'Dimension', value: '48 m2', normalizedText: '48 m2' },
+        { label: 'Tipe Ruang', value: 'MEETING_ROOM', normalizedText: 'MEETING_ROOM' },
+        { label: 'Kapasitas Ruangan', value: 20, normalizedNumber: 20 },
+        { label: 'Lokasi', value: 'Jakarta Pusat', normalizedText: 'Jakarta Pusat' },
+        { label: 'Dimensi', value: '48 m2', normalizedText: '48 m2' },
         {
-          label: 'Facilities',
+          label: 'Fasilitas',
           value: 'Tiga ruang privat dan area tunggu',
           normalizedText: 'Tiga ruang privat dan area tunggu'
         }
@@ -2248,18 +2387,18 @@ async function seedShowcaseMarketplaceData() {
       status: 'ON_AUCTION',
       attributes: [
         {
-          label: 'Service Type',
+          label: 'Tipe Layanan',
           value: 'DOCUMENT_LOGISTICS',
           normalizedText: 'DOCUMENT_LOGISTICS'
         },
-        { label: 'Load Capacity', value: 2, normalizedNumber: 2 },
-        { label: 'Service Area', value: 'Pulau Jawa', normalizedText: 'Pulau Jawa' },
+        { label: 'Kapasitas Muatan', value: 2, normalizedNumber: 2 },
+        { label: 'Area Layanan', value: 'Pulau Jawa', normalizedText: 'Pulau Jawa' },
         {
-          label: 'Vehicle Type',
+          label: 'Jenis Kendaraan',
           value: 'Secure cargo van',
           normalizedText: 'Secure cargo van'
         },
-        { label: 'Tracking Available', value: true, normalizedBoolean: true }
+        { label: 'Pelacakan Tersedia', value: true, normalizedBoolean: true }
       ]
     },
     {
@@ -2276,19 +2415,19 @@ async function seedShowcaseMarketplaceData() {
       maxBudget: 1700000,
       status: 'CANCELLED',
       attributes: [
-        { label: 'Service Type', value: 'FREIGHT_SERVICE', normalizedText: 'FREIGHT_SERVICE' },
-        { label: 'Load Capacity', value: 4, normalizedNumber: 4 },
+        { label: 'Tipe Layanan', value: 'FREIGHT_SERVICE', normalizedText: 'FREIGHT_SERVICE' },
+        { label: 'Kapasitas Muatan', value: 4, normalizedNumber: 4 },
         {
-          label: 'Service Area',
+          label: 'Area Layanan',
           value: 'Jawa Tengah dan Jawa Timur',
           normalizedText: 'Jawa Tengah dan Jawa Timur'
         },
         {
-          label: 'Vehicle Type',
+          label: 'Jenis Kendaraan',
           value: 'CDD box truck',
           normalizedText: 'CDD box truck'
         },
-        { label: 'Tracking Available', value: true, normalizedBoolean: true }
+        { label: 'Pelacakan Tersedia', value: true, normalizedBoolean: true }
       ]
     },
     {
@@ -2305,16 +2444,16 @@ async function seedShowcaseMarketplaceData() {
       maxBudget: 9000000,
       status: 'ON_AUCTION',
       attributes: [
-        { label: 'Equipment Type', value: 'MOBILE_CRANE', normalizedText: 'MOBILE_CRANE' },
-        { label: 'Max Load (tons)', value: 25, normalizedNumber: 25 },
-        { label: 'Brand', value: 'Tadano', normalizedText: 'Tadano' },
+        { label: 'Jenis Alat', value: 'MOBILE_CRANE', normalizedText: 'MOBILE_CRANE' },
+        { label: 'Beban Maksimum (ton)', value: 25, normalizedNumber: 25 },
+        { label: 'Merek', value: 'Tadano', normalizedText: 'Tadano' },
         {
-          label: 'Location',
+          label: 'Lokasi',
           value: 'Tangerang',
           normalizedText: 'Tangerang'
         },
         {
-          label: 'Specification',
+          label: 'Spesifikasi',
           value: 'Boom minimum 25 meter, operator dan rigging dasar termasuk',
           normalizedText: 'Boom minimum 25 meter, operator dan rigging dasar termasuk'
         }

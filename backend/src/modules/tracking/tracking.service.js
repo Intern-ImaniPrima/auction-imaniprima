@@ -371,14 +371,23 @@ async function retire(id, auth) {
 
 async function assign(id, auth, payload) {
   return transaction(async (tx) => {
-    // Lock destination order before unit so simultaneous assignments share one quantity boundary.
-    if (payload.targetId) {
-      if (payload.targetType === 'AUCTION_ORDER')
-        await tx.$queryRaw`SELECT id FROM orders WHERE id = ${payload.targetId}::uuid AND vendor_id = ${auth.userId}::uuid FOR UPDATE`;
-      else
-        await tx.$queryRaw`SELECT id FROM rental_orders WHERE id = ${payload.targetId}::uuid AND vendor_id = ${auth.userId}::uuid FOR UPDATE`;
+    const initial = await tx.trackingUnit.findUnique({ where: { id }, include: unitInclude });
+    assertOwner(initial, auth);
+    // Lock asset/pool before destination order and tracking unit (canonical order shared with change requests).
+    await tx.$queryRaw`SELECT id FROM assets WHERE id = ${initial.assetId}::uuid FOR UPDATE`;
+    if (initial.asset.inventoryPoolId) {
+      await tx.$queryRaw`SELECT id FROM inventory_pools WHERE id = ${initial.asset.inventoryPoolId}::uuid FOR UPDATE`;
     }
-    const unit = await ownedUnit(tx, id, auth);
+    if (payload.targetId) {
+      if (payload.targetType === 'AUCTION_ORDER') {
+        await tx.$queryRaw`SELECT id FROM orders WHERE id = ${payload.targetId}::uuid AND vendor_id = ${auth.userId}::uuid FOR UPDATE`;
+      } else {
+        await tx.$queryRaw`SELECT id FROM rental_orders WHERE id = ${payload.targetId}::uuid AND vendor_id = ${auth.userId}::uuid FOR UPDATE`;
+      }
+    }
+    await tx.$queryRaw`SELECT id FROM tracking_units WHERE id = ${id}::uuid FOR UPDATE`;
+    const unit = await tx.trackingUnit.findUnique({ where: { id }, include: unitInclude });
+    assertOwner(unit, auth);
     const now = new Date();
     if (payload.targetId) {
       const order = await currentTarget(tx, payload);

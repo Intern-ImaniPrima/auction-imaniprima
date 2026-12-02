@@ -1,6 +1,7 @@
+import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { interval, Subscription } from 'rxjs';
+import { filter, fromEvent, interval, Subscription } from 'rxjs';
 import { AdminApiService } from '../../core/admin-api.service';
 import { SessionService } from '../../core/session.service';
 import {
@@ -459,8 +460,18 @@ export class AdminStorageOperations {
       this.storageCleanupRequest?.unsubscribe();
       this.storageAction.set(null);
     });
+    const doc = inject(DOCUMENT);
     interval(5000)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        filter(() => doc.visibilityState !== 'hidden'),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => this.refreshRunningStorage());
+    fromEvent(doc, 'visibilitychange')
+      .pipe(
+        filter(() => doc.visibilityState !== 'hidden' && this.active()),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe(() => this.refreshRunningStorage());
   }
   setActive(active: boolean): void {

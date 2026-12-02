@@ -1,8 +1,9 @@
-import { Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { AppIcon } from '../icon/icon';
 
 @Component({
   selector: 'app-rental-flow-steps',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [AppIcon],
   templateUrl: './rental-flow-steps.html',
   styleUrl: './rental-flow-steps.scss',

@@ -56,8 +56,12 @@ export class SessionService {
     });
   }
 
-  ensureRestored(): Observable<boolean> {
+  ensureRestored(options: { skipWithoutCookieHint?: boolean } = {}): Observable<boolean> {
     if (this.restored || this.isActiveSession()) return of(true);
+    if (options.skipWithoutCookieHint && !this.hasSessionHintCookie()) {
+      this.restored = true;
+      return of(true);
+    }
     if ((this.restorationIssue()?.retryAt || 0) > Date.now()) return of(false);
     if (!this.restoration$) {
       this.restoration$ = this.api.resumeSession().pipe(
@@ -217,5 +221,12 @@ export class SessionService {
     localStorage.removeItem(REFRESH_TOKEN_KEY);
     localStorage.removeItem(SESSION_USER_KEY);
     localStorage.removeItem(SESSION_MODE_KEY);
+  }
+
+  private hasSessionHintCookie(): boolean {
+    return (
+      typeof document !== 'undefined' &&
+      /(?:^|;\s*)(?:__Host-)?auction_session_hint=1(?:;|$)/.test(document.cookie)
+    );
   }
 }

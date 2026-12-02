@@ -64,7 +64,7 @@ export const guestOnlyGuard: CanActivateFn = () => {
   const router = inject(Router);
   const session = inject(SessionService);
 
-  return session.ensureRestored().pipe(
+  return session.ensureRestored({ skipWithoutCookieHint: true }).pipe(
     map(() => {
       if (!session.isActiveSession()) {
         return true;
@@ -78,7 +78,7 @@ export const guestOnlyGuard: CanActivateFn = () => {
 export const publicMarketplaceGuard: CanActivateFn = (route) => {
   const session = inject(SessionService);
   const router = inject(Router);
-  return session.ensureRestored().pipe(
+  return session.ensureRestored({ skipWithoutCookieHint: true }).pipe(
     map(() => {
       if (!session.isActiveSession()) return true;
       if (session.user().mfaEnrollmentRequired) return router.createUrlTree(['/account/security']);

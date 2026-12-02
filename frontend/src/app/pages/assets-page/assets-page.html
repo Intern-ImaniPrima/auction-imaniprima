@@ -30,23 +30,23 @@
   </header>
 
   @if (sellerNeedsVerification()) {
-    <div class="feedback error" role="status">
-      <span>{{
+    <app-feedback
+      tone="error"
+      [message]="
         bookingPolicy()?.verificationStatus === 'PENDING'
           ? 'Verifikasi usaha sedang ditinjau Admin.'
           : 'Lengkapi verifikasi usaha sebelum menambahkan produk.'
-      }}</span>
+      "
+    >
       <a routerLink="/verifications">Verifikasi sekarang</a>
-    </div>
+    </app-feedback>
   }
 
-  @if (notice()) {
-    <div class="feedback success" role="status">
-      <svg iconCheckboxCircle size="17"></svg>{{ notice() }}
-    </div>
+  @if (notice(); as message) {
+    <app-feedback tone="success" [message]="message" />
   }
-  @if (error() && !loadFailed() && !showListingCreator() && !showScheduleCreator()) {
-    <div class="feedback error" role="alert">{{ error() }}</div>
+  @if (!loadFailed() && !showListingCreator() && !showScheduleCreator() && error(); as message) {
+    <app-feedback tone="error" [message]="message" />
   }
 
   <nav class="workspace-tabs" role="tablist" aria-label="Tampilan ruang kerja Seller">
@@ -413,7 +413,7 @@
 </div>
 
 @if (showListingCreator()) {
-  <div class="modal-backdrop" (click)="closeListingForm()">
+  <div class="modal-backdrop">
     <dialog
       appModal
       (modalDismiss)="closeListingForm()"
@@ -422,7 +422,6 @@
       role="dialog"
       aria-modal="true"
       aria-labelledby="listing-dialog-title"
-      (click)="$event.stopPropagation()"
     >
       <header class="modal-header">
         <div>
@@ -448,6 +447,7 @@
         <button
           type="button"
           title="Tutup"
+          aria-label="Tutup dialog produk"
           [disabled]="action() === 'CREATE_LISTING'"
           (click)="closeListingForm()"
         >
@@ -723,15 +723,16 @@
                           >
                         </label>
                       } @else {
-                        <label class="field-control" [class.invalid]="attributeInvalid(attribute)">
-                          <span
+                        <div class="field-control" [class.invalid]="attributeInvalid(attribute)">
+                          <label [for]="'listing-attr-' + attribute.id"
                             >{{ attribute.label }}
                             @if (attribute.isRequired) {
                               <em>Wajib</em>
                             }
-                          </span>
+                          </label>
                           @if (attribute.attributeType?.valueType === 'SINGLE_SELECT') {
                             <select
+                              [attr.id]="'listing-attr-' + attribute.id"
                               [value]="$any(attributeValue(attribute.id) || '')"
                               (change)="updateAttribute(attribute, $event)"
                             >
@@ -748,6 +749,7 @@
                             </select>
                           } @else if (attribute.attributeType?.valueType === 'NUMBER') {
                             <input
+                              [attr.id]="'listing-attr-' + attribute.id"
                               type="number"
                               [attr.min]="attribute.validation?.['min'] ?? null"
                               [attr.max]="attribute.validation?.['max'] ?? null"
@@ -759,12 +761,14 @@
                             attribute.attributeType?.valueType === 'JSON'
                           ) {
                             <textarea
+                              [attr.id]="'listing-attr-' + attribute.id"
                               rows="2"
                               [value]="$any(attributeValue(attribute.id) || '')"
                               (input)="updateAttribute(attribute, $event)"
                             ></textarea>
                           } @else {
                             <input
+                              [attr.id]="'listing-attr-' + attribute.id"
                               type="text"
                               [value]="$any(attributeValue(attribute.id) || '')"
                               (input)="updateAttribute(attribute, $event)"
@@ -773,7 +777,7 @@
                           @if (attributeInvalid(attribute)) {
                             <small>{{ attribute.label }} wajib diisi.</small>
                           }
-                        </label>
+                        </div>
                       }
                     }
                   </div>
@@ -949,7 +953,7 @@
 }
 
 @if (showScheduleCreator() && selectedAsset(); as asset) {
-  <div class="modal-backdrop" (click)="closeScheduleForm()">
+  <div class="modal-backdrop">
     <dialog
       appModal
       (modalDismiss)="closeScheduleForm()"
@@ -958,7 +962,6 @@
       role="dialog"
       aria-modal="true"
       aria-labelledby="schedule-dialog-title"
-      (click)="$event.stopPropagation()"
     >
       <header class="modal-header">
         <div>
@@ -968,6 +971,7 @@
         <button
           type="button"
           title="Tutup"
+          aria-label="Tutup dialog jadwal"
           [disabled]="action() === 'CREATE_SCHEDULE'"
           (click)="closeScheduleForm()"
         >

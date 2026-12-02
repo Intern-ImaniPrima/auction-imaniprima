@@ -16,11 +16,12 @@ import {
   newPasswordLength,
   passwordByteLimit,
 } from '../../core/password-validation';
+import { AppFeedback } from '../../shared/feedback/feedback';
 import { Spinner } from '../../shared/spinner/spinner';
 
 @Component({
   selector: 'app-account-security-page',
-  imports: [Spinner, DatePipe, ReactiveFormsModule, RouterLink, AppIcon],
+  imports: [Spinner, DatePipe, ReactiveFormsModule, RouterLink, AppIcon, AppFeedback],
   templateUrl: './account-security-page.html',
   styleUrl: './account-security-page.scss',
 })

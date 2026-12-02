@@ -16,6 +16,7 @@ import {
   SubmitVerificationUploadPayload,
   VerificationApiService,
 } from '../../core/verification-api.service';
+import { AppFeedback } from '../../shared/feedback/feedback';
 import { Spinner } from '../../shared/spinner/spinner';
 import { UploadPolicy } from '../../core/upload-policy';
 
@@ -29,7 +30,7 @@ interface DocumentOption {
 
 @Component({
   selector: 'app-verification-page',
-  imports: [Spinner, DatePipe, ReactiveFormsModule, AppIcon, ButtonDirective],
+  imports: [Spinner, DatePipe, ReactiveFormsModule, AppIcon, ButtonDirective, AppFeedback],
   templateUrl: './verification-page.html',
   styleUrls: ['./verification-page.scss', './verification-seller-clean.scss'],
 })

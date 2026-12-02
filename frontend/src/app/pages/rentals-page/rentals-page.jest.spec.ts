@@ -465,4 +465,74 @@ describe('RentalsPage', () => {
     expect(page.resultTotal()).toBe(3);
     expect(page.activeFilterCount()).toBe(1);
   });
+
+  it('aligns rendered listings to complete rows across paginated batches without orphan slots before CTA', async () => {
+    const assets = Array.from({ length: 30 }, (_, index) => catalogAsset(index + 1));
+    const slots = Array.from({ length: 30 }, (_, index) => catalogAvailability(index + 1));
+    const marketApi = { listCategories: jest.fn<MarketApiService['listCategories']>() };
+    const rentalApi = { listCatalog: jest.fn<RentalApiService['listCatalog']>() };
+    marketApi.listCategories.mockReturnValue(of(emptyPage<Category>()));
+    [
+      of(catalogPage(assets.slice(0, 12), slots, 1, 30)),
+      of(catalogPage(assets.slice(12, 24), slots, 2, 30)),
+      of(catalogPage(assets.slice(24, 30), slots, 3, 30)),
+    ].forEach((response) => rentalApi.listCatalog.mockReturnValueOnce(response));
+
+    await TestBed.configureTestingModule({
+      imports: [RentalsPage],
+      providers: [
+        {
+          provide: CatalogIndexService,
+          useValue: { all: () => of([]), categoryPhotos: () => of(new Map()) },
+        },
+        provideRouter([]),
+        { provide: MarketApiService, useValue: marketApi },
+        { provide: RentalApiService, useValue: rentalApi },
+        {
+          provide: SessionService,
+          useValue: {
+            mode: signal<'api'>('api'),
+            user: signal(BUYER),
+            isActiveSession: () => true,
+            hasRole: (role: string) => role === 'BUYER',
+          },
+        },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(RentalsPage);
+    fixture.detectChanges();
+
+    const childrenAfterPage1 = Array.from(
+      fixture.nativeElement.querySelector('.listing-grid').children as HTMLCollection,
+    );
+    const cardsPage1 = fixture.nativeElement.querySelectorAll('app-rental-listing-card');
+    expect(cardsPage1.length).toBe(10);
+    expect(childrenAfterPage1[10].classList.contains('request-cta')).toBe(true);
+    expect(childrenAfterPage1.length).toBe(11);
+    expect(fixture.nativeElement.querySelector('app-load-more')).not.toBeNull();
+
+    fixture.nativeElement.querySelector('app-load-more button').click();
+    fixture.detectChanges();
+
+    const childrenAfterPage2 = Array.from(
+      fixture.nativeElement.querySelector('.listing-grid').children as HTMLCollection,
+    );
+    const cardsPage2 = fixture.nativeElement.querySelectorAll('app-rental-listing-card');
+    expect(cardsPage2.length).toBe(22);
+    expect(fixture.nativeElement.querySelectorAll('.request-cta').length).toBe(1);
+    expect(childrenAfterPage2[10].classList.contains('request-cta')).toBe(true);
+    expect(
+      childrenAfterPage2.slice(11).every((el) => el.tagName === 'APP-RENTAL-LISTING-CARD'),
+    ).toBe(true);
+    expect(fixture.nativeElement.querySelector('app-load-more')).not.toBeNull();
+
+    fixture.nativeElement.querySelector('app-load-more button').click();
+    fixture.detectChanges();
+
+    const cardsPage3 = fixture.nativeElement.querySelectorAll('app-rental-listing-card');
+    expect(cardsPage3.length).toBe(30);
+    expect(fixture.nativeElement.querySelectorAll('.request-cta').length).toBe(1);
+    expect(fixture.nativeElement.querySelector('app-load-more')).toBeNull();
+  });
 });

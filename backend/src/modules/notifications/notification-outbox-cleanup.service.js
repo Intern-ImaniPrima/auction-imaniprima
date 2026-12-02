@@ -2,12 +2,9 @@ const env = require('../../config/env');
 const prisma = require('../../config/prisma');
 const { NOTIFICATION_OUTBOX_STATUSES } = require('../../constants/notifications');
 const logger = require('../../utils/logger');
+const { createPeriodicWorker } = require('../../utils/periodic-worker');
 
 const HOUR_IN_MS = 60 * 60 * 1000;
-
-let intervalId = null;
-let startupTimeoutId = null;
-let running = false;
 
 function assertPositiveNumber(value, name) {
   if (!Number.isFinite(value) || value <= 0) {
@@ -98,61 +95,22 @@ async function cleanupPublishedOutboxEvents({
   };
 }
 
-async function runOnce() {
-  if (running) {
-    return;
-  }
-
-  running = true;
-
-  try {
+const scheduler = createPeriodicWorker({
+  isEnabled: () => env.notificationOutboxCleanupEnabled,
+  getIntervalMs: () => env.notificationOutboxCleanupIntervalMs,
+  startupDelayMs: 15_000,
+  errorEvent: 'notification_outbox_cleanup_failed',
+  run: async () => {
     const result = await cleanupPublishedOutboxEvents();
 
     if (result.deleted > 0 && env.nodeEnv !== 'test') {
       logger.info('notification_outbox_cleanup_completed', result);
     }
-  } catch (error) {
-    if (env.nodeEnv !== 'test') {
-      logger.error('notification_outbox_cleanup_failed', {
-        error: logger.serializeError(error)
-      });
-    }
-  } finally {
-    running = false;
   }
-}
-
-function startNotificationOutboxCleanupScheduler() {
-  if (!env.notificationOutboxCleanupEnabled || env.nodeEnv === 'test' || intervalId) {
-    return () => {};
-  }
-
-  startupTimeoutId = setTimeout(() => {
-    startupTimeoutId = null;
-    void runOnce();
-  }, 15_000);
-  startupTimeoutId.unref?.();
-
-  intervalId = setInterval(runOnce, env.notificationOutboxCleanupIntervalMs);
-  intervalId.unref?.();
-
-  return stopNotificationOutboxCleanupScheduler;
-}
-
-function stopNotificationOutboxCleanupScheduler() {
-  if (startupTimeoutId) {
-    clearTimeout(startupTimeoutId);
-    startupTimeoutId = null;
-  }
-
-  if (intervalId) {
-    clearInterval(intervalId);
-    intervalId = null;
-  }
-}
+});
 
 module.exports = {
   cleanupPublishedOutboxEvents,
-  startNotificationOutboxCleanupScheduler,
-  stopNotificationOutboxCleanupScheduler
+  startNotificationOutboxCleanupScheduler: scheduler.start,
+  stopNotificationOutboxCleanupScheduler: scheduler.stop
 };

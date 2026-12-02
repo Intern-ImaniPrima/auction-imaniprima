@@ -1,8 +1,9 @@
-import { Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { AppIcon } from '../icon/icon';
 
 @Component({
   selector: 'app-password-requirements',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [AppIcon],
   templateUrl: './password-requirements.html',
   styleUrl: './password-requirements.scss',

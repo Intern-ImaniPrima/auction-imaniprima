@@ -400,4 +400,22 @@ describe('AdminListingsPage', () => {
 
     expect(component.filteredAssets().map((asset) => asset.id)).toEqual(['listing-2']);
   });
+
+  it('shows rental rate, optional deposit and unit stock in listing review details', () => {
+    assets[0] = listing({
+      defaultPriceAmount: 1100000,
+      depositAmount: 500000,
+      totalQuantity: 3,
+    });
+    component.load();
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent || '';
+    expect(text).toContain('Tarif sewa');
+    expect(text).toContain('1.100.000');
+    expect(text).toContain('Deposit simulasi');
+    expect(text).toContain('500.000');
+    expect(text).toContain('Jumlah unit');
+    expect(text).toContain('3 unit');
+  });
 });

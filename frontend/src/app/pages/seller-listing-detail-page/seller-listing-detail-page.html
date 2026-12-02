@@ -4,17 +4,11 @@
     Kembali ke Produk & Jadwal
   </a>
 
-  @if (notice()) {
-    <div class="feedback success" role="status">
-      <svg iconCheckboxCircle size="18"></svg>
-      {{ notice() }}
-    </div>
+  @if (notice(); as message) {
+    <app-feedback tone="success" [message]="message" />
   }
-  @if (error() && !showScheduleDialog()) {
-    <div class="feedback error" role="alert">
-      <svg iconCloseCircle size="18"></svg>
-      {{ error() }}
-    </div>
+  @if (!showScheduleDialog() && error(); as message) {
+    <app-feedback tone="error" [message]="message" />
   }
 
   @if (loading()) {
@@ -300,6 +294,7 @@
                             type="button"
                             class="media-cancel"
                             title="Batalkan hapus foto"
+                            aria-label="Batalkan hapus foto"
                             [disabled]="action() === 'DELETE_MEDIA:' + item.id"
                             (click)="mediaRemovalConfirmationId.set(null)"
                           >
@@ -528,15 +523,16 @@
                           </span>
                         </label>
                       } @else {
-                        <label class="field-control" [class.invalid]="attributeInvalid(attribute)">
-                          <span>
+                        <div class="field-control" [class.invalid]="attributeInvalid(attribute)">
+                          <label [for]="'listing-detail-attr-' + attribute.id">
                             {{ attribute.label }}
                             @if (attribute.isRequired) {
                               <em>Wajib</em>
                             }
-                          </span>
+                          </label>
                           @if (attribute.attributeType?.valueType === 'SINGLE_SELECT') {
                             <select
+                              [attr.id]="'listing-detail-attr-' + attribute.id"
                               [value]="$any(attributeValue(attribute.id) || '')"
                               (change)="updateAttribute(attribute, $event)"
                             >
@@ -553,6 +549,7 @@
                             </select>
                           } @else if (attribute.attributeType?.valueType === 'NUMBER') {
                             <input
+                              [attr.id]="'listing-detail-attr-' + attribute.id"
                               type="number"
                               [attr.min]="attribute.validation?.['min'] ?? null"
                               [attr.max]="attribute.validation?.['max'] ?? null"
@@ -564,12 +561,14 @@
                             attribute.attributeType?.valueType === 'JSON'
                           ) {
                             <textarea
+                              [attr.id]="'listing-detail-attr-' + attribute.id"
                               rows="2"
                               [value]="$any(attributeValue(attribute.id) || '')"
                               (input)="updateAttribute(attribute, $event)"
                             ></textarea>
                           } @else {
                             <input
+                              [attr.id]="'listing-detail-attr-' + attribute.id"
                               type="text"
                               [value]="$any(attributeValue(attribute.id) || '')"
                               (input)="updateAttribute(attribute, $event)"
@@ -578,7 +577,7 @@
                           @if (attributeInvalid(attribute)) {
                             <small>{{ attribute.label }} wajib diisi.</small>
                           }
-                        </label>
+                        </div>
                       }
                     }
                   </div>
@@ -1045,7 +1044,7 @@
 </div>
 
 @if (showSubmitConfirmation() && asset(); as listing) {
-  <div class="listing-submit-backdrop" (click)="closeSubmitConfirmation()">
+  <div class="listing-submit-backdrop">
     <dialog
       appModal
       (modalDismiss)="closeSubmitConfirmation()"
@@ -1054,7 +1053,6 @@
       role="dialog"
       aria-modal="true"
       aria-labelledby="listing-submit-dialog-title"
-      (click)="$event.stopPropagation()"
     >
       <header>
         <span class="submit-dialog-icon"><svg iconSendPlane size="21"></svg></span>
@@ -1197,7 +1195,7 @@
 }
 
 @if (showScheduleDialog() && asset(); as listing) {
-  <div class="listing-schedule-backdrop" (click)="closeScheduleDialog()">
+  <div class="listing-schedule-backdrop">
     <dialog
       appModal
       (modalDismiss)="closeScheduleDialog()"
@@ -1206,7 +1204,6 @@
       role="dialog"
       aria-modal="true"
       aria-labelledby="schedule-dialog-title"
-      (click)="$event.stopPropagation()"
     >
       <header>
         <div>
@@ -1218,6 +1215,7 @@
         <button
           type="button"
           title="Tutup"
+          aria-label="Tutup dialog jadwal"
           [disabled]="action() === 'SAVE_AVAILABILITY'"
           (click)="closeScheduleDialog()"
         >

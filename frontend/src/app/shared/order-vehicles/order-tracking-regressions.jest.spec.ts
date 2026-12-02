@@ -126,6 +126,7 @@ describe('Regressions from the Claude tracking review', () => {
       if (component instanceof RentalOrderDetailPage)
         component.rental.set(order as unknown as RentalOrder);
       else component.order.set(order as Order);
+      fixture.detectChanges();
       expect(component.canChangeVehicles()).toBe(true);
       jest.advanceTimersByTime(120_000);
       fixture.detectChanges();

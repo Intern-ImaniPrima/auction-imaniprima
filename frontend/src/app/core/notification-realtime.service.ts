@@ -1,5 +1,7 @@
+import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Injectable, InjectionToken, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { filter, fromEvent } from 'rxjs';
 import type { io, Socket } from 'socket.io-client';
 
 import { environment } from '../../environments/environment';
@@ -46,9 +48,19 @@ export class NotificationRealtimeService {
   readonly latestReadAll = signal<{ readAt: string; updatedCount: number } | null>(null);
 
   constructor() {
+    const doc = inject(DOCUMENT);
     const chatPoll = setInterval(() => {
-      if (!document.hidden) this.refreshChatCount();
+      if (doc.visibilityState !== 'hidden') this.refreshChatCount();
     }, 30000);
+    fromEvent(doc, 'visibilitychange')
+      .pipe(
+        filter(() => doc.visibilityState !== 'hidden'),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        this.refreshUnreadCount();
+        this.refreshChatCount();
+      });
     this.destroyRef.onDestroy(() => {
       clearInterval(chatPoll);
       this.destroyed = true;

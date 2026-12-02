@@ -31,10 +31,13 @@ async function list(auth, query) {
         ? await tx.rentalOrder.findMany({ where: { id: { in: rentalIds } }, include: rentalInclude })
         : [];
       const byId = new Map([
-        ...orders.map((order) => [`AUCTION:${order.id}`, { kind: 'AUCTION', order: serializeOrder(order) }]),
+        ...orders.map((order) => [
+          `AUCTION:${order.id}`,
+          { kind: 'AUCTION', order: serializeOrder(order, auth) }
+        ]),
         ...rentals.map((rental) => [
           `RENTAL:${rental.id}`,
-          { kind: 'RENTAL', rental: serializeRentalOrder(rental) }
+          { kind: 'RENTAL', rental: serializeRentalOrder(rental, auth) }
         ])
       ]);
       return {

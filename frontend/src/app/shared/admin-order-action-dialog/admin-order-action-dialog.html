@@ -1,4 +1,4 @@
-<div class="action-dialog-backdrop" (click)="dismiss()">
+<div class="action-dialog-backdrop">
   <dialog
     appModal
     (modalDismiss)="dismiss()"
@@ -8,7 +8,6 @@
     aria-modal="true"
     aria-labelledby="order-action-dialog-title"
     aria-describedby="order-action-dialog-description"
-    (click)="$event.stopPropagation()"
   >
     <header>
       <span class="dialog-icon" [class.complete]="action() === 'COMPLETE'">

@@ -13,13 +13,12 @@ const {
 const { RENTAL_ORDER_STATUSES } = require('../../constants/rentals');
 const { WALLET_TRANSACTION_STATUSES, WALLET_TRANSACTION_TYPES } = require('../../constants/wallets');
 const HttpError = require('../../utils/http-error');
-const { assertBookingActors } = require('../marketplace-config/booking-eligibility.service');
+const { assertGroupBookingActors } = require('../marketplace-config/booking-eligibility.service');
 const { isAdmin } = require('../../utils/authorization');
 const auditLogService = require('../audit-logs/audit-log.service');
-const { serializeUser, userWithRolesInclude } = require('../auth/auth.serializer');
 const idempotencyService = require('../idempotency/idempotency.service');
 const marketplaceConfigService = require('../marketplace-config/marketplace-config.service');
-const { assertBuyerEligible, assertBuyerRole } = require('../marketplace-config/marketplace-policy.service');
+const { assertBuyerRole } = require('../marketplace-config/marketplace-policy.service');
 const notificationService = require('../notifications/notification.service');
 const orderTimelineService = require('../order-timeline/order-timeline.service');
 const { createPaymentReceipt } = require('./payment-receipt.service');
@@ -193,59 +192,6 @@ async function getPaymentTarget(payload, client = prisma) {
   throw new HttpError(400, 'Unsupported payment target type');
 }
 
-async function getTargetBuyer(target, client = prisma) {
-  const buyer = await client.user.findUnique({
-    where: {
-      id: target.buyerId
-    },
-    include: userWithRolesInclude
-  });
-
-  if (!buyer) {
-    throw new HttpError(409, 'Payment target buyer account is unavailable');
-  }
-
-  return serializeUser(buyer);
-}
-
-async function getTargetSeller(target, client = prisma) {
-  const seller = await client.user.findUnique({
-    where: {
-      id: target.vendorId
-    },
-    select: {
-      id: true,
-      name: true,
-      email: true
-    }
-  });
-
-  if (!seller) {
-    throw new HttpError(409, 'Payment target seller account is unavailable');
-  }
-
-  return seller;
-}
-
-async function getTargetBuyerSummary(target, client = prisma) {
-  const buyer = await client.user.findUnique({
-    where: {
-      id: target.buyerId
-    },
-    select: {
-      id: true,
-      name: true,
-      email: true
-    }
-  });
-
-  if (!buyer) {
-    throw new HttpError(409, 'Payment target buyer account is unavailable');
-  }
-
-  return buyer;
-}
-
 async function getWalletForPayment(auth, currency, client = prisma) {
   const wallet = await client.wallet.findUnique({
     where: {
@@ -293,7 +239,7 @@ async function markTargetConfirmed(tx, target, now) {
   }
 }
 
-async function performWalletPayment(tx, auth, user, payload) {
+async function performWalletPayment(tx, auth, payload) {
   const config = await marketplaceConfigService.ensureConfig(tx);
   assertPaymentSimulationMode(config, PAYMENT_SIMULATION_MODES.WALLET);
 
@@ -301,8 +247,15 @@ async function performWalletPayment(tx, auth, user, payload) {
   assertTargetBelongsToPayer(auth, target);
   assertNotGroupedOrder(target);
   assertTargetCanBePaid(target);
-  await assertBuyerEligible(user, target.amount, target.currency, config);
-  await assertBookingActors(tx, target.buyerId, target.vendorId, target.amount, target.currency, config);
+  const { buyer: receiptBuyer, sellersById } = await assertGroupBookingActors(
+    tx,
+    target.buyerId,
+    [target.vendorId],
+    target.amount,
+    target.currency,
+    config
+  );
+  const seller = sellersById.get(target.vendorId);
 
   const wallet = await getWalletForPayment(auth, target.currency, tx);
   const amount = toNumber(target.amount);
@@ -338,8 +291,6 @@ async function performWalletPayment(tx, auth, user, payload) {
   const balanceBefore = Number(new Prisma.Decimal(updatedWallet.balance).add(target.amount));
   const now = new Date();
   const paymentId = randomUUID();
-  const receiptBuyer = await getTargetBuyerSummary(target, tx);
-  const seller = await getTargetSeller(target, tx);
   const receipt = createPaymentReceipt({
     paymentId,
     target,
@@ -459,7 +410,7 @@ async function create(auth, user, payload, idempotencyKey) {
       operation: IDEMPOTENCY_OPERATIONS.WALLET_PAYMENT,
       key: idempotencyKey,
       payload,
-      handler: (tx) => performWalletPayment(tx, auth, user, payload)
+      handler: (tx) => performWalletPayment(tx, auth, payload)
     });
   } catch (error) {
     if (error?.code === 'P2002') {
@@ -478,14 +429,19 @@ async function performMarkAsPaid(tx, auth, payload) {
   assertNotGroupedOrder(target);
   assertTargetCanBePaid(target);
 
-  const buyer = await getTargetBuyer(target, tx);
-  await assertBuyerEligible(buyer, target.amount, target.currency, config);
-  await assertBookingActors(tx, target.buyerId, target.vendorId, target.amount, target.currency, config);
+  const { buyer, sellersById } = await assertGroupBookingActors(
+    tx,
+    target.buyerId,
+    [target.vendorId],
+    target.amount,
+    target.currency,
+    config
+  );
 
   const amount = toNumber(target.amount);
   const now = new Date();
   const paymentId = randomUUID();
-  const seller = await getTargetSeller(target, tx);
+  const seller = sellersById.get(target.vendorId);
   const receipt = createPaymentReceipt({
     paymentId,
     target,
@@ -764,12 +720,15 @@ async function settleOrderGroup(tx, auth, groupId, simulationMode, note = null) 
     throw new HttpError(409, 'Total kelompok tidak lagi sesuai dengan pesanan Seller. Muat ulang halaman.');
   }
 
-  const buyer = await getTargetBuyer(targets[0], tx);
-  await assertBuyerEligible(buyer, total, group.currency, config);
   // KYC follows the total the Buyer commits to, not each Seller's share.
-  for (const target of targets) {
-    await assertBookingActors(tx, target.buyerId, target.vendorId, total, group.currency, config);
-  }
+  const { buyer, sellersById } = await assertGroupBookingActors(
+    tx,
+    group.buyerId,
+    targets.map((target) => target.vendorId),
+    total,
+    group.currency,
+    config
+  );
 
   let updatedWallet = null;
   if (wallet) {
@@ -784,16 +743,15 @@ async function settleOrderGroup(tx, auth, groupId, simulationMode, note = null) 
     updatedWallet = await tx.wallet.findUnique({ where: { id: buyerWallet.id } });
   }
 
-  const buyerSummary = await getTargetBuyerSummary(targets[0], tx);
   const paymentIds = [];
   for (const target of targets) {
     const amount = toNumber(target.amount);
     const paymentId = randomUUID();
-    const seller = await getTargetSeller(target, tx);
+    const seller = sellersById.get(target.vendorId);
     const receipt = createPaymentReceipt({
       paymentId,
       target,
-      buyer: wallet ? buyerSummary : buyer,
+      buyer,
       seller,
       simulationMode,
       amount,

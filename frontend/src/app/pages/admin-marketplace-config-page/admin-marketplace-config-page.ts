@@ -22,6 +22,8 @@ import {
   PaymentSimulationMode,
 } from '../../core/models';
 import { SessionService } from '../../core/session.service';
+import { apiErrorMessage } from '../../core/order-display';
+import { AppFeedback } from '../../shared/feedback/feedback';
 import { MoneyPipe } from '../../shared/money.pipe';
 import { Spinner } from '../../shared/spinner/spinner';
 import { ToastService } from '../../shared/feedback/toast.service';
@@ -116,7 +118,7 @@ const ATTRIBUTE_TYPE_COPY: Readonly<Record<string, { name: string; description: 
 
 @Component({
   selector: 'app-admin-marketplace-config-page',
-  imports: [AppModal, Spinner, MoneyPipe, AppIcon, ButtonDirective],
+  imports: [AppModal, Spinner, MoneyPipe, AppIcon, ButtonDirective, AppFeedback],
   templateUrl: './admin-marketplace-config-page.html',
   styleUrls: ['./admin-marketplace-config-page.scss', './admin-config-mobile.scss'],
 })
@@ -1065,23 +1067,6 @@ export class AdminMarketplaceConfigPage implements OnInit {
   }
 
   private apiErrorMessage(error: unknown, fallback: string): string {
-    if (typeof error !== 'object' || error === null) {
-      return fallback;
-    }
-
-    const requestError = error as {
-      error?: {
-        message?: string;
-        errors?: Array<{ message?: string }>;
-      };
-      message?: string;
-    };
-
-    return (
-      requestError.error?.message ||
-      requestError.error?.errors?.find((item) => item.message)?.message ||
-      requestError.message ||
-      fallback
-    );
+    return apiErrorMessage(error, fallback, true);
   }
 }

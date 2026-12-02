@@ -4,12 +4,9 @@ const env = require('../../config/env');
 const prisma = require('../../config/prisma');
 const { AUTH_EMAIL_OUTBOX_STATUSES, AUTH_EMAIL_PURPOSES } = require('../../constants/auth-email');
 const logger = require('../../utils/logger');
+const { createPeriodicWorker } = require('../../utils/periodic-worker');
 const { decryptToken, encryptToken } = require('./auth-email-outbox-crypto');
 const authEmailService = require('./auth-email.service');
-
-let intervalId = null;
-let startupTimeoutId = null;
-let running = false;
 
 function assertPositiveInteger(value, name) {
   if (!Number.isInteger(value) || value <= 0) {
@@ -549,63 +546,24 @@ async function publishPendingAuthEmails({
   return result;
 }
 
-async function runOnce() {
-  if (running) {
-    return;
-  }
-
-  running = true;
-
-  try {
+const scheduler = createPeriodicWorker({
+  isEnabled: () => env.authEmailOutboxPublisherEnabled,
+  getIntervalMs: () => env.authEmailOutboxPublisherIntervalMs,
+  startupDelayMs: 500,
+  errorEvent: 'auth_email_outbox_publish_failed',
+  run: async () => {
     const result = await publishPendingAuthEmails();
 
     if ((result.sent > 0 || result.retried > 0 || result.failed > 0) && env.nodeEnv !== 'test') {
       logger.info('auth_email_outbox_publish_completed', result);
     }
-  } catch (error) {
-    if (env.nodeEnv !== 'test') {
-      logger.error('auth_email_outbox_publish_failed', {
-        error: logger.serializeError(error)
-      });
-    }
-  } finally {
-    running = false;
   }
-}
-
-function startAuthEmailOutboxPublisher() {
-  if (!env.authEmailOutboxPublisherEnabled || env.nodeEnv === 'test' || intervalId) {
-    return () => {};
-  }
-
-  startupTimeoutId = setTimeout(() => {
-    startupTimeoutId = null;
-    void runOnce();
-  }, 500);
-  startupTimeoutId.unref?.();
-
-  intervalId = setInterval(runOnce, env.authEmailOutboxPublisherIntervalMs);
-  intervalId.unref?.();
-
-  return stopAuthEmailOutboxPublisher;
-}
-
-function stopAuthEmailOutboxPublisher() {
-  if (startupTimeoutId) {
-    clearTimeout(startupTimeoutId);
-    startupTimeoutId = null;
-  }
-
-  if (intervalId) {
-    clearInterval(intervalId);
-    intervalId = null;
-  }
-}
+});
 
 module.exports = {
   enqueueEmailVerification,
   enqueuePasswordReset,
   publishPendingAuthEmails,
-  startAuthEmailOutboxPublisher,
-  stopAuthEmailOutboxPublisher
+  startAuthEmailOutboxPublisher: scheduler.start,
+  stopAuthEmailOutboxPublisher: scheduler.stop
 };

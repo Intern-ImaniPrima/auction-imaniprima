@@ -1,11 +1,20 @@
 import { DecimalPipe } from '@angular/common';
-import { AfterViewInit, Component, ElementRef, input, output, viewChild } from '@angular/core';
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  input,
+  output,
+  viewChild,
+} from '@angular/core';
 import { AppIcon } from '../icon/icon';
 import { BookingRangePipe } from '../booking-range.pipe';
 import { serviceDurationLabel } from '../../core/service-pricing';
 
 @Component({
   selector: 'app-payment-review-dialog',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DecimalPipe, BookingRangePipe, AppIcon],
   template: `
     <dialog #dialog aria-labelledby="payment-review-title" (cancel)="cancel($event)">

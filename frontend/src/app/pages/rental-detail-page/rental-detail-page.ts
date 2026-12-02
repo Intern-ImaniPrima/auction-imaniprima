@@ -104,9 +104,11 @@ export class RentalDetailPage implements OnInit {
     if (!this.useBuyerLocation()) this.usageAddress.set(null);
   }
   @ViewChild(AvailabilityCalendar) private calendar?: AvailabilityCalendar;
-  // On desktop the booking bar appears only while the main button is off screen.
+  // On desktop the booking bar appears only while both the main button and calendar are off screen.
   readonly submitInView = signal(true);
+  readonly calendarInView = signal(false);
   private submitObserver?: IntersectionObserver;
+  private calendarObserver?: IntersectionObserver;
   @ViewChild('submitButton') set submitButton(ref: ElementRef<HTMLElement> | undefined) {
     this.submitObserver?.disconnect();
     if (!ref || typeof IntersectionObserver === 'undefined') return;
@@ -115,9 +117,18 @@ export class RentalDetailPage implements OnInit {
     );
     this.submitObserver.observe(ref.nativeElement);
   }
-  private readonly stopObserving = inject(DestroyRef).onDestroy(() =>
-    this.submitObserver?.disconnect(),
-  );
+  @ViewChild('bookingCalendar') set bookingCalendar(ref: ElementRef<HTMLElement> | undefined) {
+    this.calendarObserver?.disconnect();
+    if (!ref || typeof IntersectionObserver === 'undefined') return;
+    this.calendarObserver = new IntersectionObserver(([entry]) =>
+      this.calendarInView.set(entry.isIntersecting),
+    );
+    this.calendarObserver.observe(ref.nativeElement);
+  }
+  private readonly stopObserving = inject(DestroyRef).onDestroy(() => {
+    this.submitObserver?.disconnect();
+    this.calendarObserver?.disconnect();
+  });
   private readonly now = toSignal(interval(30_000).pipe(map(() => Date.now())), {
     initialValue: Date.now(),
   });

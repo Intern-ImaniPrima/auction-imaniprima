@@ -33,7 +33,6 @@ button:disabled {
 .request-item header,
 .request-item footer,
 .request-title,
-.feedback,
 .state-message {
   display: flex;
   align-items: center;
@@ -93,44 +92,6 @@ button:disabled {
 .icon-button:hover {
   border-color: var(--color-success-text);
   color: var(--color-success-text);
-}
-
-.feedback {
-  min-height: 48px;
-  gap: 10px;
-  margin-bottom: 16px;
-  padding: 11px 13px;
-  border: 1px solid;
-  border-radius: var(--radius-md);
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-}
-
-.feedback.success {
-  border-color: var(--color-success-border);
-  background: var(--color-success-soft);
-  color: var(--color-success-text);
-}
-
-.feedback.error {
-  border-color: var(--color-danger-border);
-  background: var(--color-danger-soft);
-  color: var(--color-danger-text);
-}
-
-.feedback span {
-  min-width: 0;
-  flex: 1;
-}
-
-.feedback button {
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  background: transparent;
-  color: inherit;
 }
 
 .status-overview {

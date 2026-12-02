@@ -66,12 +66,7 @@
   }
 </nav>
 
-<dialog
-  #accountDialog
-  class="mobile-account-dialog"
-  aria-labelledby="mobile-account-title"
-  (click)="onBackdropClick($event)"
->
+<dialog #accountDialog class="mobile-account-dialog" aria-labelledby="mobile-account-title">
   <section class="account-sheet">
     <header>
       <div>
@@ -91,7 +86,6 @@
         class="close-account"
         (click)="closeAccount()"
         aria-label="Tutup menu akun"
-        autofocus
       >
         <svg iconClose size="22"></svg>
       </button>

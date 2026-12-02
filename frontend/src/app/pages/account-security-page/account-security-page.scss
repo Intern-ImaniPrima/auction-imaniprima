@@ -171,15 +171,8 @@ button.secondary {
   overflow-wrap: anywhere;
   font-size: var(--text-md);
 }
-.feedback {
-  padding: 16px;
-  border-radius: var(--radius-sm);
-}
 .error {
   color: var(--ui-danger);
-}
-.feedback.error {
-  background: var(--ui-danger-bg);
 }
 .success {
   background: var(--ui-accent-soft);

@@ -91,17 +91,11 @@
       </section>
     }
 
-    @if (notice()) {
-      <div class="feedback success" role="status">
-        <svg iconCheckboxCircle size="19"></svg>
-        {{ notice() }}
-      </div>
+    @if (notice(); as message) {
+      <app-feedback tone="success" [message]="message" />
     }
-    @if (error()) {
-      <div class="feedback error" role="alert">
-        <svg iconErrorWarning size="19"></svg>
-        {{ error() }}
-      </div>
+    @if (error(); as message) {
+      <app-feedback tone="error" [message]="message" />
     }
 
     <ol
@@ -929,13 +923,13 @@
               {{ request()?.endAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB</span
             >
           </div>
-          @if (error()) {
-            <div class="feedback error" role="alert">{{ error() }}</div>
+          @if (error(); as message) {
+            <app-feedback tone="error" [message]="message" />
           }
           <div class="offer-fields">
             <div class="form-field">
               <label for="offer-asset">Produk yang ditawarkan</label>
-              <select id="offer-asset" formControlName="assetId" autofocus>
+              <select id="offer-asset" formControlName="assetId">
                 <option value="">Pilih produk</option>
                 @for (match of eligibleMatches(); track match.asset.id) {
                   <option [value]="match.asset.id">

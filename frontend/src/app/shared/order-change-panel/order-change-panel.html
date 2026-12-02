@@ -1,201 +1,28 @@
-@if (changeable() || items().length) {
-  <section class="rental-change" aria-labelledby="order-change-title">
-    <header>
-      <h2 id="order-change-title">
-        <svg iconCalendarEvent size="18"></svg>
-        Ubah jadwal
-      </h2>
-    </header>
-
-    @if (notice()) {
-      <p class="feedback success" role="status">{{ notice() }}</p>
-    }
-    @if (error()) {
-      <p class="feedback danger" role="alert">{{ error() }}</p>
-    }
-    @if (loadFailed()) {
-      <p class="feedback danger" role="alert">
-        Pengajuan perubahan belum dapat dimuat.
-        <button type="button" class="link-button" (click)="retry()">Coba lagi</button>
-      </p>
-    }
-
-    @if (pending(); as request) {
-      <article class="pending" aria-label="Pengajuan yang menunggu jawaban">
-        <p class="pending-from">
-          {{ proposedByMe(request) ? 'Anda mengajukan' : proposerLabel(request) + ' mengajukan' }}
-          jadwal baru. Pesanan tetap pada jadwal sekarang sampai
-          {{ proposedByMe(request) ? otherParty() : 'Anda' }} menerima.
-        </p>
-        <dl class="compare">
-          <div>
-            <dt>Sekarang</dt>
-            <dd>
-              {{ request.previousStartAt | date: 'd MMM y, HH.mm' : '+0700' }} -
-              {{ request.previousEndAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
-            </dd>
-            <dd class="amount">{{ request.previousAmount | money: order().currency }}</dd>
-          </div>
-          <div class="proposed">
-            <dt>Usulan</dt>
-            <dd>
-              {{ request.proposedStartAt | date: 'd MMM y, HH.mm' : '+0700' }} -
-              {{ request.proposedEndAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
-            </dd>
-            <dd class="amount">{{ request.proposedAmount | money: order().currency }}</dd>
-          </div>
-        </dl>
-        <p class="difference">
-          @if (request.amountDifference > 0) {
-            Jika diterima, Buyer membayar selisih
-            <strong>{{ request.amountDifference | money: order().currency }}</strong> dari wallet.
-          } @else if (request.amountDifference < 0) {
-            Jika diterima, selisih
-            <strong>{{ abs(request.amountDifference) | money: order().currency }}</strong>
-            dikembalikan ke wallet Buyer.
-          } @else {
-            Harga paket tidak berubah.
-          }
-        </p>
-        @if (request.note) {
-          <blockquote>{{ request.note }}</blockquote>
-        }
-
-        @if (proposedByMe(request)) {
-          <button
-            type="button"
-            class="secondary-button"
-            appButton="secondary"
-            [disabled]="busy() !== null"
-            (click)="answer('withdraw')"
-          >
-            {{ busy() === 'withdraw' ? 'Menarik...' : 'Tarik pengajuan' }}
-          </button>
-        } @else {
-          <label class="field">
-            <span>Catatan jawaban <small>Opsional</small></span>
-            <textarea
-              name="responseNote"
-              rows="2"
-              maxlength="500"
-              [(ngModel)]="responseNote"
-              [disabled]="busy() !== null"
-            ></textarea>
-          </label>
-          <div class="actions">
-            <button
-              type="button"
-              class="primary-button"
-              appButton
-              [disabled]="busy() !== null"
-              (click)="answer('accept')"
-            >
-              {{ busy() === 'accept' ? 'Memindahkan jadwal...' : 'Terima jadwal baru' }}
-            </button>
-            <button
-              type="button"
-              class="secondary-button"
-              appButton="secondary"
-              [disabled]="busy() !== null"
-              (click)="answer('reject')"
-            >
-              {{ busy() === 'reject' ? 'Menolak...' : 'Tolak' }}
-            </button>
-          </div>
-        }
-      </article>
-    } @else if (changeable()) {
-      @if (!formOpen()) {
-        <p class="hint">
-          Perlu jadwal lain? Ajukan ke {{ otherParty() }}. Pesanan baru berubah setelah
-          {{ otherParty() }} menerima.
-        </p>
-        <button type="button" class="secondary-button" appButton="secondary" (click)="openForm()">
-          Ajukan jadwal lain
-        </button>
-      } @else {
-        <form class="propose" (ngSubmit)="propose()">
-          <app-date-time-field
-            label="Mulai baru"
-            name="changeStart"
-            [min]="minStart()"
-            [ngModel]="startAt()"
-            (ngModelChange)="startAt.set($event)"
-          />
-          <app-date-time-field
-            label="Selesai baru"
-            name="changeEnd"
-            [min]="startAt() || minStart()"
-            [ngModel]="endAt()"
-            (ngModelChange)="endAt.set($event)"
-          />
-          <label class="field">
-            <span>Harga paket untuk jadwal baru</span>
-            <input
-              type="number"
-              name="changeAmount"
-              min="1"
-              step="1000"
-              inputmode="numeric"
-              [ngModel]="amount()"
-              (ngModelChange)="amount.set($event)"
-            />
-          </label>
-          <p class="estimate" aria-live="polite">
-            @if (difference() > 0) {
-              Selisih {{ difference() | money: order().currency }} dibayar Buyer dari wallet jika
-              diterima.
-            } @else if (difference() < 0) {
-              Selisih {{ abs(difference()) | money: order().currency }} dikembalikan ke Buyer jika
-              diterima.
-            } @else {
-              Harga paket tetap. Deposit tidak berubah.
-            }
-          </p>
-          <label class="field">
-            <span>Alasan untuk {{ otherParty() }} <small>Opsional</small></span>
-            <textarea
-              name="changeNote"
-              rows="2"
-              maxlength="500"
-              placeholder="Contoh: Acara mundur satu hari."
-              [(ngModel)]="note"
-            ></textarea>
-          </label>
-          <div class="actions">
-            <button type="submit" class="primary-button" appButton [disabled]="busy() !== null">
-              {{ busy() === 'propose' ? 'Memeriksa jadwal...' : 'Kirim pengajuan' }}
-            </button>
-            <button
-              type="button"
-              class="secondary-button"
-              appButton="secondary"
-              [disabled]="busy() !== null"
-              (click)="formOpen.set(false)"
-            >
-              Batal
-            </button>
-          </div>
-        </form>
-      }
-    }
-
-    @if (history().length) {
-      <ul class="history" aria-label="Riwayat pengajuan perubahan">
-        @for (item of history(); track item.id) {
-          <li>
-            <span class="status" [attr.data-status]="item.status">{{ statusLabel(item) }}</span>
-            <span>
-              {{ item.proposedStartAt | date: 'd MMM, HH.mm' : '+0700' }} -
-              {{ item.proposedEndAt | date: 'd MMM, HH.mm' : '+0700' }} WIB, diajukan
-              {{ proposerLabel(item) }}
-            </span>
-            @if (item.responseNote) {
-              <small>{{ item.responseNote }}</small>
-            }
-          </li>
-        }
-      </ul>
-    }
-  </section>
-}
+<app-schedule-change-panel
+  headingId="order-change-title"
+  [currency]="order().currency"
+  [buyerId]="order().buyerId"
+  [viewerId]="viewerId()"
+  [otherParty]="otherParty()"
+  [changeable]="changeable()"
+  [minStart]="minStart()"
+  [pending]="pendingView()"
+  [history]="historyViews()"
+  [busy]="busy()"
+  [notice]="notice()"
+  [error]="error()"
+  [loadFailed]="loadFailed()"
+  zeroDiffPendingText="Harga paket tidak berubah."
+  [allowAmountInput]="true"
+  [packageDifference]="difference()"
+  [(formOpen)]="formOpen"
+  [(startAt)]="startAt"
+  [(endAt)]="endAt"
+  [(amount)]="amount"
+  [(note)]="note"
+  [(responseNote)]="responseNote"
+  (openFormRequested)="openForm()"
+  (proposeRequested)="propose()"
+  (answerRequested)="answer($event)"
+  (retryRequested)="retry()"
+/>

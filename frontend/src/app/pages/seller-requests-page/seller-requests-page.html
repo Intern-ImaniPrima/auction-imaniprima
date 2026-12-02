@@ -12,23 +12,23 @@
     </a>
   }
 
-  @if (error() && !loadFailed()) {
-    <div class="feedback error" role="alert">
-      <svg iconErrorWarning size="18"></svg>
-      <span>{{ error() }}</span>
-      <button type="button" title="Tutup pesan" (click)="error.set(null)">
-        <svg iconClose size="16"></svg>
-      </button>
-    </div>
+  @if (!loadFailed() && error(); as message) {
+    <app-feedback
+      tone="error"
+      [message]="message"
+      [dismissible]="true"
+      dismissLabel="Tutup pesan error"
+      (dismissed)="error.set(null)"
+    />
   }
-  @if (notice()) {
-    <div class="feedback success" role="status">
-      <svg iconCheckboxCircle size="18"></svg>
-      <span>{{ notice() }}</span>
-      <button type="button" title="Tutup pesan" (click)="notice.set(null)">
-        <svg iconClose size="16"></svg>
-      </button>
-    </div>
+  @if (notice(); as message) {
+    <app-feedback
+      tone="success"
+      [message]="message"
+      [dismissible]="true"
+      dismissLabel="Tutup pesan informasi"
+      (dismissed)="notice.set(null)"
+    />
   }
 
   @if (listMode() && activeTab() === 'OPEN' && showcaseSlides().length > 0) {

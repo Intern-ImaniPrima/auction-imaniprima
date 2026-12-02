@@ -134,6 +134,27 @@ describe('Browser session memory and cookie transport', () => {
     expect(await firstValueFrom(session.ensureRestored())).toBe(true);
     http.expectNone(url('/auth/session'));
   });
+  it('skips /auth/session on public routes when no session hint cookie exists', async () => {
+    document.cookie = 'auction_session_hint=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+    expect(await firstValueFrom(session.ensureRestored({ skipWithoutCookieHint: true }))).toBe(
+      true,
+    );
+    http.expectNone(url('/auth/session'));
+    expect(session.mode()).toBe('guest');
+  });
+
+  it('resumes /auth/session on public routes when the session hint cookie is present', async () => {
+    document.cookie = 'auction_session_hint=1; path=/';
+    try {
+      const resume = firstValueFrom(session.ensureRestored({ skipWithoutCookieHint: true }));
+      (await pending('/auth/session')).flush(response(auth));
+      expect(await resume).toBe(true);
+      expect(session.mode()).toBe('api');
+      expect(api.getAccessToken()).toBe('memory-access');
+    } finally {
+      document.cookie = 'auction_session_hint=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+    }
+  });
   it('does not overwrite a newer active session when an older restoration is rejected late', async () => {
     const result = firstValueFrom(session.ensureRestored());
     const request = await pending('/auth/session');

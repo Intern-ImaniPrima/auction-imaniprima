@@ -9,10 +9,7 @@ const auditLogService = require('../audit-logs/audit-log.service');
 const notificationService = require('../notifications/notification.service');
 const orderTimelineService = require('../order-timeline/order-timeline.service');
 const logger = require('../../utils/logger');
-
-let intervalId = null;
-let startupTimeoutId = null;
-let running = false;
+const { createPeriodicWorker } = require('../../utils/periodic-worker');
 
 function assertValidRunOptions(now, batchSize, rentalIds) {
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
@@ -114,6 +111,8 @@ async function expireRental(rental, now) {
   });
 }
 
+const MAX_EXPIRY_BATCHES = 40;
+
 async function expirePendingRentals({
   now = new Date(),
   batchSize = env.rentalPaymentExpiryBatchSize,
@@ -121,7 +120,7 @@ async function expirePendingRentals({
 } = {}) {
   assertValidRunOptions(now, batchSize, rentalIds);
 
-  const where = {
+  const baseWhere = {
     status: RENTAL_ORDER_STATUSES.PENDING_PAYMENT,
     paymentExpiresAt: {
       not: null,
@@ -130,115 +129,85 @@ async function expirePendingRentals({
   };
 
   if (rentalIds) {
-    where.id = {
+    baseWhere.id = {
       in: [...new Set(rentalIds)]
     };
   }
 
-  const rentals = await prisma.rentalOrder.findMany({
-    where,
-    orderBy: {
-      paymentExpiresAt: 'asc'
-    },
-    take: batchSize,
-    select: {
-      id: true,
-      buyerId: true,
-      vendorId: true,
-      availabilityId: true,
-      paymentExpiresAt: true
-    }
-  });
-
   const result = {
-    scanned: rentals.length,
+    scanned: 0,
     expired: 0,
     skipped: 0,
     failed: 0
   };
+  const seenIds = [];
 
-  for (const rental of rentals) {
-    try {
-      if (await expireRental(rental, now)) {
-        result.expired += 1;
-      } else {
-        result.skipped += 1;
+  for (let batch = 0; batch < MAX_EXPIRY_BATCHES; batch += 1) {
+    const where = seenIds.length && !rentalIds ? { ...baseWhere, id: { notIn: [...seenIds] } } : baseWhere;
+    const rentals = await prisma.rentalOrder.findMany({
+      where,
+      orderBy: {
+        paymentExpiresAt: 'asc'
+      },
+      take: batchSize,
+      select: {
+        id: true,
+        buyerId: true,
+        vendorId: true,
+        availabilityId: true,
+        paymentExpiresAt: true
       }
-    } catch (error) {
-      result.failed += 1;
-      await auditLogService.createSafely({
-        actorId: null,
-        actorRole: 'SYSTEM',
-        action: 'RENTAL_PAYMENT_EXPIRY_FAILED',
-        entityType: 'RentalOrder',
-        entityId: rental.id,
-        statusCode: error.statusCode || 500,
-        metadata: {
-          scheduler: 'rental-payment-expiry',
-          error: error.message
+    });
+    if (!rentals.length) break;
+    result.scanned += rentals.length;
+
+    for (const rental of rentals) {
+      seenIds.push(rental.id);
+      try {
+        if (await expireRental(rental, now)) {
+          result.expired += 1;
+        } else {
+          result.skipped += 1;
         }
-      });
+      } catch (error) {
+        result.failed += 1;
+        await auditLogService.createSafely({
+          actorId: null,
+          actorRole: 'SYSTEM',
+          action: 'RENTAL_PAYMENT_EXPIRY_FAILED',
+          entityType: 'RentalOrder',
+          entityId: rental.id,
+          statusCode: error.statusCode || 500,
+          metadata: {
+            scheduler: 'rental-payment-expiry',
+            error: error.message
+          }
+        });
+      }
     }
+
+    if (rentalIds || rentals.length < batchSize) break;
   }
 
   return result;
 }
 
-async function runOnce() {
-  if (running) {
-    return;
-  }
-
-  running = true;
-
-  try {
+const scheduler = createPeriodicWorker({
+  isEnabled: () => env.rentalPaymentExpiryEnabled,
+  getIntervalMs: () => env.rentalPaymentExpiryIntervalMs,
+  startupDelayMs: 5_000,
+  errorEvent: 'rental_payment_expiry_failed',
+  run: async () => {
     const result = await expirePendingRentals();
 
     if (result.expired > 0 && env.nodeEnv !== 'test') {
       logger.info('rental_payment_expiry_completed', result);
     }
-  } catch (error) {
-    if (env.nodeEnv !== 'test') {
-      logger.error('rental_payment_expiry_failed', {
-        error: logger.serializeError(error)
-      });
-    }
-  } finally {
-    running = false;
   }
-}
-
-function startRentalPaymentExpiryScheduler() {
-  if (!env.rentalPaymentExpiryEnabled || env.nodeEnv === 'test' || intervalId) {
-    return () => {};
-  }
-
-  startupTimeoutId = setTimeout(() => {
-    startupTimeoutId = null;
-    void runOnce();
-  }, 5_000);
-  startupTimeoutId.unref?.();
-
-  intervalId = setInterval(runOnce, env.rentalPaymentExpiryIntervalMs);
-  intervalId.unref?.();
-
-  return stopRentalPaymentExpiryScheduler;
-}
-
-function stopRentalPaymentExpiryScheduler() {
-  if (startupTimeoutId) {
-    clearTimeout(startupTimeoutId);
-    startupTimeoutId = null;
-  }
-
-  if (intervalId) {
-    clearInterval(intervalId);
-    intervalId = null;
-  }
-}
+});
 
 module.exports = {
   expirePendingRentals,
-  startRentalPaymentExpiryScheduler,
-  stopRentalPaymentExpiryScheduler
+  startRentalPaymentExpiryScheduler: scheduler.start,
+  stopRentalPaymentExpiryScheduler: scheduler.stop
 };

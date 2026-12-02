@@ -1,0 +1,668 @@
+@use '../buyer-requests-shared';
+
+.request-create {
+  min-width: 0;
+  display: grid;
+  gap: 20px;
+}
+
+.creation-heading > div > p {
+  margin: 0;
+  color: var(--color-brand-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  line-height: 16px;
+}
+
+.creation-heading {
+  min-width: 0;
+  min-height: 90px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 0.95fr);
+  align-items: center;
+  gap: 24px;
+}
+
+.creation-heading > div {
+  min-width: 0;
+}
+
+.creation-heading h1 {
+  margin: 3px 0;
+  color: var(--color-text);
+  font-size: var(--text-3xl);
+  line-height: 36px;
+}
+
+.creation-heading > div > span {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: 18px;
+}
+
+.creation-progress {
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.creation-progress li {
+  min-width: 0;
+  flex: 1 1 0;
+  min-height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+  border-bottom: 2px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.creation-progress li.active,
+.creation-progress li.complete {
+  border-color: var(--color-brand);
+  color: var(--color-success-text);
+}
+
+.creation-progress li b {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: var(--text-xs);
+  line-height: 1;
+}
+
+.creation-progress li.complete b {
+  background: var(--color-success);
+  color: var(--color-text-inverse);
+}
+
+.request-editor,
+.creation-main,
+.creation-panel,
+.creation-guidance {
+  min-width: 0;
+}
+
+.request-editor {
+  display: grid;
+  gap: 18px;
+}
+
+.creation-main {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 2.15fr) minmax(290px, 1fr);
+  gap: 24px;
+}
+
+.creation-panel,
+.creation-guidance {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.creation-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+  background: var(--color-surface);
+}
+
+.panel-heading h2,
+.panel-heading p {
+  margin: 0;
+}
+
+.panel-heading h2 {
+  color: var(--color-text);
+  font-size: var(--text-lg);
+  line-height: 24px;
+}
+
+.panel-heading p {
+  margin-top: 5px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+}
+
+.editor-fields {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 12px;
+}
+
+// Step 2 starts with the location, then the schedule fields below it.
+.location-fields {
+  margin-bottom: var(--space-5);
+}
+
+// A sub-heading inside a panel stays smaller than the panel's own heading.
+.form-field > h3 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-snug);
+}
+
+.form-field {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.form-field.full,
+.dynamic-attributes.full,
+.dynamic-attributes .wide {
+  grid-column: 1 / -1;
+}
+
+.form-field > label,
+.money-field + label {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-normal);
+}
+
+.form-field > label span {
+  color: var(--color-danger-text);
+}
+
+.form-field input,
+.form-field select,
+.form-field textarea {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-page);
+  color: var(--color-text);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+}
+
+.form-field input,
+.form-field select {
+  min-height: 48px;
+  padding: 0 12px;
+}
+
+.form-field textarea {
+  min-height: 92px;
+  resize: vertical;
+  padding: 12px;
+  line-height: var(--leading-normal);
+}
+
+.form-field input:focus,
+.form-field select:focus,
+.form-field textarea:focus {
+  border-color: var(--color-success-text);
+  background: var(--color-surface);
+}
+
+.field-error {
+  color: var(--color-danger-text);
+  font-size: var(--text-xs);
+  line-height: 14px;
+}
+
+.dynamic-attributes {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.boolean-field {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 0 12px;
+  background: var(--color-page);
+  color: var(--color-text);
+  text-transform: none !important;
+}
+
+.boolean-field input {
+  width: 17px;
+  min-height: 17px;
+}
+
+.money-field {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-page);
+}
+
+.money-field > span {
+  padding-left: 12px;
+  color: var(--color-brand-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.money-field input {
+  border: 0;
+}
+
+.schedule-fields .budget-field {
+  grid-column: span 1;
+}
+
+.creation-notice {
+  min-width: 0;
+  min-height: 74px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+}
+
+.creation-notice.warning {
+  color: var(--color-warning-text);
+  background: var(--color-accent-soft);
+}
+
+.creation-notice > span {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.creation-notice strong,
+.creation-notice p {
+  display: block;
+  margin: 0;
+}
+
+.creation-notice strong {
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+
+.creation-notice p {
+  margin-top: 3px;
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+
+.draft-review {
+  min-width: 0;
+  display: grid;
+  gap: 18px;
+}
+
+.draft-review section {
+  padding: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-page);
+}
+
+.draft-review small,
+.review-grid small,
+.review-specifications > small {
+  color: var(--color-brand-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.draft-review h3 {
+  margin: 6px 0;
+  font-size: var(--text-xl);
+  line-height: 28px;
+}
+
+.draft-review p {
+  margin: 0 0 8px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: 19px;
+}
+
+.draft-review b {
+  color: var(--color-success-text);
+  font-size: var(--text-xs);
+}
+
+.review-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.review-grid > div {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.review-grid strong,
+.review-grid span {
+  overflow-wrap: anywhere;
+}
+
+.review-grid strong {
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
+.review-grid span {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+
+.review-specifications dl {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+}
+
+.review-specifications dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.review-specifications dt,
+.review-specifications dd {
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.review-specifications dt {
+  color: var(--color-text-secondary);
+}
+
+.review-specifications dd {
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  text-align: right;
+}
+
+.creation-footer {
+  min-width: 0;
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.creation-footer > span {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+
+.creation-footer > div {
+  display: grid;
+  grid-template-columns: 140px 228px;
+  gap: 12px;
+}
+
+@media (max-width: 1120px) {
+  .creation-heading {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .creation-progress {
+    min-width: 0;
+  }
+  .creation-main {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .creation-footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .creation-heading h1 {
+    font-size: var(--text-2xl);
+    line-height: 1.3;
+  }
+  .creation-progress {
+    gap: 4px;
+  }
+  .creation-progress li {
+    padding: 8px 4px;
+    font-size: var(--text-xs);
+  }
+  .creation-panel,
+  .creation-guidance {
+    padding: 18px;
+  }
+  .editor-fields,
+  .dynamic-attributes,
+  .review-grid {
+    grid-template-columns: 1fr;
+  }
+  .creation-footer > div {
+    grid-template-columns: 1fr 1.4fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .creation-footer > div {
+    grid-template-columns: 1fr;
+  }
+}
+
+// Draft wizard: live summary beside the form and the destination toggle.
+
+.creation-guidance {
+  position: sticky;
+  top: 88px;
+  padding: var(--space-5);
+  background: var(--color-surface);
+}
+
+.creation-guidance h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+}
+
+.draft-summary {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+}
+
+.draft-summary div {
+  display: grid;
+  gap: 2px;
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.draft-summary dt {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.draft-summary dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.draft-summary .missing dd {
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-regular);
+}
+
+.guidance-tips {
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}
+
+.guidance-tips h3 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.guidance-tips ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding-left: 18px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+.check-row {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.check-row input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--color-brand);
+}
+
+.check-row span {
+  display: grid;
+  gap: 2px;
+}
+
+.check-row strong {
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.check-row small,
+.field-hint {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 1120px) {
+  .creation-guidance {
+    position: static;
+  }
+}
+
+// Grouped by its legend and spacing, not a box inside the form card.
+.quantity-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.quantity-fields legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  color: var(--color-text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+}
+
+.quantity-fields > small {
+  grid-column: 1 / -1;
+}
+
+.fulfillment-options {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.fulfillment-options label {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.fulfillment-options label.selected {
+  border-color: var(--color-brand);
+  background: var(--color-brand-soft);
+}
+
+.fulfillment-options label:has(input:focus-visible) {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+}
+
+.fulfillment-options input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fulfillment-options strong {
+  color: var(--color-text);
+  font-size: var(--text-md);
+}
+
+.fulfillment-options small {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 520px) {
+  .quantity-fields,
+  .fulfillment-options {
+    grid-template-columns: 1fr;
+  }
+}

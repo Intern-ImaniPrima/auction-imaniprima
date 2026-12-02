@@ -18,6 +18,7 @@ import { AppIcon } from '../../shared/icon/icon';
 import { Subscription, finalize, forkJoin } from 'rxjs';
 
 import { AdminApiService } from '../../core/admin-api.service';
+import { apiErrorMessage, shortReference } from '../../core/order-display';
 import {
   Asset,
   AssetMedia,
@@ -33,8 +34,10 @@ import {
   listingMediaUrl,
 } from '../../core/listing-media';
 import { attributeOptionLabel } from '../../core/category-attributes';
+import { AppFeedback } from '../../shared/feedback/feedback';
 import { Spinner } from '../../shared/spinner/spinner';
 import { ToastService } from '../../shared/feedback/toast.service';
+import { MoneyPipe } from '../../shared/money.pipe';
 
 type ListingFilter = 'ALL' | 'PENDING_APPROVAL' | 'ACTIVE' | 'REJECTED';
 type ReviewDecision = 'APPROVE' | 'REJECT';
@@ -46,7 +49,7 @@ interface FilterOption {
 
 @Component({
   selector: 'app-admin-listings-page',
-  imports: [PageNavigation, AppModal, Spinner, DatePipe, AppIcon],
+  imports: [PageNavigation, AppModal, Spinner, DatePipe, MoneyPipe, AppIcon, AppFeedback],
   templateUrl: './admin-listings-page.html',
   styleUrls: [
     './admin-listings-page.scss',
@@ -561,7 +564,7 @@ export class AdminListingsPage implements OnInit {
   }
 
   shortReference(reference: string): string {
-    return reference.length > 12 ? reference.slice(-8).toUpperCase() : reference.toUpperCase();
+    return shortReference(reference);
   }
 
   assetTypeLabel(type: AssetType): string {
@@ -673,7 +676,6 @@ export class AdminListingsPage implements OnInit {
   }
 
   private apiErrorMessage(error: unknown, fallback: string): string {
-    const response = error as { error?: { message?: string } };
-    return response?.error?.message || fallback;
+    return apiErrorMessage(error, fallback);
   }
 }

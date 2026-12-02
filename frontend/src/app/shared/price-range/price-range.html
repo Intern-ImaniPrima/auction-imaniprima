@@ -40,4 +40,30 @@
     <span>{{ lowPrice() | money }}</span>
     <span>{{ highPrice() | money }}</span>
   </p>
+} @else if (prices().length === 1) {
+  <p class="range-single">1 tarif tersedia: {{ bounds().min | money }}</p>
 }
+
+<div class="range-inputs">
+  <input
+    type="number"
+    min="0"
+    step="10000"
+    aria-label="Batas harga minimum"
+    placeholder="Min."
+    [value]="minInputText()"
+    (change)="applyManualBound('min', $event)"
+    (keydown.enter)="$any($event.target).blur()"
+  />
+  <span>-</span>
+  <input
+    type="number"
+    min="0"
+    step="10000"
+    aria-label="Batas harga maksimum"
+    placeholder="Maks."
+    [value]="maxInputText()"
+    (change)="applyManualBound('max', $event)"
+    (keydown.enter)="$any($event.target).blur()"
+  />
+</div>

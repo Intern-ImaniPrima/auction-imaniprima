@@ -80,8 +80,8 @@ describe('Security overrides preserve configuration loading', () => {
   it.each(['backend', 'frontend'])('%s CI audits both runtime and the full toolchain', async (project) => {
     const root = path.resolve(__dirname, '../../..');
     const manifest = JSON.parse(await fs.readFile(path.join(root, project, 'package.json'), 'utf8'));
-    expect(manifest.overrides['glob@>=9 <14.0.2']).toBe('14.0.2');
-    expect(manifest.overrides['minimatch@>=7 <11.0.1']).toBe('11.0.1');
+    expect(manifest.overrides['glob@>=9 <14.0.7']).toBe('14.0.7');
+    expect(manifest.overrides['minimatch@>=7 <11.0.10']).toBe('11.0.10');
     const workflow = await fs.readFile(path.join(root, '.github/workflows', `${project}-ci.yml`), 'utf8');
     expect(workflow).toContain('npm audit --omit=dev --audit-level=low');
     expect(workflow).toMatch(/run: npm audit --audit-level=moderate/);

@@ -276,8 +276,10 @@ test.describe('buyer rental journey', () => {
       page.getByRole('heading', { name: 'Spesifikasi Heavy Equipment Rental' }),
     ).toBeVisible();
     const specificationFilter = page.getByLabel('Filter pencarian');
-    await expect(specificationFilter.getByText('Equipment Type', { exact: true })).toBeVisible();
-    await expect(specificationFilter.getByText('Max Load (tons)', { exact: true })).toBeVisible();
+    await expect(specificationFilter.getByText('Jenis Alat', { exact: true })).toBeVisible();
+    await expect(
+      specificationFilter.getByText('Beban Maksimum (ton)', { exact: true }),
+    ).toBeVisible();
     await expect(page.locator('article.listing-card')).toHaveCount(3);
 
     await page.getByLabel('Kategori').getByRole('button', { name: /Semua/ }).click();
@@ -294,9 +296,9 @@ test.describe('buyer rental journey', () => {
     await expect(page.getByRole('heading', { name: 'Ringkasan layanan' })).toBeVisible();
     await page.getByRole('tab', { name: 'Spesifikasi' }).click();
     await expect(page.getByRole('heading', { name: 'Spesifikasi layanan' })).toBeVisible();
-    await expect(page.getByText('Service Type', { exact: true })).toBeVisible();
-    await expect(page.getByText('Cargo transport', { exact: true })).toBeVisible();
-    await expect(page.getByText('Load Capacity', { exact: true })).toBeVisible();
+    await expect(page.getByText('Tipe Layanan', { exact: true })).toBeVisible();
+    await expect(page.getByText('Pengiriman Kargo', { exact: true })).toBeVisible();
+    await expect(page.getByText('Kapasitas Muatan', { exact: true })).toBeVisible();
     await page.getByRole('tab', { name: 'Ketentuan' }).click();
     await expect(page.getByRole('heading', { name: 'Ketentuan pemesanan' })).toBeVisible();
     await expect(

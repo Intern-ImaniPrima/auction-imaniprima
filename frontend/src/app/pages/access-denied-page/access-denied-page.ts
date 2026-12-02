@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AppFeedback } from '../../shared/feedback/feedback';
 import { AppIcon } from '../../shared/icon/icon';
 
 import { RoleName } from '../../core/models';
@@ -8,7 +9,7 @@ import { SessionService } from '../../core/session.service';
 
 @Component({
   selector: 'app-access-denied-page',
-  imports: [RouterLink, AppIcon],
+  imports: [RouterLink, AppIcon, AppFeedback],
   templateUrl: './access-denied-page.html',
   styleUrl: './access-denied-page.scss',
 })

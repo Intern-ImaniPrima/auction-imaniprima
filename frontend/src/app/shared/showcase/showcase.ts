@@ -1,4 +1,4 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AppIcon } from '../icon/icon';
 
@@ -25,6 +25,7 @@ export interface ShowcaseSide {
 // one more item beside it with a dark pill action.
 @Component({
   selector: 'app-showcase',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, AppIcon],
   templateUrl: './showcase.html',
   styleUrl: './showcase.scss',

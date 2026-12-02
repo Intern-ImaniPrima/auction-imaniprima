@@ -19,11 +19,11 @@ const scenarios = [
     name: 'Ruang Workshop',
     rateLabel: 'Tarif per jam',
     fields: {
-      'Venue Type': 'STUDIO',
-      'Room Capacity': '24',
-      Location: 'Jakarta Selatan',
-      Dimension: '80 m2',
-      Facilities: 'Meja, kursi, dan proyektor.',
+      'Tipe Ruang': 'STUDIO',
+      'Kapasitas Ruangan': '24',
+      Lokasi: 'Jakarta Selatan',
+      Dimensi: '80 m2',
+      Fasilitas: 'Meja, kursi, dan proyektor.',
     },
   },
   {
@@ -31,11 +31,11 @@ const scenarios = [
     name: 'Paket Peralatan Produksi',
     rateLabel: 'Tarif per hari',
     fields: {
-      'Equipment Type': 'FORKLIFT',
-      'Max Load (tons)': '25',
-      Brand: 'Komatsu',
-      Location: 'Jakarta Selatan',
-      Specification: 'Unit terawat dengan operator bersertifikat.',
+      'Jenis Alat': 'FORKLIFT',
+      'Beban Maksimum (ton)': '25',
+      Merek: 'Komatsu',
+      Lokasi: 'Jakarta Selatan',
+      Spesifikasi: 'Unit terawat dengan operator bersertifikat.',
     },
   },
 ];

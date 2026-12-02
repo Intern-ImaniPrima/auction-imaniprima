@@ -248,6 +248,11 @@ async function mockMarketplaceApi(page: Page): Promise<void> {
 
     if (url.pathname.endsWith('/auth/login')) {
       signedIn = true;
+      await page
+        .context()
+        .addCookies([
+          { name: 'auction_session_hint', value: '1', url: page.url() || 'http://localhost:4300' },
+        ]);
       await route.fulfill({
         json: apiResponse({
           user: buyer,

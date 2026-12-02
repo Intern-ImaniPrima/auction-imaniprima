@@ -51,11 +51,6 @@ export function availableQuantity(
   return Math.max(0, Math.min(...overlapping.map((segment) => segment.availableQuantity)));
 }
 
-/** Whether any reservation is a pooled unit commitment rather than an exclusive block. */
-export function isPooledReservation(slot: Availability): boolean {
-  return slot.status === 'RESERVED' && Boolean(slot.pooledReservation);
-}
-
 /** Label for a quantity, e.g. "6 unit" or "6-7 unit". */
 export function quantityRangeLabel(minimum?: number | null, maximum?: number | null): string {
   const low = minimum && minimum > 0 ? minimum : 1;

@@ -1,12 +1,9 @@
 const env = require('../../config/env');
 const prisma = require('../../config/prisma');
 const logger = require('../../utils/logger');
+const { createPeriodicWorker } = require('../../utils/periodic-worker');
 
 const HOUR_IN_MS = 60 * 60 * 1000;
-
-let intervalId = null;
-let startupTimeoutId = null;
-let running = false;
 
 function assertPositiveNumber(value, name) {
   if (!Number.isFinite(value) || value <= 0) {
@@ -78,61 +75,22 @@ async function cleanupExpiredRecords({
   };
 }
 
-async function runOnce() {
-  if (running) {
-    return;
-  }
-
-  running = true;
-
-  try {
+const scheduler = createPeriodicWorker({
+  isEnabled: () => env.idempotencyCleanupEnabled,
+  getIntervalMs: () => env.idempotencyCleanupIntervalMs,
+  startupDelayMs: 10_000,
+  errorEvent: 'idempotency_cleanup_failed',
+  run: async () => {
     const result = await cleanupExpiredRecords();
 
     if (result.deleted > 0 && env.nodeEnv !== 'test') {
       logger.info('idempotency_cleanup_completed', result);
     }
-  } catch (error) {
-    if (env.nodeEnv !== 'test') {
-      logger.error('idempotency_cleanup_failed', {
-        error: logger.serializeError(error)
-      });
-    }
-  } finally {
-    running = false;
   }
-}
-
-function startIdempotencyCleanupScheduler() {
-  if (!env.idempotencyCleanupEnabled || env.nodeEnv === 'test' || intervalId) {
-    return () => {};
-  }
-
-  startupTimeoutId = setTimeout(() => {
-    startupTimeoutId = null;
-    void runOnce();
-  }, 10_000);
-  startupTimeoutId.unref?.();
-
-  intervalId = setInterval(runOnce, env.idempotencyCleanupIntervalMs);
-  intervalId.unref?.();
-
-  return stopIdempotencyCleanupScheduler;
-}
-
-function stopIdempotencyCleanupScheduler() {
-  if (startupTimeoutId) {
-    clearTimeout(startupTimeoutId);
-    startupTimeoutId = null;
-  }
-
-  if (intervalId) {
-    clearInterval(intervalId);
-    intervalId = null;
-  }
-}
+});
 
 module.exports = {
   cleanupExpiredRecords,
-  startIdempotencyCleanupScheduler,
-  stopIdempotencyCleanupScheduler
+  startIdempotencyCleanupScheduler: scheduler.start,
+  stopIdempotencyCleanupScheduler: scheduler.stop
 };

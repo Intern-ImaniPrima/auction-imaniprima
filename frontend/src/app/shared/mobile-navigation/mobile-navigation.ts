@@ -3,6 +3,7 @@ import {
   DestroyRef,
   ElementRef,
   computed,
+  effect,
   inject,
   output,
   viewChild,
@@ -74,6 +75,13 @@ export class MobileNavigation {
   constructor() {
     this.router.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
       if (event instanceof NavigationEnd) this.closeAccount();
+    });
+    effect((onCleanup) => {
+      const dialog = this.accountDialog()?.nativeElement;
+      if (!dialog) return;
+      const listener = (event: MouseEvent) => this.onBackdropClick(event);
+      dialog.addEventListener('click', listener);
+      onCleanup(() => dialog.removeEventListener('click', listener));
     });
   }
 

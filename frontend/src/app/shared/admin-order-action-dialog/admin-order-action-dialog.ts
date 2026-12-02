@@ -1,6 +1,6 @@
 import { AppModal } from '../modal/modal';
 import { DatePipe } from '@angular/common';
-import { Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { AppIcon } from '../icon/icon';
 
 export type AdminOrderAction = 'CANCEL' | 'COMPLETE';
@@ -18,6 +18,7 @@ export interface AdminOrderCompletionBlock {
 
 @Component({
   selector: 'app-admin-order-action-dialog',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [AppModal, AppIcon, DatePipe],
   templateUrl: './admin-order-action-dialog.html',
   styleUrl: './admin-order-action-dialog.scss',

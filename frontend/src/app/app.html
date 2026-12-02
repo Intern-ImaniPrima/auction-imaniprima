@@ -319,7 +319,7 @@
         <img class="brand-logo logo-on-dark" src="/images/brand/imani-prima-logo.png" alt="" />
       </a>
 
-      <nav class="nav-list" aria-label="Navigasi utama" (click)="revealActiveNav()">
+      <nav class="nav-list" aria-label="Navigasi utama">
         @if (session.hasRole('BUYER')) {
           <span class="nav-section">Marketplace</span>
           <a routerLink="/peta" routerLinkActive="active">

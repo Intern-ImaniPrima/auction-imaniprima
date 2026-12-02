@@ -146,6 +146,16 @@ test('wallet visibility follows the real stylesheet on load failure and recovery
       data = { status: 'ok' };
     } else if (path === '/users/me') {
       data = user;
+    } else if (path === '/meta/booking-policy') {
+      data = {
+        userId: user.id,
+        verificationStatus: 'VERIFIED',
+        sellerKybRequired: false,
+        buyerKycRequired: false,
+        buyerKycThresholdAmount: null,
+        listingApprovalRequired: false,
+        defaultCurrency: 'IDR',
+      };
     } else if (
       [
         '/orders/me',

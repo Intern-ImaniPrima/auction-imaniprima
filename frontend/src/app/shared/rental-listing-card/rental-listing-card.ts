@@ -1,4 +1,4 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AppIcon } from '../icon/icon';
 
@@ -29,6 +29,7 @@ interface Highlight {
 // first open day.
 @Component({
   selector: 'app-rental-listing-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MoneyPipe, RouterLink, AppIcon],
   templateUrl: './rental-listing-card.html',
   styleUrl: './rental-listing-card.scss',

@@ -45,42 +45,6 @@
   opacity: var(--opacity-disabled);
 }
 
-.feedback {
-  min-height: 44px;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  border: 1px solid;
-  border-radius: var(--radius-sm);
-  padding: 10px 12px;
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-}
-
-.feedback.error {
-  border-color: var(--color-danger-border);
-  color: var(--color-danger-text);
-  background: var(--color-danger-soft);
-}
-
-.feedback.success {
-  border-color: var(--color-success-border);
-  color: var(--color-success-text);
-  background: var(--color-surface-muted);
-}
-
-.feedback button {
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  color: currentColor;
-  background: transparent;
-  cursor: pointer;
-}
-
 .opportunity-filters span,
 .bid-status-filters span {
   min-width: 22px;

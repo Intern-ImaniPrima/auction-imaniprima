@@ -189,6 +189,12 @@ async function fixtures(page: Page, role: 'BUYER' | 'VENDOR', failFirstSend = fa
     else if (path.startsWith('/meta/regions/')) data = [{ code: '31', name: 'DKI Jakarta' }];
     else if (['/notifications/me', '/orders/me', '/rentals/me', '/payments/me'].includes(path))
       data = paged([]);
+    else if (path === '/meta/upload-policy')
+      data = {
+        verification: { maxSizeBytes: 5 * 1024 * 1024 },
+        evidence: { maxSizeBytes: 10 * 1024 * 1024, maxFiles: 5 },
+        listing: { maxSizeBytes: 5 * 1024 * 1024, maxFiles: 8 },
+      };
     else throw new Error(`Unexpected member-chat fixture request: ${method} ${path}`);
     await route.fulfill({ json: { success: true, message: 'Fixture', data } });
   });

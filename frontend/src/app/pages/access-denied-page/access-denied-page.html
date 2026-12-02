@@ -17,8 +17,8 @@
       <span>Akun aktif: {{ session.user().name }}</span>
     </div>
 
-    @if (error()) {
-      <p class="feedback error" role="alert">{{ error() }}</p>
+    @if (error(); as message) {
+      <app-feedback tone="error" [message]="message" />
     }
 
     <div class="button-row">

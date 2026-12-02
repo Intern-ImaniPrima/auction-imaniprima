@@ -6,6 +6,29 @@ function imageUrl(value) {
     : null;
 }
 
+function serializePublicAttributeValues(asset) {
+  return (asset.attributeValues || [])
+    .filter(
+      (value) =>
+        value.categoryAttribute &&
+        value.categoryAttribute?.isActive !== false &&
+        value.categoryAttribute?.attributeType?.code !== 'LOCATION'
+    )
+    .map(({ id, categoryAttributeId, value, categoryAttribute }) => ({
+      id,
+      assetId: asset.id,
+      categoryAttributeId,
+      value,
+      categoryAttribute: {
+        id: categoryAttribute.id,
+        label: categoryAttribute.label,
+        options: categoryAttribute.options,
+        sortOrder: categoryAttribute.sortOrder ?? 0,
+        attributeType: categoryAttribute.attributeType
+      }
+    }));
+}
+
 function serializePublicListing({ asset, slots }) {
   const address = asset.metadata?.address;
   const area =
@@ -78,7 +101,7 @@ function serializePublicListing({ asset, slots }) {
           sortOrder: media.sortOrder,
           createdAt: media.createdAt
         })),
-      attributeValues: []
+      attributeValues: serializePublicAttributeValues(asset)
     },
     slots: slots
       .filter((slot) => slot.status === 'AVAILABLE')
@@ -108,25 +131,7 @@ function serializePublicListingDetail(asset) {
     depositAmount: asset.depositAmount ?? 0,
     terms: asset.terms || [],
     trackingMode: asset.trackingMode,
-    attributeValues: (asset.attributeValues || [])
-      .filter(
-        (value) =>
-          value.categoryAttribute &&
-          value.categoryAttribute?.isActive !== false &&
-          value.categoryAttribute?.attributeType?.code !== 'LOCATION'
-      )
-      .map(({ id, categoryAttributeId, value, categoryAttribute }) => ({
-        id,
-        assetId: asset.id,
-        categoryAttributeId,
-        value,
-        categoryAttribute: {
-          id: categoryAttribute.id,
-          label: categoryAttribute.label,
-          options: categoryAttribute.options,
-          attributeType: categoryAttribute.attributeType
-        }
-      }))
+    attributeValues: serializePublicAttributeValues(asset)
   };
 }
 

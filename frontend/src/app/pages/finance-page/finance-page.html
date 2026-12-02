@@ -297,7 +297,7 @@
   />
 
   @if (selectedPayable(); as payable) {
-    <div class="modal-backdrop" (click)="closeReview()">
+    <div class="modal-backdrop">
       <dialog
         appModal
         (modalDismiss)="closeReview()"
@@ -306,7 +306,6 @@
         role="dialog"
         aria-modal="true"
         aria-label="Tinjauan pembayaran"
-        (click)="$event.stopPropagation()"
       >
         <header class="drawer-header">
           <div>
@@ -320,6 +319,7 @@
             type="button"
             class="icon-button"
             title="Tutup"
+            aria-label="Tutup tinjauan pembayaran"
             [disabled]="actionBusy()"
             (click)="closeReview()"
           >

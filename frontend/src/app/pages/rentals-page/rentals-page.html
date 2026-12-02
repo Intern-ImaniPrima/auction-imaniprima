@@ -234,6 +234,7 @@
               type="button"
               class="clear-button"
               title="Hapus filter"
+              aria-label="Hapus filter"
               (click)="clearFilters()"
             >
               <svg iconClose size="17"></svg>
@@ -273,7 +274,7 @@
         <div class="results-layout">
           @if (loading()) {
             <section class="listing-grid" aria-label="Memuat katalog">
-              @for (item of [1, 2, 3, 4]; track item) {
+              @for (item of [1, 2, 3, 4, 5, 6]; track item) {
                 <article class="listing-card skeleton-card">
                   <div class="skeleton visual"></div>
                   <div class="skeleton line wide"></div>
@@ -306,12 +307,12 @@
                     [currency]="listing.nextSlot.currency"
                     [availableFrom]="listing.nextSlot.startAt"
                   />
-                  @if (i === pageSize - 1 || (last && i < pageSize - 1)) {
+                  @if (i === ctaAfterCount - 1 || (last && i < ctaAfterCount - 1)) {
                     <ng-container [ngTemplateOutlet]="requestCta" />
                   }
                 }
                 @if (loadingMore()) {
-                  @for (item of [1, 2, 3]; track item) {
+                  @for (item of [1, 2, 3, 4]; track item) {
                     <article class="listing-card skeleton-card" aria-hidden="true">
                       <div class="skeleton visual"></div>
                       <div class="skeleton line wide"></div>

@@ -77,4 +77,55 @@ describe('atomic selection for readiness', () => {
     await assignForReadiness(tx, auth, target, ['b', 'a'], order);
     expect(tx.trackingUnit.updateMany).not.toHaveBeenCalled();
   });
+  it('assign() acquires asset lock before order lock to prevent AB-BA deadlocks (AUD-01)', async () => {
+    const prisma = require('../../../config/prisma');
+    const lockSql = [];
+    const unitRecord = {
+      id: 'unit-1',
+      assetId: 'asset-1',
+      label: 'Truk 1',
+      source: 'SIMULATED',
+      routeCoordinates: [
+        [106.8, -6.2],
+        [106.9, -6.2]
+      ],
+      durationSeconds: 300,
+      startedAt: new Date('2026-12-01T01:00:00.000Z'),
+      pausedAt: null,
+      catalogVisible: true,
+      retiredAt: null,
+      asset: { id: 'asset-1', name: 'Truk', ownerId: 'seller', inventoryPoolId: null },
+      assignments: []
+    };
+    prisma.trackingUnit = {
+      findUnique: jest.fn().mockResolvedValue(unitRecord),
+      count: jest.fn().mockResolvedValue(0),
+      update: jest.fn().mockResolvedValue(unitRecord),
+      updateMany: jest.fn()
+    };
+    prisma.rentalOrder = {
+      findUnique: jest.fn().mockResolvedValue({
+        ...order,
+        assetId: 'asset-1',
+        specificationSnapshot: { listing: { trackingMode: 'SIMULATED' } },
+        availability: null
+      })
+    };
+    prisma.trackingAssignment = { deleteMany: jest.fn(), upsert: jest.fn(), createMany: jest.fn() };
+    prisma.auditLog = { create: jest.fn().mockResolvedValue({ id: 'audit-1', createdAt: new Date() }) };
+    prisma.$queryRaw = jest.fn(async (strings) => {
+      lockSql.push(strings.join(' '));
+      return [];
+    });
+    prisma.$transaction = jest.fn(async (fn) => fn(prisma));
+
+    const trackingService = require('../tracking.service');
+    await trackingService.assign('unit-1', auth, { targetType: 'RENTAL_ORDER', targetId: 'order' });
+    const assetIdx = lockSql.findIndex((sql) => sql.includes('FROM assets'));
+    const orderIdx = lockSql.findIndex((sql) => sql.includes('FROM rental_orders'));
+    const unitIdx = lockSql.findIndex((sql) => sql.includes('FROM tracking_units'));
+    expect(assetIdx).toBeGreaterThanOrEqual(0);
+    expect(orderIdx).toBeGreaterThan(assetIdx);
+    expect(unitIdx).toBeGreaterThan(orderIdx);
+  });
 });

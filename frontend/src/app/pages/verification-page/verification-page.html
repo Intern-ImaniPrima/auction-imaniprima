@@ -6,24 +6,24 @@
     </div>
   </header>
 
-  @if (notice()) {
-    <div class="feedback success" role="status">
-      <svg iconCheckboxCircle size="19"></svg>
-      <span>{{ notice() }}</span>
-      <button type="button" title="Tutup pesan" (click)="notice.set(null)">
-        <svg iconClose size="17"></svg>
-      </button>
-    </div>
+  @if (notice(); as message) {
+    <app-feedback
+      tone="success"
+      [message]="message"
+      [dismissible]="true"
+      dismissLabel="Tutup pesan informasi"
+      (dismissed)="notice.set(null)"
+    />
   }
 
-  @if (error()) {
-    <div class="feedback error" role="alert">
-      <svg iconErrorWarning size="19"></svg>
-      <span>{{ error() }}</span>
-      <button type="button" title="Tutup pesan" (click)="error.set(null)">
-        <svg iconClose size="17"></svg>
-      </button>
-    </div>
+  @if (error(); as message) {
+    <app-feedback
+      tone="error"
+      [message]="message"
+      [dismissible]="true"
+      dismissLabel="Tutup pesan error"
+      (dismissed)="error.set(null)"
+    />
   }
 
   <section class="status-overview" [attr.data-status]="effectiveStatus()">
@@ -176,6 +176,7 @@
                 type="button"
                 class="remove-file"
                 title="Hapus dokumen terpilih"
+                aria-label="Hapus dokumen terpilih"
                 (click)="clearSelectedFile()"
               >
                 <svg iconClose size="18"></svg>

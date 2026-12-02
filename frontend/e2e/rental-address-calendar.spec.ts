@@ -49,6 +49,9 @@ async function fixtures(page: Page, role: 'BUYER' | 'VENDOR', listing = asset, o
     status: 'ACTIVE',
     verificationStatus: 'VERIFIED',
   };
+  await page.addInitScript(() => {
+    document.cookie = 'auction_session_hint=1; path=/';
+  });
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '');
     let data: unknown;
@@ -89,6 +92,12 @@ async function fixtures(page: Page, role: 'BUYER' | 'VENDOR', listing = asset, o
     } else if (['/notifications/me', '/orders/me', '/rentals/me', '/payments/me'].includes(path))
       data = paged([]);
     else if (path === '/rentals/catalog' || path === '/public/catalog') data = emptyCatalog();
+    else if (path === '/meta/upload-policy')
+      data = {
+        verification: { maxSizeBytes: 5 * 1024 * 1024 },
+        evidence: { maxSizeBytes: 10 * 1024 * 1024, maxFiles: 5 },
+        listing: { maxSizeBytes: 5 * 1024 * 1024, maxFiles: 8 },
+      };
     else throw new Error(`Unexpected fixture request: ${path}`);
     await route.fulfill({ json: { success: true, message: 'Fixture', data } });
   });

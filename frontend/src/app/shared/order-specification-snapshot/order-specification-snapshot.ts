@@ -1,6 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { isNoPreference } from '../../core/request-preference';
-import { Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { AppIcon } from '../icon/icon';
 
 import { OrderSpecificationSnapshot } from '../../core/models';
@@ -14,6 +14,7 @@ import { MoneyPipe } from '../money.pipe';
 
 @Component({
   selector: 'app-order-specification-snapshot',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MoneyPipe, DatePipe, BookingRangePipe, DecimalPipe, AppIcon],
   templateUrl: './order-specification-snapshot.html',
   styleUrl: './order-specification-snapshot.scss',

@@ -14,6 +14,7 @@ import { Payment, PaymentSimulationMode, RentalOrder, Wallet } from '../../core/
 import { rentalDurationUnitLabel } from '../../core/rental-booking';
 import { rentalAmountDue, subtractMoney } from '../../core/money';
 import { RentalApiService } from '../../core/rental-api.service';
+import { shortReference } from '../../core/order-display';
 import { RentalFlowSteps } from '../../shared/rental-flow-steps/rental-flow-steps';
 
 import { MoneyPipe } from '../../shared/money.pipe';
@@ -253,7 +254,7 @@ export class RentalCheckoutPage implements OnInit {
   }
 
   shortReference(reference: string): string {
-    return reference.length > 12 ? reference.slice(-8).toUpperCase() : reference.toUpperCase();
+    return shortReference(reference);
   }
 
   paymentExpired(): boolean {

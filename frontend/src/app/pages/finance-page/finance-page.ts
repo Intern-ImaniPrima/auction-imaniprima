@@ -11,6 +11,7 @@ import { AppIcon } from '../../shared/icon/icon';
 import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 
 import { FinanceApiService } from '../../core/finance-api.service';
+import { shortReference } from '../../core/order-display';
 import { RetryIntent } from '../../core/retry-intent';
 import {
   Availability,
@@ -304,11 +305,7 @@ export class FinancePage implements OnInit {
   }
 
   shortReference(reference?: string | null): string {
-    if (!reference) {
-      return '-';
-    }
-
-    return reference.length > 12 ? reference.slice(-8).toUpperCase() : reference.toUpperCase();
+    return shortReference(reference);
   }
 
   currencyLabel(currency?: string | null): string {

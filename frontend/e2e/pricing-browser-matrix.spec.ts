@@ -90,6 +90,9 @@ for (const scenario of chosen) {
       items,
       meta: { page: 1, limit: 100, total: items.length, totalPages: items.length ? 1 : 0 },
     });
+    await page.addInitScript(() => {
+      document.cookie = 'auction_session_hint=1; path=/';
+    });
     await page.route('**/api/v1/**', async (route) => {
       const request = route.request();
       const path = new URL(request.url()).pathname.replace('/api/v1', '');
@@ -181,6 +184,12 @@ for (const scenario of chosen) {
         };
       else if (['/notifications/me', '/orders/me', '/rentals/me', '/payments/me'].includes(path))
         data = paged([]);
+      else if (path === '/meta/upload-policy')
+        data = {
+          verification: { maxSizeBytes: 5 * 1024 * 1024 },
+          evidence: { maxSizeBytes: 10 * 1024 * 1024, maxFiles: 5 },
+          listing: { maxSizeBytes: 5 * 1024 * 1024, maxFiles: 8 },
+        };
       else throw new Error(`Unexpected monetary fixture request: ${path}`);
       await route.fulfill({ json: { success: true, data } });
     });

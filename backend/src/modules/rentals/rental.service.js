@@ -526,9 +526,7 @@ async function cancel(id, auth, input = {}) {
     throw new HttpError(400, 'Cancellation reason is required for admin actions');
   }
 
-  const cancellationStage =
-    existingRental.status === RENTAL_ORDER_STATUSES.CONFIRMED ? 'setelah konfirmasi' : 'sebelum pembayaran';
-  const cancellationMessage = `Direct rental ${existingRental.id} dibatalkan ${cancellationStage}.${
+  const cancellationMessage = `Direct rental ${existingRental.id} dibatalkan sebelum pembayaran.${
     cancellationReason ? ` Alasan pembatalan: ${cancellationReason}` : ''
   }`;
 
@@ -635,18 +633,34 @@ async function complete(id, auth, input = {}) {
     throw new HttpError(400, 'Completion note must be between 10 and 1000 characters');
   }
 
-  const completedAt = new Date();
-  assertCompletionWindow({
-    allowEarlyCompletion: isAdmin(auth),
-    scheduledStartAt: existingRental.bookingStartAt,
-    scheduledEndAt: existingRental.bookingEndAt,
-    now: completedAt,
-    subject: 'Rental order'
-  });
-
   const completionMessage = `Direct rental ${existingRental.id} sudah ditandai selesai. Catatan pemenuhan: ${completionNote}`;
 
   const rental = await prisma.$transaction(async (tx) => {
+    if (typeof tx.$queryRaw === 'function') {
+      await tx.$queryRaw`SELECT id FROM rental_orders WHERE id = CAST(${id} AS uuid) FOR UPDATE`;
+    }
+    const current = await tx.rentalOrder.findUnique({
+      where: {
+        id
+      },
+      include: rentalInclude
+    });
+    if (!current) {
+      throw new HttpError(404, 'Rental not found');
+    }
+    assertCanManageVendorSide(auth, current);
+    if (current.status !== RENTAL_ORDER_STATUSES.CONFIRMED) {
+      throw new HttpError(409, 'Only confirmed rentals can be completed');
+    }
+    const completedAt = new Date();
+    assertCompletionWindow({
+      allowEarlyCompletion: isAdmin(auth),
+      scheduledStartAt: current.bookingStartAt,
+      scheduledEndAt: current.bookingEndAt,
+      now: completedAt,
+      subject: 'Rental order'
+    });
+
     const statusUpdate = await tx.rentalOrder.updateMany({
       where: {
         id,

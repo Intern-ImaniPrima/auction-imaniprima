@@ -5,18 +5,12 @@
     </div>
   </header>
 
-  @if (notice()) {
-    <div class="feedback success" role="status">
-      <svg iconCheck size="19"></svg>
-      <span>{{ notice() }}</span>
-    </div>
+  @if (notice(); as message) {
+    <app-feedback tone="success" [message]="message" />
   }
 
-  @if (error() && !loadFailed()) {
-    <div class="feedback error" role="alert">
-      <svg iconAlert size="19"></svg>
-      <span>{{ error() }}</span>
-    </div>
+  @if (!loadFailed() && error(); as message) {
+    <app-feedback tone="error" [message]="message" />
   }
 
   <nav class="workspace-tabs underline-tabs" aria-label="Bagian konfigurasi" role="tablist">
@@ -200,7 +194,7 @@
               <div class="threshold-icon">
                 <svg iconMoneyDollarCircle size="22"></svg>
               </div>
-              <label>
+              <label for="buyer-kyc-threshold-input">
                 <span>Batas nominal KYC buyer</span>
                 <small>
                   Jika KYC global tidak wajib, verifikasi tetap diwajibkan mulai nominal ini.
@@ -215,6 +209,7 @@
               <div class="money-input">
                 <span>{{ draft.defaultCurrency || 'IDR' }}</span>
                 <input
+                  id="buyer-kyc-threshold-input"
                   aria-label="Batas nominal KYC buyer"
                   type="number"
                   min="1"

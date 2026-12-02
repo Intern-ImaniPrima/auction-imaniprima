@@ -1,8 +1,16 @@
-import { Component, ElementRef, effect, inject, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  effect,
+  inject,
+  viewChild,
+} from '@angular/core';
 import { UnsavedChangesService } from '../../core/unsaved-changes.service';
 
 @Component({
   selector: 'app-unsaved-changes-dialog',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `<dialog
     #dialog
     aria-labelledby="unsaved-title"
@@ -14,7 +22,7 @@ import { UnsavedChangesService } from '../../core/unsaved-changes.service';
       Perubahan Anda belum disimpan. Jika keluar, isian ini akan hilang.
     </p>
     <div class="actions">
-      <button type="button" autofocus (click)="state.answer(false)">Lanjutkan mengisi</button>
+      <button type="button" (click)="state.answer(false)">Lanjutkan mengisi</button>
       <button type="button" class="discard" (click)="state.answer(true)">
         Keluar tanpa menyimpan
       </button>

@@ -2,12 +2,9 @@ const env = require('../../config/env');
 const prisma = require('../../config/prisma');
 const { AUTH_EMAIL_OUTBOX_STATUSES } = require('../../constants/auth-email');
 const logger = require('../../utils/logger');
+const { createPeriodicWorker } = require('../../utils/periodic-worker');
 
 const HOUR_IN_MS = 60 * 60 * 1000;
-
-let intervalId = null;
-let startupTimeoutId = null;
-let running = false;
 
 function assertPositiveNumber(value, name) {
   if (!Number.isFinite(value) || value <= 0) {
@@ -86,61 +83,22 @@ async function cleanupAuthEmailOutboxEvents({
   };
 }
 
-async function runOnce() {
-  if (running) {
-    return;
-  }
-
-  running = true;
-
-  try {
+const scheduler = createPeriodicWorker({
+  isEnabled: () => env.authEmailOutboxCleanupEnabled,
+  getIntervalMs: () => env.authEmailOutboxCleanupIntervalMs,
+  startupDelayMs: 15_000,
+  errorEvent: 'auth_email_outbox_cleanup_failed',
+  run: async () => {
     const result = await cleanupAuthEmailOutboxEvents();
 
     if (result.deleted > 0 && env.nodeEnv !== 'test') {
       logger.info('auth_email_outbox_cleanup_completed', result);
     }
-  } catch (error) {
-    if (env.nodeEnv !== 'test') {
-      logger.error('auth_email_outbox_cleanup_failed', {
-        error: logger.serializeError(error)
-      });
-    }
-  } finally {
-    running = false;
   }
-}
-
-function startAuthEmailOutboxCleanupScheduler() {
-  if (!env.authEmailOutboxCleanupEnabled || env.nodeEnv === 'test' || intervalId) {
-    return () => {};
-  }
-
-  startupTimeoutId = setTimeout(() => {
-    startupTimeoutId = null;
-    void runOnce();
-  }, 15_000);
-  startupTimeoutId.unref?.();
-
-  intervalId = setInterval(runOnce, env.authEmailOutboxCleanupIntervalMs);
-  intervalId.unref?.();
-
-  return stopAuthEmailOutboxCleanupScheduler;
-}
-
-function stopAuthEmailOutboxCleanupScheduler() {
-  if (startupTimeoutId) {
-    clearTimeout(startupTimeoutId);
-    startupTimeoutId = null;
-  }
-
-  if (intervalId) {
-    clearInterval(intervalId);
-    intervalId = null;
-  }
-}
+});
 
 module.exports = {
   cleanupAuthEmailOutboxEvents,
-  startAuthEmailOutboxCleanupScheduler,
-  stopAuthEmailOutboxCleanupScheduler
+  startAuthEmailOutboxCleanupScheduler: scheduler.start,
+  stopAuthEmailOutboxCleanupScheduler: scheduler.stop
 };

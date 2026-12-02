@@ -3,12 +3,9 @@ const prisma = require('../../config/prisma');
 const { NOTIFICATION_OUTBOX_STATUSES } = require('../../constants/notifications');
 const { emitNotificationCreated } = require('../../realtime/socket');
 const logger = require('../../utils/logger');
+const { createPeriodicWorker } = require('../../utils/periodic-worker');
 
 const MAX_RETRY_DELAY_MS = 60 * 60 * 1000;
-
-let intervalId = null;
-let startupTimeoutId = null;
-let running = false;
 
 function assertPositiveInteger(value, name) {
   if (!Number.isInteger(value) || value <= 0) {
@@ -285,61 +282,22 @@ async function publishPendingNotifications({
   return result;
 }
 
-async function runOnce() {
-  if (running) {
-    return;
-  }
-
-  running = true;
-
-  try {
+const scheduler = createPeriodicWorker({
+  isEnabled: () => env.notificationOutboxPublisherEnabled,
+  getIntervalMs: () => env.notificationOutboxPublisherIntervalMs,
+  startupDelayMs: 1000,
+  errorEvent: 'notification_outbox_publish_failed',
+  run: async () => {
     const result = await publishPendingNotifications();
 
     if ((result.published > 0 || result.retried > 0 || result.failed > 0) && env.nodeEnv !== 'test') {
       logger.info('notification_outbox_publish_completed', result);
     }
-  } catch (error) {
-    if (env.nodeEnv !== 'test') {
-      logger.error('notification_outbox_publish_failed', {
-        error: logger.serializeError(error)
-      });
-    }
-  } finally {
-    running = false;
   }
-}
-
-function startNotificationOutboxPublisher() {
-  if (!env.notificationOutboxPublisherEnabled || env.nodeEnv === 'test' || intervalId) {
-    return () => {};
-  }
-
-  startupTimeoutId = setTimeout(() => {
-    startupTimeoutId = null;
-    void runOnce();
-  }, 1000);
-  startupTimeoutId.unref?.();
-
-  intervalId = setInterval(runOnce, env.notificationOutboxPublisherIntervalMs);
-  intervalId.unref?.();
-
-  return stopNotificationOutboxPublisher;
-}
-
-function stopNotificationOutboxPublisher() {
-  if (startupTimeoutId) {
-    clearTimeout(startupTimeoutId);
-    startupTimeoutId = null;
-  }
-
-  if (intervalId) {
-    clearInterval(intervalId);
-    intervalId = null;
-  }
-}
+});
 
 module.exports = {
   publishPendingNotifications,
-  startNotificationOutboxPublisher,
-  stopNotificationOutboxPublisher
+  startNotificationOutboxPublisher: scheduler.start,
+  stopNotificationOutboxPublisher: scheduler.stop
 };

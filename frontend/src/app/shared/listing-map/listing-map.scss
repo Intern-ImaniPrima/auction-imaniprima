@@ -295,9 +295,14 @@ app-listing-map .map-summary {
   max-width: min(520px, calc(100% - var(--map-summary-left, var(--space-6)) - 76px));
   position: absolute;
   z-index: 1;
-  bottom: calc(var(--map-bottom-inset, 0px) + var(--space-8));
+  bottom: calc(var(--map-bottom-inset, 0px) + 40px);
   left: var(--map-summary-left, var(--space-6));
   margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  backdrop-filter: blur(6px);
   color: var(--color-text-secondary);
   font-size: var(--text-xs);
   line-height: var(--leading-normal);
@@ -687,7 +692,7 @@ app-listing-map .ol-attribution a {
 
   app-listing-map .map-summary {
     right: 72px;
-    bottom: calc(var(--map-bottom-inset, 0px) + var(--space-8));
+    bottom: calc(var(--map-bottom-inset, 0px) + 40px);
     left: var(--space-4);
     max-width: none;
   }

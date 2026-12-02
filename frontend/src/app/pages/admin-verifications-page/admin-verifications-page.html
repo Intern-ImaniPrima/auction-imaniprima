@@ -9,17 +9,11 @@
     </div>
   </header>
 
-  @if (notice()) {
-    <div class="feedback success" role="status">
-      <svg iconCheckboxCircle size="19"></svg>
-      <span>{{ notice() }}</span>
-    </div>
+  @if (notice(); as message) {
+    <app-feedback tone="success" [message]="message" />
   }
-  @if (error() && !loadFailed()) {
-    <div class="feedback error" role="alert">
-      <svg iconCloseCircle size="19"></svg>
-      <span>{{ error() }}</span>
-    </div>
+  @if (!loadFailed() && error(); as message) {
+    <app-feedback tone="error" [message]="message" />
   }
 
   @if (loadFailed()) {
@@ -491,7 +485,7 @@
   </section>
 
   @if (documentPreview(); as preview) {
-    <div class="document-preview-backdrop" (click)="closeDocumentPreview()">
+    <div class="document-preview-backdrop">
       <dialog
         appModal
         (modalDismiss)="closeDocumentPreview()"
@@ -500,7 +494,6 @@
         role="dialog"
         aria-modal="true"
         aria-labelledby="document-preview-title"
-        (click)="$event.stopPropagation()"
       >
         <header>
           <div>

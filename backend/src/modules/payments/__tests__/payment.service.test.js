@@ -6,6 +6,10 @@ jest.mock('../../../config/prisma', () => ({
     update: jest.fn(),
     updateMany: jest.fn()
   },
+  orderGroup: {
+    findUnique: jest.fn(),
+    updateMany: jest.fn()
+  },
   notification: {
     create: jest.fn()
   },
@@ -616,6 +620,12 @@ describe('Payment service', () => {
       paymentSimulationMode: PAYMENT_SIMULATION_MODES.WALLET
     });
     prisma.order.findUnique.mockResolvedValue(createOrder());
+    prisma.user.findMany.mockResolvedValue([
+      createBuyerDatabaseRecord({
+        verificationStatus: 'UNVERIFIED'
+      }),
+      createSellerDatabaseRecord()
+    ]);
 
     await expect(
       paymentService.create(
@@ -803,6 +813,12 @@ describe('Payment service', () => {
       paymentSimulationMode: PAYMENT_SIMULATION_MODES.MARK_AS_PAID
     });
     prisma.order.findUnique.mockResolvedValue(createOrder());
+    prisma.user.findMany.mockResolvedValue([
+      createBuyerDatabaseRecord({
+        verificationStatus: 'UNVERIFIED'
+      }),
+      createSellerDatabaseRecord()
+    ]);
     prisma.user.findUnique.mockResolvedValue(
       createBuyerDatabaseRecord({
         verificationStatus: 'UNVERIFIED'
@@ -1000,5 +1016,76 @@ describe('Payment service', () => {
       statusCode: 409,
       message: expect.stringContaining('Waktu layanan sudah berakhir')
     });
+  });
+
+  it('batches buyer and multi-seller actor validation in settleOrderGroup without N+1 user lookups', async () => {
+    const sellerTwoId = '22222222-2222-4222-8222-222222222299';
+    const orderTwoId = '88888888-8888-4888-8888-888888888899';
+    const futureStart = new Date(Date.now() + 86_400_000);
+    const futureExpiry = new Date(Date.now() + 3_600_000);
+
+    prisma.orderGroup.findUnique.mockResolvedValue({
+      id: '99999999-9999-4999-8999-999999999991',
+      buyerId: payerId,
+      status: ORDER_STATUSES.PENDING_PAYMENT,
+      totalAmount: 250000,
+      currency: 'IDR',
+      paymentExpiresAt: futureExpiry,
+      orders: [{ id: orderId }, { id: orderTwoId }]
+    });
+    prisma.order.findUnique
+      .mockResolvedValueOnce(
+        createOrder({
+          id: orderId,
+          vendorId: sellerId,
+          amount: 150000,
+          bookingStartAt: futureStart,
+          paymentExpiresAt: futureExpiry
+        })
+      )
+      .mockResolvedValueOnce(
+        createOrder({
+          id: orderTwoId,
+          vendorId: sellerTwoId,
+          amount: 100000,
+          bookingStartAt: futureStart,
+          paymentExpiresAt: futureExpiry
+        })
+      );
+    prisma.user.findMany.mockResolvedValue([
+      createBuyerDatabaseRecord(),
+      createSellerDatabaseRecord(),
+      createSellerDatabaseRecord({
+        id: sellerTwoId,
+        name: 'Seller Two',
+        email: 'seller2@example.com'
+      })
+    ]);
+    prisma.wallet.findUnique
+      .mockResolvedValueOnce(createWallet({ balance: 500000 }))
+      .mockResolvedValueOnce(createWallet({ balance: 250000 }));
+    prisma.payment.create.mockResolvedValue({});
+    prisma.order.updateMany.mockResolvedValue({ count: 1 });
+    prisma.orderGroup.updateMany.mockResolvedValue({ count: 1 });
+    prisma.walletTransaction.create.mockResolvedValue({});
+    prisma.notification.create.mockResolvedValue({});
+    prisma.orderTimelineEvent.create.mockResolvedValue({});
+
+    const settledGroupId = await paymentService.settleOrderGroup(
+      prisma,
+      buyerAuth,
+      '99999999-9999-4999-8999-999999999991',
+      PAYMENT_SIMULATION_MODES.WALLET
+    );
+
+    expect(settledGroupId).toBe('99999999-9999-4999-8999-999999999991');
+    expect(prisma.user.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.user.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: { in: [payerId, sellerId, sellerTwoId].sort() } }
+      })
+    );
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    expect(prisma.payment.create).toHaveBeenCalledTimes(2);
   });
 });

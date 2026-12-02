@@ -248,11 +248,11 @@ test('buyer and two sellers complete a real reverse auction with wallet payment'
   await expect(page).toHaveURL(/\/buyer\/requests\/new$/);
   const editor = page.locator('form.request-editor');
   await editor.getByLabel('Jenis layanan').selectOption(LOGISTICS_CATEGORY_ID);
-  await editor.getByLabel('Service Type').selectOption('CARGO_TRANSPORT');
-  await editor.getByLabel('Load Capacity').fill('20');
-  await editor.getByLabel('Service Area').fill('DKI Jakarta');
-  await editor.getByLabel('Vehicle Type').fill('Priority cargo van');
-  await editor.getByLabel('Tracking Available').check();
+  await editor.getByLabel('Tipe Layanan *', { exact: true }).selectOption('CARGO_TRANSPORT');
+  await editor.getByLabel('Kapasitas Muatan').fill('20');
+  await editor.getByLabel('Area Layanan').fill('DKI Jakarta');
+  await editor.getByLabel('Jenis Kendaraan').fill('Priority cargo van');
+  await editor.getByLabel('Pelacakan Tersedia').check();
   await editor.getByLabel('Judul kebutuhan').fill(title);
   await editor
     .getByLabel('Ruang lingkup')

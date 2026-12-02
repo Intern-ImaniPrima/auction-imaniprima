@@ -70,15 +70,15 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
   await dialog.getByLabel('Area layanan').fill('Jabodetabek');
   await dialog.getByRole('button', { name: 'Lanjut' }).click();
 
-  await expect(dialog.getByText('Equipment Type')).toBeVisible();
-  await expect(dialog.getByText('Max Load (tons)')).toBeVisible();
-  await expect(dialog.getByText('Brand')).toBeVisible();
-  await expect(dialog.getByText('Location')).toBeVisible();
-  await dialog.getByLabel('Equipment Type').selectOption('FORKLIFT');
-  await dialog.getByLabel('Max Load (tons)').fill('5');
-  await dialog.getByLabel('Brand').fill('Toyota');
-  await dialog.getByLabel('Location').fill('Gudang Jakarta Selatan');
-  await dialog.getByLabel('Specification').fill('Forklift diesel dengan operator bersertifikat.');
+  await expect(dialog.getByText('Jenis Alat')).toBeVisible();
+  await expect(dialog.getByText('Beban Maksimum (ton)')).toBeVisible();
+  await expect(dialog.getByText('Merek')).toBeVisible();
+  await expect(dialog.getByText('Lokasi')).toBeVisible();
+  await dialog.getByLabel('Jenis Alat').selectOption('FORKLIFT');
+  await dialog.getByLabel('Beban Maksimum (ton)').fill('5');
+  await dialog.getByLabel('Merek').fill('Toyota');
+  await dialog.getByLabel('Lokasi').fill('Gudang Jakarta Selatan');
+  await dialog.getByLabel('Spesifikasi').fill('Forklift diesel dengan operator bersertifikat.');
   await dialog.getByRole('button', { name: 'Lanjut' }).click();
 
   await expect(dialog.getByText('Periksa draf sebelum disimpan')).toBeVisible();

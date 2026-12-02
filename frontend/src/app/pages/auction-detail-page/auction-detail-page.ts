@@ -26,6 +26,7 @@ import {
   wibDateTime,
 } from '../../core/wib-date-time';
 import { operatingRangeAllowed } from '../../core/operating-hours';
+import { shortReference } from '../../core/order-display';
 import { referenceSchedulePrice, serviceDurationLabel } from '../../core/service-pricing';
 import { quantityRangeLabel } from '../../core/rental-capacity';
 import { AppIcon } from '../../shared/icon/icon';
@@ -38,6 +39,7 @@ import {
   filter,
   finalize,
   forkJoin,
+  fromEvent,
   interval,
   map,
   of,
@@ -66,6 +68,7 @@ import {
   evaluateSellerAssetMatch,
 } from '../seller-requests-page/seller-request-match';
 
+import { AppFeedback } from '../../shared/feedback/feedback';
 import { MoneyPipe } from '../../shared/money.pipe';
 import { Spinner } from '../../shared/spinner/spinner';
 
@@ -92,6 +95,7 @@ interface AuctionRoomData extends SellerSupply {
     RouterLink,
     AppIcon,
     DateTimeField,
+    AppFeedback,
   ],
   templateUrl: './auction-detail-page.html',
   styleUrls: ['./auction-detail-page.scss', './auction-offer.scss'],
@@ -423,8 +427,30 @@ export class AuctionDetailPage implements OnInit {
         untracked(() => this.openBid());
       }
     });
+    fromEvent(document, 'visibilitychange')
+      .pipe(
+        filter(() => document.visibilityState !== 'hidden'),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        this.now.set(Date.now());
+        const auction = this.auction();
+        if (auction?.auctionType === 'REVERSE' && auction.status === 'SCHEDULED') {
+          this.load(true);
+        }
+      });
     interval(1000)
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(
+        filter(() => {
+          const auction = this.auction();
+          return (
+            document.visibilityState !== 'hidden' &&
+            Boolean(auction) &&
+            (auction?.status === 'OPEN' || auction?.status === 'SCHEDULED')
+          );
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
       .subscribe(() => this.now.set(Date.now()));
 
     effect(() => {
@@ -912,7 +938,7 @@ export class AuctionDetailPage implements OnInit {
   }
 
   shortReference(reference: string): string {
-    return reference.length > 12 ? reference.slice(-8).toUpperCase() : reference.toUpperCase();
+    return shortReference(reference);
   }
 
   bidStatusLabel(status: Bid['status']): string {

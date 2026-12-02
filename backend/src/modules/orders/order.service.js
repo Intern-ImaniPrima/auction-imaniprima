@@ -94,7 +94,7 @@ function buildOrderFilters(query) {
   return where;
 }
 
-async function list(query) {
+async function list(query, auth = null) {
   const page = query.page || 1;
   const limit = query.limit || 20;
   const where = buildOrderFilters(query);
@@ -115,7 +115,7 @@ async function list(query) {
   ]);
 
   return {
-    items: orders.map(serializeOrder),
+    items: orders.map((order) => serializeOrder(order, auth)),
     meta: {
       page,
       limit,
@@ -156,7 +156,7 @@ async function listMine(auth, query) {
   ]);
 
   return {
-    items: orders.map(serializeOrder),
+    items: orders.map((order) => serializeOrder(order, auth)),
     meta: {
       page,
       limit,
@@ -184,7 +184,7 @@ async function getById(id, auth) {
 
   assertCanViewOrder(auth, order);
 
-  return serializeOrder(order);
+  return serializeOrder(order, auth);
 }
 
 async function listTimeline(id, auth) {
@@ -203,7 +203,7 @@ async function listTimeline(id, auth) {
 
   assertCanViewOrder(auth, order);
 
-  return order.timeline.map(serializeOrderTimelineEvent);
+  return order.timeline.map((event) => serializeOrderTimelineEvent(event, auth));
 }
 
 async function cancel(id, auth, input = {}) {
@@ -233,9 +233,7 @@ async function cancel(id, auth, input = {}) {
     throw new HttpError(400, 'Cancellation reason is required for admin actions');
   }
 
-  const cancellationStage =
-    existingOrder.status === ORDER_STATUSES.CONFIRMED ? 'setelah konfirmasi' : 'sebelum pembayaran';
-  const cancellationMessage = `Auction order ${existingOrder.id} dibatalkan ${cancellationStage}.${
+  const cancellationMessage = `Auction order ${existingOrder.id} dibatalkan sebelum pembayaran.${
     cancellationReason ? ` Alasan pembatalan: ${cancellationReason}` : ''
   }`;
 
@@ -266,7 +264,7 @@ async function cancel(id, auth, input = {}) {
       }
       return tx.order.findUnique({ where: { id }, include: orderInclude });
     });
-    return serializeOrder(order);
+    return serializeOrder(order, auth);
   }
 
   const order = await prisma.$transaction(async (tx) => {
@@ -349,7 +347,7 @@ async function cancel(id, auth, input = {}) {
     return cancelledOrder;
   });
 
-  return serializeOrder(order);
+  return serializeOrder(order, auth);
 }
 
 async function complete(id, auth, input = {}) {
@@ -481,7 +479,7 @@ async function complete(id, auth, input = {}) {
     return depositNote ? tx.order.findUnique({ where: { id }, include: orderInclude }) : completedOrder;
   });
 
-  return serializeOrder(order);
+  return serializeOrder(order, auth);
 }
 
 async function acknowledge(id, auth, input = {}) {
@@ -538,7 +536,7 @@ async function acknowledge(id, auth, input = {}) {
     }
     return current;
   });
-  return serializeOrder(order);
+  return serializeOrder(order, auth);
 }
 
 module.exports = {

@@ -54,27 +54,6 @@ button:disabled {
   opacity: var(--opacity-disabled);
 }
 
-.feedback {
-  margin-top: 16px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-}
-.feedback.success {
-  border: 1px solid var(--color-success-border);
-  background: var(--color-success-soft);
-  color: var(--color-success-text);
-}
-.feedback.error {
-  border: 1px solid var(--color-danger-border);
-  background: var(--color-danger-soft);
-  color: var(--color-danger-text);
-}
-
 .workspace-tabs {
   margin-top: 20px;
   display: flex;
@@ -850,7 +829,8 @@ button:disabled {
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
 }
-.field-control > span {
+.field-control > span,
+.field-control > label {
   display: flex;
   justify-content: space-between;
   gap: 8px;

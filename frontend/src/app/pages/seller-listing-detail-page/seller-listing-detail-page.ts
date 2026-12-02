@@ -31,6 +31,14 @@ import {
   activeCategoryAttributes as selectActiveCategoryAttributes,
 } from '../../core/category-attributes';
 import { listingImageUrl, listingMediaThumbnailUrl } from '../../core/listing-media';
+import { listingTermsValidator, parseListingTerms } from '../../core/listing-terms';
+import {
+  areRequiredAttributesValid,
+  attributeOptions,
+  buildListingAttributePayload,
+  isRequiredAttributeMissing,
+  parseAttributeInputValue,
+} from '../../core/seller-listing-form';
 import {
   Asset,
   AssetMedia,
@@ -59,12 +67,12 @@ import { parseWibDateTime, wibDateTime } from '../../core/wib-date-time';
 import { AddressPicker } from '../../shared/address-picker/address-picker';
 
 import { MoneyPipe } from '../../shared/money.pipe';
+import { AppFeedback } from '../../shared/feedback/feedback';
 import {
   CalendarDay,
   attributeDisplayValue,
   availabilityStatusLabel,
   durationHours,
-  normalizedAttributeValue,
   slotTimeOnDay,
   statusDescription,
   statusLabel,
@@ -84,8 +92,6 @@ function pad(value: number): string {
 function toLocalDateTime(date: Date): string {
   return wibDateTime(date);
 }
-
-import { listingTermsValidator, parseListingTerms } from '../../core/listing-terms';
 
 function roundUpToScheduleStep(date: Date): Date {
   const stepMilliseconds = 30 * 60 * 1000;
@@ -124,6 +130,7 @@ function defaultScheduleRange(date = new Date()): { startAt: string; endAt: stri
     RouterLink,
     AppIcon,
     ButtonDirective,
+    AppFeedback,
   ],
   templateUrl: './seller-listing-detail-page.html',
   styleUrls: [
@@ -692,11 +699,7 @@ export class SellerListingDetailPage implements OnInit {
 
   updateAttribute(attribute: CategoryAttribute, event: Event): void {
     const target = event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-    const valueType = attribute.attributeType?.valueType;
-    let value: unknown = target.value;
-
-    if (valueType === 'NUMBER') value = target.value === '' ? undefined : Number(target.value);
-    if (valueType === 'BOOLEAN') value = (target as HTMLInputElement).checked;
+    const value = parseAttributeInputValue(attribute, target);
 
     this.attributeValues.update((current) => {
       const next = { ...current };
@@ -718,14 +721,12 @@ export class SellerListingDetailPage implements OnInit {
   }
 
   attributeOptions(attribute: CategoryAttribute): string[] {
-    const values = attribute.options?.['values'];
-    return Array.isArray(values) ? values.map(String) : [];
+    return attributeOptions(attribute);
   }
 
   attributeInvalid(attribute: CategoryAttribute): boolean {
-    if (!this.listingFormSubmitted() || !attribute.isRequired) return false;
-    const value = this.attributeValue(attribute.id);
-    return value === undefined || value === null || value === '';
+    if (!this.listingFormSubmitted()) return false;
+    return isRequiredAttributeMissing(attribute, this.attributeValue(attribute.id));
   }
 
   saveListing(): void {
@@ -745,12 +746,10 @@ export class SellerListingDetailPage implements OnInit {
 
     let attributeValues: CreateListingPayload['attributeValues'];
     try {
-      attributeValues = this.activeCategoryAttributes(category)
-        .filter((attribute) => this.attributeValue(attribute.id) !== undefined)
-        .map((attribute) => ({
-          categoryAttributeId: attribute.id,
-          value: this.normalizedAttributeValue(attribute, this.attributeValue(attribute.id)),
-        }));
+      attributeValues = buildListingAttributePayload(
+        this.activeCategoryAttributes(category),
+        (attributeId) => this.attributeValue(attributeId),
+      );
     } catch {
       this.error.set('Nilai atribut JSON belum menggunakan format yang valid.');
       return;
@@ -1199,14 +1198,10 @@ export class SellerListingDetailPage implements OnInit {
   }
 
   private dynamicAttributesValid(category: Category): boolean {
-    return this.activeCategoryAttributes(category).every((attribute) => {
-      if (!attribute.isRequired) return true;
-      const value = this.attributeValue(attribute.id);
-      return value !== undefined && value !== null && value !== '';
-    });
+    return areRequiredAttributesValid(this.activeCategoryAttributes(category), (attributeId) =>
+      this.attributeValue(attributeId),
+    );
   }
-
-  private readonly normalizedAttributeValue = normalizedAttributeValue;
 
   private refreshAsset(): void {
     if (!this.listingId || this.editingListing()) return;

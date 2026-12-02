@@ -1,4 +1,12 @@
-import { Component, computed, effect, input, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 
@@ -19,6 +27,7 @@ const WALLET_PRESETS = [500_000, 1_000_000, 2_000_000];
 // what is left after paying; without one it is a plain wallet top-up.
 @Component({
   selector: 'app-top-up-form',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, MoneyInputDirective, MoneyPipe],
   templateUrl: './top-up-form.html',
   styleUrl: './top-up-form.scss',

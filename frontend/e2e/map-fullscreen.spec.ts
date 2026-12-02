@@ -251,8 +251,13 @@ test('signed-in buyer category control stays below the logo with its drawer clos
 
 test('search lists matches across regions, supports city selection and restores all results', async ({
   page,
+  baseURL,
 }, info) => {
-  const response = await page.request.get('/api/v1/public/catalog?limit=24');
+  const apiOrigin =
+    baseURL === 'http://localhost:4300'
+      ? 'http://localhost:3200'
+      : baseURL || 'http://localhost:3200';
+  const response = await page.request.get(`${apiOrigin}/api/v1/public/catalog?limit=24`);
   expect(response.ok()).toBe(true);
   const catalog = await response.json();
   expect(catalog.data.items.length).toBeGreaterThanOrEqual(3);

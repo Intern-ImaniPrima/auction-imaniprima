@@ -49,7 +49,8 @@
   margin-top: 0;
 }
 
-:is(.listing-editor, .schedule-dialog) .field-control > span {
+:is(.listing-editor, .schedule-dialog) .field-control > span,
+:is(.listing-editor, .schedule-dialog) .field-control > label {
   display: flex;
   justify-content: space-between;
   gap: 8px;

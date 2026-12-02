@@ -1,9 +1,10 @@
-import { Component, computed, effect, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, signal } from '@angular/core';
 import { AppIcon } from '../icon/icon';
 import { requestReferenceImages } from '../../core/request-reference-images';
 
 @Component({
   selector: 'app-request-reference-gallery',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [AppIcon],
   template: `
     @if (images().length) {

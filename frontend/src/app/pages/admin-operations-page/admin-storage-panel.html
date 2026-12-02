@@ -523,7 +523,7 @@
 }
 
 @if (vm.cleanupConfirmationOpen()) {
-  <div class="dialog-backdrop" (click)="vm.closeCleanupConfirmation()">
+  <div class="dialog-backdrop">
     <dialog
       appModal
       (modalDismiss)="vm.closeCleanupConfirmation()"
@@ -532,7 +532,6 @@
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="cleanup-dialog-title"
-      (click)="$event.stopPropagation()"
     >
       <header>
         <div class="dialog-warning-icon"><svg iconAlert size="25"></svg></div>

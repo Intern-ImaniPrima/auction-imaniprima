@@ -13,11 +13,11 @@
   @if (session.mode() !== 'api') {
     <p role="status">Masuk dengan akun Anda untuk mengelola keamanan.</p>
   } @else {
-    @if (error()) {
-      <p class="feedback error" role="alert">{{ error() }}</p>
+    @if (error(); as errorMsg) {
+      <app-feedback tone="error" [message]="errorMsg" />
     }
-    @if (message()) {
-      <p class="feedback success" role="status">{{ message() }}</p>
+    @if (message(); as noticeMsg) {
+      <app-feedback tone="success" [message]="noticeMsg" />
     }
     @if (status(); as current) {
       <div class="security-grid">
@@ -70,8 +70,10 @@
                     width="224"
                     height="224"
                   />
-                  <label>Kunci manual</label
-                  ><code data-testid="mfa-secret">{{ enrollment.secret }}</code>
+                  <span id="mfa-secret-label">Kunci manual</span
+                  ><code data-testid="mfa-secret" aria-labelledby="mfa-secret-label">{{
+                    enrollment.secret
+                  }}</code>
                   <p>Berlaku hingga {{ enrollment.expiresAt | date: 'HH.mm' }}.</p>
                 </div>
                 <form [formGroup]="confirmForm" (ngSubmit)="confirm()">

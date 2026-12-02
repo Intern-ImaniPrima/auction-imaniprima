@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('guest opens map first, can browse home and must authenticate for transactions', async ({
   page,
+  baseURL,
 }, info) => {
   const privateCalls: string[] = [];
   const bookings: string[] = [];
@@ -19,9 +20,11 @@ test('guest opens map first, can browse home and must authenticate for transacti
   await expect(page.locator('.marketplace-identity')).toHaveCount(0);
   await expect(page.locator('.marketplace-nav')).toHaveCount(0);
   await expect(page.locator('app-listing-map .map-error')).toHaveCount(0);
-  const catalog = await page.request.get(
-    new URL('/api/v1/public/catalog?limit=1', page.url()).href,
-  );
+  const apiOrigin =
+    baseURL === 'http://localhost:4300'
+      ? 'http://localhost:3200'
+      : baseURL || 'http://localhost:3200';
+  const catalog = await page.request.get(`${apiOrigin}/api/v1/public/catalog?limit=1`);
   expect(catalog.status()).toBe(200);
   const data = (await catalog.json()).data;
   expect(data.meta.total).toBeGreaterThan(0);

@@ -1,4 +1,3 @@
-const { Prisma } = require('@prisma/client');
 const prisma = require('../../config/prisma');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const { ORDER_TIMELINE_EVENT_TYPES } = require('../../constants/order-timeline');
@@ -14,7 +13,7 @@ const {
   assertListingCommitment,
   assertBookingActors
 } = require('../marketplace-config/booking-eligibility.service');
-const { isRetryableTransactionError } = require('../../utils/transaction-lock');
+const { CHANGE_STATUSES, money, changeTransaction, partyOf } = require('../../utils/schedule-change-helpers');
 const { specificationListingInclude } = require('../orders/order-specification.service');
 const { calculateRentalPricing } = require('./rental-pricing.service');
 const { rentalInclude, serializeRentalOrder } = require('./rental.serializer');
@@ -24,34 +23,6 @@ const { assertTrackingReschedule } = require('../tracking/tracking-schedule');
 // the other accepts or rejects, and a refusal or no answer keeps the original order. The new
 // schedule is priced at the rate frozen in the booking, the difference is settled in the
 // simulated wallet, and the original payment receipt is never rewritten.
-
-const CHANGE_STATUSES = Object.freeze({
-  PENDING: 'PENDING',
-  ACCEPTED: 'ACCEPTED',
-  REJECTED: 'REJECTED',
-  WITHDRAWN: 'WITHDRAWN'
-});
-
-function money(value) {
-  return new Prisma.Decimal(value ?? 0);
-}
-
-async function changeTransaction(operation) {
-  try {
-    return await prisma.$transaction(operation);
-  } catch (error) {
-    if (isRetryableTransactionError(error)) {
-      throw new HttpError(409, 'Pesanan sedang diperbarui. Muat ulang dan coba kembali.');
-    }
-    throw error;
-  }
-}
-
-function partyOf(rental, auth) {
-  if (rental.buyerId === auth.userId) return 'BUYER';
-  if (rental.vendorId === auth.userId) return 'SELLER';
-  return null;
-}
 
 async function loadRental(client, id) {
   const rental = await client.rentalOrder.findUnique({
@@ -325,6 +296,9 @@ async function answerWithoutChange(id, requestId, auth, payload, status) {
     const request = await lockPending(tx, id, requestId);
     const rental = await loadRental(tx, id);
     if (!partyOf(rental, auth)) throw new HttpError(404, 'Pesanan tidak ditemukan.');
+    if (rental.status !== RENTAL_ORDER_STATUSES.CONFIRMED) {
+      throw new HttpError(409, 'Pengajuan tidak dapat dijawab setelah pesanan ditutup.');
+    }
     const ownProposal = request.proposedById === auth.userId;
     if (status === CHANGE_STATUSES.REJECTED && ownProposal) {
       throw new HttpError(403, 'Tarik pengajuan Anda sendiri, bukan menolaknya.');

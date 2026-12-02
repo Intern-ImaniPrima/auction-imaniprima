@@ -25,17 +25,17 @@ const verticals = [
     slug: 'venue-rental',
     name: 'Venue',
     photo: 'venue-meeting-room.jpg',
-    values: { 'Venue Type': 'MEETING_ROOM', 'Room Capacity': 20, Location: 'Jakarta' },
+    values: { 'Tipe Ruang': 'MEETING_ROOM', 'Kapasitas Ruangan': 20, Lokasi: 'Jakarta' },
   },
   {
     slug: 'equipment-rental',
     name: 'Equipment',
     photo: 'heavy-equipment-forklift.jpg',
     values: {
-      'Equipment Type': 'FORKLIFT',
-      'Max Load (tons)': 3,
-      Brand: 'Toyota',
-      Location: 'Jakarta',
+      'Jenis Alat': 'FORKLIFT',
+      'Beban Maksimum (ton)': 3,
+      Merek: 'Toyota',
+      Lokasi: 'Jakarta',
     },
   },
 ];

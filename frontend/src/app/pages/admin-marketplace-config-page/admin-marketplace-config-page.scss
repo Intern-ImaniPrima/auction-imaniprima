@@ -81,30 +81,6 @@ button:disabled {
   background: var(--color-warning-text);
 }
 
-.feedback {
-  min-height: 46px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border: 1px solid;
-  border-radius: var(--radius-sm);
-  padding: 10px 14px;
-  font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
-}
-
-.feedback.success {
-  border-color: var(--color-success-border);
-  background: var(--color-success-soft);
-  color: var(--color-success-text);
-}
-
-.feedback.error {
-  border-color: var(--color-danger-border);
-  background: var(--color-danger-soft);
-  color: var(--color-danger-text);
-}
-
 .loading-state {
   min-height: 280px;
   display: flex;

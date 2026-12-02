@@ -39,8 +39,11 @@
   "private": true,
   "overrides": {
     "cross-spawn@>=7 <7.1.0": "7.1.0",
-    "glob@>=9 <14.0.2": "14.0.2",
-    "minimatch@>=7 <11.0.1": "11.0.1",
+    "glob@>=9 <14.0.7": "14.0.7",
+    "minimatch@>=7 <11.0.10": "11.0.10",
+    "ws@>=8 <8.23.1": "8.23.1",
+    "@hono/node-server@>=2 <2.1.11": "2.1.11",
+    "tar@<=8.0.1": "8.0.5",
     "@istanbuljs/load-nyc-config": {
       "js-yaml": "4.3.2"
     }

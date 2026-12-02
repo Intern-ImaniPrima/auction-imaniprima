@@ -184,14 +184,16 @@
               <svg iconRefresh size="18"></svg>
             </button>
           </div>
-          <app-availability-calendar
-            [slots]="calendarSlots()"
-            [startAt]="form.controls.startAt.value"
-            [endAt]="form.controls.endAt.value"
-            [durationUnit]="listing.category?.durationUnit"
-            [quantity]="stock() > 1 ? quantity() : 1"
-            (rangeSelected)="selectCalendarRange($event)"
-          />
+          <div #bookingCalendar>
+            <app-availability-calendar
+              [slots]="calendarSlots()"
+              [startAt]="form.controls.startAt.value"
+              [endAt]="form.controls.endAt.value"
+              [durationUnit]="listing.category?.durationUnit"
+              [quantity]="stock() > 1 ? quantity() : 1"
+              (rangeSelected)="selectCalendarRange($event)"
+            />
+          </div>
           @if (stock() > 1) {
             <div class="quantity-picker">
               <label for="booking-quantity">Jumlah unit</label>
@@ -548,10 +550,22 @@
               <ul class="terms-list">
                 <li>Tidak ada transaksi bank yang diproses.</li>
                 <li>
-                  Jadwal ditahan saat pesanan dibuat dan dikonfirmasi setelah pembayaran berhasil.
+                  Jadwal ditahan sementara saat pesanan dibuat, lalu dikonfirmasi setelah pembayaran
+                  berhasil.
                 </li>
-                <li>Sistem memeriksa benturan jadwal sebelum pesanan dibuat.</li>
-                <li>Rincian pesanan dan perubahan status dapat dipantau dari menu Pesanan.</li>
+                <li>
+                  Pembatalan sebelum pembayaran bebas biaya dan jadwal langsung kembali tersedia.
+                </li>
+                <li>
+                  Setelah pembayaran dikonfirmasi, perubahan jadwal diajukan lewat menu Ubah jadwal
+                  dengan persetujuan Seller.
+                </li>
+                <li>
+                  Jika produk menerapkan deposit simulasi, deposit ditahan selama masa sewa dan
+                  dikembalikan penuh saat pesanan selesai.
+                </li>
+                <li>Sistem memeriksa benturan jadwal secara otomatis sebelum pesanan dibuat.</li>
+                <li>Rincian pesanan dan riwayat status dapat dipantau dari menu Pesanan.</li>
               </ul>
             </section>
           }
@@ -608,7 +622,10 @@
       </section>
     </div>
 
-    <div class="mobile-booking-bar" [class.desktop-visible]="bookingEstimate() && !submitInView()">
+    <div
+      class="mobile-booking-bar"
+      [class.desktop-visible]="bookingEstimate() && !submitInView() && !calendarInView()"
+    >
       @if (bookingEstimate(); as estimate) {
         <!-- Desktop only: what is being booked, so the bar is not an empty strip with a button. -->
         <div class="bar-context">

@@ -53,6 +53,14 @@ import { rentalDurationUnitLabel } from '../../core/rental-booking';
 import { serviceDurationLabel } from '../../core/service-pricing';
 import { wibDateTime as toDatetimeLocalValue } from '../../core/wib-date-time';
 import { listingThumbnailUrl } from '../../core/listing-media';
+import { listingTermsValidator, parseListingTerms } from '../../core/listing-terms';
+import {
+  areRequiredAttributesValid,
+  attributeOptions,
+  buildListingAttributePayload,
+  isRequiredAttributeMissing,
+  parseAttributeInputValue,
+} from '../../core/seller-listing-form';
 import { AddressPicker } from '../../shared/address-picker/address-picker';
 import { RegionAddress, regionAddressLabel } from '../../core/region-address';
 import { planSellerAvailability } from '../../core/seller-availability-plan';
@@ -68,8 +76,6 @@ type ListingCreatorStep = 1 | 2 | 3 | 4;
 function toLocalDateTime(daysFromNow: number, hour: number): string {
   return `${toDatetimeLocalValue(Date.now() + daysFromNow * 86400000).slice(0, 10)}T${String(hour).padStart(2, '0')}:00`;
 }
-
-import { listingTermsValidator, parseListingTerms } from '../../core/listing-terms';
 
 @Component({
   selector: 'app-assets-page',
@@ -592,11 +598,7 @@ export class AssetsPage implements OnInit {
 
   updateAttribute(attribute: CategoryAttribute, event: Event): void {
     const target = event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
-    const valueType = attribute.attributeType?.valueType;
-    let value: unknown = target.value;
-
-    if (valueType === 'NUMBER') value = target.value === '' ? undefined : Number(target.value);
-    if (valueType === 'BOOLEAN') value = (target as HTMLInputElement).checked;
+    const value = parseAttributeInputValue(attribute, target);
 
     this.attributeValues.update((current) => {
       const next = { ...current };
@@ -618,14 +620,12 @@ export class AssetsPage implements OnInit {
   }
 
   attributeOptions(attribute: CategoryAttribute): string[] {
-    const values = attribute.options?.['values'];
-    return Array.isArray(values) ? values.map(String) : [];
+    return attributeOptions(attribute);
   }
 
   attributeInvalid(attribute: CategoryAttribute): boolean {
-    if (!this.listingFormSubmitted() || !attribute.isRequired) return false;
-    const value = this.attributeValue(attribute.id);
-    return value === undefined || value === null || value === '';
+    if (!this.listingFormSubmitted()) return false;
+    return isRequiredAttributeMissing(attribute, this.attributeValue(attribute.id));
   }
 
   createListing(): void {
@@ -642,12 +642,10 @@ export class AssetsPage implements OnInit {
 
     let attributeValues: CreateListingPayload['attributeValues'];
     try {
-      attributeValues = this.activeCategoryAttributes(category)
-        .filter((attribute) => this.attributeValue(attribute.id) !== undefined)
-        .map((attribute) => ({
-          categoryAttributeId: attribute.id,
-          value: this.normalizedAttributeValue(attribute, this.attributeValue(attribute.id)),
-        }));
+      attributeValues = buildListingAttributePayload(
+        this.activeCategoryAttributes(category),
+        (attributeId) => this.attributeValue(attributeId),
+      );
     } catch {
       this.error.set('Nilai atribut JSON belum menggunakan format yang valid.');
       return;
@@ -941,11 +939,9 @@ export class AssetsPage implements OnInit {
   }
 
   private dynamicAttributesValid(category: Category): boolean {
-    return this.activeCategoryAttributes(category).every((attribute) => {
-      if (!attribute.isRequired) return true;
-      const value = this.attributeValue(attribute.id);
-      return value !== undefined && value !== null && value !== '';
-    });
+    return areRequiredAttributesValid(this.activeCategoryAttributes(category), (attributeId) =>
+      this.attributeValue(attributeId),
+    );
   }
 
   private validateListingCreatorStep(step: ListingCreatorStep): boolean {
@@ -977,12 +973,6 @@ export class AssetsPage implements OnInit {
     }
 
     return this.listingForm.valid && Boolean(this.selectedCategory());
-  }
-
-  private normalizedAttributeValue(attribute: CategoryAttribute, value: unknown): unknown {
-    if (attribute.attributeType?.valueType === 'JSON' && typeof value === 'string')
-      return JSON.parse(value);
-    return value;
   }
 
   private replaceAsset(updated: Asset): void {

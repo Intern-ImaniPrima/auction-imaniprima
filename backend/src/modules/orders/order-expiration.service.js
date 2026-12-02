@@ -6,14 +6,11 @@ const { ORDER_TIMELINE_EVENT_TYPES } = require('../../constants/order-timeline')
 const { ORDER_STATUSES } = require('../../constants/orders');
 const { PAYMENT_TARGET_TYPES } = require('../../constants/payments');
 const logger = require('../../utils/logger');
+const { createPeriodicWorker } = require('../../utils/periodic-worker');
 const auditLogService = require('../audit-logs/audit-log.service');
 const notificationService = require('../notifications/notification.service');
 const { cancelOrderGroup } = require('../order-groups/order-group-lifecycle');
 const orderTimelineService = require('../order-timeline/order-timeline.service');
-
-let intervalId = null;
-let startupTimeoutId = null;
-let running = false;
 
 function assertValidRunOptions(now, batchSize, orderIds) {
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
@@ -209,61 +206,22 @@ async function expirePendingOrders({
   return result;
 }
 
-async function runOnce() {
-  if (running) {
-    return;
-  }
-
-  running = true;
-
-  try {
+const scheduler = createPeriodicWorker({
+  isEnabled: () => env.auctionOrderPaymentExpiryEnabled,
+  getIntervalMs: () => env.auctionOrderPaymentExpiryIntervalMs,
+  startupDelayMs: 5_000,
+  errorEvent: 'auction_order_payment_expiry_failed',
+  run: async () => {
     const result = await expirePendingOrders();
 
     if (result.expired > 0 && env.nodeEnv !== 'test') {
       logger.info('auction_order_payment_expiry_completed', result);
     }
-  } catch (error) {
-    if (env.nodeEnv !== 'test') {
-      logger.error('auction_order_payment_expiry_failed', {
-        error: logger.serializeError(error)
-      });
-    }
-  } finally {
-    running = false;
   }
-}
-
-function startOrderPaymentExpiryScheduler() {
-  if (!env.auctionOrderPaymentExpiryEnabled || env.nodeEnv === 'test' || intervalId) {
-    return () => {};
-  }
-
-  startupTimeoutId = setTimeout(() => {
-    startupTimeoutId = null;
-    void runOnce();
-  }, 5_000);
-  startupTimeoutId.unref?.();
-
-  intervalId = setInterval(runOnce, env.auctionOrderPaymentExpiryIntervalMs);
-  intervalId.unref?.();
-
-  return stopOrderPaymentExpiryScheduler;
-}
-
-function stopOrderPaymentExpiryScheduler() {
-  if (startupTimeoutId) {
-    clearTimeout(startupTimeoutId);
-    startupTimeoutId = null;
-  }
-
-  if (intervalId) {
-    clearInterval(intervalId);
-    intervalId = null;
-  }
-}
+});
 
 module.exports = {
   expirePendingOrders,
-  startOrderPaymentExpiryScheduler,
-  stopOrderPaymentExpiryScheduler
+  startOrderPaymentExpiryScheduler: scheduler.start,
+  stopOrderPaymentExpiryScheduler: scheduler.stop
 };

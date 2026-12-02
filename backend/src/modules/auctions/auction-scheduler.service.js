@@ -5,14 +5,12 @@ const ROLES = require('../../constants/roles');
 const auditLogService = require('../audit-logs/audit-log.service');
 const auctionService = require('./auction.service');
 const logger = require('../../utils/logger');
+const { createPeriodicWorker } = require('../../utils/periodic-worker');
 
 const SYSTEM_AUTH = {
   userId: null,
   roles: [ROLES.ADMIN]
 };
-
-let intervalId = null;
-let running = false;
 
 const MAX_SCHEDULER_BATCHES = 40;
 
@@ -251,14 +249,12 @@ async function closeExpiredReverseAuctions({ batchSize = 25, now = new Date() } 
   return result;
 }
 
-async function runOnce() {
-  if (running) {
-    return;
-  }
-
-  running = true;
-
-  try {
+const scheduler = createPeriodicWorker({
+  isEnabled: () => env.auctionAutoCloseEnabled,
+  getIntervalMs: () => env.auctionAutoCloseIntervalMs,
+  startupDelayMs: 5_000,
+  errorEvent: 'auction_auto_close_failed',
+  run: async () => {
     const activation = await openScheduledReverseAuctions();
     if (activation.opened > 0 && env.nodeEnv !== 'test') {
       logger.info('reverse_auction_auto_open_completed', activation);
@@ -273,42 +269,13 @@ async function runOnce() {
     if ((reverse.closedNoBids > 0 || reverse.expired > 0) && env.nodeEnv !== 'test') {
       logger.info('reverse_auction_auto_close_completed', reverse);
     }
-  } catch (error) {
-    if (env.nodeEnv !== 'test') {
-      logger.error('auction_auto_close_failed', {
-        error: logger.serializeError(error)
-      });
-    }
-  } finally {
-    running = false;
   }
-}
-
-function startAuctionAutoCloseScheduler() {
-  if (!env.auctionAutoCloseEnabled || env.nodeEnv === 'test' || intervalId) {
-    return () => {};
-  }
-
-  setTimeout(runOnce, 5_000).unref?.();
-  intervalId = setInterval(runOnce, env.auctionAutoCloseIntervalMs);
-  intervalId.unref?.();
-
-  return stopAuctionAutoCloseScheduler;
-}
-
-function stopAuctionAutoCloseScheduler() {
-  if (!intervalId) {
-    return;
-  }
-
-  clearInterval(intervalId);
-  intervalId = null;
-}
+});
 
 module.exports = {
   openScheduledReverseAuctions,
   closeExpiredAuctions,
   closeExpiredReverseAuctions,
-  startAuctionAutoCloseScheduler,
-  stopAuctionAutoCloseScheduler
+  startAuctionAutoCloseScheduler: scheduler.start,
+  stopAuctionAutoCloseScheduler: scheduler.stop
 };

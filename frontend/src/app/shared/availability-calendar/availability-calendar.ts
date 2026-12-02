@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import {
+  ChangeDetectionStrategy,
   Component,
   computed,
   effect,
@@ -45,6 +46,7 @@ const DAY = 86_400_000;
 
 @Component({
   selector: 'app-availability-calendar',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [DatePipe, AppIcon],
   templateUrl: './availability-calendar.html',
   styleUrl: './availability-calendar.scss',

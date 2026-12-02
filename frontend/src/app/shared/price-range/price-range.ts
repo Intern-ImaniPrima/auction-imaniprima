@@ -1,4 +1,13 @@
-import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 
 import { MoneyPipe } from '../money.pipe';
 
@@ -14,6 +23,7 @@ const BINS = 28;
 // room.
 @Component({
   selector: 'app-price-range',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [MoneyPipe],
   templateUrl: './price-range.html',
   styleUrl: './price-range.scss',
@@ -40,6 +50,14 @@ export class PriceRange {
   });
   readonly lowPrice = computed(() => this.priceAt(this.low()));
   readonly highPrice = computed(() => this.priceAt(this.high()));
+  readonly minInputText = computed(() => {
+    const min = this.value().min;
+    return min !== undefined ? String(min) : '';
+  });
+  readonly maxInputText = computed(() => {
+    const max = this.value().max;
+    return max !== undefined ? String(max) : '';
+  });
 
   constructor() {
     // Handles follow the applied filter and new price data.
@@ -54,6 +72,27 @@ export class PriceRange {
   }
 
   readonly steps = BINS;
+
+  applyManualBound(bound: 'min' | 'max', event: Event): void {
+    const raw = (event.target as HTMLInputElement).value.trim();
+    const current = this.value();
+    const parsed = raw === '' ? undefined : Math.max(0, Math.round(Number(raw)));
+    if (parsed !== undefined && !Number.isFinite(parsed)) {
+      return;
+    }
+
+    let min = bound === 'min' ? parsed : current.min;
+    let max = bound === 'max' ? parsed : current.max;
+    if (min !== undefined && max !== undefined && min > max) {
+      if (bound === 'min') max = min;
+      else min = max;
+    }
+
+    this.changed.emit({
+      ...(min !== undefined ? { min } : {}),
+      ...(max !== undefined ? { max } : {}),
+    });
+  }
 
   moveLow(event: Event): void {
     this.low.set(Math.min(Number((event.target as HTMLInputElement).value), this.high() - 1));

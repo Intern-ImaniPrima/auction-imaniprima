@@ -1,9 +1,10 @@
-import { Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { AppIcon } from '../icon/icon';
 import { ButtonDirective } from '../button/button.directive';
 
 @Component({
   selector: 'app-page-navigation',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [AppIcon, ButtonDirective],
   template: `<nav [attr.aria-label]="label()">
     <button

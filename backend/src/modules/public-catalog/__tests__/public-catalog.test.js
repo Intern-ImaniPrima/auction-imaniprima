@@ -115,6 +115,59 @@ describe('Public browsing boundary', () => {
     expect(data.asset.metadata.imageUrl).toBe('/images/truck.jpg');
   });
 
+  test('serializes safe public attributes in catalog cards while stripping LOCATION and inactive slots', () => {
+    const data = serializePublicListing({
+      asset: {
+        id: 'asset-2',
+        name: 'Genset 150 kVA',
+        status: 'ACTIVE',
+        attributeValues: [
+          {
+            id: 'av-1',
+            categoryAttributeId: 'attr-1',
+            value: 150,
+            categoryAttribute: {
+              id: 'attr-1',
+              label: 'Kapasitas Daya (kVA)',
+              sortOrder: 1,
+              isActive: true,
+              attributeType: { code: 'NUMERIC_SPEC', valueType: 'NUMBER' }
+            }
+          },
+          {
+            id: 'av-loc',
+            categoryAttributeId: 'attr-loc',
+            value: 'Jl. Rahasia No. 1',
+            categoryAttribute: {
+              id: 'attr-loc',
+              label: 'Lokasi',
+              sortOrder: 2,
+              isActive: true,
+              attributeType: { code: 'LOCATION', valueType: 'LOCATION' }
+            }
+          },
+          {
+            id: 'av-old',
+            categoryAttributeId: 'attr-old',
+            value: 'Arsip Lama',
+            categoryAttribute: {
+              id: 'attr-old',
+              label: 'Atribut Nonaktif',
+              sortOrder: 3,
+              isActive: false,
+              attributeType: { code: 'TEXT_SPEC', valueType: 'TEXT' }
+            }
+          }
+        ]
+      },
+      slots: []
+    });
+
+    expect(data.asset.attributeValues).toHaveLength(1);
+    expect(data.asset.attributeValues[0].categoryAttribute.label).toBe('Kapasitas Daya (kVA)');
+    expect(data.asset.attributeValues[0].value).toBe(150);
+  });
+
   test('does not query redacted baseLocation, serviceArea, or LOCATION attributes for unauthenticated catalog searches', async () => {
     const realCatalog = jest.requireActual('../../rentals/rental-catalog.service');
     const prisma = require('../../../config/prisma');

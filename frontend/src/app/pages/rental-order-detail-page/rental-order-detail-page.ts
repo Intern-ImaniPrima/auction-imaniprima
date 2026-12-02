@@ -18,6 +18,11 @@ import {
 } from '../../core/models';
 import { listingImageUrl as resolveListingImageUrl } from '../../core/listing-media';
 import { orderCompletionReadiness } from '../../core/order-completion-readiness';
+import {
+  resolveOrderStepState,
+  validateReadinessAcknowledgement,
+} from '../../core/order-detail-helpers';
+import { orderStatusLabel, shortReference } from '../../core/order-display';
 import { rentalDurationUnitLabel } from '../../core/rental-booking';
 import { transactionAddress } from '../../core/region-address';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
@@ -142,6 +147,10 @@ export class RentalOrderDetailPage implements OnInit {
 
   constructor() {
     effect((onCleanup) => {
+      const rental = this.rental();
+      if (!rental || rental.status === 'COMPLETED' || rental.status === 'CANCELLED') {
+        return;
+      }
       const intervalId = window.setInterval(() => this.completionClock.set(new Date()), 1_000);
       onCleanup(() => window.clearInterval(intervalId));
     });
@@ -209,17 +218,11 @@ export class RentalOrderDetailPage implements OnInit {
   }
 
   statusLabel(status: RentalOrderStatus): string {
-    const labels: Record<RentalOrderStatus, string> = {
-      PENDING_PAYMENT: 'Menunggu pembayaran',
-      CONFIRMED: 'Dikonfirmasi',
-      COMPLETED: 'Selesai',
-      CANCELLED: 'Dibatalkan',
-    };
-    return labels[status];
+    return orderStatusLabel(status);
   }
 
   shortReference(reference: string): string {
-    return reference.length > 12 ? reference.slice(-8).toUpperCase() : reference.toUpperCase();
+    return shortReference(reference);
   }
 
   durationUnitLabel(value?: string | null): string {
@@ -231,21 +234,17 @@ export class RentalOrderDetailPage implements OnInit {
   }
 
   stepState(step: RentalStep): StepState {
-    const status = this.rental()?.status;
     const stepIndex: Record<RentalStep, number> = {
       BOOKED: 0,
       PAID: 1,
       FULFILLMENT: 2,
       DONE: 3,
     };
-
-    if (status === 'COMPLETED') return 'complete';
-    if (status === 'CANCELLED') return step === 'BOOKED' ? 'complete' : 'upcoming';
-
-    const activeIndex = status === 'CONFIRMED' ? 2 : 1;
-    if (stepIndex[step] < activeIndex) return 'complete';
-    if (stepIndex[step] === activeIndex) return 'active';
-    return 'upcoming';
+    return resolveOrderStepState(step, this.rental()?.status, stepIndex, {
+      confirmedStepIndex: 2,
+      pendingStepIndex: 1,
+      cancelledComplete: (candidate) => candidate === 'BOOKED',
+    });
   }
 
   canCancel(): boolean {
@@ -265,23 +264,21 @@ export class RentalOrderDetailPage implements OnInit {
 
   acknowledgeReadiness(): void {
     const rental = this.rental();
-    if (rental?.trackingMode === 'SIMULATED' && !this.trackingUnitIds()) {
-      this.error.set('Pilih kendaraan sesuai jumlah pesanan terlebih dahulu.');
+    const guard = validateReadinessAcknowledgement({
+      hasOrder: Boolean(rental),
+      trackingMode: rental?.trackingMode,
+      trackingUnitIds: this.trackingUnitIds(),
+      status: rental?.status,
+      isSeller: this.isSeller(),
+      sellerAcknowledgedAt: rental?.sellerAcknowledgedAt,
+      busy: Boolean(this.acknowledgementBusy() || this.actionBusy()),
+      note: this.acknowledgementNote,
+    });
+    if (guard.error) {
+      this.error.set(guard.error);
       return;
     }
-    if (
-      !rental ||
-      !this.isSeller() ||
-      rental.status !== 'CONFIRMED' ||
-      rental.sellerAcknowledgedAt ||
-      this.acknowledgementBusy() ||
-      this.actionBusy()
-    )
-      return;
-    if (this.acknowledgementNote.trim().length > 500) {
-      this.error.set('Catatan kesiapan maksimal 500 karakter.');
-      return;
-    }
+    if (!guard.canSubmit || !rental) return;
     this.clearFeedback();
     this.acknowledgementBusy.set(true);
 

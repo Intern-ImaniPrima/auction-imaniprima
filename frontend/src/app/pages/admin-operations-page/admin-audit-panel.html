@@ -227,7 +227,7 @@
 }
 
 @if (vm.selectedAuditLog(); as auditLog) {
-  <div class="dialog-backdrop" (click)="vm.closeAuditDetail()">
+  <div class="dialog-backdrop">
     <dialog
       appModal
       (modalDismiss)="vm.closeAuditDetail()"
@@ -236,7 +236,6 @@
       role="dialog"
       aria-modal="true"
       aria-labelledby="audit-dialog-title"
-      (click)="$event.stopPropagation()"
     >
       <header>
         <div>

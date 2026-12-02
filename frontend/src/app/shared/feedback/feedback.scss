@@ -41,3 +41,20 @@ span {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
+
+.feedback-dismiss {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-xs, 6px);
+  background: transparent;
+  color: currentColor;
+  cursor: pointer;
+}
+
+.feedback-dismiss svg {
+  margin-block-start: 0;
+}

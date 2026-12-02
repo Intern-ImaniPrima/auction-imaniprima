@@ -13,6 +13,16 @@ function cookieOptions(config = env) {
   };
 }
 
+function hintCookieOptions(config = env) {
+  const secure =
+    new URL(config.frontendBaseUrl).protocol === 'https:' ||
+    (config.nodeEnv === 'production' && config.deploymentProfile === 'public');
+  return {
+    name: secure ? '__Host-auction_session_hint' : 'auction_session_hint',
+    options: { httpOnly: false, secure, sameSite: 'strict', path: '/' }
+  };
+}
+
 function readBrowserRefreshToken(req, config = env) {
   const { name } = cookieOptions(config);
   return cookie.parse(req.headers?.cookie || '')[name] || null;
@@ -52,9 +62,15 @@ requireBrowserSession.contractAuthentication = 'COOKIE';
 
 function setBrowserSession(res, data) {
   const { name, options } = cookieOptions();
+  const hint = hintCookieOptions();
+  const expires = new Date(data.tokens.expiresIn.refreshToken);
   res.cookie(name, data.tokens.refreshToken, {
     ...options,
-    expires: new Date(data.tokens.expiresIn.refreshToken)
+    expires
+  });
+  res.cookie(hint.name, '1', {
+    ...hint.options,
+    expires
   });
   const tokens = { ...data.tokens };
   delete tokens.refreshToken;
@@ -62,7 +78,9 @@ function setBrowserSession(res, data) {
 }
 function clearBrowserSession(res) {
   const { name, options } = cookieOptions();
+  const hint = hintCookieOptions();
   res.clearCookie(name, options);
+  res.clearCookie(hint.name, hint.options);
 }
 
 module.exports = {
@@ -71,5 +89,6 @@ module.exports = {
   setBrowserSession,
   clearBrowserSession,
   cookieOptions,
+  hintCookieOptions,
   readBrowserRefreshToken
 };

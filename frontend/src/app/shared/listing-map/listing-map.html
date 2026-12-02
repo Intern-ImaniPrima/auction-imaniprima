@@ -12,6 +12,7 @@
   @if (categories().length > 0 || activeCategory()) {
     <div
       class="category-drawer"
+      tabindex="-1"
       [class.open]="categoriesOpen()"
       (keydown.escape)="closeCategories(drawerHandle)"
     >

@@ -14,6 +14,7 @@ const env = {
   bindHost:
     process.env.BIND_HOST ||
     ((process.env.NODE_ENV || 'development') === 'development' ? '127.0.0.1' : '0.0.0.0'),
+  backgroundWorkersEnabled: process.env.BACKGROUND_WORKERS_ENABLED !== 'false',
   trustProxyHops: Number(process.env.TRUST_PROXY_HOPS || 0),
   databaseUrl: process.env.DATABASE_URL,
   jwtAccessSecret: process.env.JWT_ACCESS_SECRET,

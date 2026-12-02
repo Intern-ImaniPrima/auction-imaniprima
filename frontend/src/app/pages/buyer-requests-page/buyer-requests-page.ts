@@ -69,10 +69,11 @@ import {
   shiftWibMinute,
   wibDateTime,
 } from '../../core/wib-date-time';
-import { AddressPicker } from '../../shared/address-picker/address-picker';
 import { BookingRangePipe } from '../../shared/booking-range.pipe';
 import { DateTimeField } from '../../shared/date-time-field/date-time-field';
 import { BuyerRequestCard } from './buyer-request-card/buyer-request-card';
+import { BuyerRequestCreateWizard } from './buyer-request-create-wizard/buyer-request-create-wizard';
+import { BuyerRequestDetailView } from './buyer-request-detail-view/buyer-request-detail-view';
 
 import { LoadMore } from '../../shared/load-more/load-more';
 import { MoneyInputDirective } from '../../shared/money-input.directive';
@@ -112,7 +113,6 @@ function localDateTime(daysFromNow: number, hour: number): string {
     AppIcon,
     MoneyPipe,
     MoneyInputDirective,
-    AddressPicker,
     BookingRangePipe,
     DateTimeField,
     DatePipe,
@@ -120,13 +120,14 @@ function localDateTime(daysFromNow: number, hour: number): string {
     ReactiveFormsModule,
     RouterLink,
     BuyerRequestCard,
+    BuyerRequestCreateWizard,
+    BuyerRequestDetailView,
     ButtonDirective,
   ],
   templateUrl: './buyer-requests-page.html',
   styleUrls: [
     './buyer-requests-page.scss',
     './buyer-requests-mobile.scss',
-    './buyer-requests-create.scss',
     './buyer-requests-dialogs.scss',
   ],
 })

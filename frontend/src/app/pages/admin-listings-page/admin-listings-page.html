@@ -9,17 +9,11 @@
     </div>
   </header>
 
-  @if (notice()) {
-    <div class="feedback success" role="status">
-      <svg iconCheckboxCircle size="19"></svg>
-      <span>{{ notice() }}</span>
-    </div>
+  @if (notice(); as message) {
+    <app-feedback tone="success" [message]="message" />
   }
-  @if (error() && !loadFailed()) {
-    <div class="feedback error" role="alert">
-      <svg iconCloseCircle size="19"></svg>
-      <span>{{ error() }}</span>
-    </div>
+  @if (!loadFailed() && error(); as message) {
+    <app-feedback tone="error" [message]="message" />
   }
 
   @if (loadFailed()) {
@@ -385,6 +379,31 @@
                 <dt>Satuan durasi</dt>
                 <dd>{{ durationUnitLabel(asset.category?.durationUnit) }}</dd>
               </div>
+              <div>
+                <dt>Tarif sewa</dt>
+                <dd>
+                  @if (
+                    asset.defaultPriceAmount !== null &&
+                    asset.defaultPriceAmount !== undefined &&
+                    asset.defaultPriceAmount > 0
+                  ) {
+                    {{ asset.defaultPriceAmount | money }} /
+                    {{ durationUnitLabel(asset.category?.durationUnit).toLowerCase() }}
+                  } @else {
+                    Belum diatur
+                  }
+                </dd>
+              </div>
+              @if (asset.depositAmount && asset.depositAmount > 0) {
+                <div>
+                  <dt>Deposit simulasi</dt>
+                  <dd>{{ asset.depositAmount | money }}</dd>
+                </div>
+              }
+              <div>
+                <dt>Jumlah unit</dt>
+                <dd>{{ asset.totalQuantity ?? 1 }} unit</dd>
+              </div>
             </dl>
           </section>
 
@@ -587,7 +606,7 @@
 
   @if (mediaPreviewOpen() && selectedAsset(); as asset) {
     @if (displayImage(asset); as image) {
-      <div class="media-lightbox-backdrop" (click)="closeMediaPreview()">
+      <div class="media-lightbox-backdrop">
         <dialog
           appModal
           (modalDismiss)="closeMediaPreview()"
@@ -596,7 +615,6 @@
           role="dialog"
           aria-modal="true"
           aria-labelledby="media-lightbox-title"
-          (click)="$event.stopPropagation()"
         >
           <header>
             <div>

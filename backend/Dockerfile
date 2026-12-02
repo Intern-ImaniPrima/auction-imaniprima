@@ -2,7 +2,7 @@ FROM node:22-alpine AS base
 
 WORKDIR /app
 
-RUN apk upgrade --no-cache && apk add --no-cache openssl 'musl>=1.2.6-r3' 'zlib>=1.3.2-r1'
+RUN apk upgrade --no-cache && apk add --no-cache 'openssl>=3.5.10-r0' 'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' 'musl>=1.2.6-r3' 'zlib>=1.3.2-r1'
 RUN npm install --global npm@11.21.2
 
 COPY package*.json ./
@@ -25,7 +25,7 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 
-RUN apk upgrade --no-cache && apk add --no-cache openssl 'musl>=1.2.6-r3' 'zlib>=1.3.2-r1' \
+RUN apk upgrade --no-cache && apk add --no-cache 'openssl>=3.5.10-r0' 'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' 'musl>=1.2.6-r3' 'zlib>=1.3.2-r1' \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 COPY --from=migration-dependencies --chown=node:node /app/node_modules ./node_modules
@@ -52,7 +52,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
 
-RUN apk upgrade --no-cache && apk add --no-cache openssl 'musl>=1.2.6-r3' 'zlib>=1.3.2-r1' \
+RUN apk upgrade --no-cache && apk add --no-cache 'openssl>=3.5.10-r0' 'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' 'musl>=1.2.6-r3' 'zlib>=1.3.2-r1' \
     && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 COPY --from=production-dependencies --chown=node:node /app/node_modules ./node_modules

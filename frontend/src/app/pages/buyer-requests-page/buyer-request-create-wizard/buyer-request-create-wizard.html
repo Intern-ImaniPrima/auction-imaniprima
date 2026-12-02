@@ -1,0 +1,551 @@
+@let p = vm();
+<a routerLink="/buyer/requests" class="back-link">
+  <svg iconArrowLeftS size="18"></svg>
+  Kembali ke kebutuhan saya
+</a>
+
+<article class="request-create">
+  @if (p.needsVerification()) {
+    <app-feedback
+      tone="error"
+      message="Verifikasi identitas diperlukan untuk anggaran ini. Draf Anda tetap tersimpan."
+    >
+      <a routerLink="/verifications">Verifikasi sekarang</a>
+    </app-feedback>
+  }
+  <header class="creation-heading page-heading-surface">
+    <div>
+      <p>Langkah {{ p.createStep() }} dari 3</p>
+      <h1>Buat kebutuhan layanan</h1>
+    </div>
+    <ol class="creation-progress" aria-label="Langkah pembuatan kebutuhan">
+      <li [class.active]="p.createStep() === 1" [class.complete]="p.createStep() > 1">
+        <b>1</b>Layanan
+      </li>
+      <li [class.active]="p.createStep() === 2" [class.complete]="p.createStep() > 2">
+        <b>2</b>Lokasi & jadwal
+      </li>
+      <li [class.active]="p.createStep() === 3"><b>3</b>Review</li>
+    </ol>
+  </header>
+
+  <form class="request-editor" [formGroup]="p.requestForm" (ngSubmit)="p.createRequest(true)">
+    <div class="creation-main">
+      <section class="creation-panel">
+        @if (p.createStep() === 1) {
+          <header class="panel-heading">
+            <h2>Jenis dan ruang lingkup layanan</h2>
+          </header>
+
+          <div class="editor-fields service-fields">
+            <div class="form-field full">
+              <label for="request-category">Jenis layanan <span>*</span></label>
+              <select
+                id="request-category"
+                formControlName="categoryId"
+                (change)="p.chooseCategory($event)"
+              >
+                <option value="">Pilih jenis layanan</option>
+                @for (category of p.categories(); track category.id) {
+                  <option [value]="category.id">{{ category.name }}</option>
+                }
+              </select>
+              @if (p.requestFormSubmitted() && p.requestForm.controls.categoryId.invalid) {
+                <small class="field-error">Kategori wajib dipilih.</small>
+              }
+            </div>
+
+            @if (p.selectedCategory(); as category) {
+              <div class="dynamic-attributes full">
+                @for (attribute of p.requestInputAttributes(category); track attribute.id) {
+                  <div
+                    class="form-field"
+                    [class.wide]="attribute.attributeType?.valueType === 'JSON'"
+                  >
+                    <label [for]="'request-attribute-' + attribute.id">
+                      {{ attribute.label }}
+                      @if (attribute.isRequired) {
+                        <span>*</span>
+                      }
+                    </label>
+                    @if (p.canChooseNoPreference(attribute)) {
+                      <label class="check-row">
+                        <input
+                          type="checkbox"
+                          [checked]="p.isNoPreference(p.attributeValue(attribute.id))"
+                          (change)="p.setNoPreference(attribute, $event)"
+                        />
+                        Tidak ada preferensi untuk {{ attribute.label }}
+                      </label>
+                    }
+                    @if (!p.isNoPreference(p.attributeValue(attribute.id))) {
+                      @switch (attribute.attributeType?.valueType) {
+                        @case ('NUMBER') {
+                          <input
+                            [id]="'request-attribute-' + attribute.id"
+                            type="number"
+                            [attr.min]="attribute.validation?.['min'] ?? null"
+                            [attr.max]="attribute.validation?.['max'] ?? null"
+                            [value]="p.attributeValue(attribute.id) ?? ''"
+                            (input)="p.updateAttribute(attribute, $event)"
+                          />
+                        }
+                        @case ('BOOLEAN') {
+                          <label class="boolean-field" [for]="'request-attribute-' + attribute.id">
+                            <input
+                              [id]="'request-attribute-' + attribute.id"
+                              type="checkbox"
+                              [checked]="p.attributeValue(attribute.id) === true"
+                              (change)="p.updateAttribute(attribute, $event)"
+                            />
+                            <span>Ya, dibutuhkan</span>
+                          </label>
+                        }
+                        @case ('SINGLE_SELECT') {
+                          <select
+                            [id]="'request-attribute-' + attribute.id"
+                            [value]="p.attributeValue(attribute.id) ?? ''"
+                            (change)="p.updateAttribute(attribute, $event)"
+                          >
+                            <option value="">Pilih nilai</option>
+                            @for (option of p.attributeOptions(attribute); track option) {
+                              <!-- [selected] too: the select's value binding runs before @for adds options. -->
+                              <option
+                                [value]="option"
+                                [selected]="option === p.attributeValue(attribute.id)"
+                              >
+                                {{ p.attributeOptionLabel(option, attribute.options) }}
+                              </option>
+                            }
+                          </select>
+                        }
+                        @case ('JSON') {
+                          <textarea
+                            [id]="'request-attribute-' + attribute.id"
+                            rows="3"
+                            placeholder='Contoh: {"panjang": 10, "lebar": 5}'
+                            [value]="p.attributeValue(attribute.id) ?? ''"
+                            (input)="p.updateAttribute(attribute, $event)"
+                          ></textarea>
+                        }
+                        @default {
+                          <input
+                            [id]="'request-attribute-' + attribute.id"
+                            type="text"
+                            [value]="p.attributeValue(attribute.id) ?? ''"
+                            (input)="p.updateAttribute(attribute, $event)"
+                          />
+                        }
+                      }
+                    }
+                    @if (p.attributeInvalid(attribute)) {
+                      <small class="field-error">{{ attribute.label }} wajib diisi.</small>
+                    }
+                  </div>
+                }
+              </div>
+            }
+
+            <fieldset class="quantity-fields full">
+              <legend>Jumlah unit</legend>
+              <div class="form-field">
+                <label for="request-quantity">Dibutuhkan <span>*</span></label>
+                <input
+                  id="request-quantity"
+                  type="number"
+                  min="1"
+                  max="10000"
+                  step="1"
+                  inputmode="numeric"
+                  formControlName="quantity"
+                />
+              </div>
+              <div class="form-field">
+                <label for="request-max-quantity">Maksimum (opsional)</label>
+                <input
+                  id="request-max-quantity"
+                  type="number"
+                  min="1"
+                  max="10000"
+                  step="1"
+                  inputmode="numeric"
+                  placeholder="Opsional"
+                  formControlName="maxQuantity"
+                />
+              </div>
+              @if (p.requestFormSubmitted() && !p.quantityRangeValid()) {
+                <small class="field-error"
+                  >Isi bilangan bulat 1 sampai 10.000; maksimum tidak boleh kurang dari jumlah
+                  dibutuhkan.</small
+                >
+              } @else if (p.requestForm.controls.fulfillmentMode.value === 'MULTI_SELLER') {
+                <small class="field-hint"
+                  >Beberapa Seller boleh menawarkan sebagian unit. Anda menyusun kombinasinya
+                  sendiri, lalu membayar seluruh alokasi sekaligus.</small
+                >
+              } @else {
+                <small class="field-hint"
+                  >Seller harus menyediakan minimal jumlah ini dari satu produk. Isi maksimum bila
+                  Anda menerima jumlah lebih banyak, misalnya 6 sampai 7 lapangan.</small
+                >
+              }
+              @if (p.requestForm.controls.quantity.value > 1) {
+                <div class="fulfillment-options" role="radiogroup" aria-label="Siapa yang memenuhi">
+                  <label
+                    [class.selected]="
+                      p.requestForm.controls.fulfillmentMode.value === 'SINGLE_SELLER'
+                    "
+                  >
+                    <input type="radio" formControlName="fulfillmentMode" value="SINGLE_SELLER" />
+                    <strong>Satu Seller</strong>
+                    <small>Satu Seller menyediakan semua unit.</small>
+                  </label>
+                  <label
+                    [class.selected]="
+                      p.requestForm.controls.fulfillmentMode.value === 'MULTI_SELLER'
+                    "
+                  >
+                    <input type="radio" formControlName="fulfillmentMode" value="MULTI_SELLER" />
+                    <strong>Beberapa Seller</strong>
+                    <small>Unit boleh dibagi ke beberapa Seller.</small>
+                  </label>
+                </div>
+              }
+            </fieldset>
+
+            <div class="form-field full">
+              <label for="request-title">Judul kebutuhan <span>*</span></label>
+              <input
+                id="request-title"
+                type="text"
+                formControlName="title"
+                placeholder="Contoh: Sewa ruang rapat regional Jakarta"
+              />
+              @if (p.requestFormSubmitted() && p.requestForm.controls.title.invalid) {
+                <small class="field-error">Judul harus berisi 3 sampai 180 karakter.</small>
+              }
+            </div>
+
+            <div class="form-field full">
+              <label for="request-description">Ruang lingkup <span>*</span></label>
+              <textarea
+                id="request-description"
+                rows="4"
+                formControlName="description"
+                placeholder="Jelaskan hasil layanan, kondisi, dan kebutuhan khusus."
+              ></textarea>
+              @if (p.requestFormSubmitted() && p.requestForm.controls.description.invalid) {
+                <small class="field-error">Ruang lingkup kebutuhan wajib diisi.</small>
+              }
+            </div>
+          </div>
+        } @else if (p.createStep() === 2) {
+          <header class="panel-heading">
+            <h2>Lokasi, jadwal, dan anggaran</h2>
+            <p>Periode penawaran nantinya harus selesai sebelum layanan dimulai.</p>
+          </header>
+
+          <div class="editor-fields location-fields">
+            <div class="form-field full">
+              <h3>Lokasi pelaksanaan</h3>
+              <app-address-picker
+                label="Lokasi pelaksanaan"
+                [initial]="p.address()"
+                (changed)="p.setAddress($event)"
+              />
+            </div>
+            <label class="check-row full">
+              <input
+                type="checkbox"
+                [checked]="p.hasDestination()"
+                (change)="p.toggleDestination($event)"
+              />
+              <span>
+                <strong>Layanan memerlukan lokasi tujuan berbeda</strong>
+                <small>Centang bila hasil layanan dikirim atau dipindahkan ke tempat lain.</small>
+              </span>
+            </label>
+            @if (p.hasDestination()) {
+              <div class="form-field full">
+                <h3>Lokasi tujuan</h3>
+                <app-address-picker
+                  label="Lokasi tujuan"
+                  [initial]="p.destinationAddress()"
+                  (changed)="p.setDestinationAddress($event)"
+                />
+              </div>
+            }
+          </div>
+
+          <div class="editor-fields schedule-fields">
+            <div class="form-field">
+              <app-date-time-field
+                label="Mulai layanan"
+                formControlName="startAt"
+                [min]="p.futureServiceMin()"
+              />
+              @if (p.requestFormSubmitted() && p.requestForm.controls.startAt.invalid) {
+                <small class="field-error"
+                  >Pilih tanggal dan waktu layanan di masa mendatang (WIB).</small
+                >
+              }
+            </div>
+            <div class="form-field">
+              <app-date-time-field
+                label="Selesai layanan"
+                formControlName="endAt"
+                [min]="p.shiftWibMinute(p.requestForm.controls.startAt.value) || null"
+              />
+              @if (p.requestFormSubmitted() && p.requestForm.controls.endAt.invalid) {
+                <small class="field-error">Waktu selesai harus setelah waktu mulai (WIB).</small>
+              }
+            </div>
+            <div class="form-field full">
+              <app-date-time-field
+                label="Batas akhir penawaran"
+                formControlName="biddingEndAt"
+                [min]="p.futureServiceMin()"
+                [max]="p.requestForm.controls.startAt.value"
+              />
+              <small>Seller dapat menawar sampai waktu ini. Harus sebelum layanan dimulai.</small>
+            </div>
+            <div class="form-field budget-field">
+              <label for="request-budget">Anggaran maksimum <span>*</span></label>
+              <div class="money-field">
+                <span>Rp</span>
+                <input
+                  id="request-budget"
+                  appMoneyInput
+                  placeholder="Contoh: 5.000.000"
+                  formControlName="maxBudget"
+                />
+              </div>
+              @if (
+                p.requestForm.controls.maxBudget.touched && p.requestForm.controls.maxBudget.invalid
+              ) {
+                <small class="field-error">Anggaran harus lebih besar dari nol.</small>
+              } @else {
+                <small class="field-hint">Total untuk seluruh jadwal layanan, dalam rupiah.</small>
+              }
+            </div>
+          </div>
+
+          <div class="creation-notice warning">
+            <span></span>
+            <div>
+              <strong>Anggaran menjadi batas, bukan harga final</strong>
+              <p>Seller mengajukan nilai lebih rendah; buyer tetap menilai produk dan catatan.</p>
+            </div>
+          </div>
+        } @else {
+          <header class="panel-heading">
+            <h2>Review kebutuhan</h2>
+          </header>
+
+          <div class="draft-review">
+            <section>
+              <small>Kategori dan kebutuhan</small>
+              <h3>{{ p.requestForm.controls.title.value || 'Judul belum diisi' }}</h3>
+              <p>
+                {{ p.requestForm.controls.description.value || 'Ruang lingkup belum diisi.' }}
+              </p>
+              <b
+                >{{ p.selectedCategory()?.name || 'Kategori belum dipilih' }} ·
+                {{
+                  p.quantityRangeLabel(
+                    p.requestForm.controls.quantity.value,
+                    p.requestForm.controls.maxQuantity.value
+                  )
+                }}</b
+              >
+            </section>
+            <section class="review-grid">
+              <div>
+                <small>Lokasi layanan</small
+                ><strong>{{ p.requestForm.controls.originLocation.value || 'Fleksibel' }}</strong
+                ><span>{{
+                  p.requestForm.controls.destinationLocation.value || 'Layanan di lokasi yang sama'
+                }}</span>
+              </div>
+              <div>
+                <small>Jadwal layanan</small
+                ><strong>{{
+                  p.parseWibDateTime(p.requestForm.controls.startAt.value)
+                    | date: 'd MMM y, HH.mm' : '+0700'
+                }}</strong
+                ><span
+                  >sampai
+                  {{
+                    p.parseWibDateTime(p.requestForm.controls.endAt.value)
+                      | date: 'd MMM y, HH.mm' : '+0700'
+                  }}
+                  WIB</span
+                >
+              </div>
+              <div>
+                <small>Anggaran maksimum</small
+                ><strong>{{
+                  p.requestForm.controls.maxBudget.value
+                    | money: p.requestForm.controls.currency.value
+                }}</strong
+                ><span>Batas total penawaran yang dapat dipilih</span>
+              </div>
+              <div>
+                <small>Batas akhir penawaran</small>
+                <strong
+                  >{{
+                    p.parseWibDateTime(p.requestForm.controls.biddingEndAt.value)
+                      | date: 'd MMM y, HH.mm' : '+0700'
+                  }}
+                  WIB</strong
+                >
+                <span>Anda tetap memilih Seller setelah membandingkan penawaran.</span>
+              </div>
+            </section>
+            @if (p.draftAttributeSummary().length) {
+              <section class="review-specifications">
+                <small>Spesifikasi kategori</small>
+                <dl>
+                  @for (attribute of p.draftAttributeSummary(); track attribute.label) {
+                    <div>
+                      <dt>{{ attribute.label }}</dt>
+                      <dd>{{ attribute.value }}</dd>
+                    </div>
+                  }
+                </dl>
+              </section>
+            }
+          </div>
+        }
+      </section>
+
+      <aside class="creation-guidance" aria-labelledby="draft-summary-title">
+        <h2 id="draft-summary-title">Ringkasan draft</h2>
+        <dl class="draft-summary">
+          <div [class.missing]="!p.selectedCategory()">
+            <dt>Kategori</dt>
+            <dd>{{ p.selectedCategory()?.name || 'Belum dipilih' }}</dd>
+          </div>
+          <div [class.missing]="!p.requestForm.controls.title.value.trim()">
+            <dt>Judul</dt>
+            <dd>{{ p.requestForm.controls.title.value.trim() || 'Belum diisi' }}</dd>
+          </div>
+          <div>
+            <dt>Jumlah unit</dt>
+            <dd>
+              {{
+                p.quantityRangeLabel(
+                  p.requestForm.controls.quantity.value,
+                  p.requestForm.controls.maxQuantity.value
+                )
+              }}
+            </dd>
+          </div>
+          <div [class.missing]="!p.requestForm.controls.originLocation.value">
+            <dt>Lokasi</dt>
+            <dd>{{ p.requestForm.controls.originLocation.value || 'Belum dipilih' }}</dd>
+          </div>
+          <div [class.missing]="!p.scheduleSeen()">
+            <dt>Jadwal layanan</dt>
+            <dd>
+              @if (p.scheduleSeen()) {
+                {{
+                  p.isoFromWib(p.requestForm.controls.startAt.value)
+                    | bookingRange: p.isoFromWib(p.requestForm.controls.endAt.value)
+                }}
+              } @else {
+                Belum dipilih
+              }
+            </dd>
+          </div>
+          <div [class.missing]="!p.requestForm.controls.maxBudget.value">
+            <dt>Anggaran maksimum</dt>
+            <dd>
+              @if (p.requestForm.controls.maxBudget.value) {
+                {{ p.requestForm.controls.maxBudget.value | money: 'IDR' }}
+              } @else {
+                Belum diisi
+              }
+            </dd>
+          </div>
+        </dl>
+        <div class="guidance-tips">
+          @switch (p.createStep()) {
+            @case (1) {
+              <h3>Agar penawaran relevan</h3>
+              <ul>
+                <li>Pilih kategori paling spesifik.</li>
+                <li>Jelaskan hasil yang dibutuhkan, kondisi, dan kapasitas.</li>
+              </ul>
+            }
+            @case (2) {
+              <h3>Tentang anggaran</h3>
+              <ul>
+                <li>Anggaran menjadi harga awal lelang balik.</li>
+                <li>Penawaran seller tidak boleh melebihi anggaran.</li>
+              </ul>
+            }
+            @default {
+              <h3>Setelah diterbitkan</h3>
+              <ul>
+                <li>Seller dapat mengirim penawaran sampai batas yang Anda tentukan.</li>
+                <li>Anda membandingkan penawaran dan memilih Seller sendiri.</li>
+              </ul>
+            }
+          }
+        </div>
+      </aside>
+    </div>
+
+    <footer class="creation-footer">
+      <span>Draf belum terlihat oleh seller.</span>
+      <div>
+        @if (p.createStep() === 1) {
+          <a routerLink="/buyer/requests" class="secondary-action" appButton="secondary">Batal</a>
+          <button type="button" class="primary-action" appButton (click)="p.nextCreateStep()">
+            Lanjut ke lokasi & jadwal <svg iconArrowRight size="16"></svg>
+          </button>
+        } @else if (p.createStep() === 2) {
+          <button
+            type="button"
+            class="secondary-action"
+            appButton="secondary"
+            (click)="p.previousCreateStep()"
+          >
+            <svg iconArrowLeftS size="16"></svg>Kembali
+          </button>
+          <button type="button" class="primary-action" appButton (click)="p.nextCreateStep()">
+            Periksa draf <svg iconArrowRight size="16"></svg>
+          </button>
+        } @else {
+          <button
+            type="button"
+            class="secondary-action"
+            appButton="secondary"
+            (click)="p.previousCreateStep()"
+          >
+            <svg iconArrowLeftS size="16"></svg>Kembali
+          </button>
+          <button
+            type="submit"
+            class="primary-action"
+            appButton
+            [disabled]="p.action() === 'CREATE_REQUEST'"
+          >
+            <svg iconFileText size="16"></svg>
+            {{ p.action() === 'CREATE_REQUEST' ? 'Memproses...' : 'Simpan & terbitkan' }}
+          </button>
+          <button
+            type="button"
+            class="secondary-action"
+            appButton="secondary"
+            [disabled]="p.action() !== null"
+            (click)="p.createRequest()"
+          >
+            Simpan draf
+          </button>
+        }
+      </div>
+    </footer>
+  </form>
+</article>

@@ -41,14 +41,15 @@ async function assertListingCommitment(tx, assetId, allowInventory = false) {
   return asset;
 }
 
-async function assertBookingActors(tx, buyerId, sellerId, amount, currency, config = null) {
+async function assertGroupBookingActors(tx, buyerId, sellerIds, amount, currency, config = null) {
   if (!isMoney(amount)) {
     throw new HttpError(
       409,
       'Total sewa dan deposit melebihi batas nominal transaksi. Kurangi jumlah atau durasi.'
     );
   }
-  const ids = [...new Set([buyerId, sellerId])].sort();
+  const uniqueSellerIds = [...new Set((sellerIds || []).filter(Boolean))];
+  const ids = [...new Set([buyerId, ...uniqueSellerIds])].sort();
   await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" IN (${Prisma.join(ids.map((id) => Prisma.sql`CAST(${id} AS uuid)`))}) ORDER BY "id" FOR SHARE`;
   const users = await tx.user.findMany({
     where: { id: { in: ids } },
@@ -61,9 +62,33 @@ async function assertBookingActors(tx, buyerId, sellerId, amount, currency, conf
     return { ...user, roles: user.roles.map((entry) => entry.role.name) };
   };
   const resolved = config || (await configService.ensureConfig(tx));
-  await assertBuyerEligible(asActor(buyerId), amount, currency, resolved);
-  await assertSellerEligible(asActor(sellerId), resolved);
+  const buyer = asActor(buyerId);
+  await assertBuyerEligible(buyer, amount, currency, resolved);
+  const sellersById = new Map();
+  for (const sellerId of uniqueSellerIds) {
+    const seller = asActor(sellerId);
+    await assertSellerEligible(seller, resolved);
+    sellersById.set(sellerId, seller);
+  }
+  return { config: resolved, buyer, sellersById };
+}
+
+async function assertBookingActors(tx, buyerId, sellerId, amount, currency, config = null) {
+  const { config: resolved } = await assertGroupBookingActors(
+    tx,
+    buyerId,
+    [sellerId],
+    amount,
+    currency,
+    config
+  );
   return resolved;
 }
 
-module.exports = { assertBookingActors, assertListingCommitment, publicListingWhere, listingReadWhere };
+module.exports = {
+  assertBookingActors,
+  assertGroupBookingActors,
+  assertListingCommitment,
+  publicListingWhere,
+  listingReadWhere
+};
