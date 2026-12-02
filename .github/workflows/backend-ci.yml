@@ -88,6 +88,9 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
+      - name: Use locked npm version
+        run: npm install --global npm@11.21.2
+
       - name: Install locked dependencies
         run: npm ci
 
