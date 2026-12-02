@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { fillDateTime } from './helpers/date-time';
+import { wibDateTime as toDatetimeLocalValue } from '../src/app/core/wib-date-time';
 
 const PASSWORD = 'ImaniPrima@2026';
 const LISTING_ID = '20000000-0000-4000-8000-000000000091';
@@ -15,13 +16,6 @@ const EXISTING_MEDIA_ID = '40000000-0000-4000-8000-000000000090';
 
 function apiData<T>(data: T) {
   return { success: true, message: 'OK', data };
-}
-
-function toDatetimeLocalValue(value: string): string {
-  const date = new Date(value);
-  const pad = (part: number) => String(part).padStart(2, '0');
-
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 async function loginAsSeller(page: Page): Promise<void> {

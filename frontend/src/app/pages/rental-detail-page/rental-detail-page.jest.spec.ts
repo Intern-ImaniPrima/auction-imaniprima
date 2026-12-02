@@ -12,7 +12,7 @@ import {
   RentalOrder,
   User,
 } from '../../core/models';
-import { toDatetimeLocalValue } from '../../core/rental-booking';
+import { wibDateTime as toDatetimeLocalValue } from '../../core/wib-date-time';
 import { RentalApiService } from '../../core/rental-api.service';
 import { SessionService } from '../../core/session.service';
 import { RentalDetailPage } from './rental-detail-page';

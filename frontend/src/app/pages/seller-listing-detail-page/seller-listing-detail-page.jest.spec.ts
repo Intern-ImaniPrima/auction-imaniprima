@@ -6,7 +6,7 @@ import { of, throwError } from 'rxjs';
 
 import { Asset, AssetMedia, Availability, Category, Notification, User } from '../../core/models';
 import { NotificationRealtimeService } from '../../core/notification-realtime.service';
-import { toDatetimeLocalValue } from '../../core/rental-booking';
+import { wibDateTime as toDatetimeLocalValue } from '../../core/wib-date-time';
 import { SellerApiService } from '../../core/seller-api.service';
 import { SessionService } from '../../core/session.service';
 import { SellerListingDetailPage } from './seller-listing-detail-page';

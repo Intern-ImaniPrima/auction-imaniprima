@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { of, Subject, throwError } from 'rxjs';
 
 import type { Asset, Availability, Category } from '../../core/models';
-import { toDatetimeLocalValue } from '../../core/rental-booking';
+import { wibDateTime as toDatetimeLocalValue } from '../../core/wib-date-time';
 import { SellerApiService } from '../../core/seller-api.service';
 import { clearFormDraft, saveFormDraft } from '../../core/form-draft';
 import { ReverseBidDraftService } from '../../core/reverse-bid-draft.service';
