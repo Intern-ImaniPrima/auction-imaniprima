@@ -70,7 +70,7 @@
   "devDependencies": {
     "@angular/build": "^20.3.39",
     "@angular/cli": "^20.3.39",
-    "@angular/compiler-cli": "^20.3.34",
+    "@angular/compiler-cli": "^22.3.4",
     "@eslint/js": "9.39.5",
     "@iconify-json/ri": "1.2.10",
     "@playwright/test": "^1.61.1",
