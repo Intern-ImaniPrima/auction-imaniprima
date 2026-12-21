@@ -46,7 +46,7 @@
     "@turf/length": "^7.4.0",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.5",
-    "cookie": "1.1.1",
+    "cookie": "2.0.2",
     "dotenv": "^16.4.7",
     "express": "^4.22.3",
     "express-rate-limit": "^8.7.1",
