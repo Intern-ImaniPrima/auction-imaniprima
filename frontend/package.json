@@ -82,7 +82,7 @@
     "jest-preset-angular": "17.0.2",
     "jsdom": "27.4.0",
     "prettier": "3.9.6",
-    "typescript": "~5.9.2",
+    "typescript": "~7.1.2",
     "typescript-eslint": "8.65.0"
   }
 }
