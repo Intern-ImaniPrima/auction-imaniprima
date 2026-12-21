@@ -1,4 +1,4 @@
-FROM node:22-alpine AS base
+FROM node:26-alpine AS base
 
 WORKDIR /app
 
@@ -19,7 +19,7 @@ RUN npm prune --omit=dev \
     && node -e "const fs = require('node:fs'); if (!fs.existsSync('node_modules/prisma/build/index.js')) throw new Error('Migration CLI missing'); for (const name of ['jest', 'eslint', 'nodemon', 'supertest', 'prettier']) { if (fs.existsSync('node_modules/' + name)) throw new Error('Development tooling remains in migration: ' + name); }" \
     && npm cache clean --force
 
-FROM node:22-alpine AS migrate
+FROM node:26-alpine AS migrate
 
 WORKDIR /app
 
@@ -45,7 +45,7 @@ RUN npm prune --omit=dev \
     && node -e "const fs = require('node:fs'); for (const name of ['prisma', '@prisma/config', 'deepmerge-ts']) { if (fs.existsSync('node_modules/' + name)) throw new Error('Build tooling remains in runtime: ' + name); } new (require('@prisma/client').PrismaClient)();" \
     && npm cache clean --force
 
-FROM node:22-alpine AS production
+FROM node:26-alpine AS production
 
 WORKDIR /app
 
