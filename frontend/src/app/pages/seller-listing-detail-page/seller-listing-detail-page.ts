@@ -231,7 +231,10 @@ export class SellerListingDetailPage implements OnInit {
     categoryId: ['', [Validators.required]],
     baseLocation: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(180)]],
     serviceArea: ['', [Validators.maxLength(300)]],
-    defaultPriceAmount: this.fb.control<number | null>(null, [Validators.min(1)]),
+    defaultPriceAmount: this.fb.control<number | null>(null, [
+      Validators.required,
+      Validators.min(1),
+    ]),
     depositAmount: [0, [Validators.min(0)]],
     bufferBeforeMinutes: [
       0,

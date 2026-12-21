@@ -35,6 +35,7 @@ async function inventory() {
   const payload = createAssetSchema.parse({
     purpose: 'INVENTORY',
     name: 'Internal QA resource',
+    description: 'Sumber daya internal sintetis untuk pengujian.',
     categoryId: f.category,
     assetType: 'OTHER',
     baseLocation: 'Jakarta',

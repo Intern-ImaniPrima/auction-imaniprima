@@ -348,11 +348,7 @@ export class VerificationPage implements OnInit {
       : this.verificationApi.downloadDocument(request.id);
     download.pipe(finalize(() => this.downloadBusyId.set(null))).subscribe({
       next: (document) =>
-        this.saveBlob(
-          document,
-          attachment?.documentOriginalName ??
-            `dokumen-verifikasi${request.documentMimeType === 'image/jpeg' ? '.jpg' : request.documentMimeType === 'image/png' ? '.png' : '.pdf'}`,
-        ),
+        this.saveBlob(document, attachment?.documentOriginalName ?? this.documentName(request)),
       error: () => this.error.set('Dokumen belum dapat diunduh.'),
     });
   }

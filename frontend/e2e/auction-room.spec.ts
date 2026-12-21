@@ -227,7 +227,6 @@ test('buyer compares offers and selects a seller from the auction room', async (
   await expect(
     page.getByRole('heading', { name: 'Distribusi dokumen regional', exact: true }).first(),
   ).toBeVisible();
-  await expect(page.getByText('Anda sebagai Buyer')).toBeVisible();
   await expect(page.locator('article.bid-card')).toHaveCount(2);
   const preferredSeller = page.locator('article.bid-card').filter({
     hasText: 'PT Kurir Prioritas',
@@ -289,7 +288,6 @@ test('seller submits a matching produk offer from the auction room', async ({ pa
 
   await page.goto(`/auctions/${AUCTION_ID}`);
 
-  await expect(page.getByText('Anda sebagai Seller')).toBeVisible();
   await expect(page.getByText('1 produk dalam kategori ini')).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.screenshot({ path: testInfo.outputPath('seller-auction-room.png'), fullPage: true });

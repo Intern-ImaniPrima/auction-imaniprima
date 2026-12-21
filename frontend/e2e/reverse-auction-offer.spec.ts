@@ -137,9 +137,9 @@ for (const scenario of [
     await expect(dialog.getByRole('region', { name: 'Referensi harga aset' })).toContainText(
       new Intl.NumberFormat('id-ID').format(scenario.expected),
     );
-    await expect(amount).toHaveValue('123456');
+    await expect(amount).toHaveValue('123.456');
     await dialog.getByRole('button', { name: 'Gunakan perhitungan ini' }).click();
-    await expect(amount).toHaveValue(String(scenario.expected));
+    await expect(amount).toHaveValue(new Intl.NumberFormat('id-ID').format(scenario.expected));
     await page.screenshot({
       path: info.outputPath(`reverse-${scenario.unit}-total.png`),
       fullPage: false,
@@ -170,16 +170,16 @@ test('seller explicitly calculates a total for the offered duration without auto
   const amount = dialog.getByLabel('Total harga penawaran');
   await amount.fill('123456');
   await dialog.getByRole('button', { name: 'Gunakan perhitungan ini' }).click();
-  await expect(amount).toHaveValue('400000');
+  await expect(amount).toHaveValue('400.000');
   await dialog.getByLabel('Tawarkan waktu alternatif').check();
   await fillDateTime(dialog, 'Mulai layanan', '2099-10-21T09:00');
   await fillDateTime(dialog, 'Selesai layanan', '2099-10-21T12:00');
   await expect(dialog.getByRole('region', { name: 'Referensi harga aset' })).toContainText(
     '150.000',
   );
-  await expect(amount).toHaveValue('400000');
+  await expect(amount).toHaveValue('400.000');
   await dialog.getByRole('button', { name: 'Gunakan perhitungan ini' }).click();
-  await expect(amount).toHaveValue('150000');
+  await expect(amount).toHaveValue('150.000');
   await dialog.locator('.offer-price-reference').scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath('06-explicit-price-calculation.png') });
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -464,7 +464,7 @@ test('seller creates internal inventory through the existing creator and returns
   await expect(creator).toBeVisible();
   await creator.getByRole('button', { name: 'Batal', exact: true }).click();
   dialog = page.getByRole('dialog', { name: 'Ajukan penawaran' });
-  await expect(dialog.getByLabel('Total harga penawaran')).toHaveValue('425000');
+  await expect(dialog.getByLabel('Total harga penawaran')).toHaveValue('425.000');
   await expect(dialog.getByLabel('Catatan penawaran')).toHaveValue(
     'Catatan tetap utuh setelah membuat aset.',
   );
@@ -489,7 +489,7 @@ test('seller creates internal inventory through the existing creator and returns
   dialog = page.getByRole('dialog', { name: 'Ajukan penawaran' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel('Produk yang ditawarkan')).toHaveValue(created.id);
-  await expect(dialog.getByLabel('Total harga penawaran')).toHaveValue('425000');
+  await expect(dialog.getByLabel('Total harga penawaran')).toHaveValue('425.000');
   await expect(dialog.getByRole('checkbox', { name: /^Saya memastikan/ })).not.toBeChecked();
   expect(posted).toBeUndefined();
   expect(saved).toMatchObject({

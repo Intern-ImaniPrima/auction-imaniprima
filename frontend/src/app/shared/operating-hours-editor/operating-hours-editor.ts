@@ -52,7 +52,7 @@ import { validOperatingHours } from '../../core/operating-hours';
               (change)="setTime('opensAt', $any($event.target).value)"
             >
               @for (time of timeOptions(opensAt()); track time) {
-                <option [value]="time">{{ time }}</option>
+                <option [value]="time" [selected]="time === opensAt()">{{ time }}</option>
               }
             </select></label
           >
@@ -64,7 +64,7 @@ import { validOperatingHours } from '../../core/operating-hours';
               (change)="setTime('closesAt', $any($event.target).value)"
             >
               @for (time of timeOptions(closesAt()); track time) {
-                <option [value]="time">{{ time }}</option>
+                <option [value]="time" [selected]="time === closesAt()">{{ time }}</option>
               }
             </select></label
           >

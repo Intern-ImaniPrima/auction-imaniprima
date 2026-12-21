@@ -811,7 +811,7 @@ test('seller can review and complete confirmed reverse-auction fulfillment', asy
 
   await expect(page.getByText('Pesanan reverse auction berhasil diselesaikan.')).toBeVisible();
   await expect(page.locator('.order-status')).toHaveText('Selesai');
-  await expect(page.getByText('Pesanan reverse auction telah selesai')).toBeVisible();
+  await expect(page.getByText('Pesanan lelang balik telah selesai')).toBeVisible();
   await expect(
     page.getByText(
       'Seller menandai layanan telah selesai. Catatan pelaksanaan: Pengiriman dokumen telah diterima buyer sesuai jadwal dan spesifikasi.',

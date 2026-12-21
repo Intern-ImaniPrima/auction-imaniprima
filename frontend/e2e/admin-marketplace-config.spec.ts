@@ -299,7 +299,7 @@ test('admin composes category attributes and confirms category archival', async 
   await expect(page.getByText('NEW', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Tambah atribut' }).click();
   await page.getByLabel('Tipe atribut').selectOption(SELECT_TYPE_ID);
-  await page.getByLabel('Label untuk pengguna').fill('Tingkat Kesiapan');
+  await page.getByLabel('Nama atribut').fill('Tingkat Kesiapan');
   await page.getByLabel('Wajib diisi').check();
   await page.getByLabel('Dapat difilter').check();
   await page.getByLabel('Pilihan nilai').fill('READY, INSPECTION, MAINTENANCE');
@@ -322,7 +322,7 @@ test('admin composes category attributes and confirms category archival', async 
     page.getByRole('heading', { name: 'Nonaktifkan atribut Tingkat Kesiapan?' }),
   ).toBeVisible();
   await expect(
-    page.getByText(/Data pada produk dan job request lama tetap tersimpan/),
+    page.getByText(/Data pada produk dan kebutuhan layanan lama tetap tersimpan/),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Konfirmasi nonaktifkan' }).click();
 
@@ -356,7 +356,7 @@ test('admin composes category attributes and confirms category archival', async 
   await page.getByRole('tab', { name: 'Jenis atribut' }).click();
   await expect(page.getByRole('heading', { name: 'Jenis atribut' })).toBeVisible();
   await expect(page.getByText('Pilihan tunggal', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText('SINGLE_SELECT_SPEC')).toBeVisible();
+  await expect(page.getByText('SINGLE_SELECT_SPEC')).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 
   await page.evaluate(() => document.fonts.ready);

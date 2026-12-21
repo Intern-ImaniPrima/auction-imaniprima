@@ -636,6 +636,7 @@
                   >
                   <input
                     type="number"
+                    [required]="!inventoryMode"
                     [min]="inventoryMode ? 0 : 1"
                     formControlName="defaultPriceAmount"
                     placeholder="Tarif sewa"

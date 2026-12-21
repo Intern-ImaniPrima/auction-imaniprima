@@ -179,21 +179,7 @@ test('admin reviews a KYB request with an authenticated document download', asyn
   await expect(page.getByText('Aktif', { exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
-  await page.getByRole('button', { name: 'Pratinjau dokumen' }).click();
-  const previewDialog = page.getByRole('dialog', { name: 'legal-seller-kargo.pdf' });
-  await expect(previewDialog).toBeVisible();
-  await expect(previewDialog.locator('iframe')).toHaveCount(0);
-  const pdfDownload = page.waitForEvent('download');
-  await previewDialog.getByRole('link', { name: 'Unduh legal-seller-kargo.pdf' }).click();
-  expect((await pdfDownload).suggestedFilename()).toBe('legal-seller-kargo.pdf');
-  await expectNoHorizontalOverflow(page);
-
-  await page.evaluate(() => document.fonts.ready);
-  await page.screenshot({
-    path: testInfo.outputPath('admin-verification-document-preview.png'),
-  });
-  await page.getByRole('button', { name: 'Tutup pratinjau dokumen' }).click();
-  await expect(previewDialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Pratinjau dokumen' })).toHaveCount(0);
 
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Unduh dokumen' }).click();

@@ -57,7 +57,7 @@ test('user requests a development reset link and creates a new password', async 
   await expect(page).toHaveURL(/\/auth\/forgot-password$/);
   await expect(page.getByRole('img', { name: 'PT Imani Prima' })).toBeVisible();
   await expect(
-    page.getByRole('img', { name: 'Operasional layanan logistik di Imani Marketplace' }),
+    page.getByRole('img', { name: 'Ilustrasi keamanan akun Imani Marketplace' }),
   ).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath('forgot-password.png'),

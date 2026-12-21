@@ -404,7 +404,7 @@ test('manual cleanup retry keeps its payload and idempotency key after a network
   await page.getByRole('button', { name: 'Bersihkan file' }).click();
   await page.getByRole('button', { name: 'Ya, hapus file' }).click();
   await expect(
-    page.getByText('Backend tidak dapat dijangkau. Periksa status API lalu coba lagi.'),
+    page.getByText('Layanan belum dapat dijangkau. Periksa koneksi lalu coba lagi.'),
   ).toBeVisible();
   expect(attempts).toHaveLength(1);
   await expect(page.getByRole('button', { name: 'Bersihkan file' })).toBeEnabled();

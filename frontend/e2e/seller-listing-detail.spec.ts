@@ -447,7 +447,7 @@ test('seller edits a produk and manages its availability calendar', async ({ pag
   });
   await expect(
     page.getByText(
-      'Foto ditambahkan. Produk kembali menjadi draft dan perlu dikirim untuk ditinjau.',
+      'Foto ditambahkan. Produk kembali menjadi draf dan perlu dikirim untuk ditinjau.',
     ),
   ).toBeVisible();
   await expect(page.getByText('2 dari 8 foto', { exact: false })).toBeVisible();

@@ -237,12 +237,19 @@ test('seeded seller can paginate and filter matched opportunities', async ({ pag
   await page.goto('/seller/requests');
 
   await expect(page.getByRole('heading', { name: 'Kebutuhan Buyer' })).toBeVisible();
+  // BR-19: "Kategori saya" is active by default and matches by category relevance.
+  await expect(page.getByRole('button', { name: /Kategori saya/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   // The next batch loads by itself once the end of the list scrolls into view.
   await page.locator('article.opportunity-card').nth(5).scrollIntoViewIfNeeded();
   await expect(page.locator('article.opportunity-card')).toHaveCount(7);
+  await expect(page.locator('article.opportunity-card .card-readiness.ready')).toHaveCount(7);
 
+  await page.getByRole('button', { name: /^Semua\s/ }).click();
+  await expect(page.locator('article.opportunity-card')).toHaveCount(6);
   await page.getByRole('button', { name: /Kategori saya/ }).click();
-  // BR-19: "Kategori saya" matches by category relevance, so every remaining card has a listing.
   await expect(page.locator('article.opportunity-card')).toHaveCount(6);
   await expect(page.locator('article.opportunity-card .card-readiness.ready')).toHaveCount(6);
   await expectNoHorizontalOverflow(page);
@@ -291,7 +298,7 @@ test('seller can browse a matched request and prepare a reverse-auction bid', as
   await expect(page.getByRole('heading', { name: 'Revisi penawaran', exact: true })).toBeVisible();
   const composer = page.getByRole('dialog', { name: 'Revisi penawaran' });
   await expect(composer.getByLabel('Produk yang ditawarkan')).toHaveValue(assetId);
-  await expect(composer.getByLabel('Total harga penawaran')).toHaveValue('430000');
+  await expect(composer.getByLabel('Total harga penawaran')).toHaveValue('430.000');
   await expect(composer.locator('.offer-price-basis')).toContainText('Total untuk 1 unit');
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-bid-composer.png'));

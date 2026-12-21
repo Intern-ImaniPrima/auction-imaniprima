@@ -170,6 +170,7 @@ test('seller can inspect listings, dynamic category fields, and schedules', asyn
   const scheduleDialog = page.getByRole('dialog', { name: 'Tambah jadwal' });
   await fillDateTime(scheduleDialog, 'Tersedia mulai', '2099-12-01T09:00');
   await fillDateTime(scheduleDialog, 'Tersedia sampai', '2099-12-01T17:00');
+  await scheduleDialog.getByLabel(/^Tarif per/).fill('0');
   await scheduleDialog.getByRole('button', { name: 'Tambah jadwal' }).click();
   await expect(scheduleDialog.getByRole('alert')).toContainText(
     'Tarif jadwal tersedia harus lebih besar dari nol.',

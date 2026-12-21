@@ -411,7 +411,11 @@ describe('SellerListingDetailPage', () => {
     component.listingForm.controls.termsText.setValue(
       'Konfirmasi jumlah peserta H-1.\nRuangan bebas asap rokok.',
     );
-    component.listingForm.patchValue({ bufferBeforeMinutes: 15, bufferAfterMinutes: 30 });
+    component.listingForm.patchValue({
+      defaultPriceAmount: 500000,
+      bufferBeforeMinutes: 15,
+      bufferAfterMinutes: 30,
+    });
     component.saveListing();
     fixture.detectChanges();
 

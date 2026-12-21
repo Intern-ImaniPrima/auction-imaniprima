@@ -407,7 +407,7 @@ test('Admin storage keeps preview, confirmation and retry intent after extractio
   await dialog.getByRole('button', { name: 'Ya, hapus file' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(
-    page.getByText('Cleanup untuk namespace ini sedang berjalan.', { exact: false }),
+    page.getByText('Pembersihan untuk area ini sedang berjalan.', { exact: false }),
   ).toBeVisible();
   await cleanup.click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Ya, hapus file' }).click();

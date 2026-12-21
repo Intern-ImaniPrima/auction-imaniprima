@@ -167,6 +167,7 @@ beforeAll(async () => {
     const asset = await assets.create(auth('seller'), user('seller'), {
       categoryId: category.id,
       name: `Synthetic ${category.name}`,
+      description: `Layanan ${category.name} sintetis untuk pengujian pelacakan.`,
       locationMode: 'MOVING',
       assetType: 'OTHER',
       baseLocation: 'Jakarta',

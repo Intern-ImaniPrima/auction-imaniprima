@@ -45,6 +45,7 @@ const unitPayload = (assetId) => ({
 async function listing(extra = {}) {
   const asset = await assets.create(auth('seller'), user('seller'), {
     name: 'Synthetic generic rental',
+    description: 'Layanan sewa sintetis untuk pengujian lokasi.',
     assetType: 'OTHER',
     categoryId: f.category,
     baseLocation: 'Jakarta',
@@ -111,6 +112,7 @@ afterAll(() => prisma.$disconnect());
 it('stores a Seller-selected pin through HTTP and only returns exact coordinates to owner/Admin', async () => {
   const created = await http(app).post('/api/v1/assets').auth(f.token, { type: 'bearer' }).send({
     name: 'Synthetic fixed location',
+    description: 'Layanan lokasi tetap sintetis untuk pengujian.',
     assetType: 'OTHER',
     categoryId: f.category,
     baseLocation: 'Jakarta',

@@ -79,9 +79,9 @@ test('seller can recover notifications without mistaking a failure for an empty 
   await page.goto('/notifications');
 
   await expect(page.getByRole('heading', { name: 'Notifikasi belum dapat dimuat' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Tidak ada notifikasi di sini' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Belum ada notifikasi' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Coba lagi' }).click();
-  await expect(page.getByRole('heading', { name: 'Tidak ada notifikasi di sini' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Belum ada notifikasi' })).toBeVisible();
   expect(requests).toBe(2);
   await expectNoHorizontalOverflow(page);
 });

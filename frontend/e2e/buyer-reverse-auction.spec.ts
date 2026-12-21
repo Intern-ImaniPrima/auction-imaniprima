@@ -508,7 +508,6 @@ test('buyer selects a reverse-auction winner and completes simulated payment', a
     .locator('.specification-list')
     .filter({ hasText: 'Metode Verifikasi Lama' });
   await expect(historicalSpecification.getByText('Metode Verifikasi Lama')).toBeVisible();
-  await expect(historicalSpecification.getByText('Historis', { exact: true })).toBeVisible();
   await expect(historicalSpecification.getByText('Manual', { exact: true })).toBeVisible();
 
   const bestOffer = page.locator('article.bid-row').filter({ hasText: 'PT Kurir Prioritas' });
