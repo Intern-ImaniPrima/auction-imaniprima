@@ -59,7 +59,7 @@ import { parseWibDateTime } from '../../core/wib-date-time';
           <select
             [attr.aria-label]="'Jam ' + label"
             [value]="hour()"
-            (change)="setPart('hour', $any($event.target).value)"
+            (change)="setPart('hour', $any($event.target).value, $any($event.target))"
             (blur)="touch()"
           >
             @for (value of hours; track value) {
@@ -79,7 +79,7 @@ import { parseWibDateTime } from '../../core/wib-date-time';
           <select
             [attr.aria-label]="'Menit ' + label"
             [value]="minute()"
-            (change)="setPart('minute', $any($event.target).value)"
+            (change)="setPart('minute', $any($event.target).value, $any($event.target))"
             (blur)="touch()"
           >
             @for (value of minutes; track value) {
@@ -140,11 +140,17 @@ export class DateTimeField implements ControlValueAccessor, Validator, OnChanges
     this.disabled.set(value);
   }
 
-  setPart(part: 'date' | 'hour' | 'minute', value: string): void {
+  setPart(part: 'date' | 'hour' | 'minute', value: string, target?: HTMLSelectElement): void {
     if (this.disabled()) return;
     if (part === 'date' && this.calendarDate) return;
-    if (part === 'hour' && !this.hourAllowed(value)) return;
-    if (part === 'minute' && !this.timeAllowed(this.hour() + ':' + value)) return;
+    if (part === 'hour' && !this.hourAllowed(value)) {
+      if (target) target.value = this.hour();
+      return;
+    }
+    if (part === 'minute' && !this.timeAllowed(this.hour() + ':' + value)) {
+      if (target) target.value = this.minute();
+      return;
+    }
     this[part].set(value);
     if (part === 'hour' && !this.timeAllowed(value + ':' + this.minute())) {
       this.minute.set(this.minutes.find((minute) => this.timeAllowed(value + ':' + minute))!);
