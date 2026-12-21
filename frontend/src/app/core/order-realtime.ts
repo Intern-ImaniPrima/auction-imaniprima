@@ -12,11 +12,11 @@ export interface RealtimeOrderUpdate {
 const UPDATE_MESSAGES: Partial<Record<Notification['type'], string>> = {
   PAYMENT_SUCCEEDED: 'Pembayaran dikonfirmasi. Status pesanan diperbarui secara otomatis.',
   ORDER_CANCELLED: 'Pesanan lelang dibatalkan. Status terbaru sudah ditampilkan.',
-  ORDER_COMPLETED: 'Pesanan lelang selesai. Timeline diperbarui secara otomatis.',
+  ORDER_COMPLETED: 'Pesanan lelang selesai. Riwayat pesanan diperbarui secara otomatis.',
   FULFILLMENT_EVIDENCE_ADDED:
     'Bukti pelaksanaan baru tersedia. Detail pesanan diperbarui secara otomatis.',
   RENTAL_CANCELLED: 'Pesanan sewa dibatalkan. Status terbaru sudah ditampilkan.',
-  RENTAL_COMPLETED: 'Layanan sewa selesai. Timeline diperbarui secara otomatis.',
+  RENTAL_COMPLETED: 'Layanan sewa selesai. Riwayat pesanan diperbarui secara otomatis.',
   RENTAL_ACKNOWLEDGED: 'Seller telah mengonfirmasi kesiapan pesanan Anda.',
   ORDER_ACKNOWLEDGED: 'Seller terpilih telah mengonfirmasi kesiapan pesanan Anda.',
   RENTAL_CHANGE_PROPOSED: 'Pengajuan jadwal baru tersedia. Pesanan belum berubah.',

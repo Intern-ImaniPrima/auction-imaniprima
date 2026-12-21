@@ -266,7 +266,7 @@ describe('SellerListingDetailPage', () => {
   it('keeps submission failures visible inside the dialog and guards duplicate submissions', async () => {
     const { fixture, api } = await render();
     const component = fixture.componentInstance;
-    component.asset.set({ ...ASSET, status: 'DRAFT' });
+    component.asset.set({ ...ASSET, status: 'DRAFT', media: [LISTING_MEDIA] });
     component.openSubmitConfirmation();
     api.submitListing.mockReturnValue(
       throwError(() => ({ error: { message: 'Stok pelacakan berubah. Periksa kembali.' } })),
@@ -333,7 +333,7 @@ describe('SellerListingDetailPage', () => {
     api.submitListing.mockReturnValue(of({ ...ASSET, status: 'PENDING_APPROVAL' }));
     component.submitListing();
     expect(component.setupCompletedCount()).toBe(4);
-    expect(component.setupHint()).toContain('antrean Administrator');
+    expect(component.setupHint()).toContain('antrean peninjauan');
   });
 
   it('excludes unavailable, expired and unpriced schedules from setup readiness', async () => {
@@ -384,7 +384,7 @@ describe('SellerListingDetailPage', () => {
     const component = fixture.componentInstance;
     expect(component.showSetupGuide()).toBe(false);
     component.setupMode.set(true);
-    component.asset.set({ ...ASSET, status: 'DRAFT' });
+    component.asset.set({ ...ASSET, status: 'DRAFT', media: [LISTING_MEDIA] });
     api.submitListing.mockReturnValue(of(ASSET));
     component.submitListing();
     expect(component.setupCompletedCount()).toBe(4);
@@ -411,6 +411,7 @@ describe('SellerListingDetailPage', () => {
     component.listingForm.controls.termsText.setValue(
       'Konfirmasi jumlah peserta H-1.\nRuangan bebas asap rokok.',
     );
+    component.listingForm.patchValue({ bufferBeforeMinutes: 15, bufferAfterMinutes: 30 });
     component.saveListing();
     fixture.detectChanges();
 
@@ -418,6 +419,8 @@ describe('SellerListingDetailPage', () => {
       ASSET.id,
       expect.objectContaining({
         name: 'Ruang Rapat Sudirman',
+        bufferBeforeMinutes: 15,
+        bufferAfterMinutes: 30,
         categoryId: CATEGORY.id,
         terms: ['Konfirmasi jumlah peserta H-1.', 'Ruangan bebas asap rokok.'],
         attributeValues: [{ categoryAttributeId: 'attribute-1', value: 30 }],
@@ -669,7 +672,7 @@ describe('SellerListingDetailPage', () => {
       LISTING_MEDIA.id,
     ]);
     expect(component.asset()?.status).toBe('DRAFT');
-    expect(component.notice()).toContain('kembali menjadi draft');
+    expect(component.notice()).toContain('kembali menjadi draf');
   });
 
   it('shows review guidance and confirms a rejected produk before resubmission', async () => {
@@ -682,7 +685,7 @@ describe('SellerListingDetailPage', () => {
     });
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('Catatan dari Admin');
+    expect(fixture.nativeElement.textContent).toContain('Catatan peninjauan');
     expect(fixture.nativeElement.textContent).toContain('Perbaiki informasi');
 
     component.openSubmitConfirmation();
@@ -696,13 +699,16 @@ describe('SellerListingDetailPage', () => {
     expect(fixture.nativeElement.textContent).toContain('1 bagian masih belum lengkap.');
 
     component.submitListing();
+    expect(api.submitListing).not.toHaveBeenCalled();
+    component.asset.set({ ...component.asset()!, media: [LISTING_MEDIA] });
+    component.submitListing();
     fixture.detectChanges();
 
     expect(api.submitListing).toHaveBeenCalledTimes(1);
     expect(api.submitListing).toHaveBeenCalledWith(ASSET.id);
     expect(component.asset()?.status).toBe('PENDING_APPROVAL');
     expect(component.showSubmitConfirmation()).toBe(false);
-    expect(component.notice()).toBe('Produk berhasil dikirim untuk ditinjau Administrator.');
+    expect(component.notice()).toBe('Produk berhasil dikirim untuk ditinjau.');
   });
 
   it('keeps an archive refusal inside the confirmation the Seller is looking at', async () => {

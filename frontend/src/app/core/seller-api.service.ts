@@ -48,6 +48,8 @@ export interface CreateListingPayload {
   capacityValue?: number;
   capacityUnit?: string;
   totalQuantity?: number;
+  bufferBeforeMinutes?: number;
+  bufferAfterMinutes?: number;
   terms?: string[];
   attributeValues: ListingAttributePayload[];
 }

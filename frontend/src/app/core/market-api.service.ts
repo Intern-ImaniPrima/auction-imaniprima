@@ -56,6 +56,7 @@ export interface CreateServiceRequestPayload {
   quantity?: number;
   maxQuantity?: number | null;
   fulfillmentMode?: ReverseFulfillmentMode;
+  requireMatchingSpecs?: boolean;
   currency: string;
   status?: ServiceRequestStatus;
   requestedAttributeValues?: RequestedAttributePayload[];

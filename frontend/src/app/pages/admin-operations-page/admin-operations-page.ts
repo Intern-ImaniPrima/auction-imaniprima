@@ -301,7 +301,7 @@ export class AdminOperationsPage implements OnInit {
         this.loading.set(false);
       },
       error: () => {
-        this.error.set('Data operasional tidak dapat dimuat dari API.');
+        this.error.set('Data operasional belum dapat dimuat.');
         this.loading.set(false);
       },
     });
@@ -495,7 +495,7 @@ export class AdminOperationsPage implements OnInit {
         },
         error: () => {
           if (!this.acceptMarketResponse(actorId)) return;
-          this.marketError.set('Daftar transaksi tidak dapat dimuat dari backend.');
+          this.marketError.set('Daftar transaksi belum dapat dimuat.');
           this.marketLoaded.set(true);
           this.marketLoading.set(false);
         },
@@ -613,10 +613,10 @@ export class AdminOperationsPage implements OnInit {
   settlementEligibilityLabel(target: PaymentSettlementTarget): string {
     if (target.orderGroupId) return 'Konfirmasi seluruh alokasi sekaligus';
     if (target.existingPayment) {
-      return `Sudah memiliki payment ${this.statusLabel(target.existingPayment.status).toLowerCase()}`;
+      return `Sudah memiliki catatan pembayaran (${this.statusLabel(target.existingPayment.status).toLowerCase()})`;
     }
     if (this.isSettlementExpired(target)) return 'Batas pembayaran sudah lewat';
-    if (!this.markAsPaidEnabled()) return 'Mode mark-as-paid belum aktif';
+    if (!this.markAsPaidEnabled()) return 'Mode Tandai dibayar belum aktif';
     return 'Siap dikonfirmasi Admin';
   }
 

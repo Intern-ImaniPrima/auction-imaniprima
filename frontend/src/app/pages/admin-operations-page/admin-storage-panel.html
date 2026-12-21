@@ -9,10 +9,9 @@
   <section class="panel storage-unavailable">
     <svg iconServer size="28"></svg>
     <div>
-      <h2>Hubungkan sesi Admin ke backend</h2>
+      <h2>Masuk dengan akun terhubung untuk memeriksa file</h2>
       <p>
-        Pemeriksaan integritas dan cleanup membaca storage nyata. Fitur ini sengaja tidak dijalankan
-        pada Mode Demo.
+        Pemeriksaan integritas dan pembersihan hanya tersedia saat terhubung ke penyimpanan sistem.
       </p>
     </div>
   </section>
@@ -104,7 +103,7 @@
                 {{
                   alertItem.namespace
                     ? vm.storageNamespaceLabel(alertItem.namespace)
-                    : 'Semua namespace'
+                    : 'Semua area penyimpanan'
                 }}
                 · {{ alertItem.count }} kejadian
               </span>
@@ -120,7 +119,7 @@
       <h2>Periksa per area</h2>
       <p>Pilih jenis berkas untuk melihat inventaris, referensi, dan riwayat cleanup.</p>
     </div>
-    <div class="namespace-tabs" role="tablist" aria-label="Namespace storage">
+    <div class="namespace-tabs" role="tablist" aria-label="Area penyimpanan">
       <button
         type="button"
         role="tab"
@@ -569,7 +568,8 @@
         </dl>
         <div class="destructive-warning">
           <svg iconDeleteBin size="18"></svg>
-          Penghapusan file tidak dapat dibatalkan. Record database tidak ikut dihapus.
+          Penghapusan file tidak dapat dibatalkan. Catatan transaksi dan data aplikasi tetap
+          tersimpan.
         </div>
       </div>
       <footer>

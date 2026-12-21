@@ -97,8 +97,39 @@ button:disabled {
 .status-overview {
   overflow: hidden;
   margin-bottom: 30px;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.rejection-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0 24px 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
+}
+
+.rejection-callout svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.rejection-callout strong {
+  display: block;
+  font-size: var(--text-md);
+}
+
+.rejection-callout p {
+  margin: 4px 0 0;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  line-height: 1.5;
 }
 
 .status-summary {
@@ -274,8 +305,44 @@ button:disabled {
 .submission-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(250px, 0.65fr);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.form-step-heading {
+  margin: 0 0 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
+.field-hint {
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.format-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.format-chips span {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-page);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
 }
 
 .submission-layout form {
@@ -372,13 +439,56 @@ button:disabled {
   background: var(--color-surface-muted);
 }
 
-.document-dropzone > input {
+.select-file {
+  position: relative;
+}
+
+.select-file > input {
   position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
   opacity: 0;
-  pointer-events: none;
+  cursor: pointer;
+}
+
+.select-file:focus-within {
+  outline: 2px solid var(--color-success-text);
+  outline-offset: 2px;
+}
+
+.verification-attachment {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+.attachment-type {
+  display: grid;
+  gap: 6px;
+}
+
+.attachment-type select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.attachment-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  overflow-wrap: anywhere;
 }
 
 .upload-icon,
@@ -451,12 +561,18 @@ button:disabled {
   width: 36px;
   height: 36px;
   flex: 0 0 auto;
+  align-self: center;
+  justify-self: end;
   display: grid;
   place-items: center;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text-secondary);
+}
+
+.add-attachment-button {
+  margin-top: 12px;
 }
 
 .form-actions {
@@ -715,6 +831,13 @@ button:disabled {
   font-size: var(--text-sm);
 }
 
+.request-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 18px 14px;
+}
+
 .download-action {
   min-height: 36px;
 }
@@ -873,7 +996,10 @@ button:disabled {
     width: 100%;
   }
 
-  .request-details,
+  .request-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .request-notes {
     grid-template-columns: minmax(0, 1fr);
   }

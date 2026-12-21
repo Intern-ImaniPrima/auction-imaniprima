@@ -1,7 +1,13 @@
 <div class="auction-room">
   <a class="back-link" [routerLink]="backRoute()">
     <svg iconArrowLeftS size="17"></svg>
-    {{ isSeller() ? 'Kembali ke peluang' : 'Kembali ke kebutuhan' }}
+    {{
+      isAdmin()
+        ? 'Kembali ke operasi Admin'
+        : isSeller()
+          ? 'Kembali ke peluang'
+          : 'Kembali ke kebutuhan'
+    }}
   </a>
 
   @if (loading()) {
@@ -20,11 +26,7 @@
         <div class="header-topline">
           <span class="auction-kind">
             <svg iconAuction size="16"></svg>
-            {{
-              currentAuction.auctionType === 'REVERSE'
-                ? 'Lelang balik'
-                : 'Lelang maju eksperimental'
-            }}
+            {{ currentAuction.auctionType === 'REVERSE' ? 'Lelang balik' : 'Lelang' }}
           </span>
           <span class="auction-status" [attr.data-status]="currentAuction.status">
             {{ auctionStatusLabel(currentAuction) }}
@@ -49,10 +51,6 @@
               {{ categoryName }}
             </span>
           }
-          <span>
-            <svg iconShieldCheck size="16"></svg>
-            Anda sebagai {{ isBuyerOwner() ? 'Buyer' : isSeller() ? 'Seller' : 'Pengguna' }}
-          </span>
         </div>
       </div>
 
@@ -100,7 +98,7 @@
 
     <ol
       class="auction-flow"
-      aria-label="Tahap reverse auction"
+      aria-label="Tahap lelang balik"
       [hidden]="currentAuction.status === 'CANCELLED'"
     >
       <li [class.complete]="workflowStage() > 1" [class.active]="workflowStage() === 1">
@@ -278,12 +276,7 @@
                   track attribute.id
                 ) {
                   <div>
-                    <span>
-                      {{ attribute.categoryAttribute?.label || 'Atribut' }}
-                      @if (attribute.categoryAttribute?.isActive === false) {
-                        <small class="historical-attribute-badge">Historis</small>
-                      }
-                    </span>
+                    <span>{{ attribute.categoryAttribute?.label || 'Atribut' }}</span>
                     <strong>{{ attributeDisplay(attribute) }}</strong>
                   </div>
                 }
@@ -403,14 +396,8 @@
                         </div>
                       </details>
                     }
-                    @if (bid.offerSnapshot?.trackingMode; as mode) {
-                      <p>
-                        {{
-                          mode === 'SIMULATED'
-                            ? 'Dengan pelacakan simulasi, bukan GPS'
-                            : 'Tanpa pelacakan'
-                        }}
-                      </p>
+                    @if (bid.offerSnapshot?.trackingMode === 'SIMULATED') {
+                      <p>Dengan pelacakan simulasi</p>
                     }
                     @if (bid.notes) {
                       <blockquote>{{ bid.notes }}</blockquote>
@@ -614,8 +601,8 @@
             <div class="action-heading">
               <span><svg iconAuction size="20"></svg></span>
               <div>
-                <strong>Lelang maju</strong>
-                <p>Kapabilitas eksperimen di luar fokus fase pertama.</p>
+                <strong>Lelang</strong>
+                <p>Periode penawaran untuk kebutuhan ini.</p>
               </div>
             </div>
           } @else if (isBuyerOwner() && currentAuction.orderGroup; as group) {
@@ -648,7 +635,11 @@
             }
             <a class="primary-command" [routerLink]="['/orders/groups', group.id]">
               <svg iconFileText size="17"></svg>
-              Pilih beberapa Seller
+              {{
+                group.status === 'PENDING_PAYMENT'
+                  ? 'Bayar pesanan alokasi'
+                  : 'Buka pesanan alokasi'
+              }}
               <svg iconArrowRight size="16"></svg>
             </a>
           } @else if (currentAuction.order; as order) {
@@ -879,7 +870,7 @@
               </div>
             }
           </dl>
-          <p>Sebutkan nomor ini saat menghubungi admin.</p>
+          <p>Sebutkan nomor ini saat menghubungi layanan dukungan.</p>
         </section>
       </aside>
     </div>
@@ -925,6 +916,9 @@
           </div>
           @if (error(); as message) {
             <app-feedback tone="error" [message]="message" />
+          }
+          @if (request()?.requireMatchingSpecs) {
+            <p>Buyer hanya menerima produk dengan spesifikasi yang sesuai.</p>
           }
           <div class="offer-fields">
             <div class="form-field">
@@ -1018,12 +1012,11 @@
                     '. Bukan harga per unit, per jam, atau per hari.'
               }}</small>
               <div class="money-input">
-                <span>{{ currentAuction.currency }}</span
+                <span>{{ currentAuction.currency === 'IDR' ? 'Rp' : currentAuction.currency }}</span
                 ><input
                   id="offer-amount"
-                  type="number"
-                  min="1"
-                  step="0.01"
+                  appMoneyInput
+                  placeholder="Contoh: 5.000.000"
                   formControlName="amount"
                 />
               </div>
@@ -1074,8 +1067,12 @@
               <h3>Spesifikasi yang ditawarkan</h3>
               @if (needsSpecReview()) {
                 <p class="review-note">
-                  <svg iconErrorWarning size="17"></svg>Ada perbedaan dengan kebutuhan Buyer.
-                  Rincian ini akan terlihat oleh Buyer.
+                  <svg iconErrorWarning size="17"></svg>
+                  {{
+                    blocksSpecMismatch()
+                      ? 'Buyer mewajibkan spesifikasi yang sesuai. Pilih produk lain.'
+                      : 'Ada perbedaan dengan kebutuhan Buyer. Rinciannya akan terlihat oleh Buyer.'
+                  }}
                 </p>
               }
               <div class="comparison-table">
@@ -1185,7 +1182,13 @@
             ><button
               type="submit"
               class="action-button primary"
-              [disabled]="!!action() || !canSubmitBid() || !!scheduleError() || !selectedMatch()"
+              [disabled]="
+                !!action() ||
+                !canSubmitBid() ||
+                !!scheduleError() ||
+                !selectedMatch() ||
+                blocksSpecMismatch()
+              "
             >
               <svg iconSendPlane size="17"></svg
               >{{

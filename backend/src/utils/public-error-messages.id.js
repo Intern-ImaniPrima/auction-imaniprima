@@ -78,7 +78,7 @@ module.exports = [
   ],
   [
     'Listing media cannot be changed while approval is pending',
-    'Foto tidak dapat diubah selama produk ditinjau Admin.'
+    'Foto tidak dapat diubah selama produk sedang ditinjau.'
   ],
   ['Listing media not found', 'Foto produk tidak ditemukan.'],
   [
@@ -86,7 +86,7 @@ module.exports = [
     'Urutan foto belum lengkap. Muat ulang lalu coba lagi.'
   ],
   ['Only the listing owner can manage listing media', 'Hanya pemilik produk yang dapat mengelola foto.'],
-  ['Admin role is required to review listings', 'Hanya Admin yang dapat meninjau produk.'],
+  ['Admin role is required to review listings', 'Anda tidak memiliki izin untuk melakukan tindakan ini.'],
   ['Archived asset cannot be updated', 'Produk yang diarsipkan tidak dapat diubah.'],
   ['Asset access is not allowed', 'Anda tidak memiliki akses ke produk ini.'],
   [
@@ -274,11 +274,11 @@ module.exports = [
   ['Fulfillment evidence not found', 'Bukti pelaksanaan tidak ditemukan.'],
   [
     'Only the evidence uploader or admin can remove fulfillment evidence',
-    'Hanya pengunggah atau Admin yang dapat menghapus bukti ini.'
+    'Anda tidak memiliki izin untuk menghapus bukti ini.'
   ],
   [
     'Only the selected seller or admin can upload fulfillment evidence',
-    'Hanya Seller terpilih atau Admin yang dapat mengunggah bukti.'
+    'Anda tidak memiliki izin untuk mengunggah bukti pada pesanan ini.'
   ],
   ['Fulfillment evidence file is empty', 'File bukti kosong. Pilih file lain.'],
   ['Cancellation reason is required for admin actions', 'Tulis alasan pembatalan.'],
@@ -300,7 +300,7 @@ module.exports = [
   ],
   [
     'Only the seller or admin can complete an order',
-    'Hanya Seller atau Admin yang dapat menyelesaikan pesanan.'
+    'Anda tidak memiliki izin untuk menyelesaikan pesanan ini.'
   ],
   ['Order access is not allowed', 'Anda tidak memiliki akses ke pesanan ini.'],
   ['Order availability could not be released', 'Jadwal pesanan belum dapat dilepas. Coba lagi.'],
@@ -332,7 +332,7 @@ module.exports = [
     'Mark-as-paid is disabled while payment simulation mode is WALLET',
     'Tandai dibayar tidak aktif karena pembayaran memakai wallet.'
   ],
-  ['Only admin can mark a payment as paid', 'Hanya Admin yang dapat menandai pembayaran lunas.'],
+  ['Only admin can mark a payment as paid', 'Anda tidak memiliki izin untuk melakukan tindakan ini.'],
   ['Only pending payment target can be paid', 'Tagihan ini tidak lagi menunggu pembayaran.'],
   ['Only the buyer can pay this target', 'Hanya Buyer pemesan yang dapat membayar tagihan ini.'],
   ['Payment access is not allowed', 'Anda tidak memiliki akses ke pembayaran ini.'],

@@ -135,7 +135,7 @@ export class NotificationsPage implements OnInit {
         },
         error: () => {
           this.loadFailed.set(true);
-          this.error.set('Notifikasi tidak dapat dimuat dari API.');
+          this.error.set('Notifikasi belum dapat dimuat.');
           this.loading.set(false);
         },
       });

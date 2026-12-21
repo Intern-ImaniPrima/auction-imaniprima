@@ -12,7 +12,7 @@
   }
 
   @if (loading()) {
-    <div class="group-state">Menyiapkan alokasi...</div>
+    <div class="group-state"><app-spinner size="large" label="Memuat alokasi pesanan" /></div>
   } @else if (loadFailed()) {
     <section class="group-state" role="alert">
       <svg iconRefresh size="28"></svg>
@@ -82,7 +82,7 @@
                 }}</span>
               </header>
               <div class="share-seller">
-                <h3>{{ order.asset?.name || 'Aset Seller' }}</h3>
+                <h3>{{ order.asset?.name || 'Produk Seller' }}</h3>
                 <span>Pesanan #{{ order.id.slice(-8).toUpperCase() }}</span>
               </div>
               <div class="share-pricing">
@@ -135,7 +135,7 @@
         @if (pending() && isBuyer() && paymentMode() === 'MARK_AS_PAID') {
           <section class="checkout">
             <h2>Pembayaran</h2>
-            <p>Menunggu konfirmasi pembayaran simulasi dari Admin.</p>
+            <p>Menunggu konfirmasi pembayaran simulasi.</p>
           </section>
         }
         @if (pending() && isBuyer() && paymentMode() === 'WALLET') {

@@ -65,7 +65,7 @@ export class BuyerRequestCard {
     if (this.auction()?.orderGroup && this.orderStatus() === 'PENDING_PAYMENT')
       return 'Bayar pesanan';
     if (this.hasOrder()) return 'Buka pesanan';
-    if (this.request().status === 'DRAFT') return 'Lanjutkan draft';
+    if (this.request().status === 'DRAFT') return 'Lanjutkan draf';
     if (this.request().status === 'ON_AUCTION' && this.bids().length) return 'Bandingkan penawaran';
     return 'Lihat kebutuhan';
   });

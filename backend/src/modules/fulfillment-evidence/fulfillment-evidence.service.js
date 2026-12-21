@@ -83,13 +83,16 @@ function assertCanUpload(target, auth) {
     throw new HttpError(403, 'Only the selected seller or admin can upload fulfillment evidence');
   }
 
-  if (target.status !== 'CONFIRMED') {
-    throw new HttpError(409, 'Fulfillment evidence can only be changed on confirmed orders');
+  if (!['CONFIRMED', 'COMPLETED'].includes(target.status)) {
+    throw new HttpError(409, 'Bukti hanya bisa ditambahkan pada pesanan terkonfirmasi atau selesai.');
   }
 }
 
 function assertCanRemove(target, evidence, auth) {
   assertCanUpload(target, auth);
+  if (target.status === 'COMPLETED') {
+    throw new HttpError(409, 'Bukti layanan tidak dapat dihapus setelah pesanan selesai.');
+  }
 
   if (!isAdmin(auth) && evidence.uploaderId !== auth.userId) {
     throw new HttpError(403, 'Only the evidence uploader or admin can remove fulfillment evidence');

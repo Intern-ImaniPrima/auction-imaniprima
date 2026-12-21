@@ -1,6 +1,7 @@
 import { Icon } from 'ol/style';
 
 export type TrackingVehicleKind = 'ship' | 'truck' | 'default';
+export type ProductPinKind = 'ship' | 'truck' | 'venue' | 'equipment' | 'default';
 
 export interface TrackingVehicleHints {
   categorySlug?: string | null;
@@ -20,11 +21,26 @@ export interface TrackingVehicleIconOptions {
   ratio?: number;
 }
 
+export interface ProductPinIconOptions {
+  kind: ProductPinKind;
+  fill: string;
+  stroke: string;
+  iconColor: string;
+  size?: number;
+  ratio?: number;
+}
+
 const SHIP_PATTERN =
   /\b(kapal|ship|vessel|boat|barge|tongkang|tugboat|lct|ferry|perahu|maritim|charter\s+kapal|crew\s+boat)\b/i;
 
 const TRUCK_PATTERN =
-  /\b(truk|truck|trailer|wingbox|flatbed|fuso|engkel|cdd|cde|dump|pickup|pick-up|armada|cargo|kargo|gargo|logistik|tronton|kontainer)\b/i;
+  /\b(truk|truck|trailer|wingbox|flatbed|fuso|engkel|cdd|cde|dump|pickup|pick-up|armada|cargo|kargo|gargo|logistik|tronton|kontainer|van|kurir)\b/i;
+
+const VENUE_PATTERN =
+  /\b(venue|ruang|room|hall|ballroom|auditorium|studio|gedung|gudang|warehouse|konferensi|rapat|meeting|booth|lahan|yard)\b/i;
+
+const EQUIPMENT_PATTERN =
+  /\b(equipment|alat|peralatan|excavator|bulldozer|forklift|crane|genset|kamera|audio|sound|proyektor|projector|lighting|panggung|hybrid|mesin)\b/i;
 
 function normalizedText(hints: TrackingVehicleHints): string {
   return [hints.categorySlug, hints.categoryName, hints.assetName, hints.label]
@@ -158,6 +174,107 @@ export function drawTrackingVehicleIcon(options: TrackingVehicleIconOptions): Ic
     } else {
       context.beginPath();
       context.arc(center, center, radius * 0.38, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+
+  return new Icon({ img: canvas, width: canvasSize, height: canvasSize });
+}
+
+/**
+ * Resolves a visual map pin glyph for static product listings; presentation only.
+ */
+export function resolveProductPinKind(hints: TrackingVehicleHints): ProductPinKind {
+  const text = normalizedText(hints);
+  if (!text) return 'default';
+  if (SHIP_PATTERN.test(text)) return 'ship';
+  if (TRUCK_PATTERN.test(text)) return 'truck';
+  if (VENUE_PATTERN.test(text)) return 'venue';
+  if (EQUIPMENT_PATTERN.test(text)) return 'equipment';
+  return 'default';
+}
+
+function drawVenueGlyph(context: CanvasRenderingContext2D, center: number, scale: number): void {
+  const s = scale;
+  context.save();
+  context.translate(center, center);
+  context.beginPath();
+  context.moveTo(0, -6.5 * s);
+  context.lineTo(6.8 * s, -1.6 * s);
+  context.lineTo(4.8 * s, -1.6 * s);
+  context.lineTo(4.8 * s, 5.8 * s);
+  context.lineTo(-4.8 * s, 5.8 * s);
+  context.lineTo(-4.8 * s, -1.6 * s);
+  context.lineTo(-6.8 * s, -1.6 * s);
+  context.closePath();
+  context.fill();
+  context.restore();
+}
+
+function drawEquipmentGlyph(
+  context: CanvasRenderingContext2D,
+  center: number,
+  scale: number,
+): void {
+  const s = scale;
+  context.save();
+  context.translate(center, center);
+  context.beginPath();
+  context.roundRect(-6.2 * s, -4.4 * s, 12.4 * s, 9.6 * s, 1.4 * s);
+  context.fill();
+  context.lineWidth = Math.max(1.4, 1.5 * s);
+  context.beginPath();
+  context.moveTo(-3.0 * s, -4.4 * s);
+  context.lineTo(-3.0 * s, -6.6 * s);
+  context.lineTo(3.0 * s, -6.6 * s);
+  context.lineTo(3.0 * s, -4.4 * s);
+  context.stroke();
+  context.restore();
+}
+
+export function drawProductPinIcon(options: ProductPinIconOptions): Icon {
+  const size = options.size ?? 28;
+  const ratio = options.ratio ?? (typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
+  const padding = 4;
+  const canvasSize = size + padding * 2;
+  const center = canvasSize / 2;
+  const radius = size / 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(canvasSize * ratio);
+  canvas.height = Math.round(canvasSize * ratio);
+  const context = canvas.getContext('2d');
+
+  if (context) {
+    context.scale(ratio, ratio);
+    context.shadowColor = 'rgb(0 0 0 / 24%)';
+    context.shadowBlur = 4;
+    context.shadowOffsetY = 1.5;
+
+    context.beginPath();
+    context.roundRect(center - radius, center - radius, size, size, 7);
+    context.fillStyle = options.fill;
+    context.fill();
+
+    context.shadowColor = 'transparent';
+    context.lineWidth = 2.4;
+    context.strokeStyle = options.stroke;
+    context.stroke();
+
+    context.fillStyle = options.iconColor;
+    context.strokeStyle = options.iconColor;
+    const scale = radius / 14;
+
+    if (options.kind === 'ship') {
+      drawShipGlyph(context, center, scale);
+    } else if (options.kind === 'truck') {
+      drawTruckGlyph(context, center, scale);
+    } else if (options.kind === 'venue') {
+      drawVenueGlyph(context, center, scale);
+    } else if (options.kind === 'equipment') {
+      drawEquipmentGlyph(context, center, scale);
+    } else {
+      context.beginPath();
+      context.arc(center, center, radius * 0.34, 0, Math.PI * 2);
       context.fill();
     }
   }

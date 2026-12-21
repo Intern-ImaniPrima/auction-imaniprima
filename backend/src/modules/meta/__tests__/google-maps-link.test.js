@@ -46,4 +46,72 @@ describe('Google Maps link boundary', () => {
       query: 'Monumen Nasional'
     });
   });
+
+  it('extracts coordinates from /maps/place/Name/@lat,lng, q=loc:lat,lng, and share text', async () => {
+    expect(
+      await resolve({
+        url: 'iFixied Bintaro\nhttps://www.google.com/maps/place/iFixied+Tangerang+Selatan+(Bintaro)/@-6.2738,106.7452,17z'
+      })
+    ).toEqual({
+      point: { latitude: -6.2738, longitude: 106.7452 },
+      query: null
+    });
+    expect(
+      await resolve({
+        url: 'https://maps.google.com/maps?q=loc:-6.2725,106.7422'
+      })
+    ).toEqual({
+      point: { latitude: -6.2725, longitude: 106.7422 },
+      query: null
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('falls back to GET redirect inspection when HEAD returns 405 without reading body', async () => {
+    const cancel = jest.fn(async () => {});
+    fetchSpy
+      .mockResolvedValueOnce({ status: 405, headers: new Headers(), body: { cancel } })
+      .mockResolvedValueOnce({
+        status: 302,
+        headers: new Headers({
+          location: 'https://www.google.com/maps/place/Prosus+Inten/@-6.275,106.741,17z'
+        }),
+        body: { cancel }
+      });
+
+    expect(await resolve({ url: 'https://maps.app.goo.gl/blockedhead' })).toEqual({
+      point: { latitude: -6.275, longitude: 106.741 },
+      query: null
+    });
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      1,
+      expect.any(URL),
+      expect.objectContaining({ method: 'HEAD', redirect: 'manual' })
+    );
+    expect(fetchSpy).toHaveBeenNthCalledWith(
+      2,
+      expect.any(URL),
+      expect.objectContaining({ method: 'GET', redirect: 'manual' })
+    );
+  });
+
+  it('resolves osm.org/go shortlinks through redirects to mlat/mlon coordinates', async () => {
+    fetchSpy
+      .mockResolvedValueOnce({
+        status: 301,
+        headers: new Headers({ location: 'https://www.openstreetmap.org/go/t25N2A--?m' })
+      })
+      .mockResolvedValueOnce({
+        status: 302,
+        headers: new Headers({
+          location:
+            'https://www.openstreetmap.org/?mlat=-3.702392578125&mlon=122.574462890625#map=9/-3.7024/122.5745'
+        })
+      });
+
+    expect(await resolve({ url: 'https://osm.org/go/t25N2A--?m' })).toEqual({
+      point: { latitude: -3.702392578125, longitude: 122.574462890625 },
+      query: null
+    });
+  });
 });

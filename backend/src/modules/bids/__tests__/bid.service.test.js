@@ -722,6 +722,23 @@ describe('Bid service', () => {
     );
   });
 
+  it('rejects differences before a previous offer is withdrawn if the Buyer requires matching specs', async () => {
+    const auction = createCategorizedReverseAuction();
+    auction.serviceRequest.requireMatchingSpecs = true;
+    prisma.auction.findUnique.mockResolvedValue(auction);
+    prisma.asset.findUnique.mockResolvedValue(createAsset({ attributeValues: [] }));
+
+    await expect(
+      bidService.create(
+        vendorBidderAuth,
+        createUser({ id: vendorBidderId, roles: [ROLES.VENDOR], verificationStatus: 'VERIFIED' }),
+        { auctionId, assetId, amount: 480000 }
+      )
+    ).rejects.toMatchObject({ statusCode: 422 });
+    expect(prisma.bid.updateMany).not.toHaveBeenCalled();
+    expect(prisma.bid.create).not.toHaveBeenCalled();
+  });
+
   it('saves disclosed specification differences and an alternative time without changing the request', async () => {
     const auction = createCategorizedReverseAuction();
     prisma.auction.findUnique.mockResolvedValue(auction);

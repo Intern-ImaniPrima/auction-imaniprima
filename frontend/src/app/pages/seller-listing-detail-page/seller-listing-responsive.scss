@@ -215,13 +215,17 @@
 
 .status-band {
   min-height: 74px;
-  border: 0;
-  border-radius: 0 6px 6px 0;
+  border-radius: var(--radius-md);
   background: var(--color-surface-muted);
 }
 
 .status-band[data-status='ACTIVE'] {
   background: var(--color-brand-soft);
+}
+
+.status-band[data-status='REJECTED'] {
+  border-color: var(--color-danger);
+  background: var(--color-danger-soft);
 }
 
 .status-icon {

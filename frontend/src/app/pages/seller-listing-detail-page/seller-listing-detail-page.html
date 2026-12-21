@@ -38,7 +38,8 @@
           <span><svg iconMapPin size="15"></svg>{{ listing.baseLocation }}</span>
           <span
             ><svg iconTime size="15"></svg>Diperbarui
-            {{ listing.updatedAt || listing.createdAt | date: 'd MMM y, HH.mm' }} WIB</span
+            {{ listing.updatedAt || listing.createdAt | date: 'd MMM y, HH.mm' : '+0700' }}
+            WIB</span
           >
         </p>
       </div>
@@ -85,7 +86,7 @@
         </div>
         @if (listing.status === 'REJECTED' && listing.reviewNote) {
           <div class="revision-guidance">
-            <span>Catatan dari Admin</span>
+            <span>Catatan peninjauan</span>
             <blockquote>{{ listing.reviewNote }}</blockquote>
             @if (canEditListing()) {
               <button type="button" (click)="startRevision()">
@@ -236,21 +237,21 @@
                 hidden
                 (change)="uploadListingImage($event)"
               />
-              <button
-                type="button"
-                class="secondary-button"
-                appButton="secondary"
-                [disabled]="
-                  !canEditListing() ||
-                  listing.status === 'INVENTORY' ||
-                  media().length >= uploadPolicy.limits().listing.maxFiles! ||
-                  action() === 'UPLOAD_MEDIA'
-                "
-                (click)="listingImageInput.click()"
-              >
-                <svg iconImageAdd size="17"></svg>
-                {{ action() === 'UPLOAD_MEDIA' ? 'Mengunggah...' : 'Tambah foto' }}
-              </button>
+              @if (canEditListing() && listing.status !== 'INVENTORY') {
+                <button
+                  type="button"
+                  class="secondary-button"
+                  appButton="secondary"
+                  [disabled]="
+                    media().length >= uploadPolicy.limits().listing.maxFiles! ||
+                    action() === 'UPLOAD_MEDIA'
+                  "
+                  (click)="listingImageInput.click()"
+                >
+                  <svg iconImageAdd size="17"></svg>
+                  {{ action() === 'UPLOAD_MEDIA' ? 'Mengunggah...' : 'Tambah foto' }}
+                </button>
+              }
             </header>
 
             @if (listing.status === 'INVENTORY') {
@@ -418,10 +419,11 @@
                   [suggestion]="mapAddressSuggestion()"
                   [legacyLabel]="listing.baseLocation"
                   (changed)="setAddress($event)"
-                  (placeSelected)="locationPicker()!.choosePlace($event)"
+                  (placeSelected)="locationPicker()!.applyFromAddress($event)"
                 />
                 <app-location-picker
                   [showSearch]="false"
+                  [trackingEnabled]="selectedCategory()?.trackingEnabled === true"
                   [mode]="locationMode()"
                   [point]="mapPoint()"
                   [address]="address()"
@@ -429,13 +431,13 @@
                   (pointChange)="mapPoint.set($event); pinPending.set(false)"
                   (addressSuggested)="mapAddressSuggestion.set($event)"
                 />
-                <app-tracking-choice
-                  [mode]="trackingMode()"
-                  [allowed]="
-                    locationMode() === 'MOVING' && selectedCategory()?.trackingEnabled === true
-                  "
-                  (changed)="trackingMode.set($event)"
-                />
+                @if (locationMode() === 'MOVING' && selectedCategory()?.trackingEnabled === true) {
+                  <app-tracking-choice
+                    [mode]="trackingMode()"
+                    [allowed]="true"
+                    (changed)="trackingMode.set($event)"
+                  />
+                }
                 @if (pinPending()) {
                   <p role="alert">Konfirmasi titik baru di peta, atau batalkan perubahannya.</p>
                 }
@@ -468,6 +470,39 @@
                 ) {
                   <p role="alert">Lengkapi wilayah dan alamat jalan.</p>
                 }
+                <div class="form-grid two">
+                  <label class="field-control">
+                    <span>Persiapan sebelum sewa (menit)</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="10080"
+                      step="1"
+                      formControlName="bufferBeforeMinutes"
+                    />
+                    <small>Isi 0 bila tidak memerlukan jeda persiapan.</small>
+                    @if (listingForm.controls.bufferBeforeMinutes.invalid) {
+                      <small role="alert">Isi bilangan bulat 0 sampai 10.080 menit.</small>
+                    }
+                  </label>
+                  <label class="field-control">
+                    <span>Jeda setelah sewa (menit)</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="10080"
+                      step="1"
+                      formControlName="bufferAfterMinutes"
+                    />
+                    <small
+                      >Untuk pembersihan atau perjalanan. Jeda mengunci kapasitas, bukan menambah
+                      biaya sewa.</small
+                    >
+                    @if (listingForm.controls.bufferAfterMinutes.invalid) {
+                      <small role="alert">Isi bilangan bulat 0 sampai 10.080 menit.</small>
+                    }
+                  </label>
+                </div>
                 <div class="form-grid two">
                   <label class="field-control">
                     <span>Area layanan</span>
@@ -745,17 +780,12 @@
                 >
                   Perbaiki informasi
                 </button>
-                @if (setupStep() >= 3) {
+                @if (setupStep() === 3) {
                   <button
                     type="button"
                     class="primary-button"
                     appButton
-                    [disabled]="
-                      setupStep() !== 3 ||
-                      action() !== null ||
-                      editingListing() ||
-                      !!trackingSetupProblem()
-                    "
+                    [disabled]="action() !== null || editingListing() || !!trackingSetupProblem()"
                     (click)="confirmSetupReview()"
                   >
                     {{ setupReviewed() ? 'Pemeriksaan selesai' : 'Saya sudah memeriksa produk' }}
@@ -962,9 +992,11 @@
                       <small>{{ slot.startAt | date: 'MMM' }}</small>
                     </span>
                     <div>
-                      <strong>{{ slot.startAt | date: 'EEEE, dd MMMM y, HH.mm' }}</strong>
+                      <strong
+                        >{{ slot.startAt | date: 'EEEE, dd MMMM y, HH.mm' : '+0700' }} WIB</strong
+                      >
                       <small>
-                        Sampai {{ slot.endAt | date: 'EEEE, dd MMMM y, HH.mm' }} WIB |
+                        Sampai {{ slot.endAt | date: 'EEEE, dd MMMM y, HH.mm' : '+0700' }} WIB |
                         {{ serviceDurationLabel(slot.startAt, slot.endAt) }}
                       </small>
                     </div>
@@ -1038,7 +1070,7 @@
     <section class="not-found-state">
       <svg iconBox3 size="30"></svg>
       <h1>Produk tidak ditemukan</h1>
-      <a routerLink="/assets">Kembali ke workspace Seller</a>
+      <a routerLink="/assets">Kembali ke Daftar Produk</a>
     </section>
   }
 </div>
@@ -1080,8 +1112,8 @@
           <p>
             {{
               listing.status === 'REJECTED'
-                ? 'Perbaikan akan masuk kembali ke antrean Admin. Catatan review sebelumnya akan ditutup setelah produk dikirim.'
-                : 'Jika approval diaktifkan, produk dikunci sementara selama peninjauan Administrator. Jika dinonaktifkan, produk langsung aktif.'
+                ? 'Perbaikan akan masuk kembali ke antrean peninjauan. Catatan peninjauan sebelumnya akan ditutup setelah produk dikirim.'
+                : 'Jika persetujuan aktif, produk dikunci sementara selama peninjauan. Jika tidak, produk langsung aktif.'
             }}
           </p>
         </div>
@@ -1151,11 +1183,7 @@
             <svg iconAlert size="19"></svg>
             <p>
               <strong>{{ incompleteReadiness().length }} bagian masih belum lengkap.</strong>
-              <span>{{
-                trackingSetupProblem()
-                  ? 'Lengkapi unit pelacakan sebelum mengirim produk.'
-                  : 'Produk tetap dapat dikirim, tetapi Admin mungkin meminta perbaikan tambahan.'
-              }}</span>
+              <span>Lengkapi bagian yang ditandai sebelum mengirim produk.</span>
             </p>
           </div>
         }
@@ -1176,7 +1204,7 @@
           class="primary-button"
           appButton
           [disabled]="
-            action() === 'SUBMIT_LISTING' || checkingTracking() || !!trackingSetupProblem()
+            action() === 'SUBMIT_LISTING' || checkingTracking() || incompleteReadiness().length > 0
           "
           (click)="submitListing()"
         >
@@ -1265,30 +1293,30 @@
                 <small>Masukkan waktu selesai yang valid setelah waktu mulai.</small>
               }
             </div>
-            <label
-              class="field-control"
-              [class.invalid]="scheduleFormSubmitted() && scheduleForm.controls.priceAmount.invalid"
-            >
-              <span>Tarif per {{ pricingUnitLabel() }}</span>
-              <input
-                type="number"
-                [min]="scheduleStatusValue() === 'AVAILABLE' ? 1 : 0"
-                formControlName="priceAmount"
-              />
-              @if (scheduleFormSubmitted() && scheduleForm.controls.priceAmount.invalid) {
-                <small>Masukkan tarif yang valid.</small>
-              }
-            </label>
-            <label
-              class="field-control"
-              [class.invalid]="scheduleFormSubmitted() && scheduleForm.controls.currency.invalid"
-            >
-              <span>Mata uang</span>
-              <input type="text" maxlength="3" formControlName="currency" />
-              @if (scheduleFormSubmitted() && scheduleForm.controls.currency.invalid) {
-                <small>Gunakan kode mata uang tiga huruf, misalnya IDR.</small>
-              }
-            </label>
+            @if (scheduleStatusValue() !== 'BLOCKED') {
+              <label
+                class="field-control"
+                [class.invalid]="
+                  scheduleFormSubmitted() && scheduleForm.controls.priceAmount.invalid
+                "
+              >
+                <span>Tarif per {{ pricingUnitLabel() }}</span>
+                <input type="number" [min]="1" formControlName="priceAmount" />
+                @if (scheduleFormSubmitted() && scheduleForm.controls.priceAmount.invalid) {
+                  <small>Masukkan tarif yang valid.</small>
+                }
+              </label>
+              <label
+                class="field-control"
+                [class.invalid]="scheduleFormSubmitted() && scheduleForm.controls.currency.invalid"
+              >
+                <span>Mata uang</span>
+                <input type="text" maxlength="3" formControlName="currency" />
+                @if (scheduleFormSubmitted() && scheduleForm.controls.currency.invalid) {
+                  <small>Gunakan kode mata uang tiga huruf, misalnya IDR.</small>
+                }
+              </label>
+            }
             <div class="field-control schedule-status-control">
               <span id="schedule-status-label">Status</span>
               <div
@@ -1324,8 +1352,8 @@
             <section class="availability-plan-preview" aria-label="Ringkasan ketersediaan">
               <div>
                 <span>Periode ketersediaan</span>
-                <strong>{{ plan.startAt | date: 'd MMM y, HH.mm' }}</strong>
-                <span>sampai {{ plan.endAt | date: 'd MMM y, HH.mm' }}</span>
+                <strong>{{ plan.startAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB</strong>
+                <span>sampai {{ plan.endAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB</span>
               </div>
               @if (scheduleStatusValue() === 'AVAILABLE') {
                 <div class="availability-unit-price">

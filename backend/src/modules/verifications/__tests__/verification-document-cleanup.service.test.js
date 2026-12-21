@@ -61,11 +61,14 @@ describe('Verification document orphan cleanup service', () => {
 
   it('deletes only old documents without a verification request reference', async () => {
     const referenced = storedDocument('referenced.pdf', 72);
+    const attachment = storedDocument('supporting.pdf', 72);
     const orphaned = storedDocument('orphaned.pdf', 48);
     const recent = storedDocument('recent.pdf', 2);
     const dependencies = createDependencies({
-      objects: [referenced, orphaned, recent],
-      requests: [{ documentUrl: referenced.storageUrl }]
+      objects: [referenced, attachment, orphaned, recent],
+      requests: [
+        { documentUrl: referenced.storageUrl, attachments: [{ documentUrl: attachment.storageUrl }] }
+      ]
     });
 
     const result = await cleanupOrphanVerificationDocuments({
@@ -78,14 +81,15 @@ describe('Verification document orphan cleanup service', () => {
     expect(dependencies.storage.listObjects).toHaveBeenCalledWith('verifications');
     expect(dependencies.database.verificationRequest.findMany).toHaveBeenCalledWith({
       select: {
-        documentUrl: true
+        documentUrl: true,
+        attachments: { select: { documentUrl: true } }
       }
     });
     expect(dependencies.storage.deleteObject).toHaveBeenCalledTimes(1);
     expect(dependencies.storage.deleteObject).toHaveBeenCalledWith(orphaned.storageUrl);
     expect(result).toMatchObject({
-      scanned: 3,
-      eligible: 2,
+      scanned: 4,
+      eligible: 3,
       orphaned: 1,
       attempted: 1,
       deleted: 1,

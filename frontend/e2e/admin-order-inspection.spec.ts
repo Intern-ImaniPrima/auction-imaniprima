@@ -459,7 +459,7 @@ test('admin inspects and manages auction and rental orders from Marketplace', as
   await expect(page.locator('.finance-simulation-notice')).toHaveCount(0);
   await expect(page.getByText('Bukti SIM-2026-0001')).toBeVisible();
   await expect(page.getByText('Pembayaran Ruang Rapat Nusantara')).toBeVisible();
-  await expect(page.getByText('Mark-as-paid aktif')).toBeVisible();
+  await expect(page.getByText('Tandai dibayar aktif')).toBeVisible();
 
   const settlementRow = page.locator('article.settlement-row').filter({
     hasText: 'Permintaan operasional 2',

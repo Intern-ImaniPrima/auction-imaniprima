@@ -200,6 +200,35 @@ async function render(user: User, bids: Bid[], auction: Auction = AUCTION) {
 }
 
 describe('AuctionDetailPage', () => {
+  it('explains insufficient single-Seller stock instead of presenting a reversed unit range', async () => {
+    const auction: Auction = {
+      ...AUCTION,
+      serviceRequest: {
+        ...AUCTION.serviceRequest!,
+        quantity: 6,
+        maxQuantity: 8,
+        fulfillmentMode: 'SINGLE_SELLER',
+      },
+    };
+    const { fixture } = await render(SELLER, [], auction);
+    const component = fixture.componentInstance;
+    component.assets.set([{ ...SELLER_ASSET, totalQuantity: 2 }]);
+    component.bidForm.patchValue({ assetId: SELLER_ASSET.id, quantity: 1 });
+    expect(component.quantityError()).toContain('minimal 6 unit');
+    expect(component.quantityError()).not.toContain('sampai 2');
+  });
+
+  it('allows partial quantity when the Buyer explicitly chooses multiple Sellers', async () => {
+    const auction: Auction = {
+      ...AUCTION,
+      serviceRequest: { ...AUCTION.serviceRequest!, quantity: 6, fulfillmentMode: 'MULTI_SELLER' },
+    };
+    const { fixture } = await render(SELLER, [], auction);
+    const component = fixture.componentInstance;
+    component.assets.set([{ ...SELLER_ASSET, totalQuantity: 2 }]);
+    component.bidForm.patchValue({ assetId: SELLER_ASSET.id, quantity: 2 });
+    expect(component.quantityError()).toBeNull();
+  });
   it('catches up on a legacy winner event before the newly created order ID is known locally', async () => {
     const { fixture, marketApi } = await render(SELLER, [BEST_BID]);
     const before = marketApi.getAuction.mock.calls.length;
@@ -476,7 +505,7 @@ describe('AuctionDetailPage', () => {
     expect(fixture.nativeElement.textContent).toContain('Penawaran Anda');
 
     component.openBid();
-    expect(component.bidForm.controls.amount.value).toBe(0);
+    expect(component.bidForm.controls.amount.value).toBeNull();
     component.bidForm.controls.amount.setValue(200000);
     component.bidForm.controls.confirmed.setValue(true);
     component.submitBid();

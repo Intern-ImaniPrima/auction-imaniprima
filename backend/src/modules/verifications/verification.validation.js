@@ -17,8 +17,11 @@ const submitVerificationSchema = z.object({
   submittedNote: z.string().trim().min(2).max(1000).optional()
 });
 
-const submitVerificationUploadSchema = submitVerificationSchema.omit({
-  documentUrl: true
+const submitVerificationUploadSchema = submitVerificationSchema.omit({ documentUrl: true }).extend({
+  attachmentTypes: z.preprocess(
+    (value) => (typeof value === 'string' ? [value] : value),
+    z.array(z.enum(documentTypeValues)).max(3).optional()
+  )
 });
 
 const listVerificationQuerySchema = z.object({
@@ -31,6 +34,8 @@ const listVerificationQuerySchema = z.object({
 const verificationIdParamsSchema = z.object({
   id: z.string().uuid()
 });
+
+const attachmentIdParamsSchema = verificationIdParamsSchema.extend({ attachmentId: z.string().uuid() });
 
 const reviewVerificationSchema = z
   .object({
@@ -48,6 +53,7 @@ const reviewVerificationSchema = z
   });
 
 module.exports = {
+  attachmentIdParamsSchema,
   listVerificationQuerySchema,
   reviewVerificationSchema,
   submitVerificationSchema,

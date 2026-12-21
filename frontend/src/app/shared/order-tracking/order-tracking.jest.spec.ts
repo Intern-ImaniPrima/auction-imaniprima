@@ -81,7 +81,7 @@ describe('OrderTrackingPanel', () => {
     expect(forOrder).toHaveBeenCalledWith('RENTAL_ORDER', 'rental-1');
     expect(text(fixture)).toContain('Simulasi, bukan GPS');
     expect(text(fixture)).toContain('Truk CDD 01');
-    expect(text(fixture)).toContain('dihitung server pukul 10.04.05 WIB');
+    expect(text(fixture)).toContain('diperbarui pukul 10.04.05 WIB');
     expect(fixture.nativeElement.querySelector('app-tracking-map')).not.toBeNull();
   });
 

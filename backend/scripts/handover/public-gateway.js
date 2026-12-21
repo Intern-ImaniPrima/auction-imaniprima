@@ -9,6 +9,21 @@ const COOKIE = '__Host-handover_qa_gate';
 const SESSION_MS = 2 * 60 * 60 * 1000;
 const MAX_BODY = 55 * 1024 * 1024;
 
+function clientAddress(req, source) {
+  const peer = req.socket.remoteAddress;
+  const loopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer);
+  const forwarded = req.headers['cf-connecting-ip'];
+  // Only the loopback-only cloudflared listener may opt in to Cloudflare's edge header.
+  // Arbitrary X-Forwarded-For values from visitors never select a limiter identity.
+  return source === 'cloudflare-loopback' &&
+    loopback &&
+    typeof forwarded === 'string' &&
+    !forwarded.includes('%') &&
+    net.isIP(forwarded)
+    ? forwarded
+    : peer;
+}
+
 function digest(value) {
   return crypto.createHash('sha256').update(value).digest();
 }
@@ -19,7 +34,8 @@ function createGateway({
   backendPort,
   dist,
   username,
-  password
+  password,
+  clientIpSource = 'socket'
 }) {
   const origin = new URL(publicOrigin);
   const upstreamOriginUrl = new URL(upstreamOrigin);
@@ -31,7 +47,8 @@ function createGateway({
     backendPort > 65535 ||
     typeof password !== 'string' ||
     password.length < 24 ||
-    !/^[a-z0-9-]{1,40}$/.test(username)
+    !/^[a-z0-9-]{1,40}$/.test(username) ||
+    !['socket', 'cloudflare-loopback'].includes(clientIpSource)
   ) {
     throw new Error('Invalid protected demo gateway configuration.');
   }
@@ -100,7 +117,7 @@ function createGateway({
     result['x-forwarded-host'] = upstreamOriginUrl.host;
     if (result.origin) result.origin = upstreamOrigin;
     result['x-forwarded-proto'] = 'https';
-    result['x-forwarded-for'] = req.socket.remoteAddress;
+    result['x-forwarded-for'] = clientAddress(req, clientIpSource);
     const cookies = cookie.parse(result.cookie || '');
     delete cookies[COOKIE];
     result.cookie = Object.entries(cookies)
@@ -205,4 +222,4 @@ function createGateway({
   return server;
 }
 
-module.exports = { COOKIE, createGateway };
+module.exports = { COOKIE, createGateway, clientAddress };

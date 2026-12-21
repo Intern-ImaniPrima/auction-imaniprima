@@ -6,7 +6,7 @@ const audit = require('../audit-logs/audit-log.service');
 function assertAccess(auth, asset) {
   if (!asset) throw new HttpError(404, 'Listing tidak ditemukan.');
   if (!auth.roles.includes('ADMIN') && !(auth.roles.includes('VENDOR') && asset.ownerId === auth.userId)) {
-    throw new HttpError(403, 'Hanya pemilik Seller atau Admin yang dapat mengatur maintenance.');
+    throw new HttpError(403, 'Anda tidak memiliki izin untuk mengatur maintenance ini.');
   }
 }
 

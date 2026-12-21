@@ -51,8 +51,7 @@
           type="search"
           placeholder="Nama produk, seller, kategori, atau lokasi"
           [value]="searchQuery()"
-          (change)="setSearch($event)"
-          (keydown.enter)="setSearch($event)"
+          (input)="setSearch($event)"
         />
       </div>
     </label>
@@ -88,7 +87,7 @@
               <span class="listing-icon queue-icon"><svg iconBuilding4 size="19"></svg></span>
               <span class="queue-copy">
                 <span class="queue-name">{{ asset.name }}</span>
-                <span>{{ asset.owner?.name || asset.ownerId }}</span>
+                <span>{{ asset.owner?.name || 'Seller marketplace' }}</span>
                 <span>{{ asset.category?.name || assetTypeLabel(asset.assetType) }}</span>
                 <span class="queue-time">
                   {{ asset.submittedAt || asset.createdAt | date: 'd MMM y, HH.mm' }}

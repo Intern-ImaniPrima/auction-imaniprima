@@ -127,6 +127,30 @@ describe('evaluateSellerAssetMatch', () => {
     expect(result.issues).toContain('Kebutuhan buyer belum memiliki kategori.');
   });
 
+  it('matches strict text exactly without changing flexible comparisons', () => {
+    const required = request().requestedAttributeValues![0];
+    const need = request({
+      requestedAttributeValues: [
+        {
+          ...required,
+          value: 'Box',
+          categoryAttribute: {
+            ...required.categoryAttribute!,
+            attributeType: { ...required.categoryAttribute!.attributeType!, valueType: 'TEXT' },
+          },
+        },
+      ],
+    });
+    const offered = asset({
+      attributeValues: [{ ...asset().attributeValues![0], value: 'Box pendingin' }],
+    });
+    expect(evaluateSellerAssetMatch(offered, need, []).specificationsMatch).toBe(true);
+    expect(
+      evaluateSellerAssetMatch(offered, { ...need, requireMatchingSpecs: true }, [])
+        .specificationsMatch,
+    ).toBe(false);
+  });
+
   it('does not treat category mismatch or an unapproved produk as eligible', () => {
     expect(evaluateSellerAssetMatch(asset({ categoryId: 'other' }), request(), []).eligible).toBe(
       false,

@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const request = require('supertest');
-const { createGateway, COOKIE } = require('../handover/public-gateway');
+const { createGateway, COOKIE, clientAddress } = require('../handover/public-gateway');
 const origin = 'https://qa.example.test';
 const password = 'test-only-gate-passphrase-for-isolated-tests';
 const basic = 'Basic ' + Buffer.from('qa:' + password).toString('base64');
@@ -147,6 +147,63 @@ it('validates the external origin before mapping trusted proxy headers to the lo
         .status
     ).toBe(403);
   } finally {
+    await new Promise((resolve) => upstream.close(resolve));
+  }
+});
+
+it('only trusts a single valid Cloudflare IP on an explicitly trusted loopback connection', () => {
+  const req = (peer, ip) => ({ socket: { remoteAddress: peer }, headers: { 'cf-connecting-ip': ip } });
+  expect(clientAddress(req('127.0.0.1', '203.0.113.12'), 'socket')).toBe('127.0.0.1');
+  expect(clientAddress(req('203.0.113.99', '203.0.113.12'), 'cloudflare-loopback')).toBe('203.0.113.99');
+  for (const ip of [
+    undefined,
+    '',
+    'not-an-ip',
+    '203.0.113.1, 203.0.113.2',
+    '203.0.113.1:80',
+    ['203.0.113.1']
+  ]) {
+    expect(clientAddress(req('127.0.0.1', ip), 'cloudflare-loopback')).toBe('127.0.0.1');
+  }
+  expect(clientAddress(req('::1', '2001:db8::1'), 'cloudflare-loopback')).toBe('2001:db8::1');
+  expect(clientAddress(req('::ffff:127.0.0.1', '203.0.113.12'), 'cloudflare-loopback')).toBe('203.0.113.12');
+});
+
+it('gives different trusted tunnel visitors separate budgets without accepting forged X-Forwarded-For', async () => {
+  const express = require('express');
+  const { createRateLimiter } = require('../../src/middlewares/rate-limit.middleware');
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use(createRateLimiter({ windowMs: 60_000, limit: 1, message: 'Test limit' }));
+  app.post('/api/v1/auth/login', (req, res) => res.json({ ip: req.ip }));
+  const upstream = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => upstream.once('listening', resolve));
+  try {
+    gateway = createGateway({
+      publicOrigin: origin,
+      backendPort: upstream.address().port,
+      dist: directory,
+      username: 'qa',
+      password,
+      clientIpSource: 'cloudflare-loopback'
+    });
+    const send = (ip, forged) =>
+      request(gateway)
+        .post('/api/v1/auth/login')
+        .set('Host', 'qa.example.test')
+        .set('X-Forwarded-Proto', 'https')
+        .set('CF-Connecting-IP', ip)
+        .set('X-Forwarded-For', forged)
+        .set('Authorization', basic);
+    const first = await send('203.0.113.10', '192.0.2.1');
+    const other = await send('203.0.113.20', '192.0.2.1');
+    const limited = await send('203.0.113.10', '192.0.2.222');
+    expect([first.status, other.status, limited.status]).toEqual([200, 200, 429]);
+    expect(first.body.ip).toBe('203.0.113.10');
+    expect(other.body.ip).toBe('203.0.113.20');
+    expect(limited.headers['retry-after']).toBeDefined();
+  } finally {
+    upstream.closeAllConnections();
     await new Promise((resolve) => upstream.close(resolve));
   }
 });

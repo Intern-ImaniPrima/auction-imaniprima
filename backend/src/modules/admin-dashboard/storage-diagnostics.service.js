@@ -15,6 +15,10 @@ const storageCleanupRunService = require('../storage-cleanup/storage-cleanup-run
 const {
   getVerificationDocumentCleanupStatus
 } = require('../verifications/verification-document-cleanup.service');
+const {
+  verificationDocumentReferenceSelect,
+  verificationDocumentUrls
+} = require('../verifications/verification-document-references');
 
 function positiveNumberOrDefault(value, fallback) {
   return Number.isFinite(value) && value > 0 ? value : fallback;
@@ -351,11 +355,7 @@ async function getDiagnostics({
         thumbnailStorageUrl: true
       }
     }),
-    database.verificationRequest.findMany({
-      select: {
-        documentUrl: true
-      }
-    }),
+    database.verificationRequest.findMany({ select: verificationDocumentReferenceSelect }),
     cleanupRunHistory.getLatestByNamespaces(
       [
         STORAGE_CLEANUP_NAMESPACES.FULFILLMENT_EVIDENCE,
@@ -398,7 +398,7 @@ async function getDiagnostics({
     inspectNamespace({
       namespace: 'verifications',
       inventory: verificationsInventory,
-      referenceValues: verificationRequests.map((request) => request.documentUrl),
+      referenceValues: verificationRequests.flatMap(verificationDocumentUrls),
       minimumAgeHours: positiveNumberOrDefault(env.verificationDocumentOrphanMinAgeHours, 24),
       now,
       storage,

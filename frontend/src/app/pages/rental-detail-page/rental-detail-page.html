@@ -17,7 +17,11 @@
     <nav class="breadcrumb" aria-label="Breadcrumb">
       <a routerLink="/rentals">Sewa langsung</a>
       <svg iconArrowRightS size="14" aria-hidden="true"></svg>
-      <a routerLink="/rentals">{{ listing.category?.name || assetTypeLabel(listing.assetType) }}</a>
+      <a
+        routerLink="/rentals"
+        [queryParams]="listing.categoryId ? { category: listing.categoryId } : null"
+        >{{ listing.category?.name || assetTypeLabel(listing.assetType) }}</a
+      >
       <svg iconArrowRightS size="14" aria-hidden="true"></svg>
       <strong>{{ listing.name }}</strong>
     </nav>
@@ -121,14 +125,8 @@
             {{ listing.category?.name || assetTypeLabel(listing.assetType) }}
           </p>
           <h1>{{ headingName(listing.name) }}</h1>
-          @if (listing.trackingMode) {
-            <p>
-              {{
-                listing.trackingMode === 'SIMULATED'
-                  ? 'Dengan pelacakan simulasi, bukan GPS'
-                  : 'Tanpa pelacakan'
-              }}
-            </p>
+          @if (listing.trackingMode === 'SIMULATED') {
+            <p>Dengan pelacakan simulasi</p>
           }
           <p class="location-line">
             <svg iconMapPin size="15"></svg>
@@ -184,16 +182,18 @@
               <svg iconRefresh size="18"></svg>
             </button>
           </div>
-          <div #bookingCalendar>
-            <app-availability-calendar
-              [slots]="calendarSlots()"
-              [startAt]="form.controls.startAt.value"
-              [endAt]="form.controls.endAt.value"
-              [durationUnit]="listing.category?.durationUnit"
-              [quantity]="stock() > 1 ? quantity() : 1"
-              (rangeSelected)="selectCalendarRange($event)"
-            />
-          </div>
+          @if (bookableSlots().length > 0) {
+            <div #bookingCalendar>
+              <app-availability-calendar
+                [slots]="calendarSlots()"
+                [startAt]="form.controls.startAt.value"
+                [endAt]="form.controls.endAt.value"
+                [durationUnit]="listing.category?.durationUnit"
+                [quantity]="stock() > 1 ? quantity() : 1"
+                (rangeSelected)="selectCalendarRange($event)"
+              />
+            </div>
+          }
           @if (stock() > 1) {
             <div class="quantity-picker">
               <label for="booking-quantity">Jumlah unit</label>
@@ -214,7 +214,7 @@
                   step="1"
                   inputmode="numeric"
                   [value]="quantity()"
-                  (change)="setQuantity($any($event.target).value)"
+                  (input)="setQuantity($any($event.target).value)"
                 />
                 <button
                   type="button"
@@ -353,8 +353,8 @@
                 Gunakan di lokasi saya</span
               >
               <small
-                >Opsional. Lokasi penggunaan berbeda dari alamat aset; biaya tetap mengikuti rincian
-                pesanan.</small
+                >Opsional. Lokasi penggunaan berbeda dari alamat produk; biaya tetap mengikuti
+                rincian pesanan.</small
               >
             </label>
             @if (useBuyerLocation()) {
@@ -365,52 +365,61 @@
               />
             }
           }
-          <label class="notes-field" for="booking-notes">
-            <span>Catatan untuk seller <small>(opsional)</small></span>
-            <textarea
-              id="booking-notes"
-              formControlName="notes"
-              rows="2"
-              maxlength="1000"
-              placeholder="Contoh: butuh proyektor dan akses parkir"
-            ></textarea>
-          </label>
-          @if (form.controls.notes.touched && form.controls.notes.hasError('minlength')) {
-            <small class="field-error">Catatan minimal 2 karakter jika diisi.</small>
-          }
-          @if (form.controls.notes.touched && form.controls.notes.hasError('maxlength')) {
-            <small class="field-error">Catatan maksimal 1000 karakter.</small>
+          @if (bookableSlots().length > 0 || createdRentalId()) {
+            <label class="notes-field" for="booking-notes">
+              <span>Catatan untuk seller <small>(opsional)</small></span>
+              <textarea
+                id="booking-notes"
+                formControlName="notes"
+                rows="2"
+                maxlength="1000"
+                placeholder="Contoh: butuh proyektor dan akses parkir"
+              ></textarea>
+            </label>
+            @if (form.controls.notes.touched && form.controls.notes.hasError('minlength')) {
+              <small class="field-error">Catatan minimal 2 karakter jika diisi.</small>
+            }
+            @if (form.controls.notes.touched && form.controls.notes.hasError('maxlength')) {
+              <small class="field-error">Catatan maksimal 1000 karakter.</small>
+            }
           }
 
           @if (error()) {
             <div class="booking-error" role="alert">{{ error() }}</div>
           }
 
-          <button
-            #submitButton
-            type="submit"
-            class="submit-button"
-            [disabled]="
-              booking() ||
-              (!createdRentalId() &&
-                (!bookingEstimate() ||
-                  !bookingTimeAllowed() ||
-                  !!quantityError() ||
-                  form.controls.notes.invalid))
-            "
-          >
-            <span>{{
-              booking()
-                ? 'Memproses...'
-                : createdRentalId()
-                  ? 'Lanjutkan ke checkout'
-                  : 'Periksa pesanan'
-            }}</span>
-            <svg iconArrowRight size="18"></svg>
-          </button>
-          <p class="booking-note">
-            Jadwal ditahan saat pesanan dibuat dan dikonfirmasi setelah pembayaran berhasil.
-          </p>
+          @if (selectedSlot() || lastPublishedWindow() || createdRentalId()) {
+            <button
+              #submitButton
+              type="submit"
+              class="submit-button"
+              [disabled]="
+                booking() ||
+                (!createdRentalId() &&
+                  (!bookingEstimate() ||
+                    !bookingTimeAllowed() ||
+                    !!quantityError() ||
+                    form.controls.notes.invalid))
+              "
+            >
+              <span>{{
+                booking()
+                  ? 'Memproses...'
+                  : createdRentalId()
+                    ? 'Lanjutkan ke checkout'
+                    : 'Periksa pesanan'
+              }}</span>
+              <svg iconArrowRight size="18"></svg>
+            </button>
+            <p class="booking-note">
+              Jadwal ditahan saat pesanan dibuat dan dikonfirmasi setelah pembayaran berhasil.
+            </p>
+          } @else {
+            <a routerLink="/buyer/requests/new" class="submit-button">
+              <span>Buat kebutuhan</span>
+              <svg iconArrowRight size="18"></svg>
+            </a>
+          }
         </form>
       </aside>
 
@@ -500,12 +509,7 @@
                 <dl class="spec-grid">
                   @for (attribute of listing.attributeValues; track attribute.id) {
                     <div class="spec-row">
-                      <dt>
-                        {{ attributeLabel(attribute) }}
-                        @if (attribute.categoryAttribute?.isActive === false) {
-                          <small class="historical-attribute-badge">Historis</small>
-                        }
-                      </dt>
+                      <dt>{{ attributeLabel(attribute) }}</dt>
                       <dd>{{ attributeValue(attribute) }}</dd>
                     </div>
                   }
@@ -593,8 +597,8 @@
                 />
                 <span class="slot-copy">
                   <strong>
-                    {{ slot.startAt | date: 'd MMM y, HH.mm' }} –
-                    {{ slot.endAt | date: 'd MMM y, HH.mm' }}
+                    {{ slot.startAt | date: 'd MMM y, HH.mm' : '+0700' }} –
+                    {{ slot.endAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
                   </strong>
                   <small
                     >{{ slot.priceAmount || 0 | money: slot.currency }} per

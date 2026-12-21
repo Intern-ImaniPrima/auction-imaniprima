@@ -5,6 +5,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink, UrlTree } from '@angular/router';
 import { AppIcon } from '../../shared/icon/icon';
+import { AccountSettingsNav } from '../../shared/account-settings-nav/account-settings-nav';
 import { map } from 'rxjs';
 
 import { ApiClientService } from '../../core/api-client.service';
@@ -29,6 +30,7 @@ type AccountAccessOperation = 'forgot-password' | 'reset-password' | 'email-veri
     RouterLink,
     AppIcon,
     ButtonDirective,
+    AccountSettingsNav,
   ],
   templateUrl: './account-access-page.html',
   styleUrls: ['./account-access-page.scss', './account-access-seller-clean.scss'],
@@ -83,6 +85,8 @@ export class AccountAccessPage implements OnInit {
   readonly isGuestLayout = computed(() => !this.session.isActiveSession());
   readonly isEmailVerification = computed(() => this.operation() === 'email-verification');
   readonly hasToken = computed(() => Boolean(this.token()));
+  readonly emailVerifiedAt = computed(() => this.session.user().emailVerifiedAt || null);
+  readonly isEmailVerified = computed(() => Boolean(this.emailVerifiedAt()));
   readonly kicker = computed(() => {
     if (this.operation() === 'forgot-password') return 'Pemulihan akun';
     if (this.operation() === 'reset-password') return 'Keamanan akun';

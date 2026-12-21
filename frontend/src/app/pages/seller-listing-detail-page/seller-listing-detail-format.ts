@@ -54,9 +54,9 @@ export function statusDescription(status: AssetStatus): string {
   const descriptions: Record<AssetStatus, string> = {
     INVENTORY: 'Aset untuk penawaran lelang. Belum ditampilkan dalam katalog sewa.',
     DRAFT: 'Lengkapi informasi dan jadwal sebelum dikirim.',
-    PENDING_APPROVAL: 'Admin sedang meninjau perubahan produk ini.',
+    PENDING_APPROVAL: 'Perubahan produk ini sedang dalam proses peninjauan.',
     ACTIVE: 'Produk tampil dan dapat ditemukan oleh Buyer.',
-    REJECTED: 'Periksa catatan Admin, perbaiki, lalu kirim ulang.',
+    REJECTED: 'Periksa catatan peninjauan, perbaiki, lalu kirim ulang.',
     INACTIVE: 'Produk disembunyikan sementara dari katalog.',
     ARCHIVED: 'Produk ditutup permanen dan hanya dapat dilihat.',
   };

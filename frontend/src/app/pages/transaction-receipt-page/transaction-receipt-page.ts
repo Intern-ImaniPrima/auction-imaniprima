@@ -125,7 +125,7 @@ export class TransactionReceiptPage implements OnInit {
   }
 
   paymentModeLabel(mode: PaymentSimulationMode): string {
-    return mode === 'MARK_AS_PAID' ? 'Ditandai lunas oleh admin' : 'Wallet';
+    return mode === 'MARK_AS_PAID' ? 'Konfirmasi pembayaran manual' : 'Wallet';
   }
 
   currencyPrefix(currency?: string | null): string {

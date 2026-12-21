@@ -19,12 +19,14 @@ describe('AccountSecurityPage', () => {
   let fixture: ComponentFixture<AccountSecurityPage>;
   let component: AccountSecurityPage;
   let mode: ReturnType<typeof signal<SessionMode>>;
+  let sessionUser: ReturnType<typeof signal<User>>;
   let mfa: { [K in 'status' | 'setup' | 'confirm' | 'change']: jest.Mock<MfaApiService[K]> };
   let session: {
     [K in 'homeRoute' | 'updateSecurityUser' | 'changePassword']: jest.Mock<SessionService[K]>;
   } & Pick<SessionService, 'user' | 'mode'>;
   beforeEach(async () => {
     mode = signal<SessionMode>('api');
+    sessionUser = signal(user);
     mfa = {
       status: jest.fn<MfaApiService['status']>(),
       setup: jest.fn<MfaApiService['setup']>(),
@@ -37,7 +39,7 @@ describe('AccountSecurityPage', () => {
       updateSecurityUser: jest.fn<SessionService['updateSecurityUser']>(),
       changePassword: jest.fn<SessionService['changePassword']>(),
       ...{
-        user: signal(user),
+        user: sessionUser,
         mode,
       },
     };
@@ -323,5 +325,71 @@ describe('AccountSecurityPage', () => {
     expect(component.codesSaved()).toBe(false);
     expect(component.recoveryCodes()).toEqual(['public-new-recovery-fixture']);
     expect(session.updateSecurityUser).not.toHaveBeenCalled();
+  });
+
+  it('keeps password inputs collapsed initially and reveals drawers with independent toggles', () => {
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('#current-password')).toBeNull();
+    expect(element.querySelector('#mfa-password')).toBeNull();
+
+    const changePwdBtn = Array.from(element.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Ganti password'),
+    );
+    changePwdBtn?.click();
+    fixture.detectChanges();
+
+    const currentInput = element.querySelector<HTMLInputElement>('#current-password');
+    const newInput = element.querySelector<HTMLInputElement>('#new-password');
+    const confirmInput = element.querySelector<HTMLInputElement>('#confirm-password');
+
+    expect(currentInput?.type).toBe('password');
+    expect(newInput?.type).toBe('password');
+    expect(confirmInput?.type).toBe('password');
+
+    element.querySelector<HTMLButtonElement>('[aria-label="Tampilkan password baru"]')?.click();
+    fixture.detectChanges();
+
+    expect(component.newPasswordVisible()).toBe(true);
+    expect(newInput?.type).toBe('text');
+    expect(currentInput?.type).toBe('password');
+    expect(confirmInput?.type).toBe('password');
+
+    newInput!.value = 'Aman123!';
+    newInput!.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(element.querySelectorAll('app-password-requirements [data-met="true"]')).toHaveLength(3);
+
+    const activateMfaBtn = Array.from(element.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Aktifkan',
+    );
+    activateMfaBtn?.click();
+    fixture.detectChanges();
+
+    const mfaInput = element.querySelector<HTMLInputElement>('#mfa-password');
+    expect(mfaInput?.type).toBe('password');
+    expect(element.querySelector('#current-password')).toBeNull();
+  });
+
+  it('shows role-appropriate Account Settings navigation, hero progress, and settings rows', () => {
+    const element = fixture.nativeElement as HTMLElement;
+    const adminNavLinks = Array.from(element.querySelectorAll('.account-settings-nav a'));
+    expect(adminNavLinks).toHaveLength(2);
+    expect(element.textContent).not.toContain('Verifikasi identitas (KYC)');
+    expect(element.querySelector('.hero-score')?.textContent).toContain('0 dari 2 langkah');
+
+    sessionUser.set({
+      ...user,
+      roles: ['BUYER'],
+      emailVerifiedAt: null,
+      verificationStatus: 'REJECTED',
+    });
+    fixture.detectChanges();
+
+    const buyerNavLinks = Array.from(element.querySelectorAll('.account-settings-nav a'));
+    expect(buyerNavLinks).toHaveLength(3);
+    expect(element.querySelector('.account-settings-nav')?.textContent).toContain('Verifikasi KYC');
+    expect(element.querySelector('.hero-score')?.textContent).toContain('0 dari 3 langkah');
+    expect(element.querySelector('.settings-list')?.textContent).toContain('Perlu perbaikan');
   });
 });

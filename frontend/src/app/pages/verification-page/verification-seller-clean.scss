@@ -18,6 +18,11 @@
   border: 0;
   border-radius: 0;
   background: transparent;
+  box-shadow: none;
+}
+
+:host-context(.seller-shell) .rejection-callout {
+  margin: 14px 0 0;
 }
 
 :host-context(.seller-shell) .status-summary {

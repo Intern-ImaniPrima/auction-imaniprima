@@ -98,7 +98,7 @@ button:disabled {
 .listing-toolbar {
   min-height: 62px;
   display: grid;
-  grid-template-columns: minmax(240px, 1fr) 190px 38px;
+  grid-template-columns: minmax(240px, 1fr) 190px;
   align-items: center;
   gap: 9px;
 }
@@ -218,8 +218,7 @@ button:disabled {
 .list-heading,
 .listing-row {
   display: grid;
-  /* Name gets the room; the three icon actions need ~130px, not 228px. */
-  grid-template-columns: minmax(220px, 2.4fr) minmax(150px, 1.3fr) 96px 150px 120px 136px;
+  grid-template-columns: minmax(200px, 2.2fr) minmax(150px, 1.2fr) 96px 140px 116px 176px;
   gap: 14px;
   align-items: center;
 }
@@ -241,7 +240,6 @@ button:disabled {
 .listing-row {
   min-height: 94px;
   position: relative;
-  overflow: hidden;
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -385,18 +383,34 @@ button:disabled {
   gap: 5px;
 }
 .listing-actions {
-  flex-wrap: wrap;
-  gap: 4px;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
 }
 .submit-action {
   min-height: 36px;
+  padding: 0 14px;
   border: 1px solid var(--color-brand);
+  border-radius: var(--radius-sm);
   background: var(--color-brand);
   color: var(--color-text-inverse);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
 }
 .submit-action:hover:not(:disabled) {
   border-color: var(--color-brand-strong);
   background: var(--color-brand-strong);
+  text-decoration: none;
+}
+.submit-action:focus-visible {
+  outline: var(--focus-outline);
+  outline-offset: 2px;
+  text-decoration: none;
 }
 .text-action {
   min-height: 30px;
@@ -509,7 +523,7 @@ button:disabled {
 .schedule-workspace {
   min-height: 520px;
   display: grid;
-  grid-template-columns: 250px minmax(0, 1fr);
+  grid-template-columns: 280px minmax(0, 1fr);
   border-top: 0;
   border-radius: 0 0 6px 6px;
   overflow: hidden;
@@ -866,8 +880,13 @@ button:disabled {
   box-shadow: var(--focus-ring);
 }
 .field-control small {
-  color: var(--color-danger-text);
+  color: var(--color-text-secondary);
   font-size: var(--text-xs);
+}
+.field-control small[role='alert'],
+.field-control small.field-error,
+.field-control.invalid small {
+  color: var(--color-danger-text);
 }
 .schedule-status-options small {
   color: var(--color-text-secondary);
@@ -985,6 +1004,10 @@ button:disabled {
   .listing-actions {
     grid-area: actions;
     align-self: center;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
   }
 }
 
@@ -997,7 +1020,7 @@ button:disabled {
     align-self: flex-start;
   }
   .listing-toolbar {
-    grid-template-columns: 1fr 38px;
+    grid-template-columns: 1fr;
     padding: 10px 0;
   }
   .filter-control {
@@ -1013,7 +1036,11 @@ button:disabled {
   .listing-actions {
     grid-column: 1 / -1;
     grid-row: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
     justify-content: flex-start;
+    gap: 8px;
     padding-top: 7px;
     border-top: 1px solid var(--color-brand-soft);
   }
@@ -1155,7 +1182,7 @@ button:disabled {
 
 .listing-toolbar {
   min-height: 78px;
-  grid-template-columns: minmax(280px, 1fr) 210px 42px;
+  grid-template-columns: minmax(280px, 1fr) 210px;
   gap: 12px;
 }
 
@@ -1213,7 +1240,6 @@ button:disabled {
 }
 
 .asset-selector {
-  width: 280px;
   padding: 22px 14px;
   border-right-color: var(--color-border-strong);
   background: var(--color-surface-muted);
@@ -1327,7 +1353,7 @@ button:disabled {
   }
 
   .listing-toolbar {
-    grid-template-columns: minmax(0, 1fr) 42px;
+    grid-template-columns: 1fr;
   }
 
   .listing-row {

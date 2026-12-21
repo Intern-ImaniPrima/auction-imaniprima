@@ -106,7 +106,7 @@ function buyerVerificationError(user, config, transactionAmount, transactionCurr
   let message;
   if (status === USER_VERIFICATION_STATUSES.PENDING) {
     message =
-      'Verifikasi identitas (KYC) Anda sedang ditinjau Admin. Langkah ini dapat dilanjutkan setelah verifikasi disetujui.';
+      'Verifikasi identitas (KYC) Anda sedang dalam proses peninjauan. Langkah ini dapat dilanjutkan setelah verifikasi disetujui.';
   } else if (status === USER_VERIFICATION_STATUSES.REJECTED) {
     message =
       'Verifikasi identitas (KYC) Anda ditolak. Perbarui dokumen di menu Verifikasi KYC, lalu coba lagi.';
@@ -132,7 +132,7 @@ async function assertSellerEligible(user, marketplaceConfig = null) {
     throw new HttpError(
       403,
       user.verificationStatus === USER_VERIFICATION_STATUSES.PENDING
-        ? 'Verifikasi usaha Anda sedang ditinjau Admin. Produk dapat ditambahkan setelah disetujui.'
+        ? 'Verifikasi usaha Anda sedang dalam proses peninjauan. Produk dapat ditambahkan setelah disetujui.'
         : 'Verifikasi usaha diperlukan sebelum menambahkan produk. Lengkapi verifikasi usaha terlebih dahulu.',
       { code: 'SELLER_VERIFICATION_REQUIRED', verificationStatus: user.verificationStatus }
     );

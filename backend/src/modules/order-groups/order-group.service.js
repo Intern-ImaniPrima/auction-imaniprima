@@ -81,7 +81,7 @@ async function pay(auth, user, id, idempotencyKey) {
 }
 
 async function markAsPaid(auth, id, payload, idempotencyKey) {
-  if (!isAdmin(auth)) throw new HttpError(403, 'Hanya Admin yang dapat menandai pembayaran lunas.');
+  if (!isAdmin(auth)) throw new HttpError(403, 'Anda tidak memiliki izin untuk melakukan tindakan ini.');
   return settle(
     auth,
     id,

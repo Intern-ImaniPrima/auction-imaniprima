@@ -65,6 +65,7 @@ export function samePoint(a: MapPoint | null, b: MapPoint | null): boolean {
 })
 export class LocationPicker {
   readonly mode = input<ListingLocationMode>('FIXED');
+  readonly trackingEnabled = input(false);
   readonly point = input<MapPoint | null>(null);
   readonly address = input<RegionAddress | null>(null);
   readonly disabled = input(false);
@@ -93,10 +94,13 @@ export class LocationPicker {
   readonly tilesFailed = signal(false);
   readonly locating = signal(false);
   readonly locateError = signal<string | null>(null);
+  readonly editingPin = signal(false);
   // The region the confirmed pin was checked against; a different region asks for a new look.
   private readonly checkedRegion = signal<string | null>(null);
+  private syncCheckedRegionOnNextAddress = false;
 
   readonly unconfirmed = computed(() => !samePoint(this.draft(), this.point()));
+  readonly confirmed = computed(() => Boolean(this.point()) && !this.unconfirmed());
   readonly recheck = computed(() => {
     const region = this.regionCode();
     const checked = this.checkedRegion();
@@ -106,7 +110,7 @@ export class LocationPicker {
     if (this.unconfirmed()) return 'Perubahan titik belum disimpan.';
     const point = this.point();
     if (!point) return 'Belum ada titik lokasi.';
-    return `Titik terpilih: ${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`;
+    return `${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`;
   });
 
   private readonly regionCode = computed(() => {
@@ -129,15 +133,25 @@ export class LocationPicker {
       untracked(() => {
         this.draft.set(point);
         this.fillInputs(point);
-        if (point && !this.checkedRegion()) this.checkedRegion.set(this.regionCode());
+        if (point && !this.checkedRegion() && !this.syncCheckedRegionOnNextAddress) {
+          this.checkedRegion.set(this.regionCode());
+        }
         this.showDraft(point ? 'pin' : 'region');
       });
     });
     effect(() => {
-      const region = this.regionCode();
+      const address = this.address();
+      const region = address?.regencyCode || address?.provinceCode || null;
       untracked(() => {
         // A saved pin and the saved address arrive together; that pairing counts as checked.
-        if (this.point() && !this.checkedRegion() && region) this.checkedRegion.set(region);
+        if (
+          this.point() &&
+          region &&
+          (!this.checkedRegion() || this.syncCheckedRegionOnNextAddress)
+        ) {
+          this.checkedRegion.set(region);
+          this.syncCheckedRegionOnNextAddress = false;
+        }
         if (!this.draft()) this.showDraft('region');
       });
     });
@@ -307,6 +321,8 @@ export class LocationPicker {
 
   confirm(): void {
     if (this.disabled() || !this.unconfirmed()) return;
+    this.editingPin.set(false);
+    this.syncCheckedRegionOnNextAddress = false;
     this.checkedRegion.set(this.draft() ? this.regionCode() : null);
     this.pointChange.emit(this.draft());
     void this.resolveAddress();
@@ -314,6 +330,7 @@ export class LocationPicker {
 
   // The current pin still fits the new region: keep it and stop asking.
   confirmAfterRecheck(): void {
+    this.syncCheckedRegionOnNextAddress = false;
     this.checkedRegion.set(this.regionCode());
   }
 
@@ -321,6 +338,7 @@ export class LocationPicker {
     this.invalidateLookup();
     this.locationSequence++;
     this.locating.set(false);
+    this.editingPin.set(false);
     this.draft.set(this.point());
     this.fillInputs(this.point());
     this.coordinateError.set(null);
@@ -332,6 +350,8 @@ export class LocationPicker {
     this.invalidateLookup();
     this.locationSequence++;
     this.locating.set(false);
+    this.editingPin.set(false);
+    this.syncCheckedRegionOnNextAddress = false;
     this.draft.set(null);
     this.fillInputs(null);
     this.checkedRegion.set(null);
@@ -343,6 +363,26 @@ export class LocationPicker {
     this.tileFailures = 0;
     this.tilesFailed.set(false);
     this.basemap.getSource()?.refresh();
+  }
+
+  startEditPin(): void {
+    if (!this.disabled()) this.editingPin.set(true);
+  }
+
+  stopEditPin(): void {
+    this.editingPin.set(false);
+  }
+
+  applyFromAddress(place: PlaceResult): void {
+    if (this.disabled()) return;
+    this.invalidateLookup();
+    this.editingPin.set(false);
+    this.checkedRegion.set(null);
+    this.syncCheckedRegionOnNextAddress = true;
+    this.draft.set(place.point);
+    this.fillInputs(place.point);
+    this.pointChange.emit(place.point);
+    this.showDraft('pin');
   }
 
   choosePlace(place: PlaceResult): void {

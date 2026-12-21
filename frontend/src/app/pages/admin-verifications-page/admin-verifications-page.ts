@@ -23,6 +23,7 @@ import { apiErrorMessage, shortReference } from '../../core/order-display';
 import {
   DocumentType,
   UserStatus,
+  VerificationAttachment,
   VerificationRequest,
   VerificationRequestStatus,
 } from '../../core/models';
@@ -155,15 +156,15 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
     }
   }
 
-  load(showNotice = false): void {
-    this.notice.set(null);
+  load(showNotice = false, preserveNotice = false): void {
+    if (!preserveNotice) this.notice.set(null);
     this.error.set(null);
     this.loadFailed.set(false);
     this.cancelDecision();
     this.closeDocumentPreview();
 
     if (!this.isAdmin()) {
-      this.error.set('Akses Administrator diperlukan untuk membuka antrean verifikasi.');
+      this.error.set('Akses Admin diperlukan untuk membuka antrean verifikasi.');
       return;
     }
 
@@ -218,13 +219,18 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
         error: (requestError) => {
           if (sequence !== this.loadSequence) return;
           this.requests.set([]);
+          this.totalItems.set(0);
+          this.totalPages.set(1);
+          this.counts.set({
+            PENDING: 0,
+            APPROVED: 0,
+            REJECTED: 0,
+            ALL: 0,
+          });
           this.selectedRequestId.set(null);
           this.loadFailed.set(true);
           this.error.set(
-            this.apiErrorMessage(
-              requestError,
-              'Antrean verifikasi belum dapat dimuat dari server.',
-            ),
+            this.apiErrorMessage(requestError, 'Antrean verifikasi belum dapat dimuat.'),
           );
         },
       });
@@ -359,7 +365,7 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
     });
   }
 
-  downloadDocument(request: VerificationRequest): void {
+  downloadDocument(request: VerificationRequest, attachment?: VerificationAttachment): void {
     if (this.downloadBusyId()) {
       return;
     }
@@ -367,21 +373,20 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
     this.notice.set(null);
     this.error.set(null);
 
-    this.downloadBusyId.set(request.id);
-    this.adminApi
-      .downloadVerificationDocument(request.id)
-      .pipe(finalize(() => this.downloadBusyId.set(null)))
-      .subscribe({
-        next: (document) => this.saveBlob(document, this.documentName(request)),
-        error: (downloadError) => {
-          this.error.set(
-            this.apiErrorMessage(downloadError, 'Dokumen belum dapat diunduh dari server.'),
-          );
-        },
-      });
+    this.downloadBusyId.set(attachment?.id ?? request.id);
+    const download = attachment
+      ? this.adminApi.downloadVerificationDocument(request.id, attachment.id)
+      : this.adminApi.downloadVerificationDocument(request.id);
+    download.pipe(finalize(() => this.downloadBusyId.set(null))).subscribe({
+      next: (document) =>
+        this.saveBlob(document, attachment?.documentOriginalName ?? this.documentName(request)),
+      error: (downloadError) => {
+        this.error.set(this.apiErrorMessage(downloadError, 'Dokumen belum dapat diunduh.'));
+      },
+    });
   }
 
-  previewDocument(request: VerificationRequest): void {
+  previewDocument(request: VerificationRequest, attachment?: VerificationAttachment): void {
     if (this.previewBusyId()) {
       return;
     }
@@ -390,18 +395,31 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
     this.error.set(null);
     this.closeDocumentPreview();
 
-    this.previewBusyId.set(request.id);
-    this.adminApi
-      .downloadVerificationDocument(request.id)
-      .pipe(finalize(() => this.previewBusyId.set(null)))
-      .subscribe({
-        next: (document) => this.openDocumentPreview(request, document),
-        error: (previewError) => {
-          this.error.set(
-            this.apiErrorMessage(previewError, 'Pratinjau dokumen belum dapat dimuat dari server.'),
-          );
-        },
-      });
+    this.previewBusyId.set(attachment?.id ?? request.id);
+    const download = attachment
+      ? this.adminApi.downloadVerificationDocument(request.id, attachment.id)
+      : this.adminApi.downloadVerificationDocument(request.id);
+    download.pipe(finalize(() => this.previewBusyId.set(null))).subscribe({
+      next: (document) => this.openDocumentPreview(request, document, attachment),
+      error: (previewError) => {
+        this.error.set(this.apiErrorMessage(previewError, 'Pratinjau dokumen belum dapat dimuat.'));
+      },
+    });
+  }
+
+  mimeTypeLabel(mimeType?: string | null): string {
+    switch (mimeType) {
+      case 'application/pdf':
+        return 'PDF';
+      case 'image/jpeg':
+        return 'Gambar JPEG';
+      case 'image/png':
+        return 'Gambar PNG';
+      case 'image/webp':
+        return 'Gambar WebP';
+      default:
+        return 'Dokumen';
+    }
   }
 
   closeDocumentPreview(): void {
@@ -414,7 +432,11 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
   }
 
   isImagePreview(preview: VerificationDocumentPreview): boolean {
-    return ['image/jpeg', 'image/png', 'image/webp'].includes(preview.mimeType);
+    return this.canPreviewDocument(preview.mimeType);
+  }
+
+  canPreviewDocument(mimeType?: string | null): boolean {
+    return mimeType === 'image/jpeg' || mimeType === 'image/png';
   }
 
   filterCount(filter: VerificationFilter): number {
@@ -528,11 +550,21 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
     );
     this.selectedRequestId.set(null);
     this.resetReviewForm();
-    this.load();
+    this.load(false, true);
     this.notice.set(
       decision === 'APPROVE'
         ? `Verifikasi ${this.applicantName(reviewedRequest)} telah disetujui.`
         : `Verifikasi ${this.applicantName(reviewedRequest)} telah ditolak dengan catatan perbaikan.`,
+    );
+    afterNextRender(
+      () => {
+        const feedback = this.hostElement.nativeElement.querySelector<HTMLElement>(
+          '#verification-review-result',
+        );
+        feedback?.focus();
+        feedback?.scrollIntoView?.({ block: 'nearest' });
+      },
+      { injector: this.injector },
     );
   }
 
@@ -556,13 +588,24 @@ export class AdminVerificationsPage implements OnInit, OnDestroy {
     return `verifikasi-${request.id}.${extension}`;
   }
 
-  private openDocumentPreview(request: VerificationRequest, document: Blob): void {
+  private openDocumentPreview(
+    request: VerificationRequest,
+    document: Blob,
+    attachment?: VerificationAttachment,
+  ): void {
     const objectUrl = URL.createObjectURL(document);
-    const mimeType = document.type || request.documentMimeType || 'application/octet-stream';
+    const mimeType =
+      document.type ||
+      attachment?.documentMimeType ||
+      request.documentMimeType ||
+      'application/octet-stream';
 
     this.documentPreview.set({
-      requestId: request.id,
-      name: request.documentOriginalName || this.documentName(request),
+      requestId: attachment?.id ?? request.id,
+      name:
+        attachment?.documentOriginalName ||
+        request.documentOriginalName ||
+        this.documentName(request),
       mimeType,
       objectUrl,
     });

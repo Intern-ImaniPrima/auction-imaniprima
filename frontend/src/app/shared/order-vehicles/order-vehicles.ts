@@ -24,25 +24,25 @@ import { OrderUnitPicker } from '../order-unit-picker/order-unit-picker';
   template: `
     <section class="order-vehicles" aria-labelledby="order-vehicles-title">
       <div class="vehicles-head">
-        <h3 id="order-vehicles-title">Kendaraan pesanan</h3>
+        <h3 id="order-vehicles-title">Unit pesanan</h3>
         @if (canEdit() && !editing()) {
           <button type="button" class="change" [disabled]="busy()" (click)="startEditing()">
-            Ubah kendaraan
+            Ubah unit
           </button>
         }
       </div>
       @if (loading()) {
-        <p role="status">Memuat kendaraan...</p>
+        <p role="status">Memuat unit...</p>
       } @else if (loadFailed()) {
         <p role="alert">
-          Daftar kendaraan belum dapat dimuat.
+          Daftar unit belum dapat dimuat.
           <button type="button" class="link" (click)="load()">Coba lagi</button>
         </p>
       } @else {
-        <p class="vehicles">{{ labels().length ? labels().join(', ') : 'Belum ada kendaraan' }}</p>
+        <p class="vehicles">{{ labels().length ? labels().join(', ') : 'Belum ada unit' }}</p>
       }
       @if (!canChange()) {
-        <small>Kendaraan tidak dapat diganti setelah jadwal layanan dimulai.</small>
+        <small>Unit tidak dapat diganti setelah jadwal layanan dimulai.</small>
       }
       @if (editing() && canEdit()) {
         <app-order-unit-picker
@@ -61,7 +61,7 @@ import { OrderUnitPicker } from '../order-unit-picker/order-unit-picker';
             [disabled]="busy() || !draft() || unchanged()"
             (click)="submit()"
           >
-            {{ busy() ? 'Menyimpan...' : 'Simpan kendaraan' }}
+            {{ busy() ? 'Menyimpan...' : 'Simpan unit' }}
           </button>
         </div>
       }

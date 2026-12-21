@@ -3,7 +3,7 @@ import { SessionService } from './session.service';
 
 export interface ReverseBidDraft {
   assetId: string;
-  amount: number;
+  amount: number | null;
   /** Older saved drafts predate unit quantities. */
   quantity?: number;
   notes: string;

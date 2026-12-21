@@ -19,406 +19,416 @@
       <button type="button" (click)="load()">Coba lagi</button>
     </section>
   }
-  @if (highlightedTargetLabel(); as label) {
-    <div class="finance-alert info">Pembayaran yang akan ditinjau: {{ label }}</div>
-  }
-
-  <section class="wallet-overview" aria-label="Ringkasan wallet">
-    <article class="balance-card">
-      <header>
-        <span class="wallet-label"><svg iconWallet3 size="18"></svg> Wallet Saya</span>
-      </header>
-
-      <div class="balance-copy">
-        <span>Saldo tersedia</span>
-        <strong>{{ wallet()?.balance || 0 | money: wallet()?.currency }}</strong>
-      </div>
-
-      <footer>
-        <div>
-          <span>Tagihan menunggu</span>
-          <strong>
-            {{ totalPendingAmount() | money: wallet()?.currency }}
-          </strong>
-        </div>
-        <div>
-          <span>Pembayaran berhasil</span>
-          <strong>{{ confirmedPayments() }} transaksi</strong>
-        </div>
-      </footer>
-    </article>
-
-    <section class="top-up-panel" aria-labelledby="top-up-title">
-      <header>
-        <div>
-          <h2 id="top-up-title">{{ isMarkAsPaidMode() ? 'Mode Pembayaran' : 'Isi saldo' }}</h2>
-          <p>
-            {{
-              isMarkAsPaidMode()
-                ? 'Marketplace menggunakan konfirmasi pembayaran oleh Admin (mode MARK_AS_PAID).'
-                : 'Tambahkan saldo sebelum membayar pesanan.'
-            }}
-          </p>
-        </div>
-      </header>
-
-      @if (!isMarkAsPaidMode()) {
-        <app-top-up-form
-          inputId="top-up-amount"
-          [balance]="wallet()?.balance || 0"
-          [currency]="wallet()?.currency || 'IDR'"
-          [amountDue]="topUpAmountDue()"
-          [showDescription]="true"
-          [defaultDescription]="topUpDescription()"
-          [busy]="actionBusy()"
-          submitLabel="Tambah saldo"
-          (submitted)="topUp($event)"
-        />
-      }
-    </section>
-  </section>
-
-  <section class="bills-section" aria-labelledby="pending-bills-title">
-    <header class="section-heading">
-      <div>
-        <h2 id="pending-bills-title">Tagihan tertunda</h2>
-      </div>
-      <span> {{ pendingAuctionOrders().length + pendingRentals().length }} tagihan </span>
-    </header>
-
-    @if (pendingAuctionOrders().length > 0 || pendingRentals().length > 0) {
-      <div class="bill-list">
-        @for (order of pendingAuctionOrders(); track order.id) {
-          <article class="bill-row" [class.highlighted]="isHighlighted('AUCTION_ORDER', order.id)">
-            <span class="bill-icon auction"><svg iconBill size="21"></svg></span>
-            <div class="bill-copy">
-              <div class="bill-title-row">
-                <div>
-                  <span>Lelang balik</span>
-                  <h3>{{ order.auction?.title || 'Pesanan hasil lelang' }}</h3>
-                </div>
-                <span class="payment-status"><i></i>{{ statusLabel(order.status) }}</span>
-              </div>
-              <p>
-                Pesanan <span class="ref-code">#{{ shortReference(order.id) }}</span>
-                <span aria-hidden="true">&middot;</span>
-                {{ orderTypeLabel(order.orderType) }}
-              </p>
-            </div>
-            <div class="bill-amount">
-              <span>Total pembayaran</span>
-              <strong>
-                {{ auctionAmountDue(order) | money: order.currency }}
-              </strong>
-            </div>
-            <button
-              type="button"
-              class="review-button"
-              [disabled]="actionBusy()"
-              (click)="openAuctionReview(order)"
-            >
-              {{ order.orderGroupId ? 'Bayar bersama' : 'Tinjau' }}
-              <svg iconEye size="17"></svg>
-            </button>
-          </article>
-        }
-
-        @for (rental of pendingRentals(); track rental.id) {
-          <article class="bill-row" [class.highlighted]="isHighlighted('RENTAL_ORDER', rental.id)">
-            <span class="bill-icon rental"><svg iconBankCard size="21"></svg></span>
-            <div class="bill-copy">
-              <div class="bill-title-row">
-                <div>
-                  <span>Sewa langsung</span>
-                  <h3>{{ rental.asset?.name || 'Pesanan sewa' }}</h3>
-                </div>
-                <span class="payment-status"><i></i>{{ statusLabel(rental.status) }}</span>
-              </div>
-              <p>
-                Pesanan <span class="ref-code">#{{ shortReference(rental.id) }}</span>
-                @if (rental.vendor?.name || rental.asset?.owner?.name) {
-                  <span aria-hidden="true">&middot;</span>
-                  {{ rental.vendor?.name || rental.asset?.owner?.name }}
-                }
-              </p>
-            </div>
-            <div class="bill-amount">
-              <span>Total pembayaran</span>
-              <strong>
-                {{ rentalAmountDue(rental) | money: rental.currency }}
-              </strong>
-            </div>
-            <button
-              type="button"
-              class="review-button"
-              [disabled]="actionBusy()"
-              (click)="openRentalReview(rental)"
-            >
-              Tinjau
-              <svg iconEye size="17"></svg>
-            </button>
-          </article>
-        }
-      </div>
-    } @else {
-      <div class="bills-empty">
-        <span><svg iconBankCard size="25"></svg></span>
-        <div>
-          <h3>Semua pembayaran sudah selesai</h3>
-          <p>Tagihan baru dari sewa atau lelang akan tampil di sini.</p>
-        </div>
-      </div>
+  @if (loading()) {
+    <div class="finance-loading" role="status">
+      <app-spinner size="large" label="Memuat wallet dan pembayaran" />
+    </div>
+  } @else {
+    @if (highlightedTargetLabel(); as label) {
+      <div class="finance-alert info">Pembayaran yang akan ditinjau: {{ label }}</div>
     }
-  </section>
 
-  <section class="history-section" aria-labelledby="finance-history-title">
-    <header class="history-header">
-      <div>
-        <h2 id="finance-history-title">Riwayat keuangan</h2>
-      </div>
-      <div class="history-tabs" role="tablist" aria-label="Jenis riwayat">
-        <button
-          type="button"
-          role="tab"
-          [attr.aria-selected]="historyView() === 'PAYMENTS'"
-          [class.active]="historyView() === 'PAYMENTS'"
-          (click)="historyView.set('PAYMENTS')"
-        >
-          Pembayaran
-        </button>
-        <button
-          type="button"
-          role="tab"
-          [attr.aria-selected]="historyView() === 'WALLET'"
-          [class.active]="historyView() === 'WALLET'"
-          (click)="historyView.set('WALLET')"
-        >
-          Mutasi wallet
-        </button>
-      </div>
-    </header>
-
-    @if (historyView() === 'PAYMENTS') {
-      <div class="history-table-wrap" role="tabpanel">
-        <table class="history-table">
-          <thead>
-            <tr>
-              <th>Transaksi</th>
-              <th>Status</th>
-              <th>Tanggal</th>
-              <th class="align-right">Nominal</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (payment of payments(); track payment.id) {
-              <tr [class.highlighted]="isPaymentHighlighted(payment)">
-                <td data-label="Transaksi">
-                  <strong>{{ paymentTargetLabel(payment.targetType) }}</strong>
-                  <span class="ref-code"
-                    >#{{ shortReference(payment.orderId || payment.rentalOrderId) }}</span
-                  >
-                </td>
-                <td data-label="Status">
-                  <span class="history-status" [attr.data-status]="statusClass(payment.status)">
-                    <i></i>{{ statusLabel(payment.status) }}
-                  </span>
-                </td>
-                <td data-label="Tanggal">
-                  {{ payment.paidAt || payment.createdAt | date: 'd MMM y, HH.mm' }}
-                </td>
-                <td data-label="Nominal" class="align-right">
-                  <strong>
-                    {{ payment.amount | money: payment.currency }}
-                  </strong>
-                </td>
-              </tr>
-            }
-            @if (payments().length === 0) {
-              <tr>
-                <td colspan="4" class="history-empty">Belum ada riwayat pembayaran.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    } @else {
-      <div class="history-table-wrap" role="tabpanel">
-        <table class="history-table">
-          <thead>
-            <tr>
-              <th>Aktivitas</th>
-              <th>Tanggal</th>
-              <th>Saldo akhir</th>
-              <th class="align-right">Perubahan</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (transaction of transactions(); track transaction.id) {
-              <tr>
-                <td data-label="Aktivitas">
-                  <strong>{{ transactionTypeLabel(transaction.type) }}</strong>
-                  <span>{{ transactionDescriptionLabel(transaction.description) }}</span>
-                </td>
-                <td data-label="Tanggal">
-                  {{ transaction.createdAt | date: 'd MMM y, HH.mm' }}
-                </td>
-                <td data-label="Saldo akhir">
-                  {{ transaction.balanceAfter | money: transaction.currency }}
-                </td>
-                <td
-                  data-label="Perubahan"
-                  class="align-right transaction-amount"
-                  [class.credit]="transaction.type === 'TOP_UP' || transaction.type === 'REFUND'"
-                >
-                  <strong>
-                    {{ transaction.type === 'PAYMENT' ? '-' : '+'
-                    }}{{ transaction.amount | money: transaction.currency }}
-                  </strong>
-                </td>
-              </tr>
-            }
-            @if (transactions().length === 0) {
-              <tr>
-                <td colspan="4" class="history-empty">Belum ada mutasi wallet.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    }
-  </section>
-
-  <app-page-navigation
-    label="Halaman riwayat keuangan"
-    [page]="historyView() === 'PAYMENTS' ? paymentPage() : transactionPage()"
-    [pages]="historyView() === 'PAYMENTS' ? paymentPages() : transactionPages()"
-    [busy]="historyBusy()"
-    (changed)="changeHistoryPage($event)"
-  />
-
-  @if (selectedPayable(); as payable) {
-    <div class="modal-backdrop">
-      <dialog
-        appModal
-        (modalDismiss)="closeReview()"
-        [modalBusy]="actionBusy()"
-        class="payment-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Tinjauan pembayaran"
-      >
-        <header class="drawer-header">
-          <div>
-            <h2>{{ payable.title }}</h2>
-            <p>
-              {{ payable.subtitle }}
-              <span class="ref-code">#{{ shortReference(payable.targetId) }}</span>
-            </p>
-          </div>
-          <button
-            type="button"
-            class="icon-button"
-            title="Tutup"
-            aria-label="Tutup tinjauan pembayaran"
-            [disabled]="actionBusy()"
-            (click)="closeReview()"
-          >
-            <svg iconClose size="18"></svg>
-          </button>
+    <section class="wallet-overview" aria-label="Ringkasan wallet">
+      <article class="balance-card">
+        <header>
+          <span class="wallet-label"><svg iconWallet3 size="18"></svg> Wallet Saya</span>
         </header>
 
-        @if (error(); as message) {
-          <app-feedback tone="error" [message]="message" [focusMessage]="true" />
-        }
-
-        <div class="drawer-amount">
-          <span>Total yang dibayar</span>
-          <strong>
-            {{ payable.amount | money: payable.currency }}
-          </strong>
-          <small><i></i>{{ statusLabel(payable.status) }}</small>
+        <div class="balance-copy">
+          <span>Saldo tersedia</span>
+          <strong>{{ wallet()?.balance || 0 | money: wallet()?.currency }}</strong>
         </div>
 
-        <dl class="review-list">
+        <footer>
           <div>
-            <dt>Produk</dt>
-            <dd>{{ payable.assetName }}</dd>
+            <span>Tagihan menunggu</span>
+            <strong>
+              {{ totalPendingAmount() | money: wallet()?.currency }}
+            </strong>
           </div>
           <div>
-            <dt>Seller</dt>
-            <dd>{{ payable.vendorLabel }}</dd>
+            <span>Pembayaran berhasil</span>
+            <strong>{{ confirmedPayments() }} transaksi</strong>
           </div>
-          <div>
-            <dt>Jadwal</dt>
-            <dd>{{ payable.scheduleLabel }}</dd>
-          </div>
-          <div>
-            <dt>Referensi</dt>
-            <dd>{{ payable.referenceLabel }}</dd>
-          </div>
-        </dl>
+        </footer>
+      </article>
 
-        @if (isMarkAsPaidMode()) {
-          <div class="shortfall-callout" role="status">
-            <div>
-              <strong>Menunggu konfirmasi Admin</strong>
-              <span>
-                Pembayaran tagihan ini dikonfirmasi oleh Admin (mode MARK_AS_PAID); saldo wallet
-                tidak digunakan.
-              </span>
-            </div>
+      <section class="top-up-panel" aria-labelledby="top-up-title">
+        <header>
+          <div>
+            <h2 id="top-up-title">{{ isMarkAsPaidMode() ? 'Mode Pembayaran' : 'Isi saldo' }}</h2>
+            <p>
+              {{
+                isMarkAsPaidMode()
+                  ? 'Marketplace menggunakan konfirmasi pembayaran manual.'
+                  : 'Tambahkan saldo sebelum membayar pesanan.'
+              }}
+            </p>
           </div>
-        } @else {
-          <section class="balance-preview" [class.insufficient]="selectedShortfall() > 0">
-            <div>
-              <span>Saldo wallet</span>
-              <strong>{{
-                wallet()?.balance || 0 | money: wallet()?.currency || payable.currency
-              }}</strong>
-            </div>
-            <div>
-              <span>Saldo setelah bayar</span>
-              <strong>
-                {{ selectedBalanceAfter() || 0 | money: payable.currency }}
-              </strong>
-            </div>
-          </section>
+        </header>
 
-          @if (selectedShortfall() > 0) {
-            <div class="shortfall-callout">
-              <div>
-                <strong>Saldo belum cukup</strong>
-                <span>
-                  Tambahkan {{ selectedShortfall() | money: payable.currency }} untuk melanjutkan.
-                </span>
-              </div>
-              <button type="button" (click)="prepareShortfallTopUp()">Siapkan isi saldo</button>
-            </div>
-          }
+        @if (!isMarkAsPaidMode()) {
+          <app-top-up-form
+            inputId="top-up-amount"
+            [balance]="wallet()?.balance || 0"
+            [currency]="wallet()?.currency || 'IDR'"
+            [amountDue]="topUpAmountDue()"
+            [showDescription]="true"
+            [defaultDescription]="topUpDescription()"
+            [busy]="actionBusy()"
+            submitLabel="Tambah saldo"
+            (submitted)="topUp($event)"
+          />
         }
+      </section>
+    </section>
 
-        <footer class="drawer-actions">
+    <section class="bills-section" aria-labelledby="pending-bills-title">
+      <header class="section-heading">
+        <div>
+          <h2 id="pending-bills-title">Tagihan tertunda</h2>
+        </div>
+        <span> {{ pendingAuctionOrders().length + pendingRentals().length }} tagihan </span>
+      </header>
+
+      @if (pendingAuctionOrders().length > 0 || pendingRentals().length > 0) {
+        <div class="bill-list">
+          @for (order of pendingAuctionOrders(); track order.id) {
+            <article
+              class="bill-row"
+              [class.highlighted]="isHighlighted('AUCTION_ORDER', order.id)"
+            >
+              <span class="bill-icon auction"><svg iconBill size="21"></svg></span>
+              <div class="bill-copy">
+                <div class="bill-title-row">
+                  <div>
+                    <h3>{{ order.auction?.title || 'Pesanan hasil lelang' }}</h3>
+                  </div>
+                  <span class="payment-status"><i></i>{{ statusLabel(order.status) }}</span>
+                </div>
+                <p>
+                  Pesanan <span class="ref-code">#{{ shortReference(order.id) }}</span>
+                  <span aria-hidden="true">&middot;</span>
+                  {{ orderTypeLabel(order.orderType) }}
+                </p>
+              </div>
+              <div class="bill-amount">
+                <span>Total pembayaran</span>
+                <strong>
+                  {{ auctionAmountDue(order) | money: order.currency }}
+                </strong>
+              </div>
+              <button
+                type="button"
+                class="review-button"
+                [disabled]="actionBusy()"
+                (click)="openAuctionReview(order)"
+              >
+                {{ order.orderGroupId ? 'Bayar bersama' : 'Tinjau' }}
+                <svg iconEye size="17"></svg>
+              </button>
+            </article>
+          }
+
+          @for (rental of pendingRentals(); track rental.id) {
+            <article
+              class="bill-row"
+              [class.highlighted]="isHighlighted('RENTAL_ORDER', rental.id)"
+            >
+              <span class="bill-icon rental"><svg iconBankCard size="21"></svg></span>
+              <div class="bill-copy">
+                <div class="bill-title-row">
+                  <div>
+                    <span>Sewa langsung</span>
+                    <h3>{{ rental.asset?.name || 'Pesanan sewa' }}</h3>
+                  </div>
+                  <span class="payment-status"><i></i>{{ statusLabel(rental.status) }}</span>
+                </div>
+                <p>
+                  Pesanan <span class="ref-code">#{{ shortReference(rental.id) }}</span>
+                  @if (rental.vendor?.name || rental.asset?.owner?.name) {
+                    <span aria-hidden="true">&middot;</span>
+                    {{ rental.vendor?.name || rental.asset?.owner?.name }}
+                  }
+                </p>
+              </div>
+              <div class="bill-amount">
+                <span>Total pembayaran</span>
+                <strong>
+                  {{ rentalAmountDue(rental) | money: rental.currency }}
+                </strong>
+              </div>
+              <button
+                type="button"
+                class="review-button"
+                [disabled]="actionBusy()"
+                (click)="openRentalReview(rental)"
+              >
+                Tinjau
+                <svg iconEye size="17"></svg>
+              </button>
+            </article>
+          }
+        </div>
+      } @else {
+        <div class="bills-empty">
+          <span><svg iconBankCard size="25"></svg></span>
+          <div>
+            <h3>Semua pembayaran sudah selesai</h3>
+            <p>Tagihan baru dari sewa atau lelang akan tampil di sini.</p>
+          </div>
+        </div>
+      }
+    </section>
+
+    <section class="history-section" aria-labelledby="finance-history-title">
+      <header class="history-header">
+        <div>
+          <h2 id="finance-history-title">Riwayat keuangan</h2>
+        </div>
+        <div class="history-tabs" role="tablist" aria-label="Jenis riwayat">
           <button
             type="button"
-            class="cancel-button"
-            [disabled]="actionBusy()"
-            (click)="closeReview()"
+            role="tab"
+            [attr.aria-selected]="historyView() === 'PAYMENTS'"
+            [class.active]="historyView() === 'PAYMENTS'"
+            (click)="historyView.set('PAYMENTS')"
           >
-            Batal
+            Pembayaran
           </button>
-          @if (!isMarkAsPaidMode()) {
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="historyView() === 'WALLET'"
+            [class.active]="historyView() === 'WALLET'"
+            (click)="historyView.set('WALLET')"
+          >
+            Mutasi wallet
+          </button>
+        </div>
+      </header>
+
+      @if (historyView() === 'PAYMENTS') {
+        <div class="history-table-wrap" role="tabpanel">
+          <table class="history-table">
+            <thead>
+              <tr>
+                <th>Transaksi</th>
+                <th>Status</th>
+                <th>Tanggal</th>
+                <th class="align-right">Nominal</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (payment of payments(); track payment.id) {
+                <tr [class.highlighted]="isPaymentHighlighted(payment)">
+                  <td data-label="Transaksi">
+                    <strong>{{ paymentTargetLabel(payment.targetType) }}</strong>
+                    <span class="ref-code"
+                      >#{{ shortReference(payment.orderId || payment.rentalOrderId) }}</span
+                    >
+                  </td>
+                  <td data-label="Status">
+                    <span class="history-status" [attr.data-status]="statusClass(payment.status)">
+                      <i></i>{{ statusLabel(payment.status) }}
+                    </span>
+                  </td>
+                  <td data-label="Tanggal">
+                    {{ payment.paidAt || payment.createdAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
+                  </td>
+                  <td data-label="Nominal" class="align-right">
+                    <strong>
+                      {{ payment.amount | money: payment.currency }}
+                    </strong>
+                  </td>
+                </tr>
+              }
+              @if (payments().length === 0) {
+                <tr>
+                  <td colspan="4" class="history-empty">Belum ada riwayat pembayaran.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <div class="history-table-wrap" role="tabpanel">
+          <table class="history-table">
+            <thead>
+              <tr>
+                <th>Aktivitas</th>
+                <th>Tanggal</th>
+                <th>Saldo akhir</th>
+                <th class="align-right">Perubahan</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (transaction of transactions(); track transaction.id) {
+                <tr>
+                  <td data-label="Aktivitas">
+                    <strong>{{ transactionTypeLabel(transaction.type) }}</strong>
+                    <span>{{ transactionDescriptionLabel(transaction.description) }}</span>
+                  </td>
+                  <td data-label="Tanggal">
+                    {{ transaction.createdAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
+                  </td>
+                  <td data-label="Saldo akhir">
+                    {{ transaction.balanceAfter | money: transaction.currency }}
+                  </td>
+                  <td
+                    data-label="Perubahan"
+                    class="align-right transaction-amount"
+                    [class.credit]="transaction.type === 'TOP_UP' || transaction.type === 'REFUND'"
+                  >
+                    <strong>
+                      {{ transaction.type === 'PAYMENT' ? '-' : '+'
+                      }}{{ transaction.amount | money: transaction.currency }}
+                    </strong>
+                  </td>
+                </tr>
+              }
+              @if (transactions().length === 0) {
+                <tr>
+                  <td colspan="4" class="history-empty">Belum ada mutasi wallet.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    <app-page-navigation
+      label="Halaman riwayat keuangan"
+      [page]="historyView() === 'PAYMENTS' ? paymentPage() : transactionPage()"
+      [pages]="historyView() === 'PAYMENTS' ? paymentPages() : transactionPages()"
+      [busy]="historyBusy()"
+      (changed)="changeHistoryPage($event)"
+    />
+
+    @if (selectedPayable(); as payable) {
+      <div class="modal-backdrop">
+        <dialog
+          appModal
+          (modalDismiss)="closeReview()"
+          [modalBusy]="actionBusy()"
+          class="payment-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tinjauan pembayaran"
+        >
+          <header class="drawer-header">
+            <div>
+              <h2>{{ payable.title }}</h2>
+              <p>
+                {{ payable.subtitle }}
+                <span class="ref-code">#{{ shortReference(payable.targetId) }}</span>
+              </p>
+            </div>
             <button
               type="button"
-              class="pay-button"
-              [disabled]="actionBusy() || !canPaySelected()"
-              (click)="paySelected()"
+              class="icon-button"
+              title="Tutup"
+              aria-label="Tutup tinjauan pembayaran"
+              [disabled]="actionBusy()"
+              (click)="closeReview()"
             >
-              <svg iconBankCard size="17"></svg>
-              Bayar sekarang
+              <svg iconClose size="18"></svg>
             </button>
+          </header>
+
+          @if (error(); as message) {
+            <app-feedback tone="error" [message]="message" [focusMessage]="true" />
           }
-        </footer>
-      </dialog>
-    </div>
+
+          <div class="drawer-amount">
+            <span>Total yang dibayar</span>
+            <strong>
+              {{ payable.amount | money: payable.currency }}
+            </strong>
+            <small><i></i>{{ statusLabel(payable.status) }}</small>
+          </div>
+
+          <dl class="review-list">
+            <div>
+              <dt>Produk</dt>
+              <dd>{{ payable.assetName }}</dd>
+            </div>
+            <div>
+              <dt>Seller</dt>
+              <dd>{{ payable.vendorLabel }}</dd>
+            </div>
+            <div>
+              <dt>Jadwal</dt>
+              <dd>{{ payable.scheduleLabel }}</dd>
+            </div>
+            <div>
+              <dt>Referensi</dt>
+              <dd>{{ payable.referenceLabel }}</dd>
+            </div>
+          </dl>
+
+          @if (isMarkAsPaidMode()) {
+            <div class="shortfall-callout" role="status">
+              <div>
+                <strong>Menunggu konfirmasi pembayaran</strong>
+                <span>
+                  Pembayaran tagihan ini dikonfirmasi secara manual; saldo wallet tidak digunakan.
+                </span>
+              </div>
+            </div>
+          } @else {
+            <section class="balance-preview" [class.insufficient]="selectedShortfall() > 0">
+              <div>
+                <span>Saldo wallet</span>
+                <strong>{{
+                  wallet()?.balance || 0 | money: wallet()?.currency || payable.currency
+                }}</strong>
+              </div>
+              <div>
+                <span>Saldo setelah bayar</span>
+                <strong>
+                  {{ selectedBalanceAfter() || 0 | money: payable.currency }}
+                </strong>
+              </div>
+            </section>
+
+            @if (selectedShortfall() > 0) {
+              <div class="shortfall-callout">
+                <div>
+                  <strong>Saldo belum cukup</strong>
+                  <span>
+                    Tambahkan {{ selectedShortfall() | money: payable.currency }} untuk melanjutkan.
+                  </span>
+                </div>
+                <button type="button" (click)="prepareShortfallTopUp()">Siapkan isi saldo</button>
+              </div>
+            }
+          }
+
+          <footer class="drawer-actions">
+            <button
+              type="button"
+              class="cancel-button"
+              [disabled]="actionBusy()"
+              (click)="closeReview()"
+            >
+              Batal
+            </button>
+            @if (!isMarkAsPaidMode() && selectedShortfall() === 0) {
+              <button
+                type="button"
+                class="pay-button"
+                [disabled]="actionBusy() || !canPaySelected()"
+                (click)="paySelected()"
+              >
+                <svg iconBankCard size="17"></svg>
+                Bayar sekarang
+              </button>
+            }
+          </footer>
+        </dialog>
+      </div>
+    }
   }
 </div>

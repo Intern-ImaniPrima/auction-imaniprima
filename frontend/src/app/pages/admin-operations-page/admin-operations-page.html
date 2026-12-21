@@ -101,10 +101,10 @@
             <span>Penawaran lelang</span><strong>{{ bids().length }}</strong>
           </div>
           <div>
-            <span>Pesanan lelang</span><strong>{{ orders().length }}</strong>
+            <span>Pesanan lelang</span><strong>{{ orderMeta().total }}</strong>
           </div>
           <div>
-            <span>Sewa langsung</span><strong>{{ rentals().length }}</strong>
+            <span>Sewa langsung</span><strong>{{ rentalMeta().total }}</strong>
           </div>
           <div>
             <span>Produk menunggu review</span>
@@ -191,7 +191,13 @@
               @for (bid of recentBids(); track bid.id) {
                 <tr>
                   <td data-label="Lelang">
-                    <strong>{{ bid.auction?.title || bid.auctionId }}</strong>
+                    @if (bid.auctionId) {
+                      <a class="table-title-link" [routerLink]="['/auctions', bid.auctionId]">
+                        <strong>{{ bid.auction?.title || 'Lelang balik' }}</strong>
+                      </a>
+                    } @else {
+                      <strong>{{ bid.auction?.title || 'Lelang balik' }}</strong>
+                    }
                   </td>
                   <td data-label="Penawar">
                     <span>{{ displayUser(bid.bidderId, bid.bidder?.name) }}</span>
@@ -208,6 +214,10 @@
                       >{{ statusLabel(bid.status) }}</span
                     >
                   </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="4" class="compact-empty">Belum ada penawaran terbaru.</td>
                 </tr>
               }
             </tbody>
@@ -251,6 +261,9 @@
                   </td>
                   <td data-label="Tindakan">
                     <div class="table-actions">
+                      <a class="btn secondary" [routerLink]="['/auctions', auction.id]"
+                        >Lihat detail</a
+                      >
                       @if (canCloseAuction(auction)) {
                         <button
                           type="button"
@@ -261,8 +274,6 @@
                           <svg iconAuction size="16"></svg>
                           Tutup
                         </button>
-                      } @else {
-                        <span class="muted">Tidak ada</span>
                       }
                     </div>
                   </td>
@@ -722,7 +733,7 @@
           </div>
           <div class="settlement-mode" [class.is-enabled]="markAsPaidEnabled()">
             <span>Mode pembayaran</span>
-            <strong>{{ markAsPaidEnabled() ? 'Mark-as-paid aktif' : 'Wallet aktif' }}</strong>
+            <strong>{{ markAsPaidEnabled() ? 'Tandai dibayar aktif' : 'Wallet aktif' }}</strong>
           </div>
         </div>
 
@@ -732,8 +743,8 @@
             <div>
               <strong>Konfirmasi manual sedang dinonaktifkan</strong>
               <span>
-                Ubah mode pembayaran menjadi Mark-as-paid pada konfigurasi marketplace bila alur ini
-                akan digunakan.
+                Ubah mode pembayaran menjadi Tandai dibayar pada konfigurasi marketplace bila alur
+                ini akan digunakan.
               </span>
             </div>
             <a class="btn secondary" routerLink="/admin/configuration">Buka konfigurasi</a>
@@ -792,11 +803,10 @@
                     [routerLink]="['/orders/groups', target.orderGroupId]"
                     >Buka alokasi</a
                   >
-                } @else {
+                } @else if (canMarkSettlementPaid(target)) {
                   <button
                     type="button"
                     class="btn settlement-action"
-                    [disabled]="!canMarkSettlementPaid(target)"
                     (click)="requestMarkSettlementPaid(target)"
                   >
                     <svg iconCheckboxCircle size="17"></svg>
@@ -819,7 +829,7 @@
         <div class="panel-header finance-panel-header">
           <div>
             <h2 class="panel-title">Pembayaran transaksi</h2>
-            <p class="panel-caption">{{ payments().length }} catatan terbaru dari backend</p>
+            <p class="panel-caption">{{ payments().length }} catatan terbaru</p>
           </div>
           @if (failedPaymentCount() > 0) {
             <span class="finance-attention">{{ failedPaymentCount() }} pembayaran gagal</span>

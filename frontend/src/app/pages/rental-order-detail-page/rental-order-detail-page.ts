@@ -439,7 +439,7 @@ export class RentalOrderDetailPage implements OnInit {
       error: () => {
         if (sequence !== this.realtimeRefreshSequence || !update) return;
 
-        this.error.set('Perubahan realtime diterima, tetapi detail terbaru belum dapat dimuat.');
+        this.error.set('Pembaruan terbaru belum dapat dimuat. Muat ulang halaman.');
       },
     });
   }

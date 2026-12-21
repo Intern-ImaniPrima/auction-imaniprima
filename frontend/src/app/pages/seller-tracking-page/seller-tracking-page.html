@@ -12,14 +12,8 @@
     <div>
       <h1>Pelacakan armada</h1>
     </div>
-    @if (!formOpen() && !loading() && !loadError()) {
-      <button
-        type="button"
-        class="primary-action"
-        appButton
-        [disabled]="trackableListings().length === 0"
-        (click)="openForm()"
-      >
+    @if (!formOpen() && !loading() && !loadError() && trackableListings().length > 0) {
+      <button type="button" class="primary-action" appButton (click)="openForm()">
         <svg iconAdd size="17"></svg> Daftarkan unit
       </button>
     }
@@ -30,10 +24,13 @@
   }
 
   @if (notice(); as message) {
-    <p class="page-notice" role="status">
-      {{ message }}
-      <button type="button" aria-label="Tutup pesan" (click)="notice.set(null)">×</button>
-    </p>
+    <app-feedback
+      tone="success"
+      [message]="message"
+      [dismissible]="true"
+      dismissLabel="Tutup pesan"
+      (dismissed)="notice.set(null)"
+    />
   }
 
   @if (loading()) {
@@ -75,7 +72,7 @@
           <h2 id="queue-title">Antrean penugasan</h2>
           @if (queue().length === 0) {
             <p class="queue-empty">
-              Belum ada unit yang ditugaskan ke pesanan berbayar. Pilih kendaraan saat mengonfirmasi
+              Belum ada unit yang ditugaskan ke pesanan berbayar. Pilih unit saat mengonfirmasi
               kesiapan di detail pesanan.
             </p>
           } @else {
@@ -388,8 +385,8 @@
                 >
               } @else if (trackableListings().length === 0) {
                 <p>
-                  Belum ada produk di kategori yang mendukung pelacakan. Admin mengizinkan pelacakan
-                  per kategori, misalnya untuk armada atau alat yang berpindah tempat.
+                  Belum ada produk di kategori yang mendukung pelacakan, misalnya armada atau alat
+                  yang berpindah tempat.
                 </p>
               } @else {
                 <p>
@@ -441,27 +438,27 @@
                   }
                 </div>
 
-                <label class="field compact">
-                  <span>Tambahkan ke pesanan</span>
-                  <select
-                    [disabled]="busy()[unit.id] || addableOrders(unit).length === 0"
-                    [name]="'assignment-' + unit.id"
-                    (change)="addAssignment(unit, $any($event.target))"
-                  >
-                    <option value="" selected>
-                      {{ addableOrders(unit).length ? 'Pilih pesanan' : 'Tidak ada pesanan lain' }}
-                    </option>
-                    @for (order of addableOrders(unit); track order.target.targetId) {
-                      <option [value]="targetKey(order.target)">
-                        {{ order.title }} · {{ order.startAt | date: 'd MMM' : '+0700' }}–{{
-                          order.endAt | date: 'd MMM' : '+0700'
-                        }}
-                        · {{ order.quantity }} unit
-                      </option>
-                    }
-                  </select>
-                  <small>Untuk mengganti kendaraan sebuah pesanan, buka detail pesanannya.</small>
-                </label>
+                @if (addableOrders(unit).length > 0) {
+                  <label class="field compact">
+                    <span>Tambahkan ke pesanan</span>
+                    <select
+                      [disabled]="busy()[unit.id]"
+                      [name]="'assignment-' + unit.id"
+                      (change)="addAssignment(unit, $any($event.target))"
+                    >
+                      <option value="" selected>Pilih pesanan</option>
+                      @for (order of addableOrders(unit); track order.target.targetId) {
+                        <option [value]="targetKey(order.target)">
+                          {{ order.title }} · {{ order.startAt | date: 'd MMM' : '+0700' }}–{{
+                            order.endAt | date: 'd MMM' : '+0700'
+                          }}
+                          · {{ order.quantity }} unit
+                        </option>
+                      }
+                    </select>
+                    <small>Untuk mengganti unit sebuah pesanan, buka detail pesanannya.</small>
+                  </label>
+                }
 
                 <label class="check-field compact">
                   <input

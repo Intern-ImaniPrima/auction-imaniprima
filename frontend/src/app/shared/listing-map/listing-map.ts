@@ -25,7 +25,7 @@ import VectorSource from 'ol/source/Vector';
 import { MapServices } from '../../core/map-services';
 import { boundingExtent } from 'ol/extent';
 import { fromLonLat, transformExtent } from 'ol/proj';
-import { Fill, Icon, RegularShape, Stroke, Style } from 'ol/style';
+import { Icon, Style } from 'ol/style';
 import {
   Observable,
   Subscription,
@@ -49,8 +49,11 @@ import {
 import { ThemeService } from '../../core/theme.service';
 import { CatalogTrackingUnit, TrackingApiService } from '../../core/tracking-api.service';
 import {
+  ProductPinKind,
   TrackingVehicleKind,
+  drawProductPinIcon,
   drawTrackingVehicleIcon,
+  resolveProductPinKind,
   resolveTrackingVehicleKind,
 } from '../../core/tracking-marker-icon';
 import { pollWhileVisible } from '../../core/visible-polling';
@@ -290,13 +293,14 @@ export class ListingMap {
   private readonly pinSource = new VectorSource<Feature<Point>>();
   private readonly pinLayer = new VectorLayer({
     source: this.pinSource,
-    style: () => this.pinStyle(),
+    style: (feature) => this.pinStyle(feature as Feature<Point>),
     minZoom: AREA_ZOOM - 1,
     zIndex: 4,
   });
   private ring = { fill: '#ffffff', text: '#142421', font: 'sans-serif' };
   // Marker images by their look; a map shows few distinct ones.
   private readonly icons = new Map<string, Icon>();
+  private readonly pinIcons = new Map<string, Icon>();
   private readonly fleetIcons = new Map<string, Icon>();
   private keepIndonesiaFramed = true;
   private loadSequence = 0;
@@ -696,17 +700,22 @@ export class ListingMap {
     return hit ?? null;
   }
 
-  // A hollow square: a place, not a moving unit.
-  private pinStyle(): Style {
-    return new Style({
-      image: new RegularShape({
-        points: 4,
-        radius: 8,
-        angle: Math.PI / 4,
-        fill: new Fill({ color: this.ring.fill }),
-        stroke: new Stroke({ color: this.ring.text, width: 3 }),
-      }),
-    });
+  // Rounded badge with a category-matched icon for static product pins.
+  private pinStyle(feature: Feature<Point>): Style {
+    const kind = (feature.get('pinKind') as ProductPinKind | undefined) ?? 'default';
+    const key = `${kind}|${this.ring.fill}|${this.ring.text}`;
+    let icon = this.pinIcons.get(key);
+    if (!icon) {
+      icon = drawProductPinIcon({
+        kind,
+        fill: this.ring.fill,
+        stroke: this.ring.text,
+        iconColor: this.ring.text,
+        size: 28,
+      });
+      this.pinIcons.set(key, icon);
+    }
+    return new Style({ image: icon });
   }
 
   private renderPins(): void {
@@ -719,10 +728,16 @@ export class ListingMap {
           const feature = new Feature({
             geometry: new Point(fromLonLat([asset.mapPoint!.longitude, asset.mapPoint!.latitude])),
           });
+          const pinKind = resolveProductPinKind({
+            categorySlug: asset.category?.slug,
+            categoryName: asset.category?.name,
+            assetName: asset.name,
+          });
           feature.setProperties({
             assetId: asset.id,
             name: asset.name,
             exact: asset.mapPointPrecision === 'EXACT',
+            pinKind,
           });
           return feature;
         }),
@@ -838,6 +853,7 @@ export class ListingMap {
       font: styles.fontFamily || this.ring.font,
     };
     this.icons.clear();
+    this.pinIcons.clear();
     this.fleetIcons.clear();
     this.markerLayer.changed();
     this.pinLayer.changed();

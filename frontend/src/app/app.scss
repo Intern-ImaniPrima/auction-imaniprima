@@ -760,11 +760,17 @@
 .sidebar-account {
   margin-top: auto;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
   gap: var(--space-3);
   padding: var(--space-4) 6px 0;
   color: var(--color-nav-text-strong);
+}
+
+.sidebar-account-profile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  color: inherit;
   text-decoration: none;
 }
 
@@ -799,7 +805,6 @@
 }
 
 .sidebar-account-status {
-  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -808,6 +813,11 @@
   background: var(--color-nav-hover);
   color: var(--color-nav-text);
   font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.sidebar-account-status:hover {
+  background: var(--color-nav-active);
 }
 
 .sidebar-account-status.verified {
@@ -819,7 +829,7 @@
   color: var(--color-brand-text);
 }
 
-.sidebar-account:hover strong {
+.sidebar-account-profile:hover strong {
   text-decoration: underline;
 }
 

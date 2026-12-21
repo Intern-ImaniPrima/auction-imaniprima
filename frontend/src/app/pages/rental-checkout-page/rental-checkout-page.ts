@@ -113,9 +113,7 @@ export class RentalCheckoutPage implements OnInit {
   // The shared top-up form already refuses an amount that leaves the order unpaid; recheck here.
   topUp(amount: number): void {
     if (this.isMarkAsPaidMode()) {
-      this.error.set(
-        'Pembayaran dikonfirmasi langsung oleh Admin (mode MARK_AS_PAID); saldo wallet tidak digunakan.',
-      );
+      this.error.set('Pembayaran dikonfirmasi secara manual; saldo wallet tidak digunakan.');
       return;
     }
     const balance = this.wallet()?.balance || 0;
@@ -154,7 +152,7 @@ export class RentalCheckoutPage implements OnInit {
           this.action.set(null);
         },
         error: (error) => {
-          this.error.set(error?.error?.message || 'Top-up belum berhasil.');
+          this.error.set(error?.error?.message || 'Isi saldo belum berhasil.');
           this.action.set(null);
         },
       });
@@ -162,9 +160,7 @@ export class RentalCheckoutPage implements OnInit {
 
   pay(): void {
     if (this.isMarkAsPaidMode()) {
-      this.error.set(
-        'Pembayaran dikonfirmasi langsung oleh Admin (mode MARK_AS_PAID); saldo wallet tidak digunakan.',
-      );
+      this.error.set('Pembayaran dikonfirmasi secara manual; saldo wallet tidak digunakan.');
       return;
     }
 
@@ -175,7 +171,7 @@ export class RentalCheckoutPage implements OnInit {
     }
 
     if (this.paymentExpired()) {
-      this.error.set('Batas pembayaran telah berakhir. Buat booking baru untuk melanjutkan.');
+      this.error.set('Batas pembayaran telah berakhir. Buat pesanan baru untuk melanjutkan.');
       return;
     }
 

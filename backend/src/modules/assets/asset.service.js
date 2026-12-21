@@ -169,6 +169,11 @@ async function getActiveCategoryWithAttributes(categoryId, client = prisma) {
 
 async function assertPublicationReady(tx, asset) {
   if (!asset) throw new HttpError(404, 'Produk tidak ditemukan.');
+  if (!asset.name?.trim()) throw new HttpError(409, 'Lengkapi nama produk sebelum mengirim untuk ditinjau.');
+  if (!asset.description?.trim())
+    throw new HttpError(409, 'Lengkapi deskripsi layanan sebelum mengirim produk untuk ditinjau.');
+  if (!asset.baseLocation?.trim())
+    throw new HttpError(409, 'Lengkapi lokasi utama produk sebelum mengirim untuk ditinjau.');
   if (!asset.categoryId) throw new HttpError(409, 'Pilih kategori sebelum mengirim produk untuk ditinjau.');
   const category = await getActiveCategoryWithAttributes(asset.categoryId, tx);
   const values = await tx.listingAttributeValue.findMany({ where: { assetId: asset.id } });

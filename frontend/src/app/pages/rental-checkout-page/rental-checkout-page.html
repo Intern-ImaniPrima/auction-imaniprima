@@ -111,8 +111,8 @@
               }
             </div>
             <div class="listing-copy">
-              <strong>{{ order.asset?.name || order.assetId }}</strong>
-              <span>{{ order.vendor?.name || order.vendorId }}</span>
+              <strong>{{ order.asset?.name || 'Produk sewa' }}</strong>
+              <span>{{ order.vendor?.name || 'Seller' }}</span>
             </div>
           </aside>
 
@@ -160,7 +160,7 @@
           <h1>Selesaikan pembayaran</h1>
           <p>
             @if (isMarkAsPaidMode()) {
-              Jadwal ditahan sementara menunggu konfirmasi pembayaran oleh Admin.
+              Jadwal ditahan sementara menunggu konfirmasi pembayaran.
             } @else if (shortfall() > 0) {
               Jadwal ditahan sementara. Isi saldo dan bayar sebelum batas pembayaran untuk
               mengonfirmasi pesanan.
@@ -187,7 +187,7 @@
             Jadwal ditahan sampai
             {{ order.paymentExpiresAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB.
           } @else {
-            Selesaikan pembayaran agar booking dapat dikonfirmasi.
+            Selesaikan pembayaran agar pesanan dapat dikonfirmasi.
           }
         </p>
         <code>#{{ shortReference(order.id) }}</code>
@@ -208,9 +208,9 @@
               }
             </div>
             <div class="snapshot-copy">
-              <h2>{{ order.asset?.name || order.assetId }}</h2>
+              <h2>{{ order.asset?.name || 'Produk sewa' }}</h2>
               <p class="snapshot-seller">
-                {{ order.vendor?.name || order.vendorId }}
+                {{ order.vendor?.name || 'Seller' }}
                 @if (order.vendor?.verificationStatus === 'VERIFIED') {
                   <span><svg iconVerifiedBadge size="14"></svg>Terverifikasi</span>
                 }
@@ -255,30 +255,33 @@
             </dl>
           </section>
 
-          <section class="wallet-payment">
-            <h2>Pembayaran</h2>
-            <div class="wallet-balance" [class.short]="shortfall() > 0">
-              <span class="wallet-icon"><svg iconWallet3 size="22"></svg></span>
-              <div>
-                <span>Saldo wallet</span>
-                <strong>{{
-                  wallet()?.balance || 0 | money: wallet()?.currency || order.currency
-                }}</strong>
-                @if (shortfall() > 0) {
-                  <small>Saldo kurang {{ shortfall() | money: order.currency }}</small>
-                } @else {
-                  <small
-                    >Saldo mencukupi · sisa {{ remainingBalance() | money: order.currency }}</small
-                  >
-                }
+          @if (!isMarkAsPaidMode()) {
+            <section class="wallet-payment">
+              <h2>Pembayaran</h2>
+              <div class="wallet-balance" [class.short]="shortfall() > 0">
+                <span class="wallet-icon"><svg iconWallet3 size="22"></svg></span>
+                <div>
+                  <span>Saldo wallet</span>
+                  <strong>{{
+                    wallet()?.balance || 0 | money: wallet()?.currency || order.currency
+                  }}</strong>
+                  @if (shortfall() > 0) {
+                    <small>Saldo kurang {{ shortfall() | money: order.currency }}</small>
+                  } @else {
+                    <small
+                      >Saldo mencukupi · sisa
+                      {{ remainingBalance() | money: order.currency }}</small
+                    >
+                  }
+                </div>
+                <button type="button" (click)="openTopUpModal()">Isi saldo</button>
               </div>
-              <button type="button" (click)="openTopUpModal()">Isi saldo</button>
-            </div>
-            <p class="payment-note">
-              Saldo dipotong setelah Anda mengonfirmasi pembayaran. Ini simulasi; tidak ada uang
-              atau transaksi bank nyata yang diproses.
-            </p>
-          </section>
+              <p class="payment-note">
+                Saldo dipotong setelah Anda mengonfirmasi pembayaran. Ini simulasi; tidak ada uang
+                atau transaksi bank nyata yang diproses.
+              </p>
+            </section>
+          }
         </section>
 
         <aside class="summary-column">
@@ -326,9 +329,8 @@
               <div class="insufficient-balance" role="status">
                 <svg iconAlert size="18"></svg>
                 <p>
-                  <strong>Menunggu konfirmasi Admin</strong>
-                  Pembayaran dikonfirmasi melalui simulasi Admin (mode MARK_AS_PAID), bukan melalui
-                  wallet.
+                  <strong>Menunggu konfirmasi pembayaran</strong>
+                  Pembayaran dikonfirmasi secara manual, bukan melalui saldo wallet.
                 </p>
               </div>
             } @else if (shortfall() > 0) {

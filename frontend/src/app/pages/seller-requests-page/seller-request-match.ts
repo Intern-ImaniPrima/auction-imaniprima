@@ -25,9 +25,29 @@ function comparableText(value: unknown): string {
   return String(value).trim().toLowerCase();
 }
 
+function sameJson(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((item, index) => sameJson(item, right[index]))
+    );
+  }
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+  const entries = Object.entries(left);
+  const value = right as Record<string, unknown>;
+  return (
+    entries.length === Object.keys(value).length &&
+    entries.every(([key, item]) => Object.hasOwn(value, key) && sameJson(item, value[key]))
+  );
+}
+
 function attributeMatches(
   listingValue: ListingAttributeValue,
   requestedValue: RequestedAttributeValue,
+  strict: boolean,
 ): boolean {
   const valueType = requestedValue.categoryAttribute?.attributeType?.valueType;
 
@@ -40,13 +60,14 @@ function attributeMatches(
   if (valueType === 'BOOLEAN') {
     return listingValue.normalizedBoolean === requestedValue.normalizedBoolean;
   }
+  if (valueType === 'JSON') return sameJson(listingValue.value, requestedValue.value);
 
   const available = comparableText(listingValue.normalizedText ?? listingValue.value);
   const required = comparableText(requestedValue.normalizedText ?? requestedValue.value);
   return Boolean(
     available &&
     required &&
-    (valueType === 'SINGLE_SELECT'
+    (valueType === 'SINGLE_SELECT' || strict
       ? available === required
       : available.includes(required) || required.includes(available)),
   );
@@ -88,7 +109,10 @@ export function evaluateSellerAssetMatch(
   const unmatchedAttributes = (request.requestedAttributeValues || []).filter((requestedValue) => {
     if (isNoPreference(requestedValue.value)) return false;
     const listingValue = listingValues.get(requestedValue.categoryAttributeId);
-    return !listingValue || !attributeMatches(listingValue, requestedValue);
+    return (
+      !listingValue ||
+      !attributeMatches(listingValue, requestedValue, Boolean(request.requireMatchingSpecs))
+    );
   });
   const specificationsMatch = unmatchedAttributes.length === 0;
 

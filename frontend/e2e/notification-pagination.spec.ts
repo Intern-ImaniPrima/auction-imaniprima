@@ -99,7 +99,7 @@ for (const role of ['BUYER', 'VENDOR', 'ADMIN']) {
     await expect(page.locator('article.notification-item')).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: 'Tandai semua dibaca', exact: true }),
-    ).toBeDisabled();
+    ).toHaveCount(0);
     await page.getByRole('button', { name: 'Sudah dibaca', exact: false }).click();
     await expect(page.locator('article.notification-item')).toHaveCount(20);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(

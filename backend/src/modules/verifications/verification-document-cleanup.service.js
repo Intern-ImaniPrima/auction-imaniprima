@@ -1,17 +1,17 @@
 const env = require('../../config/env');
 const { STORAGE_CLEANUP_NAMESPACES } = require('../../constants/storage-cleanup');
 const { createOrphanCleanupService } = require('../../utils/storage/orphan-cleanup-service.factory');
+const {
+  verificationDocumentReferenceSelect,
+  verificationDocumentUrls
+} = require('./verification-document-references');
 
 async function loadReferencedUrls(database) {
   const verificationRequests = await database.verificationRequest.findMany({
-    select: {
-      documentUrl: true
-    }
+    select: verificationDocumentReferenceSelect
   });
 
-  return new Set(
-    verificationRequests.map((request) => request.documentUrl).filter((documentUrl) => documentUrl)
-  );
+  return new Set(verificationRequests.flatMap(verificationDocumentUrls));
 }
 
 const service = createOrphanCleanupService({

@@ -237,6 +237,18 @@ describe('RentalDetailPage', () => {
     expect(rentalApi.create).not.toHaveBeenCalled();
   });
 
+  it.each([0, -1, 1.5, 99, ''])(
+    'rejects quantity %s without silently substituting a smaller order',
+    (value) => {
+      component.asset.set({ ...ASSET, totalQuantity: 2 });
+      component.setQuantity(value);
+      expect(component.quantityError()).not.toBeNull();
+      if (value !== '') expect(component.quantity()).toBe(Number(value));
+      component.createBooking();
+      expect(rentalApi.create).not.toHaveBeenCalled();
+    },
+  );
+
   it('lets guests inspect the public detail but authenticates before reserving, preserving the selection', () => {
     const session = TestBed.inject(SessionService);
     jest.spyOn(session, 'isActiveSession').mockReturnValue(false);

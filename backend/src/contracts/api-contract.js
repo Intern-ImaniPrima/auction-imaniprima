@@ -830,17 +830,12 @@ const API_ENDPOINTS = Object.freeze([
     ['PATCH', '/:id/roles', 'updateUserRoles', 'Update account roles', ADMIN]
   ]),
   ...defineGroup({ basePath: '/verifications', tag: 'KYC and KYB' }, [
-    [
-      'POST',
-      '/',
-      'submitVerification',
-      'Legacy verification metadata (development/test only; production returns 410)'
-    ],
+    ['POST', '/', 'submitVerification', 'Legacy verification URL submission (returns 410)'],
     [
       'POST',
       '/upload',
       'uploadVerificationDocument',
-      'Upload and submit a verification document',
+      'Upload a primary verification document and optional typed attachments',
       { contentType: 'multipart/form-data' }
     ],
     ['GET', '/me', 'listMyVerifications', 'List current account verification requests'],
@@ -850,6 +845,13 @@ const API_ENDPOINTS = Object.freeze([
       '/:id/document',
       'downloadVerificationDocument',
       'Download a permitted verification document',
+      RESOURCE
+    ],
+    [
+      'GET',
+      '/:id/documents/:attachmentId',
+      'downloadVerificationAttachment',
+      'Download a permitted verification attachment',
       RESOURCE
     ],
     ['PATCH', '/:id/review', 'reviewVerification', 'Approve or reject a verification request', ADMIN]

@@ -256,12 +256,12 @@ test('admin can recover storage diagnostics after a page reload', async ({ page 
 
   await loginAsAdmin(page);
   await page.getByRole('tab', { name: 'Penyimpanan', exact: true }).click();
-  await expect(page.getByText('Status storage tidak dapat dimuat dari backend.')).toBeVisible();
+  await expect(page.getByText('Status penyimpanan belum dapat dimuat.')).toBeVisible();
 
   await page.reload();
   await page.getByRole('tab', { name: 'Penyimpanan', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Pemeriksaan file' })).toBeVisible();
-  await expect(page.getByText('Status storage tidak dapat dimuat dari backend.')).toHaveCount(0);
+  await expect(page.getByText('Status penyimpanan belum dapat dimuat.')).toHaveCount(0);
   expect(attempts).toBe(2);
   await expectNoHorizontalOverflow(page);
 });

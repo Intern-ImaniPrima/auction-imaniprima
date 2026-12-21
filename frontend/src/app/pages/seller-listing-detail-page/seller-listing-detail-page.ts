@@ -231,8 +231,16 @@ export class SellerListingDetailPage implements OnInit {
     categoryId: ['', [Validators.required]],
     baseLocation: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(180)]],
     serviceArea: ['', [Validators.maxLength(300)]],
-    defaultPriceAmount: [0, [Validators.min(0)]],
+    defaultPriceAmount: this.fb.control<number | null>(null, [Validators.min(1)]),
     depositAmount: [0, [Validators.min(0)]],
+    bufferBeforeMinutes: [
+      0,
+      [Validators.required, Validators.min(0), Validators.max(10080), Validators.pattern(/^\d+$/)],
+    ],
+    bufferAfterMinutes: [
+      0,
+      [Validators.required, Validators.min(0), Validators.max(10080), Validators.pattern(/^\d+$/)],
+    ],
     totalQuantity: [
       1,
       [Validators.required, Validators.min(1), Validators.max(10000), Validators.pattern(/^\d+$/)],
@@ -344,8 +352,8 @@ export class SellerListingDetailPage implements OnInit {
   readonly setupHint = computed(() => {
     if (this.setupSubmitted()) {
       return this.asset()?.status === 'ACTIVE'
-        ? 'Produk sudah aktif. Kelola jadwal dan pesanan dari workspace Seller.'
-        : 'Produk sudah masuk antrean Administrator. Hasil peninjauan akan muncul di notifikasi.';
+        ? 'Produk sudah aktif. Kelola jadwal dan pesanan dari halaman Seller.'
+        : 'Produk sudah masuk antrean peninjauan. Hasil peninjauan akan muncul di notifikasi.';
     }
     switch (this.setupStep()) {
       case 1:
@@ -358,7 +366,7 @@ export class SellerListingDetailPage implements OnInit {
           'Tinjau informasi, spesifikasi, foto, serta jadwal yang tersimpan sebelum mengirim produk.'
         );
       default:
-        return 'Kirim ke Administrator untuk ditinjau. Jika approval dinonaktifkan, produk langsung aktif.';
+        return 'Kirim produk untuk ditinjau sebelum tampil. Jika tinjauan otomatis aktif, produk langsung tayang.';
     }
   });
   readonly calendarTitle = computed(() =>
@@ -751,7 +759,7 @@ export class SellerListingDetailPage implements OnInit {
         (attributeId) => this.attributeValue(attributeId),
       );
     } catch {
-      this.error.set('Nilai atribut JSON belum menggunakan format yang valid.');
+      this.error.set('Nilai spesifikasi tambahan belum menggunakan format yang valid.');
       return;
     }
 
@@ -781,9 +789,18 @@ export class SellerListingDetailPage implements OnInit {
         ...(!samePoint(this.mapPoint(), asset.mapPoint ?? null)
           ? { mapPoint: this.mapPoint() }
           : {}),
-        defaultPriceAmount: value.defaultPriceAmount > 0 ? value.defaultPriceAmount : undefined,
+        defaultPriceAmount:
+          value.defaultPriceAmount && value.defaultPriceAmount > 0
+            ? value.defaultPriceAmount
+            : undefined,
         // 0 is sent so a Seller can remove a deposit.
         depositAmount: Math.max(0, value.depositAmount || 0),
+        ...(value.bufferBeforeMinutes !== (asset.bufferBeforeMinutes ?? 0)
+          ? { bufferBeforeMinutes: value.bufferBeforeMinutes }
+          : {}),
+        ...(value.bufferAfterMinutes !== (asset.bufferAfterMinutes ?? 0)
+          ? { bufferAfterMinutes: value.bufferAfterMinutes }
+          : {}),
         serviceArea: value.serviceArea.trim() || null,
         // Stock changes are checked against active unit reservations, so only send a real change.
         ...(value.totalQuantity !== (asset.totalQuantity ?? 1)
@@ -815,6 +832,10 @@ export class SellerListingDetailPage implements OnInit {
       this.showSubmitError(this.trackingSetupProblem()!);
       return;
     }
+    if (this.incompleteReadiness().length) {
+      this.showSubmitError('Lengkapi bagian yang ditandai sebelum mengirim produk.');
+      return;
+    }
 
     this.action.set('SUBMIT_LISTING');
     this.clearFeedback();
@@ -829,7 +850,7 @@ export class SellerListingDetailPage implements OnInit {
           this.notice.set(
             updated.status === 'ACTIVE'
               ? 'Produk sudah aktif dan tampil di marketplace.'
-              : 'Produk berhasil dikirim untuk ditinjau Administrator.',
+              : 'Produk berhasil dikirim untuk ditinjau.',
           );
         },
         error: (error) => {
@@ -894,7 +915,7 @@ export class SellerListingDetailPage implements OnInit {
           this.asset.set(updated);
           this.notice.set(
             previousStatus === 'ACTIVE' && updated.status === 'DRAFT'
-              ? 'Foto ditambahkan. Produk kembali menjadi draft dan perlu dikirim untuk ditinjau.'
+              ? 'Foto ditambahkan. Produk kembali menjadi draf dan perlu dikirim untuk ditinjau.'
               : 'Foto produk berhasil ditambahkan.',
           );
         },
@@ -921,7 +942,7 @@ export class SellerListingDetailPage implements OnInit {
           this.mediaRemovalConfirmationId.set(null);
           this.notice.set(
             previousStatus === 'ACTIVE' && updated.status === 'DRAFT'
-              ? 'Foto dihapus. Produk kembali menjadi draft dan perlu dikirim untuk ditinjau.'
+              ? 'Foto dihapus. Produk kembali menjadi draf dan perlu dikirim untuk ditinjau.'
               : 'Foto produk berhasil dihapus.',
           );
         },
@@ -992,10 +1013,16 @@ export class SellerListingDetailPage implements OnInit {
     );
     const baseDate = day ? parseWibDateTime(`${day.key}T09:00`) : new Date();
     const range = defaultScheduleRange(baseDate);
+    const fallbackPrice =
+      this.asset()?.defaultPriceAmount ||
+      this.availabilities().find(
+        (item) => item.status === 'AVAILABLE' && Number(item.priceAmount) > 0,
+      )?.priceAmount ||
+      0;
     this.scheduleForm.reset({
       ...range,
       operatingHours: null,
-      priceAmount: this.asset()?.defaultPriceAmount || 0,
+      priceAmount: fallbackPrice,
       currency: 'IDR',
       status: 'AVAILABLE',
       notes: '',
@@ -1179,8 +1206,10 @@ export class SellerListingDetailPage implements OnInit {
       categoryId: asset.categoryId || '',
       baseLocation: asset.baseLocation,
       serviceArea: asset.serviceArea || '',
-      defaultPriceAmount: asset.defaultPriceAmount || 0,
+      defaultPriceAmount: asset.defaultPriceAmount || null,
       depositAmount: asset.depositAmount || 0,
+      bufferBeforeMinutes: asset.bufferBeforeMinutes ?? 0,
+      bufferAfterMinutes: asset.bufferAfterMinutes ?? 0,
       totalQuantity: asset.totalQuantity ?? 1,
     });
     this.selectedCategoryId.set(asset.categoryId || '');
@@ -1263,7 +1292,7 @@ export class SellerListingDetailPage implements OnInit {
           this.mediaRemovalConfirmationId.set(null);
           this.notice.set(
             previousStatus === 'ACTIVE' && updated.status === 'DRAFT'
-              ? 'Urutan foto diperbarui. Produk kembali menjadi draft dan perlu dikirim untuk ditinjau.'
+              ? 'Urutan foto diperbarui. Produk kembali menjadi draf dan perlu dikirim untuk ditinjau.'
               : successMessage,
           );
         },

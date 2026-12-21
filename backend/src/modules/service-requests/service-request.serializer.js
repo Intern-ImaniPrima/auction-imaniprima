@@ -89,6 +89,7 @@ function serializeServiceRequest(serviceRequest, auth) {
     quantity: serviceRequest.quantity ?? 1,
     ...serializePeriods(serviceRequest),
     ...serializeFulfillmentMode(serviceRequest),
+    ...(serviceRequest.requireMatchingSpecs ? { requireMatchingSpecs: true } : {}),
     maxQuantity: serviceRequest.maxQuantity ?? null,
     currency: serviceRequest.currency,
     status: serviceRequest.status,

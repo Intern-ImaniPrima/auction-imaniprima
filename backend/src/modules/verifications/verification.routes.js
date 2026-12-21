@@ -6,6 +6,7 @@ const { uploadVerificationDocument } = require('../../middlewares/upload.middlew
 const { validateBody, validateParams, validateQuery } = require('../../middlewares/validate.middleware');
 const verificationController = require('./verification.controller');
 const {
+  attachmentIdParamsSchema,
   listVerificationQuerySchema,
   reviewVerificationSchema,
   submitVerificationSchema,
@@ -32,6 +33,11 @@ router.get(
   verificationController.list
 );
 router.get('/:id/document', validateParams(verificationIdParamsSchema), verificationController.getDocument);
+router.get(
+  '/:id/documents/:attachmentId',
+  validateParams(attachmentIdParamsSchema),
+  verificationController.getDocument
+);
 router.patch(
   '/:id/review',
   authorizeRoles(ROLES.ADMIN),

@@ -1,20 +1,40 @@
 <div class="address-search">
-  <app-place-search label="Cari alamat atau tempel tautan peta" (selected)="choosePlace($event)" />
+  <app-place-search
+    label="Cari alamat atau tempel tautan peta"
+    fallbackHint="Isi wilayah dan alamat lengkap secara manual."
+    [regionHint]="regionHint()"
+    (selected)="choosePlace($event)"
+  />
   @if (resolvingAddress()) {
     <p role="status">Mengisi alamat dari peta...</p>
   }
   @if (addressNotice(); as notice) {
-    <p role="status">{{ notice }}</p>
+    <p role="status" [class.is-warning]="attentionStage() !== null">{{ notice }}</p>
   }
 </div>
 <div class="address-fields" [attr.aria-busy]="resolvingAddress()">
   @for (label of labels; track label; let index = $index) {
     <div class="region-field">
-      <span>{{ label }}</span>
+      <div class="field-head">
+        <span>{{ label }}</span>
+        @if (!selected()[index]) {
+          <span
+            class="field-state"
+            [class.is-attention]="attentionStage() === index"
+            [class.is-empty]="attentionStage() !== index"
+          >
+            {{ attentionStage() === index ? 'Perlu diisi' : 'Belum diisi' }}
+          </span>
+        }
+      </div>
       <button
+        #regionButton
         type="button"
         [attr.aria-label]="label"
         aria-haspopup="dialog"
+        [class.is-filled]="!!selected()[index]"
+        [class.is-empty]="!selected()[index]"
+        [class.needs-attention]="attentionStage() === index"
         [disabled]="index > 0 && !selected()[index - 1]"
         (click)="open(index)"
       >
@@ -24,16 +44,32 @@
     </div>
   }
 </div>
-<label class="street-field">
-  <span>Alamat lengkap</span>
+<div class="street-field">
+  <div class="field-head">
+    <label [for]="streetInputId">Alamat lengkap</label>
+    @if (!streetFilled()) {
+      <span
+        class="field-state"
+        [class.is-attention]="attentionStage() === 'street'"
+        [class.is-empty]="attentionStage() !== 'street'"
+      >
+        {{ attentionStage() === 'street' ? 'Perlu diisi' : 'Belum diisi' }}
+      </span>
+    }
+  </div>
   <textarea
+    #streetInput
+    [id]="streetInputId"
     rows="2"
     maxlength="300"
+    [class.is-filled]="streetFilled()"
+    [class.is-empty]="!streetFilled()"
+    [class.needs-attention]="attentionStage() === 'street'"
     [value]="street()"
     (input)="updateStreet($event)"
     placeholder="Jalan, nomor bangunan, RT/RW, atau patokan"
   ></textarea>
-</label>
+</div>
 @if (legacyLabel() && !initial() && !selected()[0]) {
   <p class="legacy-address">Alamat tersimpan: {{ legacyLabel() }}</p>
 }

@@ -18,8 +18,8 @@ const verificationDocumentUpload = multer({
     fileSize: env.verificationMaxUploadSizeBytes,
     fieldSize: 16384,
     fields: 20,
-    parts: 21,
-    files: 1
+    parts: 25,
+    files: 4
   },
   fileFilter: (req, file, callback) => {
     if (!ALLOWED_VERIFICATION_MIME_TYPES.has(file.mimetype)) {
@@ -28,7 +28,10 @@ const verificationDocumentUpload = multer({
 
     return callback(null, true);
   }
-}).single('document');
+}).fields([
+  { name: 'document', maxCount: 1 },
+  { name: 'attachments', maxCount: 3 }
+]);
 
 const listingImageUpload = multer({
   storage: multer.memoryStorage(),
@@ -66,10 +69,10 @@ const fulfillmentEvidenceUpload = multer({
   }
 }).single('evidence');
 
-function handleSingleFileUpload(upload, messages) {
+function handleRequiredFileUpload(upload, messages, hasFile = (req) => Boolean(req.file)) {
   return (req, res, next) => {
     upload(req, res, (error) => {
-      if (!error && req.file) {
+      if (!error && hasFile(req)) {
         return next();
       }
 
@@ -90,17 +93,21 @@ function handleSingleFileUpload(upload, messages) {
   };
 }
 
-const uploadVerificationDocument = handleSingleFileUpload(verificationDocumentUpload, {
-  required: 'Verification document file is required',
-  tooLarge: 'Verification document exceeds the maximum file size'
-});
+const uploadVerificationDocument = handleRequiredFileUpload(
+  verificationDocumentUpload,
+  {
+    required: 'Verification document file is required',
+    tooLarge: 'Verification document exceeds the maximum file size'
+  },
+  (req) => Boolean(req.files?.document?.[0])
+);
 
-const uploadListingImage = handleSingleFileUpload(listingImageUpload, {
+const uploadListingImage = handleRequiredFileUpload(listingImageUpload, {
   required: 'Listing image file is required',
   tooLarge: 'Listing image exceeds the maximum file size'
 });
 
-const uploadFulfillmentEvidence = handleSingleFileUpload(fulfillmentEvidenceUpload, {
+const uploadFulfillmentEvidence = handleRequiredFileUpload(fulfillmentEvidenceUpload, {
   required: 'Fulfillment evidence file is required',
   tooLarge: 'Fulfillment evidence exceeds the maximum file size'
 });

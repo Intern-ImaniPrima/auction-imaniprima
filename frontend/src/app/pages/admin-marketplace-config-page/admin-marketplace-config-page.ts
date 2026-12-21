@@ -285,10 +285,7 @@ export class AdminMarketplaceConfigPage implements OnInit {
           this.selectedCategoryId.set(null);
           this.loadFailed.set(true);
           this.error.set(
-            this.apiErrorMessage(
-              requestError,
-              'Konfigurasi marketplace belum dapat dimuat dari server.',
-            ),
+            this.apiErrorMessage(requestError, 'Konfigurasi marketplace belum dapat dimuat.'),
           );
         },
       });
@@ -662,7 +659,7 @@ export class AdminMarketplaceConfigPage implements OnInit {
     const value = Number((event.target as HTMLInputElement).value);
     this.attributeDraft.update((draft) => ({
       ...draft,
-      sortOrder: Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0,
+      sortOrder: value - 1,
     }));
     this.attributeFormError.set(null);
   }
@@ -685,6 +682,10 @@ export class AdminMarketplaceConfigPage implements OnInit {
     }
 
     const label = draft.label.trim();
+    if (!Number.isInteger(draft.sortOrder) || draft.sortOrder < 0) {
+      this.attributeFormError.set('Urutan tampilan harus berupa bilangan bulat mulai dari 1.');
+      return;
+    }
     if (label.length < 2) {
       this.attributeFormError.set('Label atribut harus berisi minimal 2 karakter.');
       return;
@@ -1067,6 +1068,6 @@ export class AdminMarketplaceConfigPage implements OnInit {
   }
 
   private apiErrorMessage(error: unknown, fallback: string): string {
-    return apiErrorMessage(error, fallback, true);
+    return apiErrorMessage(error, fallback);
   }
 }

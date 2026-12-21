@@ -32,6 +32,7 @@ export class FulfillmentEvidencePanel {
   readonly evidence = input<FulfillmentEvidence[]>([]);
   readonly canManage = input(false);
   readonly immutable = input(false);
+  readonly appendOnly = input(false);
   readonly evidenceChanged = output<FulfillmentEvidence[]>();
 
   readonly items = signal<FulfillmentEvidence[]>([]);
@@ -190,6 +191,7 @@ export class FulfillmentEvidencePanel {
     return (
       this.canManage() &&
       !this.immutable() &&
+      !this.appendOnly() &&
       (this.session.hasRole('ADMIN') || item.uploaderId === this.session.user().id)
     );
   }
@@ -228,8 +230,8 @@ export class FulfillmentEvidencePanel {
   }
 
   private apiError(error: unknown, fallback: string): string {
-    const response = error as { error?: { message?: string }; message?: string };
-    return response?.error?.message || response?.message || fallback;
+    const response = error as { error?: { message?: string } };
+    return response?.error?.message || fallback;
   }
 
   private saveBlob(document: Blob, fileName: string): void {

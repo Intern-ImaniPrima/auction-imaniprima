@@ -104,7 +104,9 @@ test('seller uploads a KYB document and downloads it from verification history',
 
   await expect(page.getByRole('heading', { name: 'Verifikasi KYB' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Belum diajukan' })).toBeVisible();
-  await expect(page.getByText('Dokumen hanya dapat diakses pemilik akun dan Admin.')).toBeVisible();
+  await expect(
+    page.getByText('Dokumen disimpan secara privat untuk keperluan verifikasi akun.'),
+  ).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({

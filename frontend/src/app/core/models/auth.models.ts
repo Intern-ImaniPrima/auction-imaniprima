@@ -31,6 +31,14 @@ export interface AuthData {
 
 export type LoginResult = AuthData | { mfaRequired: true };
 
+export interface VerificationAttachment {
+  id: string;
+  documentType: DocumentType;
+  documentOriginalName: string;
+  documentMimeType: string;
+  documentSizeBytes: number;
+}
+
 export interface VerificationRequest {
   id: string;
   userId: string;
@@ -41,6 +49,7 @@ export interface VerificationRequest {
   documentOriginalName?: string | null;
   documentMimeType?: string | null;
   documentSizeBytes?: number | null;
+  attachments?: VerificationAttachment[];
   companyName?: string | null;
   submittedNote?: string | null;
   reviewNote?: string | null;

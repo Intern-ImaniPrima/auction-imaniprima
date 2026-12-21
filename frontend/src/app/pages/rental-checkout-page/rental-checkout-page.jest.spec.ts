@@ -359,7 +359,8 @@ describe('RentalPembayaranPage', () => {
 
     expect(component.isMarkAsPaidMode()).toBe(true);
     expect(financeApi.getWallet).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.textContent).toContain('Menunggu konfirmasi Admin');
+    expect(fixture.nativeElement.textContent).toContain('Menunggu konfirmasi pembayaran');
+    expect(fixture.nativeElement.querySelector('.wallet-payment')).toBeNull();
     expect(fixture.nativeElement.querySelector('.pay-button')).toBeNull();
 
     component.pay();

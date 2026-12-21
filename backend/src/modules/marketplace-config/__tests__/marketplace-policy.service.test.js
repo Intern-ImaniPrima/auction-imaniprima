@@ -154,7 +154,7 @@ describe('Marketplace policy service', () => {
       )
     ).rejects.toMatchObject({
       statusCode: 403,
-      message: expect.stringContaining('sedang ditinjau')
+      message: expect.stringContaining('sedang dalam proses peninjauan')
     });
   });
 
@@ -263,7 +263,7 @@ describe('Buyer KYC refusal messages (business decision 2026-11-11)', () => {
 
   it('tells a Buyer whose KYC is under review to wait for approval', async () => {
     await expect(refusal(buyer('PENDING'), { buyerKycRequired: true })).rejects.toMatchObject({
-      message: expect.stringContaining('sedang ditinjau Admin')
+      message: expect.stringContaining('sedang dalam proses peninjauan')
     });
   });
 

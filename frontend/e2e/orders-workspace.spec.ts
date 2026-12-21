@@ -22,13 +22,13 @@ async function login(page: Page, email: string, destination: RegExp): Promise<st
   const form = page.locator('form.auth-form');
   await form.getByLabel('Email').fill(email);
   await form.getByLabel('Password').fill(PASSWORD);
+  const loggedIn = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/v1/auth/login') && response.request().method() === 'POST',
+  );
   await form.getByRole('button', { name: 'Masuk', exact: true }).click();
   await expect(page).toHaveURL(destination);
-
-  const userId = await page.evaluate(() => {
-    const storedUser = localStorage.getItem('auction_session_user');
-    return storedUser ? JSON.parse(storedUser).id : null;
-  });
+  const userId = (await (await loggedIn).json()).data.user.id as string;
   if (!userId) throw new Error('Authenticated session was not found.');
   return userId;
 }
@@ -664,6 +664,10 @@ test('buyer can scan and filter orders that require payment', async ({ page }, t
   await expect(page.getByRole('heading', { name: 'Pesanan saya' })).toBeVisible();
   await expect(page.locator('article.order-card')).toHaveCount(3);
   await expectNoHorizontalOverflow(page);
+  const message = page.locator('.status-context[data-status="PENDING_PAYMENT"] p');
+  const messageBox = await message.boundingBox();
+  expect(messageBox!.width).toBeGreaterThan(180);
+  expect(messageBox!.height).toBeLessThan(150);
   await capture(page, testInfo.outputPath('buyer-orders.png'));
 
   await page.getByRole('tab', { name: /Perlu tindakan/ }).click();

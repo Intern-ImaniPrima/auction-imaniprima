@@ -10,216 +10,589 @@
     <p>{{ session.user().email }}</p>
     <h1>Keamanan akun</h1>
   </header>
+
   @if (session.mode() !== 'api') {
-    <p role="status">Masuk dengan akun Anda untuk mengelola keamanan.</p>
+    <p class="guest-notice" role="status">Masuk dengan akun Anda untuk mengelola keamanan.</p>
   } @else {
+    <app-account-settings-nav
+      [locked]="!!(session.user().mfaEnrollmentRequired || recoveryCodes().length)"
+    />
+
     @if (error(); as errorMsg) {
       <app-feedback tone="error" [message]="errorMsg" />
     }
     @if (message(); as noticeMsg) {
       <app-feedback tone="success" [message]="noticeMsg" />
     }
+
     @if (status(); as current) {
-      <div class="security-grid">
-        <div class="security-card">
-          <div class="security-status">
-            <svg iconShieldCheck size="28"></svg>
-            <div>
-              <h2>Autentikasi dua langkah</h2>
+      <section class="security-hero" aria-label="Ringkasan perlindungan akun">
+        <div
+          class="hero-emblem"
+          [class.complete]="protectionProgress().completed === protectionProgress().total"
+        >
+          <svg iconShieldCheck size="28"></svg>
+        </div>
+        <div class="hero-copy">
+          <div class="hero-title-row">
+            <strong>Perlindungan akun</strong>
+            <span class="hero-score"
+              >{{ protectionProgress().completed }} dari {{ protectionProgress().total }} langkah
+              keamanan aktif</span
+            >
+          </div>
+          <div
+            class="hero-progress-track"
+            role="progressbar"
+            aria-label="Kelengkapan perlindungan akun"
+            [attr.aria-valuenow]="protectionProgress().percent"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
+            <div class="hero-progress-fill" [style.width.%]="protectionProgress().percent"></div>
+          </div>
+          <p>
+            Kelola kata sandi, autentikasi dua langkah, dan verifikasi kepemilikan akun dari satu
+            tempat.
+          </p>
+        </div>
+      </section>
+
+      <section class="security-card settings-list" aria-labelledby="login-security-title">
+        <header class="settings-list-header">
+          <h2 id="login-security-title">Login &amp; keamanan</h2>
+          <p>Pilih pengaturan untuk membuka atau memperbarui perlindungan akun Anda.</p>
+        </header>
+
+        <div class="setting-item">
+          <div class="setting-row">
+            <span class="row-icon"><svg iconLock2 size="22"></svg></span>
+            <div class="row-copy">
+              <div class="row-heading">
+                <h3>Ganti password</h3>
+              </div>
               <p>
-                {{
-                  current.enabled
-                    ? 'Aktif'
-                    : current.required
-                      ? 'Wajib untuk akun Administrator'
-                      : 'Belum aktif'
-                }}
+                Ubah password secara berkala. Perubahan password otomatis mengeluarkan sesi di
+                perangkat lain.
               </p>
             </div>
+            <div class="row-action">
+              <button
+                type="button"
+                class="secondary-action compact"
+                [attr.aria-expanded]="passwordPanelOpen()"
+                (click)="openPanel('password')"
+              >
+                {{ passwordPanelOpen() ? 'Tutup' : 'Ganti password' }}
+              </button>
+            </div>
           </div>
-          @if (recoveryCodes().length) {
-            <section class="recovery" aria-labelledby="recovery-title">
-              <h2 id="recovery-title">Kode pemulihan sekali tampil</h2>
-              <p>
-                Setiap kode hanya berlaku satu kali. Kode ini dapat membuka akun bersama password
-                Anda.
-              </p>
-              <ul class="recovery-codes">
-                @for (code of recoveryCodes(); track code) {
-                  <li>
-                    <code>{{ code }}</code>
-                  </li>
-                }
-              </ul>
-              <div class="actions">
-                <button type="button" class="secondary" (click)="downloadCodes()">
-                  <svg iconDownload2 size="18"></svg>Unduh kode
-                </button>
-                <button type="button" (click)="acknowledgeCodes()">
-                  Saya sudah menyimpan kode
-                </button>
-              </div>
-            </section>
-          } @else if (!current.enabled) {
-            @if (setup(); as enrollment) {
-              <section class="enrollment" aria-label="Pendaftaran autentikator">
-                <div class="authenticator">
-                  <img
-                    [src]="enrollment.qrCodeDataUrl"
-                    alt="QR pendaftaran autentikator"
-                    width="224"
-                    height="224"
-                  />
-                  <span id="mfa-secret-label">Kunci manual</span
-                  ><code data-testid="mfa-secret" aria-labelledby="mfa-secret-label">{{
-                    enrollment.secret
-                  }}</code>
-                  <p>Berlaku hingga {{ enrollment.expiresAt | date: 'HH.mm' }}.</p>
+
+          @if (passwordPanelOpen()) {
+            <div class="setting-drawer">
+              <form
+                class="security-form"
+                [formGroup]="newPasswordForm"
+                (ngSubmit)="changePassword()"
+              >
+                <div class="field-group">
+                  <label for="current-password">Password saat ini</label>
+                  <span class="input-wrap">
+                    <input
+                      id="current-password"
+                      [type]="currentPasswordVisible() ? 'text' : 'password'"
+                      formControlName="currentPassword"
+                      autocomplete="current-password"
+                      maxlength="72"
+                    />
+                    <button
+                      type="button"
+                      class="password-toggle"
+                      [attr.aria-label]="
+                        currentPasswordVisible()
+                          ? 'Sembunyikan password saat ini'
+                          : 'Tampilkan password saat ini'
+                      "
+                      [attr.aria-pressed]="currentPasswordVisible()"
+                      (click)="toggleCurrentPassword()"
+                    >
+                      @if (currentPasswordVisible()) {
+                        <svg iconEyeOff size="19"></svg>
+                      } @else {
+                        <svg iconEye size="19"></svg>
+                      }
+                    </button>
+                  </span>
                 </div>
-                <form [formGroup]="confirmForm" (ngSubmit)="confirm()">
-                  <h2>Konfirmasi autentikator</h2>
-                  <label for="mfa-confirm-code">Kode 6 digit</label
-                  ><input
-                    id="mfa-confirm-code"
-                    formControlName="code"
-                    inputmode="numeric"
-                    autocomplete="one-time-code"
-                    maxlength="6"
+
+                <div class="field-group">
+                  <label for="new-password">Password baru</label>
+                  <span class="input-wrap">
+                    <input
+                      id="new-password"
+                      [type]="newPasswordVisible() ? 'text' : 'password'"
+                      formControlName="newPassword"
+                      autocomplete="new-password"
+                      maxlength="72"
+                      aria-describedby="new-password-requirements"
+                    />
+                    <button
+                      type="button"
+                      class="password-toggle"
+                      [attr.aria-label]="
+                        newPasswordVisible()
+                          ? 'Sembunyikan password baru'
+                          : 'Tampilkan password baru'
+                      "
+                      [attr.aria-pressed]="newPasswordVisible()"
+                      (click)="toggleNewPassword()"
+                    >
+                      @if (newPasswordVisible()) {
+                        <svg iconEyeOff size="19"></svg>
+                      } @else {
+                        <svg iconEye size="19"></svg>
+                      }
+                    </button>
+                  </span>
+                  <app-password-requirements
+                    id="new-password-requirements"
+                    [password]="newPasswordForm.controls.newPassword.value"
                   />
-                  @if (confirmForm.controls.code.touched && confirmForm.controls.code.invalid) {
-                    <small class="error">Masukkan kode 6 digit.</small>
+                  @if (
+                    newPasswordForm.controls.newPassword.touched &&
+                    newPasswordForm.controls.newPassword.invalid
+                  ) {
+                    <p class="field-error" role="alert">
+                      Password baru minimal 8 karakter dan memuat angka serta simbol.
+                    </p>
                   }
-                  <button type="submit" [disabled]="busy()">
-                    <svg iconShieldCheck size="18"></svg>Aktifkan autentikator
+                </div>
+
+                <div class="field-group">
+                  <label for="confirm-password">Ulangi password baru</label>
+                  <span class="input-wrap">
+                    <input
+                      id="confirm-password"
+                      [type]="confirmPasswordVisible() ? 'text' : 'password'"
+                      formControlName="confirmPassword"
+                      autocomplete="new-password"
+                      maxlength="72"
+                    />
+                    <button
+                      type="button"
+                      class="password-toggle"
+                      [attr.aria-label]="
+                        confirmPasswordVisible()
+                          ? 'Sembunyikan ulangan password baru'
+                          : 'Tampilkan ulangan password baru'
+                      "
+                      [attr.aria-pressed]="confirmPasswordVisible()"
+                      (click)="toggleConfirmPassword()"
+                    >
+                      @if (confirmPasswordVisible()) {
+                        <svg iconEyeOff size="19"></svg>
+                      } @else {
+                        <svg iconEye size="19"></svg>
+                      }
+                    </button>
+                  </span>
+                  @if (newPasswordForm.hasError('passwordMismatch')) {
+                    <p class="field-error" role="alert">Password baru dan ulangannya belum sama.</p>
+                  }
+                </div>
+
+                <div class="actions">
+                  <button type="submit" class="primary-action" [disabled]="busy()">
+                    Simpan password baru
                   </button>
                   <button
                     type="button"
-                    class="secondary"
+                    class="secondary-action"
                     [disabled]="busy()"
-                    (click)="setup.set(null)"
-                  >
-                    Mulai ulang
-                  </button>
-                </form>
-              </section>
-            } @else {
-              <form class="security-form" [formGroup]="passwordForm" (ngSubmit)="startSetup()">
-                <label for="mfa-password">Konfirmasi password</label
-                ><input
-                  id="mfa-password"
-                  type="password"
-                  formControlName="password"
-                  autocomplete="current-password"
-                  maxlength="72"
-                />
-                <button type="submit" [disabled]="busy()">
-                  <svg iconShieldCheck size="18"></svg>Daftarkan autentikator
-                </button>
-              </form>
-            }
-          } @else {
-            <p>{{ current.recoveryCodesRemaining }} kode pemulihan tersedia.</p>
-            <div class="actions">
-              <button
-                type="button"
-                class="secondary"
-                [disabled]="busy()"
-                (click)="action.set('recovery')"
-              >
-                Ganti kode pemulihan
-              </button>
-              @if (!current.required) {
-                <button
-                  type="button"
-                  class="secondary"
-                  [disabled]="busy()"
-                  (click)="action.set('disable')"
-                >
-                  Nonaktifkan autentikator
-                </button>
-              }
-            </div>
-            @if (action()) {
-              <form class="security-form" [formGroup]="changeForm" (ngSubmit)="change()">
-                <h2>
-                  {{ action() === 'disable' ? 'Nonaktifkan autentikator' : 'Ganti kode pemulihan' }}
-                </h2>
-                <label for="mfa-change-password">Password</label
-                ><input
-                  id="mfa-change-password"
-                  type="password"
-                  formControlName="password"
-                  autocomplete="current-password"
-                  maxlength="72"
-                />
-                <label for="mfa-change-code">Kode autentikator atau pemulihan</label
-                ><input
-                  id="mfa-change-code"
-                  formControlName="code"
-                  autocomplete="one-time-code"
-                  maxlength="35"
-                />
-                <div class="actions">
-                  <button type="submit" [disabled]="busy()">Konfirmasi</button
-                  ><button
-                    type="button"
-                    class="secondary"
-                    [disabled]="busy()"
-                    (click)="action.set(null); changeForm.reset()"
+                    (click)="cancelPasswordChange()"
                   >
                     Batal
                   </button>
                 </div>
               </form>
-            }
+            </div>
           }
         </div>
-        <div class="security-card">
-          <form class="security-form" [formGroup]="newPasswordForm" (ngSubmit)="changePassword()">
-            <h2>Ganti password</h2>
-            <label for="current-password">Password saat ini</label
-            ><input
-              id="current-password"
-              type="password"
-              formControlName="currentPassword"
-              autocomplete="current-password"
-              maxlength="72"
-            />
-            <label for="new-password">Password baru</label
-            ><input
-              id="new-password"
-              type="password"
-              formControlName="newPassword"
-              autocomplete="new-password"
-              maxlength="72"
-              aria-describedby="new-password-hint"
-            />
-            <p id="new-password-hint" class="field-hint">
-              Minimal 8 karakter, mengandung angka dan simbol.
-            </p>
-            @if (
-              newPasswordForm.controls.newPassword.touched &&
-              newPasswordForm.controls.newPassword.invalid
-            ) {
-              <p class="field-error" role="alert">
-                Password baru minimal 8 karakter dan memuat angka serta simbol.
+
+        <div class="setting-item">
+          <div class="setting-row">
+            <span
+              class="row-icon"
+              [class.ok]="current.enabled"
+              [class.warn]="!current.enabled && current.required"
+            >
+              <svg iconShieldCheck size="22"></svg>
+            </span>
+            <div class="row-copy">
+              <div class="row-heading">
+                <h3>Autentikasi dua langkah</h3>
+                <span
+                  class="status-pill"
+                  [class.ok]="current.enabled"
+                  [class.danger]="!current.enabled && current.required"
+                >
+                  {{
+                    current.enabled
+                      ? 'Aktif'
+                      : current.required
+                        ? 'Wajib untuk akun ini'
+                        : 'Belum aktif'
+                  }}
+                </span>
+              </div>
+              <p>
+                @if (current.enabled) {
+                  {{ current.recoveryCodesRemaining }} kode pemulihan tersedia untuk akses darurat.
+                } @else {
+                  Verifikasi kode 6 digit melalui Google Authenticator atau Microsoft Authenticator.
+                }
               </p>
-            }
-            <label for="confirm-password">Ulangi password baru</label
-            ><input
-              id="confirm-password"
-              type="password"
-              formControlName="confirmPassword"
-              autocomplete="new-password"
-              maxlength="72"
-            />
-            @if (newPasswordForm.hasError('passwordMismatch')) {
-              <p class="field-error" role="alert">Password baru dan ulangannya belum sama.</p>
-            }
-            <button type="submit" [disabled]="busy()">Simpan password baru</button>
-          </form>
+            </div>
+            <div class="row-action">
+              @if (!current.enabled && !recoveryCodes().length) {
+                @if (!session.user().mfaEnrollmentRequired && !setup()) {
+                  <button
+                    type="button"
+                    class="secondary-action compact"
+                    [attr.aria-expanded]="mfaPanelOpen()"
+                    (click)="openPanel('mfa')"
+                  >
+                    {{ mfaPanelOpen() ? 'Tutup' : 'Aktifkan' }}
+                  </button>
+                }
+              } @else if (current.enabled && !recoveryCodes().length) {
+                <button
+                  type="button"
+                  class="secondary-action compact"
+                  [disabled]="busy()"
+                  (click)="action.set('recovery')"
+                >
+                  Ganti kode pemulihan
+                </button>
+                @if (!current.required) {
+                  <button
+                    type="button"
+                    class="danger-action compact"
+                    [disabled]="busy()"
+                    (click)="action.set('disable')"
+                  >
+                    Nonaktifkan autentikator
+                  </button>
+                }
+              }
+            </div>
+          </div>
+
+          @if (mfaPanelOpen()) {
+            <div class="setting-drawer">
+              @if (!current.enabled || recoveryCodes().length) {
+                <ol class="mfa-stepper" aria-label="Tahapan aktivasi autentikator">
+                  <li [class.active]="mfaStep() === 1" [class.done]="mfaStep() > 1">
+                    <span>1</span>
+                    <strong>Verifikasi akun</strong>
+                  </li>
+                  <li [class.active]="mfaStep() === 2" [class.done]="mfaStep() > 2">
+                    <span>2</span>
+                    <strong>Pindai QR</strong>
+                  </li>
+                  <li [class.active]="mfaStep() === 3">
+                    <span>3</span>
+                    <strong>Kode pemulihan</strong>
+                  </li>
+                </ol>
+              }
+
+              @if (recoveryCodes().length) {
+                <section class="recovery" aria-labelledby="recovery-title">
+                  <div class="recovery-warning" role="status">
+                    <svg iconAlert size="20"></svg>
+                    <div>
+                      <h4 id="recovery-title">Kode pemulihan sekali tampil</h4>
+                      <p>
+                        Setiap kode hanya berlaku satu kali. Kode ini dapat membuka akun bersama
+                        password Anda.
+                      </p>
+                    </div>
+                  </div>
+                  <ul class="recovery-codes">
+                    @for (code of recoveryCodes(); track code) {
+                      <li>
+                        <code>{{ code }}</code>
+                      </li>
+                    }
+                  </ul>
+                  <div class="actions">
+                    <button type="button" class="secondary-action" (click)="downloadCodes()">
+                      <svg iconDownload2 size="18"></svg>Unduh kode
+                    </button>
+                    <button type="button" class="primary-action" (click)="acknowledgeCodes()">
+                      Saya sudah menyimpan kode
+                    </button>
+                  </div>
+                </section>
+              } @else if (!current.enabled) {
+                @if (setup(); as enrollment) {
+                  <section class="enrollment" aria-label="Pendaftaran autentikator">
+                    <div class="authenticator">
+                      <div class="qr-frame">
+                        <img
+                          [src]="enrollment.qrCodeDataUrl"
+                          alt="QR pendaftaran autentikator"
+                          width="208"
+                          height="208"
+                        />
+                      </div>
+                      <div class="secret-box">
+                        <span id="mfa-secret-label">Kunci manual</span>
+                        <code data-testid="mfa-secret" aria-labelledby="mfa-secret-label">{{
+                          enrollment.secret
+                        }}</code>
+                        <p>
+                          Berlaku hingga {{ enrollment.expiresAt | date: 'HH.mm' : '+0700' }} WIB.
+                        </p>
+                      </div>
+                    </div>
+                    <form class="enrollment-form" [formGroup]="confirmForm" (ngSubmit)="confirm()">
+                      <h4>Konfirmasi autentikator</h4>
+                      <p>Pindai QR dengan aplikasi autentikator, lalu masukkan kode yang tampil.</p>
+                      <div class="field-group">
+                        <label for="mfa-confirm-code">Kode 6 digit</label>
+                        <span class="input-wrap">
+                          <input
+                            id="mfa-confirm-code"
+                            class="otp-input"
+                            formControlName="code"
+                            inputmode="numeric"
+                            autocomplete="one-time-code"
+                            maxlength="6"
+                            placeholder="000000"
+                          />
+                        </span>
+                        @if (
+                          confirmForm.controls.code.touched && confirmForm.controls.code.invalid
+                        ) {
+                          <small class="field-error">Masukkan kode 6 digit.</small>
+                        }
+                      </div>
+                      <div class="actions">
+                        <button type="submit" class="primary-action" [disabled]="busy()">
+                          <svg iconShieldCheck size="18"></svg>Aktifkan autentikator
+                        </button>
+                        <button
+                          type="button"
+                          class="secondary-action"
+                          [disabled]="busy()"
+                          (click)="setup.set(null)"
+                        >
+                          Mulai ulang
+                        </button>
+                      </div>
+                    </form>
+                  </section>
+                } @else {
+                  <div class="mfa-intro">
+                    <svg iconInformation size="20"></svg>
+                    <p>
+                      Siapkan aplikasi pembuat kode, seperti Google Authenticator, Microsoft
+                      Authenticator, atau aplikasi autentikator lainnya.
+                    </p>
+                  </div>
+                  <form class="security-form" [formGroup]="passwordForm" (ngSubmit)="startSetup()">
+                    <div class="field-group">
+                      <label for="mfa-password">Verifikasi password saat ini</label>
+                      <span class="input-wrap">
+                        <input
+                          id="mfa-password"
+                          [type]="mfaPasswordVisible() ? 'text' : 'password'"
+                          formControlName="password"
+                          autocomplete="current-password"
+                          maxlength="72"
+                          aria-describedby="mfa-password-hint"
+                        />
+                        <button
+                          type="button"
+                          class="password-toggle"
+                          [attr.aria-label]="
+                            mfaPasswordVisible()
+                              ? 'Sembunyikan password verifikasi'
+                              : 'Tampilkan password verifikasi'
+                          "
+                          [attr.aria-pressed]="mfaPasswordVisible()"
+                          (click)="toggleMfaPassword()"
+                        >
+                          @if (mfaPasswordVisible()) {
+                            <svg iconEyeOff size="19"></svg>
+                          } @else {
+                            <svg iconEye size="19"></svg>
+                          }
+                        </button>
+                      </span>
+                      @if (
+                        passwordForm.controls.password.touched &&
+                        passwordForm.controls.password.invalid
+                      ) {
+                        <small class="field-error" role="alert"
+                          >Masukkan password akun saat ini.</small
+                        >
+                      } @else {
+                        <p id="mfa-password-hint" class="field-hint">
+                          Masukkan password akun saat ini untuk verifikasi sebelum menampilkan QR
+                          (tidak mengubah password).
+                        </p>
+                      }
+                    </div>
+                    <div class="actions">
+                      <button type="submit" class="primary-action" [disabled]="busy()">
+                        <svg iconShieldCheck size="18"></svg>Daftarkan autentikator
+                      </button>
+                      @if (!session.user().mfaEnrollmentRequired) {
+                        <button
+                          type="button"
+                          class="secondary-action"
+                          [disabled]="busy()"
+                          (click)="cancelMfaSetup()"
+                        >
+                          Batal
+                        </button>
+                      }
+                    </div>
+                  </form>
+                }
+              } @else if (action()) {
+                <form class="security-form" [formGroup]="changeForm" (ngSubmit)="change()">
+                  <h4>
+                    {{
+                      action() === 'disable' ? 'Nonaktifkan autentikator' : 'Ganti kode pemulihan'
+                    }}
+                  </h4>
+                  <div class="field-group">
+                    <label for="mfa-change-password">Password</label>
+                    <span class="input-wrap">
+                      <input
+                        id="mfa-change-password"
+                        [type]="mfaChangePasswordVisible() ? 'text' : 'password'"
+                        formControlName="password"
+                        autocomplete="current-password"
+                        maxlength="72"
+                      />
+                      <button
+                        type="button"
+                        class="password-toggle"
+                        [attr.aria-label]="
+                          mfaChangePasswordVisible() ? 'Sembunyikan password' : 'Tampilkan password'
+                        "
+                        [attr.aria-pressed]="mfaChangePasswordVisible()"
+                        (click)="toggleMfaChangePassword()"
+                      >
+                        @if (mfaChangePasswordVisible()) {
+                          <svg iconEyeOff size="19"></svg>
+                        } @else {
+                          <svg iconEye size="19"></svg>
+                        }
+                      </button>
+                    </span>
+                    @if (
+                      changeForm.controls.password.touched && changeForm.controls.password.invalid
+                    ) {
+                      <small class="field-error" role="alert"
+                        >Masukkan password akun saat ini.</small
+                      >
+                    }
+                  </div>
+                  <div class="field-group">
+                    <label for="mfa-change-code">Kode autentikator atau pemulihan</label>
+                    <span class="input-wrap">
+                      <input
+                        id="mfa-change-code"
+                        formControlName="code"
+                        autocomplete="one-time-code"
+                        maxlength="35"
+                      />
+                    </span>
+                    @if (changeForm.controls.code.touched && changeForm.controls.code.invalid) {
+                      <small class="field-error" role="alert"
+                        >Masukkan kode autentikator atau pemulihan.</small
+                      >
+                    }
+                  </div>
+                  <div class="actions">
+                    <button type="submit" class="primary-action" [disabled]="busy()">
+                      Konfirmasi
+                    </button>
+                    <button
+                      type="button"
+                      class="secondary-action"
+                      [disabled]="busy()"
+                      (click)="action.set(null); changeForm.reset()"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                </form>
+              }
+            </div>
+          }
         </div>
-      </div>
+
+        <a class="setting-row setting-row-link" routerLink="/account/email-verification">
+          <span class="row-icon" [class.ok]="emailVerified()"
+            ><svg iconMailOpen size="22"></svg
+          ></span>
+          <div class="row-copy">
+            <div class="row-heading">
+              <h3>Verifikasi email</h3>
+              <span class="status-pill" [class.ok]="emailVerified()">
+                {{ emailVerified() ? 'Terverifikasi' : 'Belum terverifikasi' }}
+              </span>
+            </div>
+            <p>{{ session.user().email }}</p>
+          </div>
+          <span class="row-chevron">
+            <span>Kelola</span>
+            <svg iconArrowRightS size="18"></svg>
+          </span>
+        </a>
+
+        @if (!isAdmin()) {
+          <a class="setting-row setting-row-link" routerLink="/verifications">
+            <span
+              class="row-icon"
+              [class.ok]="session.user().verificationStatus === 'VERIFIED'"
+              [class.danger]="session.user().verificationStatus === 'REJECTED'"
+            >
+              <svg iconIdCard size="22"></svg>
+            </span>
+            <div class="row-copy">
+              <div class="row-heading">
+                <h3>Verifikasi {{ isSeller() ? 'usaha (KYB)' : 'identitas (KYC)' }}</h3>
+                <span
+                  class="status-pill"
+                  [class.ok]="session.user().verificationStatus === 'VERIFIED'"
+                  [class.danger]="session.user().verificationStatus === 'REJECTED'"
+                >
+                  {{ verificationBadgeLabel() }}
+                </span>
+              </div>
+              <p>
+                {{
+                  isSeller()
+                    ? 'Legalitas usaha untuk menerbitkan produk dan menerima pesanan.'
+                    : 'Verifikasi identitas untuk transaksi di atas batas ketentuan.'
+                }}
+              </p>
+            </div>
+            <span class="row-chevron">
+              <span>Kelola</span>
+              <svg iconArrowRightS size="18"></svg>
+            </span>
+          </a>
+        }
+      </section>
     } @else if (busy()) {
       <div class="page-loading"><app-spinner size="large" label="Memuat keamanan akun" /></div>
     }

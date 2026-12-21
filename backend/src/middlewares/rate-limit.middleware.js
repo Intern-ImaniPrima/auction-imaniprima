@@ -24,11 +24,15 @@ function isSessionRecoveryRequest(req) {
   return req.method === 'POST' && /^\/(session|refresh)\/?$/.test(req.path);
 }
 
+function isCredentialMutation(req) {
+  return req.method === 'POST' && !isSessionRecoveryRequest(req) && !/^\/logout\/?$/.test(req.path);
+}
+
 const authRateLimiter = createRateLimiter({
   windowMs: env.authRateLimitWindowMs,
   limit: env.authRateLimitMax,
   message: 'Too many authentication requests. Please try again later.',
-  skip: isSessionRecoveryRequest
+  skip: (req) => !isCredentialMutation(req)
 });
 
 const sessionRateLimiter = createRateLimiter({
@@ -63,6 +67,7 @@ module.exports = {
   authRateLimiter,
   sessionRateLimiter,
   isSessionRecoveryRequest,
+  isCredentialMutation,
   createRateLimiter,
   healthReadinessRateLimiter,
   mutationRateLimiter,

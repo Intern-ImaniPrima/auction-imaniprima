@@ -234,6 +234,10 @@ export class RentalDetailPage implements OnInit {
     ),
   );
   readonly quantityError = computed(() => {
+    if (!Number.isInteger(this.quantity()) || this.quantity() < 1)
+      return 'Isi jumlah unit dengan bilangan bulat mulai dari 1.';
+    if (this.quantity() > this.stock())
+      return `Stok produk ini ${this.stock()} unit. Kurangi jumlah atau pilih produk lain.`;
     if (!this.selectedSlot() || !this.bookingEstimate()) return null;
     if (this.freeUnits() === 0)
       return 'Unit tidak tersedia sepanjang jadwal ini. Pilih waktu lain.';
@@ -243,8 +247,7 @@ export class RentalDetailPage implements OnInit {
   });
 
   setQuantity(value: number | string): void {
-    const parsed = Math.floor(Number(value));
-    this.quantity.set(Math.min(Math.max(Number.isFinite(parsed) ? parsed : 1, 1), this.stock()));
+    this.quantity.set(value === '' ? Number.NaN : Number(value));
   }
   readonly startingPriceSlot = computed(
     () =>
@@ -287,12 +290,12 @@ export class RentalDetailPage implements OnInit {
 
     const messages: Record<RentalBookingEstimateError, string> = {
       INVALID_RANGE: 'Waktu selesai harus setelah waktu mulai.',
-      OUTSIDE_AVAILABILITY: 'Rentang booking harus berada di dalam jadwal seller.',
+      OUTSIDE_AVAILABILITY: 'Rentang pesanan harus berada di dalam jadwal seller.',
       OUTSIDE_OPERATING_HOURS: 'Pilih waktu di dalam satu sesi jam operasional Seller.',
       INVALID_PRICE: 'Tarif jadwal ini belum dapat digunakan.',
       PRICE_LIMIT_EXCEEDED:
         'Total sewa melebihi batas nominal transaksi. Pilih durasi lebih pendek.',
-      UNSUPPORTED_DURATION_UNIT: 'Satuan tarif kategori belum mendukung booking sebagian.',
+      UNSUPPORTED_DURATION_UNIT: 'Satuan tarif kategori belum mendukung pesanan sebagian.',
     };
 
     return messages[error];

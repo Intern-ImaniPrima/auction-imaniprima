@@ -51,7 +51,7 @@ import { serviceDurationLabel } from '../../core/service-pricing';
               <dd>{{ serviceDurationLabel(startAt(), endAt()) }}</dd>
             </div>
             <div>
-              <dt>Dasar harga</dt>
+              <dt>Rincian harga</dt>
               <dd>
                 1 paket penawaran untuk
                 {{ quantity() > 1 ? quantity() + ' unit dan ' : '' }}seluruh jadwal
@@ -178,7 +178,7 @@ import { serviceDurationLabel } from '../../core/service-pricing';
     }
     button:disabled {
       opacity: 0.6;
-      cursor: wait;
+      cursor: not-allowed;
     }
     .error {
       color: var(--color-danger-text);

@@ -25,7 +25,7 @@ function serialize(pool) {
 const isAdmin = (auth) => auth.roles.includes(ROLES.ADMIN);
 function assertAccess(auth, ownerId) {
   if (!isAdmin(auth) && !(auth.roles.includes(ROLES.VENDOR) && auth.userId === ownerId)) {
-    throw new HttpError(403, 'Sumber stok hanya dapat diakses Seller pemilik atau Admin.');
+    throw new HttpError(403, 'Anda tidak memiliki izin untuk mengakses sumber stok ini.');
   }
 }
 function rethrow(error) {

@@ -1,5 +1,6 @@
 const { successResponse } = require('../../utils/api-response');
 const { sendStorageDownload } = require('../../utils/storage-download');
+const HttpError = require('../../utils/http-error');
 const verificationService = require('./verification.service');
 
 async function submit(req, res, next) {
@@ -18,7 +19,16 @@ async function submit(req, res, next) {
 
 async function submitWithUpload(req, res, next) {
   try {
-    const data = await verificationService.submitWithUpload(req.auth.userId, req.body, req.file);
+    const attachments = req.files.attachments || [];
+    const types = req.body.attachmentTypes || [];
+    if (attachments.length !== types.length) {
+      throw new HttpError(400, 'Pilih jenis untuk setiap dokumen pendukung.');
+    }
+    const args = [req.auth.userId, req.body, req.files.document[0]];
+    if (attachments.length) {
+      args.push(attachments.map((file, index) => ({ file, documentType: types[index] })));
+    }
+    const data = await verificationService.submitWithUpload(...args);
 
     return successResponse(res, {
       statusCode: 201,
@@ -71,7 +81,9 @@ async function review(req, res, next) {
 
 async function getDocument(req, res, next) {
   try {
-    const document = await verificationService.getDocument(req.params.id, req.auth);
+    const document = req.params.attachmentId
+      ? await verificationService.getDocument(req.params.id, req.auth, req.params.attachmentId)
+      : await verificationService.getDocument(req.params.id, req.auth);
 
     return sendStorageDownload(res, document);
   } catch (error) {

@@ -575,7 +575,7 @@ describe('AdminOperationsPage storage operations', () => {
     component.setSection('storage');
     expect(component.storage.storageLoading()).toBe(false);
     expect(component.storage.storageHistoryLoading()).toBe(false);
-    expect(component.storage.storageError()).toContain('Status storage tidak dapat dimuat');
+    expect(component.storage.storageError()).toContain('Status penyimpanan belum dapat dimuat.');
     expect(component.storage.storageRuns()).toHaveLength(1);
 
     component.storage.loadStorage();
@@ -930,7 +930,7 @@ describe('AdminOperationsPage storage operations', () => {
     const firstKey = adminApi.runStorageCleanup.mock.calls[0]![1];
 
     expect(component.storage.cleanupConfirmationOpen()).toBe(false);
-    expect(component.storage.storageError()).toContain('Backend tidak dapat dijangkau');
+    expect(component.storage.storageError()).toContain('Layanan belum dapat dijangkau');
 
     component.storage.openCleanupConfirmation();
     component.storage.confirmStorageCleanup();
@@ -1254,6 +1254,7 @@ describe('AdminOperationsPage storage operations', () => {
     expect(component.canMarkSettlementPaid(target)).toBe(false);
     expect(component.settlementEligibilityLabel(target)).toContain('belum aktif');
     expect(fixture.nativeElement.textContent).toContain('Konfirmasi manual sedang dinonaktifkan');
+    expect(fixture.nativeElement.textContent).not.toContain('Tandai lunas');
   });
 
   it('confirms an admin order cancellation with a reason before calling the API', () => {
@@ -1453,5 +1454,31 @@ describe('AdminOperationsPage storage operations', () => {
     expect(
       component.audit.auditMetadataValue(auditLog({ metadata: { checked: false } }), 'checked'),
     ).toBe('false');
+  });
+
+  it('links recent bid auction titles to the auction detail page', () => {
+    component.setSection('overview');
+    component.bids.set([
+      {
+        id: 'bid-recent-1',
+        auctionId: pendingOrder.auctionId,
+        bidderId: 'seller-1',
+        amount: 750000,
+        currency: 'IDR',
+        status: 'ACTIVE',
+        submittedAt: '2026-08-03T10:00:00.000Z',
+        auction: {
+          ...pendingOrder.auction!,
+          creatorId: 'buyer-market-1',
+          startingPrice: 850000,
+          currency: 'IDR',
+        },
+      },
+    ]);
+    fixture.detectChanges();
+    const auctionLink = fixture.nativeElement.querySelector(
+      '.operations-bids-panel a.table-title-link',
+    ) as HTMLAnchorElement | null;
+    expect(auctionLink?.getAttribute('href')).toBe(`/auctions/${pendingOrder.auctionId}`);
   });
 });

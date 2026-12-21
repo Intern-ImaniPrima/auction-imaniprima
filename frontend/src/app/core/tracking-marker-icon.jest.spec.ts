@@ -1,7 +1,12 @@
 import { describe, expect, it } from '@jest/globals';
 import { Icon } from 'ol/style';
 
-import { drawTrackingVehicleIcon, resolveTrackingVehicleKind } from './tracking-marker-icon';
+import {
+  drawProductPinIcon,
+  drawTrackingVehicleIcon,
+  resolveProductPinKind,
+  resolveTrackingVehicleKind,
+} from './tracking-marker-icon';
 
 describe('tracking-marker-icon', () => {
   it('resolves ship icon for maritime categories and vessel names including Kapal Kargo', () => {
@@ -56,6 +61,38 @@ describe('tracking-marker-icon', () => {
         stroke: '#ffffff',
         iconColor: '#ffffff',
         size: 30,
+      });
+      expect(icon).toBeInstanceOf(Icon);
+    }
+  });
+
+  it('resolves and draws product pin icons across venue, equipment, transport, and default categories', () => {
+    expect(
+      resolveProductPinKind({ categorySlug: 'sewa-venue', assetName: 'Ruang Rapat Sudirman' }),
+    ).toBe('venue');
+    expect(
+      resolveProductPinKind({
+        categorySlug: 'heavy-equipment-rental',
+        assetName: 'Excavator Komatsu PC200',
+      }),
+    ).toBe('equipment');
+    expect(resolveProductPinKind({ categorySlug: 'sewa-kapal', assetName: 'Kapal Kargo' })).toBe(
+      'ship',
+    );
+    expect(
+      resolveProductPinKind({ categorySlug: 'logistics', assetName: 'Truk CDD Box 4 Ton' }),
+    ).toBe('truck');
+    expect(resolveProductPinKind({ categorySlug: 'layanan-umum', assetName: 'Jasa Umum' })).toBe(
+      'default',
+    );
+
+    for (const kind of ['ship', 'truck', 'venue', 'equipment', 'default'] as const) {
+      const icon = drawProductPinIcon({
+        kind,
+        fill: '#ffffff',
+        stroke: '#142421',
+        iconColor: '#142421',
+        size: 28,
       });
       expect(icon).toBeInstanceOf(Icon);
     }

@@ -6,6 +6,8 @@
     </div>
   </header>
 
+  <app-account-settings-nav />
+
   @if (notice(); as message) {
     <app-feedback
       tone="success"
@@ -49,7 +51,18 @@
         <h2>{{ statusLabel() }}</h2>
         <p>{{ statusDescription() }}</p>
       </div>
+      <span class="status-badge">{{ statusBadgeLabel() }}</span>
     </div>
+
+    @if (latestRejectionNote(); as rejectionNote) {
+      <div class="rejection-callout" role="alert">
+        <svg iconAlert size="20"></svg>
+        <div>
+          <strong>Catatan perbaikan</strong>
+          <p>{{ rejectionNote }}</p>
+        </div>
+      </div>
+    }
 
     <ol class="verification-progress" aria-label="Tahapan verifikasi">
       <li [class.active]="progressStep() >= 1" [class.current]="progressStep() === 1">
@@ -70,7 +83,7 @@
             2
           }
         </span>
-        <div><strong>Peninjauan</strong><small>Pemeriksaan Admin</small></div>
+        <div><strong>Peninjauan</strong><small>Proses pemeriksaan</small></div>
       </li>
       <li [class.active]="progressStep() >= 3" [class.current]="progressStep() === 3">
         <span>
@@ -102,6 +115,7 @@
 
       <div class="submission-layout">
         <form [formGroup]="form" (ngSubmit)="submit()">
+          <p class="form-step-heading">1. Informasi dokumen</p>
           <div class="field-grid">
             <label class="field">
               <span>Jenis dokumen</span>
@@ -110,6 +124,7 @@
                   <option [value]="option.value">{{ option.label }}</option>
                 }
               </select>
+              <small class="field-hint">{{ documentTypeDescription() }}</small>
             </label>
 
             <label class="field">
@@ -148,6 +163,13 @@
             ></textarea>
           </label>
 
+          <p class="form-step-heading">2. Unggah dokumen utama &amp; pendukung</p>
+          <div class="format-chips" aria-label="Ketentuan berkas verifikasi">
+            <span>PDF, JPG, atau PNG</span>
+            <span>Maks. {{ uploadPolicy.sizeLabel('verification') }}</span>
+            <span>Maks. 3 lampiran pendukung</span>
+          </div>
+
           <div
             class="document-dropzone"
             [class.dragging]="draggingFile()"
@@ -156,16 +178,6 @@
             (dragleave)="onDragLeave($event)"
             (drop)="onDrop($event)"
           >
-            <!-- The visible "pilih" button opens this; keep the hidden input out of the tab order. -->
-            <input
-              #documentInput
-              tabindex="-1"
-              aria-hidden="true"
-              type="file"
-              accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-              (change)="onFileInput($event)"
-            />
-
             @if (selectedFile(); as file) {
               <span class="file-icon"><svg iconFileText size="24"></svg></span>
               <div class="file-copy">
@@ -187,16 +199,70 @@
                 <strong>Tarik dokumen ke area ini</strong>
                 <small>atau pilih dari perangkat</small>
               </div>
-              <button type="button" class="select-file" (click)="documentInput.click()">
+              <label class="select-file">
                 Pilih file
-              </button>
+                <input
+                  #documentInput
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                  (change)="onFileInput($event)"
+                />
+              </label>
             }
           </div>
+
+          @for (attachment of attachments(); track attachment.id) {
+            <fieldset class="verification-attachment" [disabled]="submitting()">
+              <legend>Dokumen pendukung {{ $index + 1 }}</legend>
+              <label class="attachment-type">
+                <span>Jenis dokumen</span>
+                <select
+                  [value]="attachment.type"
+                  (change)="setAttachmentType(attachment.id, $event)"
+                >
+                  <option value="">Pilih jenis dokumen</option>
+                  @for (option of documentOptions(); track option.value) {
+                    <option [value]="option.value">{{ option.label }}</option>
+                  }
+                </select>
+              </label>
+              <div class="attachment-file">
+                <label class="select-file">
+                  {{ attachment.file ? 'Ganti file' : 'Pilih file' }}
+                  <input
+                    type="file"
+                    [attr.aria-label]="'File dokumen pendukung ' + ($index + 1)"
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    (change)="setAttachmentFile(attachment.id, $event)"
+                  />
+                </label>
+                <span>{{ attachment.file?.name ?? 'Belum ada file' }}</span>
+              </div>
+              <button
+                type="button"
+                class="remove-file"
+                [attr.aria-label]="'Hapus dokumen pendukung ' + ($index + 1)"
+                (click)="removeAttachment(attachment.id)"
+              >
+                <svg iconClose size="18"></svg>
+              </button>
+            </fieldset>
+          }
+          @if (attachments().length < 3) {
+            <button
+              type="button"
+              class="download-action add-attachment-button"
+              [disabled]="submitting()"
+              (click)="addAttachment()"
+            >
+              Tambah dokumen pendukung
+            </button>
+          }
 
           <div class="form-actions">
             <span>
               <svg iconShieldCheck size="17"></svg>
-              Dokumen hanya dapat diakses pemilik akun dan Admin.
+              Dokumen disimpan secara privat untuk keperluan verifikasi akun.
             </span>
             <button type="submit" class="primary-action" appButton [disabled]="submitting()">
               <svg iconSendPlane size="17"></svg>
@@ -206,13 +272,22 @@
         </form>
 
         <aside class="document-checklist">
-          <h3>Pastikan data terbaca jelas</h3>
+          <h3>Panduan dokumen yang diterima</h3>
           <ul>
             <li><svg iconCheck size="16"></svg><span>Nama dan nomor sesuai data akun</span></li>
             <li><svg iconCheck size="16"></svg><span>Dokumen masih berlaku</span></li>
             <li><svg iconCheck size="16"></svg><span>Tidak terpotong atau buram</span></li>
             @if (isSeller()) {
               <li><svg iconCheck size="16"></svg><span>Nama badan usaha konsisten</span></li>
+              <li>
+                <svg iconCheck size="16"></svg>
+                <span>Dokumen utama NIB / Akta; lampirkan NPWP atau izin usaha bila perlu</span>
+              </li>
+            } @else {
+              <li>
+                <svg iconCheck size="16"></svg>
+                <span>Dokumen utama KTP / Paspor; NPWP atau pendukung dapat dilampirkan</span>
+              </li>
             }
           </ul>
         </aside>
@@ -223,7 +298,7 @@
       <span><svg iconTime size="25"></svg></span>
       <div>
         <h2>Dokumen sedang diperiksa</h2>
-        <p>Keputusan dan catatan reviewer akan muncul pada riwayat verifikasi.</p>
+        <p>Keputusan dan catatan peninjauan akan muncul pada riwayat verifikasi.</p>
       </div>
     </section>
   }
@@ -257,7 +332,7 @@
         <svg iconFileText size="27"></svg>
         <div>
           <h3>Belum ada pengajuan</h3>
-          <p>Riwayat dokumen dan keputusan reviewer akan tersimpan di sini.</p>
+          <p>Riwayat dokumen dan hasil peninjauan akan tersimpan di sini.</p>
         </div>
       </div>
     } @else {
@@ -269,7 +344,7 @@
                 <span><svg iconFileText size="20"></svg></span>
                 <div>
                   <strong>{{ documentTypeLabel(request.documentType) }}</strong>
-                  <small>{{ request.createdAt | date: 'd MMM y, HH.mm' }}</small>
+                  <small>{{ request.createdAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB</small>
                 </div>
               </div>
               <span class="request-status">{{ requestStatusLabel(request.status) }}</span>
@@ -306,19 +381,35 @@
                 }
                 @if (request.reviewNote) {
                   <div class="review-note" [class.rejected]="request.status === 'REJECTED'">
-                    <span>Catatan reviewer</span>
+                    <span>Catatan peninjauan</span>
                     <p>{{ request.reviewNote }}</p>
                   </div>
                 }
               </div>
             }
 
+            @if (request.attachments?.length) {
+              <div class="request-attachments">
+                @for (attachment of request.attachments; track attachment.id) {
+                  <button
+                    type="button"
+                    class="download-action"
+                    [disabled]="downloadBusyId() !== null"
+                    (click)="downloadDocument(request, attachment)"
+                  >
+                    <svg iconDownload2 size="16"></svg>
+                    {{ documentTypeLabel(attachment.documentType) }}:
+                    {{ attachment.documentOriginalName }}
+                  </button>
+                }
+              </div>
+            }
             <footer>
               <span>
                 @if (request.reviewedAt) {
-                  Ditinjau {{ request.reviewedAt | date: 'd MMM y, HH.mm' }}
+                  Ditinjau {{ request.reviewedAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
                 } @else {
-                  Menunggu peninjauan Admin
+                  Menunggu verifikasi
                 }
               </span>
               <button

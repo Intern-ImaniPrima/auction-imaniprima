@@ -16,12 +16,12 @@
         </p>
         <h1>{{ request.title }}</h1>
       </div>
-      @if (request.status === 'DRAFT') {
+      @if (request.status === 'DRAFT' && !p.scheduleStarted(request)) {
         <button
           type="button"
           class="primary-action"
           appButton
-          [disabled]="p.action() === 'OPEN_REQUEST:' + request.id || p.scheduleStarted(request)"
+          [disabled]="p.action() === 'OPEN_REQUEST:' + request.id"
           (click)="p.openRequest(request)"
         >
           Buka kebutuhan <svg iconArrowRight size="16"></svg>
@@ -33,6 +33,11 @@
         <button type="button" class="primary-action" appButton (click)="p.openAuctionForm()">
           Atur lelang balik <svg iconArrowRight size="16"></svg>
         </button>
+      } @else if (p.selectedAuction()?.orderGroup; as group) {
+        <a class="brand-action" [routerLink]="['/orders/groups', group.id]"
+          >{{ group.status === 'PENDING_PAYMENT' ? 'Bayar pesanan' : 'Buka pesanan' }}
+          <svg iconArrowRight size="16"></svg
+        ></a>
       } @else if (p.selectedAuction()?.order; as order) {
         <a class="brand-action" [routerLink]="['/orders', order.id]"
           >Buka pesanan <svg iconArrowRight size="16"></svg
@@ -183,12 +188,7 @@
             <dl class="specification-list">
               @for (attribute of request.requestedAttributeValues; track attribute.id) {
                 <div>
-                  <dt>
-                    {{ attribute.categoryAttribute?.label || 'Spesifikasi' }}
-                    @if (attribute.categoryAttribute?.isActive === false) {
-                      <em>Historis</em>
-                    }
-                  </dt>
+                  <dt>{{ attribute.categoryAttribute?.label || 'Spesifikasi' }}</dt>
                   <dd>{{ p.attributeDisplay(attribute) }}</dd>
                 </div>
               }
@@ -290,7 +290,12 @@
               </div>
             }
             <a class="panel-brand-action" [routerLink]="['/orders/groups', group.id]"
-              >Pilih beberapa Seller <svg iconArrowRight size="16"></svg
+              >{{
+                group.status === 'PENDING_PAYMENT'
+                  ? 'Bayar pesanan alokasi'
+                  : 'Buka pesanan alokasi'
+              }}
+              <svg iconArrowRight size="16"></svg
             ></a>
             @if (p.selectedBids().length > 1) {
               <details class="awarded-bids-history">
@@ -454,12 +459,10 @@
                   <span class="bid-rank">{{ position + 1 }}</span>
                   <div class="bid-seller">
                     <strong>{{ bid.bidder?.name || 'Seller marketplace' }}</strong
-                    ><span>{{ bid.asset?.name || 'Produk layanan' }}</span
-                    ><small>{{
-                      bid.bidder?.verificationStatus === 'VERIFIED'
-                        ? 'Seller terverifikasi'
-                        : 'Verifikasi belum tersedia'
-                    }}</small>
+                    ><span>{{ bid.asset?.name || 'Produk layanan' }}</span>
+                    @if (bid.bidder?.verificationStatus === 'VERIFIED') {
+                      <small>Seller terverifikasi</small>
+                    }
                     @if (p.specDifferences(bid); as labels) {
                       @if (labels.length) {
                         <small class="bid-deviation">Berbeda: {{ labels.join(', ') }}</small>
@@ -504,11 +507,14 @@
                     @if (
                       bid.status === 'ACTIVE' &&
                       p.canSelectWinner(auction) &&
+                      p.bidScheduleFuture(bid, request) &&
                       request.fulfillmentMode !== 'MULTI_SELLER'
                     ) {
                       <button type="button" (click)="p.requestWinnerSelection(bid.id)">
                         Pilih seller <svg iconArrowRight size="14"></svg>
                       </button>
+                    } @else if (bid.status === 'ACTIVE' && !p.bidScheduleFuture(bid, request)) {
+                      <small>Jadwal yang ditawarkan sudah dimulai.</small>
                     } @else if (bid.status !== 'ACTIVE' || !p.canSelectWinner(auction)) {
                       <small>{{ p.bidStatusLabel(bid.status) }}</small>
                     }
@@ -588,7 +594,7 @@
   <section class="empty-state">
     <span class="empty-icon"><svg iconFileText size="27"></svg></span>
     <h2>Kebutuhan tidak ditemukan</h2>
-    <p>Data mungkin sudah dihapus atau URL detail tidak lagi valid.</p>
+    <p>Data mungkin sudah dihapus atau tautan halaman tidak lagi valid.</p>
     <a routerLink="/buyer/requests" class="secondary-action" appButton="secondary"
       >Kembali ke daftar</a
     >

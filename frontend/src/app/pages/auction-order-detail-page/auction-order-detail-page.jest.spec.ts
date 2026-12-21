@@ -486,7 +486,8 @@ describe('AuctionOrderDetailPage order operations', () => {
 
     expect(fixture.componentInstance.isMarkAsPaidMode()).toBe(true);
     expect(financeApi.getWallet).not.toHaveBeenCalled();
-    expect(fixture.nativeElement.textContent).toContain('MARK_AS_PAID');
+    expect(fixture.nativeElement.textContent).toContain('Menunggu konfirmasi pembayaran');
+    expect(fixture.nativeElement.textContent).not.toContain('MARK_AS_PAID');
     expect(fixture.nativeElement.querySelector('.pay-button')).toBeNull();
 
     fixture.componentInstance.pay();

@@ -4,15 +4,17 @@
       <h1>Pusat Notifikasi</h1>
     </div>
     <div class="header-actions">
-      <button
-        type="button"
-        class="mark-all-button"
-        [disabled]="unreadCount() === 0 || actionBusy()"
-        (click)="markAllRead()"
-      >
-        <svg iconCheckDouble size="17"></svg>
-        Tandai semua dibaca
-      </button>
+      @if (unreadCount() > 0) {
+        <button
+          type="button"
+          class="mark-all-button"
+          [disabled]="actionBusy()"
+          (click)="markAllRead()"
+        >
+          <svg iconCheckDouble size="17"></svg>
+          Tandai semua dibaca
+        </button>
+      }
     </div>
   </header>
 
@@ -131,7 +133,7 @@
                   <button
                     type="button"
                     class="read-button"
-                    [attr.aria-label]="'Tandai dibaca: ' + notification.title"
+                    [attr.aria-label]="'Tandai dibaca: ' + (notification.title | notificationText)"
                     title="Tandai dibaca"
                     [disabled]="actionBusy()"
                     (click)="markRead(notification)"
@@ -147,8 +149,18 @@
         @if (filteredNotifications().length === 0) {
           <div class="empty-inbox">
             <span><svg iconNotification4 size="27"></svg></span>
-            <h3>Tidak ada notifikasi di sini</h3>
-            <p>Pilih filter lain atau kembali lagi saat ada aktivitas baru.</p>
+            <h3>
+              {{
+                totalCount() === 0 ? 'Belum ada notifikasi' : 'Tidak ada notifikasi pada filter ini'
+              }}
+            </h3>
+            <p>
+              {{
+                totalCount() === 0
+                  ? 'Aktivitas transaksi dan akun Anda akan tampil di sini.'
+                  : 'Pilih filter lain atau kembali lagi saat ada aktivitas baru.'
+              }}
+            </p>
           </div>
         }
       </div>

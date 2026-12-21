@@ -21,6 +21,7 @@ export interface PlaceResult {
   label: string;
   address: string;
   point: MapPoint;
+  streetHint?: string;
 }
 export interface ResolvedMapAddress {
   point: MapPoint;
@@ -124,12 +125,14 @@ export class MapServices {
     };
   }
 
-  search(query: string): Promise<PlaceResult[]> {
-    return firstValueFrom(
-      this.injector
-        .get(ApiClientService)
-        .get<PlaceResult[]>(`/meta/maps/search?query=${encodeURIComponent(query)}`),
-    );
+  search(
+    query: string,
+    options?: { mode?: 'autocomplete' | 'search'; regionHint?: string | null },
+  ): Promise<PlaceResult[]> {
+    let url = `/meta/maps/search?query=${encodeURIComponent(query)}`;
+    if (options?.mode) url += `&mode=${encodeURIComponent(options.mode)}`;
+    if (options?.regionHint) url += `&regionHint=${encodeURIComponent(options.regionHint)}`;
+    return firstValueFrom(this.injector.get(ApiClientService).get<PlaceResult[]>(url));
   }
 
   resolveLink(url: string): Promise<{ point: MapPoint | null; query: string | null }> {

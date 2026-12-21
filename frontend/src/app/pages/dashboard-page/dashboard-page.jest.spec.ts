@@ -318,6 +318,10 @@ describe('DashboardPage Admin API mode', () => {
     });
     expect(fixture.nativeElement.textContent).toContain('5');
     expect(fixture.nativeElement.textContent).toContain(AUCTION.title);
+    const auctionLink = fixture.nativeElement.querySelector(
+      '.admin-auction-list a.admin-auction-row',
+    ) as HTMLAnchorElement | null;
+    expect(auctionLink?.getAttribute('href')).toBe(`/auctions/${AUCTION.id}`);
   });
 });
 

@@ -226,23 +226,22 @@
 .admin-auction-list {
   display: grid;
 }
-.admin-auction-list article {
+.admin-auction-list .admin-auction-row {
   min-width: 0;
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 11px;
   padding: 14px 16px;
   border-bottom: 1px solid var(--color-brand-soft);
+  color: inherit;
+  text-decoration: none;
 }
 
-.admin-auction-list article {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-.admin-auction-list article:last-child {
+.admin-auction-list .admin-auction-row:last-child {
   border-bottom: 0;
 }
-.admin-auction-list article > div {
+.admin-auction-list .admin-auction-row > div {
   min-width: 0;
   display: grid;
   gap: 3px;
@@ -818,7 +817,7 @@
 }
 
 .admin-home .work-list > a:hover,
-.admin-home .admin-auction-list article:hover {
+.admin-home .admin-auction-list .admin-auction-row:hover {
   background: var(--color-surface-muted);
 }
 

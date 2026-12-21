@@ -328,7 +328,12 @@ export class OrdersPage implements OnInit, OnDestroy {
   }
 
   detailRoute(item: OrderListItem): string[] | null {
-    if (item.kind === 'AUCTION') return ['/orders', item.id];
+    if (item.kind === 'AUCTION') {
+      if (item.status === 'PENDING_PAYMENT' && this.isBuyerSide(item) && item.order?.orderGroupId) {
+        return ['/orders/groups', item.order.orderGroupId];
+      }
+      return ['/orders', item.id];
+    }
     if (item.status === 'PENDING_PAYMENT' && this.isBuyerSide(item)) {
       return ['/checkout/rentals', item.id];
     }
@@ -617,7 +622,7 @@ export class OrdersPage implements OnInit, OnDestroy {
       error: () => {
         if (sequence !== this.realtimeRefreshSequence || !update) return;
 
-        this.error.set('Perubahan realtime diterima, tetapi daftar terbaru belum dapat dimuat.');
+        this.error.set('Pembaruan terbaru belum dapat dimuat. Muat ulang halaman.');
       },
     });
   }

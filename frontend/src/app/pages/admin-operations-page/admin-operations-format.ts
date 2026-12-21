@@ -128,10 +128,11 @@ export function createIdempotencyKey(): string {
 export function paymentSettlementErrorMessage(error: unknown, fallback: string): string {
   if (!(error instanceof HttpErrorResponse)) return fallback;
   if (error.status === 0)
-    return 'Backend tidak dapat dijangkau. Tindakan dapat dicoba ulang dengan referensi yang sama.';
-  if (error.status === 403) return 'Sesi ini tidak memiliki izin Admin untuk mark-as-paid.';
+    return 'Layanan tidak dapat dijangkau. Tindakan dapat dicoba ulang dengan referensi yang sama.';
+  if (error.status === 403)
+    return 'Sesi ini tidak memiliki izin Admin untuk konfirmasi pembayaran manual.';
   if (error.status === 409)
     return 'Status transaksi atau mode pembayaran sudah berubah. Muat ulang antrean sebelum mencoba lagi.';
-  if (error.status === 400) return 'Catatan atau target pembayaran ditolak oleh backend.';
+  if (error.status === 400) return 'Catatan atau target pembayaran tidak valid.';
   return fallback;
 }

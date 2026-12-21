@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 
 import { User, VerificationRequest, VerificationStatus } from '../../core/models';
@@ -74,6 +75,7 @@ describe('VerificationPage', () => {
     await TestBed.configureTestingModule({
       imports: [VerificationPage],
       providers: [
+        provideRouter([]),
         {
           provide: SessionService,
           useValue: {

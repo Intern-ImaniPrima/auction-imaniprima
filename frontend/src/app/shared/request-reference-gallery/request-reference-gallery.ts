@@ -58,12 +58,7 @@ import { requestReferenceImages } from '../../core/request-reference-images';
             }
           </div>
         }
-        <p>
-          Ilustrasi kebutuhan Buyer, bukan foto aset Seller yang sudah dipilih.
-          <a href="/images/curated/credits.json" target="_blank" rel="noopener"
-            >Sumber dan lisensi foto</a
-          >
-        </p>
+        <p>Ilustrasi kebutuhan Buyer, bukan foto produk Seller yang dipilih.</p>
       </section>
     }
   `,

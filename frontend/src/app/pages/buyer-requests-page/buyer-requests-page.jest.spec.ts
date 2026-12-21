@@ -211,6 +211,21 @@ describe('BuyerRequestsPage', () => {
       description: 'Deskripsi lengkap pertama',
       maxBudget: 1500000,
     });
+    const validDeadline = component.requestForm.controls.biddingEndAt.value;
+    component.createStep.set(2);
+    for (const invalidDeadline of [
+      '2020-01-01T09:00',
+      component.requestForm.controls.startAt.value,
+      '2099-01-01T09:00',
+    ]) {
+      component.requestForm.controls.biddingEndAt.setValue(invalidDeadline);
+      component.goToCreateStep(3);
+      expect(component.createStep()).toBe(2);
+      expect(component.error()).toContain('Batas penawaran');
+    }
+    component.requestForm.controls.biddingEndAt.setValue(validDeadline);
+    component.goToCreateStep(3);
+    expect(component.createStep()).toBe(3);
     component.createRequest(false);
     expect(marketApi.createServiceRequest).toHaveBeenCalledTimes(1);
 

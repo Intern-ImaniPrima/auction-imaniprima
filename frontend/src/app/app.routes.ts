@@ -150,7 +150,7 @@ export const routes: Routes = [
   {
     path: 'auctions/:id',
     canActivate: [roleGuard],
-    data: { roles: ['BUYER', 'VENDOR'] },
+    data: { roles: ['BUYER', 'VENDOR', 'ADMIN'] },
     loadComponent: () =>
       import('./pages/auction-detail-page/auction-detail-page').then((m) => m.AuctionDetailPage),
   },

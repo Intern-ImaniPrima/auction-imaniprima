@@ -25,13 +25,12 @@ const emptyHistoryMeta = (): PageResult<StorageCleanupRun>['meta'] => ({
 
 export function storageErrorMessage(error: unknown, fallback: string): string {
   if (!(error instanceof HttpErrorResponse)) return fallback;
-  if (error.status === 0)
-    return 'Backend tidak dapat dijangkau. Periksa status API lalu coba lagi.';
-  if (error.status === 403) return 'Sesi ini tidak memiliki izin Admin untuk operasi storage.';
+  if (error.status === 0) return 'Layanan belum dapat dijangkau. Periksa koneksi lalu coba lagi.';
+  if (error.status === 403) return 'Sesi ini tidak memiliki izin Admin untuk operasi penyimpanan.';
   if (error.status === 409)
-    return 'Cleanup untuk namespace ini sedang berjalan. Muat ulang statusnya.';
+    return 'Pembersihan untuk area ini sedang berjalan. Muat ulang statusnya.';
   if (error.status === 400)
-    return 'Parameter cleanup ditolak backend. Periksa umur minimum dan batch.';
+    return 'Parameter pembersihan tidak valid. Periksa umur minimum dan batas file.';
   return fallback;
 }
 
@@ -106,9 +105,7 @@ export class AdminStorageState {
       },
       error: (error: unknown) => {
         if (!this.acceptResponse()) return;
-        this.error.set(
-          storageErrorMessage(error, 'Status storage tidak dapat dimuat dari backend.'),
-        );
+        this.error.set(storageErrorMessage(error, 'Status penyimpanan belum dapat dimuat.'));
         this.loading.set(false);
       },
     });

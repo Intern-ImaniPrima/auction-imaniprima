@@ -107,7 +107,7 @@
                             [value]="p.attributeValue(attribute.id) ?? ''"
                             (change)="p.updateAttribute(attribute, $event)"
                           >
-                            <option value="">Pilih nilai</option>
+                            <option value="">Pilih {{ attribute.label.toLowerCase() }}</option>
                             @for (option of p.attributeOptions(attribute); track option) {
                               <!-- [selected] too: the select's value binding runs before @for adds options. -->
                               <option
@@ -123,7 +123,7 @@
                           <textarea
                             [id]="'request-attribute-' + attribute.id"
                             rows="3"
-                            placeholder='Contoh: {"panjang": 10, "lebar": 5}'
+                            placeholder="Contoh: panjang 10 m, lebar 5 m"
                             [value]="p.attributeValue(attribute.id) ?? ''"
                             (input)="p.updateAttribute(attribute, $event)"
                           ></textarea>
@@ -144,6 +144,10 @@
                   </div>
                 }
               </div>
+              <label class="check-row full">
+                <input type="checkbox" formControlName="requireMatchingSpecs" />
+                Tolak penawaran dengan spesifikasi berbeda
+              </label>
             }
 
             <fieldset class="quantity-fields full">
@@ -186,7 +190,7 @@
               } @else {
                 <small class="field-hint"
                   >Seller harus menyediakan minimal jumlah ini dari satu produk. Isi maksimum bila
-                  Anda menerima jumlah lebih banyak, misalnya 6 sampai 7 lapangan.</small
+                  Anda menerima jumlah lebih banyak, misalnya 6 sampai 7 unit.</small
                 >
               }
               @if (p.requestForm.controls.quantity.value > 1) {
@@ -251,7 +255,9 @@
               <app-address-picker
                 label="Lokasi pelaksanaan"
                 [initial]="p.address()"
+                [draft]="p.addressDraft()"
                 (changed)="p.setAddress($event)"
+                (draftChanged)="p.setAddressDraft($event)"
               />
             </div>
             <label class="check-row full">
@@ -271,7 +277,9 @@
                 <app-address-picker
                   label="Lokasi tujuan"
                   [initial]="p.destinationAddress()"
+                  [draft]="p.destinationAddressDraft()"
                   (changed)="p.setDestinationAddress($event)"
+                  (draftChanged)="p.setDestinationAddressDraft($event)"
                 />
               </div>
             }
@@ -405,6 +413,13 @@
             @if (p.draftAttributeSummary().length) {
               <section class="review-specifications">
                 <small>Spesifikasi kategori</small>
+                <p>
+                  {{
+                    p.requestForm.controls.requireMatchingSpecs.value
+                      ? 'Spesifikasi harus sesuai.'
+                      : 'Penawaran dengan spesifikasi alternatif dapat dipertimbangkan.'
+                  }}
+                </p>
                 <dl>
                   @for (attribute of p.draftAttributeSummary(); track attribute.label) {
                     <div>
@@ -420,7 +435,7 @@
       </section>
 
       <aside class="creation-guidance" aria-labelledby="draft-summary-title">
-        <h2 id="draft-summary-title">Ringkasan draft</h2>
+        <h2 id="draft-summary-title">Ringkasan draf</h2>
         <dl class="draft-summary">
           <div [class.missing]="!p.selectedCategory()">
             <dt>Kategori</dt>

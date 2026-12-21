@@ -23,7 +23,7 @@ export class DeviceLocation implements OnDestroy {
       return;
     }
     if (!window.isSecureContext && window.isSecureContext !== undefined) {
-      this.error.set('Lokasi perangkat membutuhkan HTTPS atau localhost.');
+      this.error.set('Lokasi perangkat hanya tersedia melalui koneksi aman (HTTPS).');
       return;
     }
     const generation = ++this.generation;

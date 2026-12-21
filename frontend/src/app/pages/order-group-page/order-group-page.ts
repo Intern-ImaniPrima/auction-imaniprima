@@ -11,6 +11,7 @@ import { MarketApiService } from '../../core/market-api.service';
 import { OrderGroup, OrderStatus, Wallet } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { MoneyPipe } from '../../shared/money.pipe';
+import { Spinner } from '../../shared/spinner/spinner';
 
 const STATUS_LABELS: Record<OrderStatus, string> = {
   PENDING_PAYMENT: 'Menunggu pembayaran',
@@ -22,7 +23,7 @@ const STATUS_LABELS: Record<OrderStatus, string> = {
 /** One checkout for every Seller in a multi-Seller allocation. */
 @Component({
   selector: 'app-order-group-page',
-  imports: [DatePipe, FormsModule, RouterLink, MoneyPipe, AppIcon],
+  imports: [DatePipe, FormsModule, RouterLink, MoneyPipe, AppIcon, Spinner],
   templateUrl: './order-group-page.html',
   styleUrl: './order-group-page.scss',
 })

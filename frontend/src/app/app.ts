@@ -203,12 +203,6 @@ export class App implements OnInit {
     if (status === 'offline') return 'Sistem offline';
     return 'Memeriksa sistem';
   });
-  readonly buyerSystemContextLabel = computed(() => {
-    const status = this.api.apiStatus();
-    if (status === 'online') return 'API terhubung - lokal';
-    if (status === 'offline') return 'Backend API tidak terhubung';
-    return 'Memeriksa koneksi backend';
-  });
 
   constructor() {
     effect(() => {

@@ -21,7 +21,7 @@ import {
   imports: [RouterLink],
   template: `
     <fieldset>
-      <legend>Kendaraan untuk pesanan ini</legend>
+      <legend>Unit untuk pesanan ini</legend>
       <p role="status">{{ selected().length }} / {{ requiredQuantity() }} unit dipilih</p>
       @for (unit of units(); track unit.id) {
         <label>

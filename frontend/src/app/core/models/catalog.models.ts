@@ -62,6 +62,8 @@ export interface Asset {
   capacityUnit?: string | null;
   /** Interchangeable units in this listing; 1 for single-resource listings. */
   totalQuantity?: number;
+  bufferBeforeMinutes?: number;
+  bufferAfterMinutes?: number;
   metadata?: Record<string, unknown> | null;
   terms?: string[];
   submittedAt?: string | null;

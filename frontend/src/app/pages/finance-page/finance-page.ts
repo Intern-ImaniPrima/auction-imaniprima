@@ -27,6 +27,7 @@ import {
 } from '../../core/models';
 import { SessionService } from '../../core/session.service';
 import { MoneyPipe } from '../../shared/money.pipe';
+import { Spinner } from '../../shared/spinner/spinner';
 import { addMoney, rentalAmountDue, subtractMoney } from '../../core/money';
 import { reportNavigationFailure } from '../../core/navigation-result';
 
@@ -54,7 +55,16 @@ const bookingRange = new BookingRangePipe();
 
 @Component({
   selector: 'app-finance-page',
-  imports: [PageNavigation, AppFeedback, AppModal, MoneyPipe, DatePipe, AppIcon, TopUpForm],
+  imports: [
+    PageNavigation,
+    AppFeedback,
+    AppModal,
+    MoneyPipe,
+    DatePipe,
+    AppIcon,
+    TopUpForm,
+    Spinner,
+  ],
   templateUrl: './finance-page.html',
   styleUrls: ['./finance-page.scss', './finance-mobile.scss'],
 })
@@ -172,11 +182,15 @@ export class FinancePage implements OnInit {
 
     if (target.targetType === 'AUCTION_ORDER') {
       const order = this.orders().find((item) => item.id === target.targetId);
-      return order ? `Pesanan lelang ${order.id}` : `Pesanan lelang ${target.targetId}`;
+      return order
+        ? `Pesanan lelang #${shortReference(order.id)}`
+        : `Pesanan lelang #${shortReference(target.targetId)}`;
     }
 
     const rental = this.rentals().find((item) => item.id === target.targetId);
-    return rental ? `Pesanan sewa ${rental.id}` : `Pesanan sewa ${target.targetId}`;
+    return rental
+      ? `Pesanan sewa #${shortReference(rental.id)}`
+      : `Pesanan sewa #${shortReference(target.targetId)}`;
   });
 
   ngOnInit(): void {
@@ -229,7 +243,7 @@ export class FinancePage implements OnInit {
         this.transactions.set([]);
         this.selectedPayable.set(null);
         this.loadFailed.set(true);
-        this.error.set('Data keuangan tidak dapat dimuat dari API.');
+        this.error.set('Data keuangan belum dapat dimuat.');
         this.loading.set(false);
       },
     });
@@ -267,9 +281,7 @@ export class FinancePage implements OnInit {
 
   topUp({ amount, description }: TopUpSubmission): void {
     if (this.isMarkAsPaidMode()) {
-      this.error.set(
-        'Pembayaran dikonfirmasi langsung oleh Admin (mode MARK_AS_PAID); saldo wallet tidak digunakan.',
-      );
+      this.error.set('Pembayaran dikonfirmasi secara manual; saldo wallet tidak digunakan.');
       return;
     }
     if (!(amount > 0) || this.actionBusy()) return;
@@ -422,13 +434,13 @@ export class FinancePage implements OnInit {
       amount: this.auctionAmountDue(order),
       currency: order.currency,
       assetName: this.assetName(order.assetId, order.asset),
-      vendorLabel: order.vendor?.name || order.vendorId,
+      vendorLabel: order.vendor?.name || 'Seller terpilih',
       scheduleLabel: this.scheduleLabel(
         order.availability,
         order.bookingStartAt,
         order.bookingEndAt,
       ),
-      referenceLabel: order.auction?.title || order.id,
+      referenceLabel: order.auction?.title || `#${shortReference(order.id)}`,
       source: order,
     });
   }
@@ -445,13 +457,13 @@ export class FinancePage implements OnInit {
       amount: rentalAmountDue(rental),
       currency: rental.currency,
       assetName: this.assetName(rental.assetId, rental.asset),
-      vendorLabel: rental.vendor?.name || rental.asset?.owner?.name || rental.vendorId,
+      vendorLabel: rental.vendor?.name || rental.asset?.owner?.name || 'Seller',
       scheduleLabel: this.scheduleLabel(
         rental.availability,
         rental.bookingStartAt,
         rental.bookingEndAt,
       ),
-      referenceLabel: rental.notes || rental.id,
+      referenceLabel: rental.notes || `#${shortReference(rental.id)}`,
       source: rental,
     });
   }
@@ -493,7 +505,7 @@ export class FinancePage implements OnInit {
     // The shared form then starts at the rounded shortfall and shows what remains after paying.
     this.topUpAmountDue.set(payable.amount);
     this.topUpDescription.set(
-      `Isi saldo untuk ${this.paymentTargetLabel(payable.targetType)} ${payable.targetId}`,
+      `Isi saldo untuk ${this.paymentTargetLabel(payable.targetType)} #${shortReference(payable.targetId)}`,
     );
     this.closeReview();
     this.notice.set('Nominal isi saldo sudah disiapkan untuk target pembayaran yang dipilih.');
@@ -501,9 +513,7 @@ export class FinancePage implements OnInit {
 
   private pay(targetType: PaymentTargetType, targetId: string): void {
     if (this.isMarkAsPaidMode()) {
-      this.error.set(
-        'Pembayaran dikonfirmasi langsung oleh Admin (mode MARK_AS_PAID); saldo wallet tidak digunakan.',
-      );
+      this.error.set('Pembayaran dikonfirmasi secara manual; saldo wallet tidak digunakan.');
       return;
     }
     this.actionBusy.set(true);
@@ -579,7 +589,7 @@ export class FinancePage implements OnInit {
       return '-';
     }
 
-    return assetId;
+    return 'Produk sewa';
   }
 
   private scheduleLabel(

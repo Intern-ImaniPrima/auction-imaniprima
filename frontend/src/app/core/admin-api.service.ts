@@ -185,8 +185,9 @@ export class AdminApiService {
     return this.api.get<PageResult<VerificationRequest>>(`/verifications?${query.toString()}`);
   }
 
-  downloadVerificationDocument(id: string): Observable<Blob> {
-    return this.api.getBlob(`/verifications/${id}/document`);
+  downloadVerificationDocument(id: string, attachmentId?: string): Observable<Blob> {
+    const documentPath = attachmentId ? `documents/${attachmentId}` : 'document';
+    return this.api.getBlob(`/verifications/${id}/${documentPath}`);
   }
 
   listWalletTransactions(): Observable<PageResult<WalletTransaction>> {

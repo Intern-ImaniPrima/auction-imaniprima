@@ -2,6 +2,7 @@ import { ButtonDirective } from '../../shared/button/button.directive';
 import { AppModal } from '../../shared/modal/modal';
 import { AppFeedback } from '../../shared/feedback/feedback';
 import { DatePipe } from '@angular/common';
+import { BookingRangePipe } from '../../shared/booking-range.pipe';
 import { TrackingChoice } from '../../shared/tracking-choice/tracking-choice';
 import { DateTimeField } from '../../shared/date-time-field/date-time-field';
 import { OperatingHoursEditor } from '../../shared/operating-hours-editor/operating-hours-editor';
@@ -89,6 +90,7 @@ function toLocalDateTime(daysFromNow: number, hour: number): string {
     DateTimeField,
     OperatingHoursEditor,
     AddressPicker,
+    BookingRangePipe,
     DatePipe,
 
     ReactiveFormsModule,
@@ -223,7 +225,7 @@ export class AssetsPage implements OnInit {
     categoryId: ['', [Validators.required]],
     baseLocation: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(180)]],
     serviceArea: ['', [Validators.maxLength(300)]],
-    defaultPriceAmount: [0, [Validators.min(0)]],
+    defaultPriceAmount: this.fb.control<number | null>(null, [Validators.min(0)]),
     depositAmount: [0, [Validators.min(0)]],
     totalQuantity: [
       1,
@@ -449,7 +451,7 @@ export class AssetsPage implements OnInit {
         },
         error: (error) => {
           this.loadFailed.set(true);
-          this.error.set(this.errorMessage(error, 'Workspace Seller belum dapat dimuat.'));
+          this.error.set(this.errorMessage(error, 'Daftar produk Seller belum dapat dimuat.'));
         },
       });
   }
@@ -490,7 +492,7 @@ export class AssetsPage implements OnInit {
       categoryId: '',
       baseLocation: '',
       serviceArea: '',
-      defaultPriceAmount: 0,
+      defaultPriceAmount: null,
       depositAmount: 0,
       totalQuantity: 1,
     });
@@ -647,7 +649,7 @@ export class AssetsPage implements OnInit {
         (attributeId) => this.attributeValue(attributeId),
       );
     } catch {
-      this.error.set('Nilai atribut JSON belum menggunakan format yang valid.');
+      this.error.set('Nilai spesifikasi tambahan belum menggunakan format yang valid.');
       return;
     }
 
@@ -673,7 +675,8 @@ export class AssetsPage implements OnInit {
             ? this.trackingMode()
             : 'NONE',
         ...(this.mapPoint() ? { mapPoint: this.mapPoint() } : {}),
-        defaultPriceAmount: value.defaultPriceAmount > 0 ? value.defaultPriceAmount : undefined,
+        defaultPriceAmount:
+          (value.defaultPriceAmount ?? 0) > 0 ? value.defaultPriceAmount! : undefined,
         depositAmount: value.depositAmount > 0 ? value.depositAmount : undefined,
         serviceArea: value.serviceArea.trim() || undefined,
         totalQuantity: value.totalQuantity,
@@ -700,27 +703,6 @@ export class AssetsPage implements OnInit {
 
   listingTermsPreview(): string[] {
     return parseListingTerms(this.listingForm.controls.termsText.value);
-  }
-
-  submitListing(asset: Asset): void {
-    const action = `SUBMIT:${asset.id}`;
-    this.action.set(action);
-    this.clearFeedback();
-
-    this.api
-      .submitListing(asset.id)
-      .pipe(finalize(() => this.action.set(null)))
-      .subscribe({
-        next: (updated) => {
-          this.replaceAsset(updated);
-          this.notice.set(
-            updated.status === 'ACTIVE'
-              ? `Produk “${updated.name}” sudah aktif.`
-              : `Produk “${updated.name}” sudah dikirim untuk ditinjau.`,
-          );
-        },
-        error: (error) => this.error.set(this.errorMessage(error, 'Produk belum dapat dikirim.')),
-      });
   }
 
   confirmArchive(assetId: string): void {
@@ -750,12 +732,17 @@ export class AssetsPage implements OnInit {
     const asset = this.selectedAsset();
     if (!asset || asset.status === 'ARCHIVED') return;
 
+    const fallbackPrice =
+      asset.defaultPriceAmount ||
+      (this.availabilityByAsset()[asset.id] || []).find(
+        (item) => item.status === 'AVAILABLE' && Number(item.priceAmount) > 0,
+      )?.priceAmount ||
+      0;
     this.scheduleForm.reset({
       operatingHours: null,
       startAt: toLocalDateTime(1, 9),
       endAt: toLocalDateTime(1, 17),
-      priceAmount:
-        this.assets().find((asset) => asset.id === this.selectedAssetId())?.defaultPriceAmount || 0,
+      priceAmount: fallbackPrice,
       currency: 'IDR',
       status: 'AVAILABLE',
       notes: '',

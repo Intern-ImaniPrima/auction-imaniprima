@@ -457,15 +457,18 @@
         </a>
       </nav>
 
-      <a class="sidebar-account" [routerLink]="['/members', session.user().id]">
-        <span class="sidebar-account-avatar" aria-hidden="true">{{ buyerInitials() }}</span>
-        <span>
-          <strong>{{ session.user().name }}</strong>
-          <span class="sidebar-account-meta">{{ sessionRoleLabel() }}</span>
-        </span>
+      <div class="sidebar-account">
+        <a class="sidebar-account-profile" [routerLink]="['/members', session.user().id]">
+          <span class="sidebar-account-avatar" aria-hidden="true">{{ buyerInitials() }}</span>
+          <span>
+            <strong>{{ session.user().name }}</strong>
+            <span class="sidebar-account-meta">{{ sessionRoleLabel() }}</span>
+          </span>
+        </a>
         @if (!session.hasRole('ADMIN')) {
-          <span
+          <a
             class="sidebar-account-status"
+            routerLink="/verifications"
             [class.verified]="session.user().verificationStatus === 'VERIFIED'"
           >
             <svg iconShieldCheck size="16"></svg>
@@ -474,9 +477,9 @@
                 ? 'Akun terverifikasi'
                 : 'Verifikasi belum selesai'
             }}
-          </span>
+          </a>
         }
-      </a>
+      </div>
     </aside>
 
     <main id="main-content" tabindex="-1" class="workspace">

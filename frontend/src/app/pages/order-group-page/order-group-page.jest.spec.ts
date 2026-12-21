@@ -90,7 +90,8 @@ describe('OrderGroupPage', () => {
     component.pay();
     expect(finance.payOrderGroup).not.toHaveBeenCalled();
     expect(button(fixture, 'Bayar seluruh alokasi')).toBeUndefined();
-    expect(fixture.nativeElement.textContent).toContain('Admin');
+    expect(fixture.nativeElement.textContent).toContain('Menunggu konfirmasi pembayaran simulasi.');
+    expect(fixture.nativeElement.textContent).not.toContain('Admin');
   });
   it('only lets Admin mark a group paid when that mode is enabled', async () => {
     const { component, finance } = await render(6000000, 'ADMIN', 'WALLET');

@@ -200,7 +200,8 @@ describe('FinancePage', () => {
     component.load();
     fixture.detectChanges();
     expect(component.isMarkAsPaidMode()).toBe(true);
-    expect(fixture.nativeElement.textContent).toContain('MARK_AS_PAID');
+    expect(fixture.nativeElement.textContent).toContain('konfirmasi pembayaran manual');
+    expect(fixture.nativeElement.textContent).not.toContain('MARK_AS_PAID');
     component.topUp({ amount: 50000, description: 'Blocked' });
     component.payRentalOrder(rental);
     expect(financeApi.pay).toHaveBeenCalledTimes(1);

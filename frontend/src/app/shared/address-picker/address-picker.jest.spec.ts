@@ -188,4 +188,127 @@ describe('AddressPicker', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.street()).toBe('Jalan Medan Merdeka Utara 12, pintu timur');
   });
+
+  it('highlights the first missing region after partial autofill and clears attention once completed', async () => {
+    maps.reverse.mockResolvedValue({
+      point: place.point,
+      label: 'Kawasan Monas',
+      address: {
+        provinceCode: '31',
+        province: 'DKI Jakarta',
+        regencyCode: '31.71',
+        regency: 'Jakarta Pusat',
+        street: 'Jalan Merdeka',
+      },
+    });
+    const component = fixture.componentInstance;
+    await component.choosePlace(place);
+    fixture.detectChanges();
+
+    expect(component.attentionStage()).toBe(2);
+    expect(component.addressNotice()).toContain('Kecamatan');
+    const fields = fixture.nativeElement.querySelectorAll('.region-field');
+    const buttons = fixture.nativeElement.querySelectorAll('.region-field button');
+    expect(buttons[0].classList.contains('is-filled')).toBe(true);
+    expect(buttons[1].classList.contains('is-filled')).toBe(true);
+    expect(buttons[2].classList.contains('is-empty')).toBe(true);
+    expect(buttons[2].classList.contains('needs-attention')).toBe(true);
+    expect(buttons[0].classList.contains('needs-attention')).toBe(false);
+    expect(fields[0].querySelector('.field-state')).toBeNull();
+    expect(fields[1].querySelector('.field-state')).toBeNull();
+    expect(fields[2].querySelector('.field-state')?.textContent.trim()).toBe('Perlu diisi');
+    expect(fields[3].querySelector('.field-state')?.textContent.trim()).toBe('Belum diisi');
+
+    component.stage.set(2);
+    component.choose({ code: '31.71.01', name: 'Gambir' });
+    http.expectOne('/api/v1/meta/regions/villages?parent=31.71.01').flush({ data: [] });
+    fixture.detectChanges();
+    expect(component.attentionStage()).toBe(3);
+
+    component.stage.set(3);
+    component.choose({ code: '31.71.01.1001', name: 'Gambir' });
+    fixture.detectChanges();
+    expect(component.attentionStage()).toBeNull();
+  });
+
+  it('uses non-administrative place label when street is empty and highlights street when missing', async () => {
+    maps.reverse.mockResolvedValue({
+      point: place.point,
+      label: 'Bintaro Plaza',
+      address: {
+        ...fullAddress,
+        street: '',
+      },
+    });
+    const component = fixture.componentInstance;
+    await component.choosePlace({ ...place, label: 'Bintaro Plaza' });
+    fixture.detectChanges();
+    expect(component.street()).toBe('Bintaro Plaza');
+    expect(component.attentionStage()).toBeNull();
+
+    maps.reverse.mockResolvedValue({
+      point: place.point,
+      label: 'Gambir',
+      address: {
+        ...fullAddress,
+        street: '',
+      },
+    });
+    await component.choosePlace({ ...place, label: 'Gambir' });
+    fixture.detectChanges();
+    expect(component.street()).toBe('');
+    expect(component.attentionStage()).toBe('street');
+    const textarea = fixture.nativeElement.querySelector('.street-field textarea');
+    const streetLabel = fixture.nativeElement.querySelector('.street-field label');
+    expect(streetLabel.textContent.trim()).toBe('Alamat lengkap');
+    expect(streetLabel.getAttribute('for')).toBe(textarea.getAttribute('id'));
+    expect(textarea.classList.contains('is-empty')).toBe(true);
+    expect(textarea.classList.contains('needs-attention')).toBe(true);
+    expect(
+      fixture.nativeElement.querySelector('.street-field .field-state')?.textContent.trim(),
+    ).toBe('Perlu diisi');
+
+    component.updateStreet({ target: { value: 'Jalan Kesehatan No 12' } } as unknown as Event);
+    fixture.detectChanges();
+    expect(component.attentionStage()).toBeNull();
+    expect(textarea.classList.contains('is-filled')).toBe(true);
+    expect(textarea.classList.contains('is-empty')).toBe(false);
+    expect(textarea.classList.contains('needs-attention')).toBe(false);
+    expect(fixture.nativeElement.querySelector('.street-field .field-state')).toBeNull();
+  });
+
+  it('never fills street with a pasted maps link or coordinates', async () => {
+    maps.reverse.mockResolvedValue({
+      point: place.point,
+      label: 'Jalan Bintaro Utama 3A',
+      address: {
+        provinceCode: '36',
+        province: 'Banten',
+        regencyCode: '36.74',
+        regency: 'Kota Tangerang Selatan',
+        districtCode: '36.74.03',
+        district: 'Pondok Aren',
+        street: '',
+      },
+    });
+    const component = fixture.componentInstance;
+    await component.choosePlace({
+      id: 'maps-link',
+      label: 'https://maps.app.goo.gl/AnPW5LH8rUFjrPCe7',
+      address: 'https://maps.app.goo.gl/AnPW5LH8rUFjrPCe7',
+      point: place.point,
+    });
+    fixture.detectChanges();
+    expect(component.street()).toBe('');
+    expect(component.attentionStage()).toBe(3);
+
+    await component.choosePlace({
+      id: 'coordinates',
+      label: '-6.2692, 106.7372',
+      address: '-6.2692, 106.7372',
+      point: place.point,
+    });
+    fixture.detectChanges();
+    expect(component.street()).toBe('');
+  });
 });

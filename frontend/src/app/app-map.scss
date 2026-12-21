@@ -308,10 +308,14 @@
     max-width: 100%;
     overflow-x: auto;
     scrollbar-width: none;
+    flex-wrap: nowrap;
+    padding-block: 4px;
+    scroll-padding-inline: 4px;
   }
 
   .map-shell.buyer-map .marketplace-nav a {
     flex: 0 0 auto;
+    white-space: nowrap;
   }
 }
 

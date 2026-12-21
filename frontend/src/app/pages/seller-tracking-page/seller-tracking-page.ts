@@ -1,4 +1,5 @@
 import { ButtonDirective } from '../../shared/button/button.directive';
+import { AppFeedback } from '../../shared/feedback/feedback';
 import { DatePipe } from '@angular/common';
 import {
   Component,
@@ -107,6 +108,7 @@ interface UnitDraft {
     TrackingMap,
     Spinner,
     AppIcon,
+    AppFeedback,
     PlaceSearch,
     ButtonDirective,
   ],

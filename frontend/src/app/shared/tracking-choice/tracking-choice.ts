@@ -7,34 +7,32 @@ import { ListingTrackingMode } from '../../core/models';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink],
   template: `
-    <fieldset>
-      <legend>Pelacakan untuk Buyer</legend>
-      <label
-        ><input
-          type="radio"
-          name="trackingMode"
-          [checked]="mode() === 'NONE'"
-          (change)="changed.emit('NONE')"
-        />
-        Tanpa pelacakan</label
-      >
-      <label
-        ><input
-          type="radio"
-          name="trackingMode"
-          [checked]="mode() === 'SIMULATED'"
-          [disabled]="!allowed()"
-          (change)="changed.emit('SIMULATED')"
-        />
-        Dengan pelacakan simulasi</label
-      >
-      @if (!allowed()) {
-        <p>Tersedia untuk aset bergerak pada kategori yang mengizinkan pelacakan.</p>
-      }
-      @if (mode() === 'SIMULATED') {
-        <p>Simulasi, bukan GPS. Unit dan rute: <a routerLink="/tracking">Pelacakan armada</a>.</p>
-      }
-    </fieldset>
+    @if (allowed()) {
+      <fieldset>
+        <legend>Pelacakan untuk Buyer</legend>
+        <label
+          ><input
+            type="radio"
+            name="trackingMode"
+            [checked]="mode() === 'NONE'"
+            (change)="changed.emit('NONE')"
+          />
+          Tanpa pelacakan</label
+        >
+        <label
+          ><input
+            type="radio"
+            name="trackingMode"
+            [checked]="mode() === 'SIMULATED'"
+            (change)="changed.emit('SIMULATED')"
+          />
+          Dengan pelacakan simulasi</label
+        >
+        @if (mode() === 'SIMULATED') {
+          <p>Simulasi, bukan GPS. Unit dan rute: <a routerLink="/tracking">Pelacakan armada</a>.</p>
+        }
+      </fieldset>
+    }
   `,
   styles: [
     `

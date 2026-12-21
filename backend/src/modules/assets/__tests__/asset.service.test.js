@@ -283,6 +283,19 @@ describe('Asset service', () => {
     expect(prisma.asset.updateMany).not.toHaveBeenCalled();
   });
 
+  it('does not allow submitting an incomplete draft missing description or baseLocation', async () => {
+    prisma.asset.findUnique.mockResolvedValue(createAsset({ description: '   ', status: 'DRAFT' }));
+    await expect(assetService.submit(assetId, vendorAuth, createUser())).rejects.toMatchObject({
+      statusCode: 409
+    });
+
+    prisma.asset.findUnique.mockResolvedValue(createAsset({ baseLocation: '', status: 'DRAFT' }));
+    await expect(assetService.submit(assetId, vendorAuth, createUser())).rejects.toMatchObject({
+      statusCode: 409
+    });
+    expect(prisma.asset.updateMany).not.toHaveBeenCalled();
+  });
+
   it('registers validated internal inventory without publishing or skipping category fields', async () => {
     prisma.category.findUnique.mockResolvedValue(createCategory());
     prisma.asset.create.mockResolvedValue(createAsset({ status: 'INVENTORY' }));

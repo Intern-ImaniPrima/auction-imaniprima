@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { MapClickGuard } from './map-click-guard';
-import { osmSearchQuery, parseMapInput } from './map-input';
+import { extractMapUrl, isOsmShortLink, osmSearchQuery, parseMapInput } from './map-input';
 
 describe('map input', () => {
   it('reads coordinate pairs and selected Google Maps point URLs, not camera centres', () => {
@@ -50,5 +50,23 @@ describe('map input', () => {
     expect(parseMapInput('https://user:pass@www.openstreetmap.org/?mlat=-6&mlon=106')).toBeNull();
     expect(osmSearchQuery('https://www.openstreetmap.org/search?query=Monas')).toBe('Monas');
     expect(osmSearchQuery('https://evil.test/search?query=Monas')).toBeNull();
+  });
+
+  it('extracts embedded HTTPS map links from share text and detects OSM shortlinks', () => {
+    expect(extractMapUrl('iFixied Bintaro\nhttps://maps.app.goo.gl/abc123.')).toBe(
+      'https://maps.app.goo.gl/abc123',
+    );
+    expect(extractMapUrl('http://127.0.0.1/maps')).toBeNull();
+    expect(isOsmShortLink('https://osm.org/go/t25N2A--?m')).toBe(true);
+    expect(isOsmShortLink('https://www.openstreetmap.org/#map=18/-6.2/106.8')).toBe(false);
+    expect(
+      parseMapInput(
+        'Prosus Inten Bintaro https://www.google.com/maps/place/Prosus+Inten/@-6.275,106.741,17z',
+      ),
+    ).toEqual({ latitude: -6.275, longitude: 106.741 });
+    expect(parseMapInput('https://maps.google.com/maps?q=loc:-6.2725,106.7422')).toEqual({
+      latitude: -6.2725,
+      longitude: 106.7422,
+    });
   });
 });

@@ -64,4 +64,21 @@ describe('Rate limit middleware', () => {
     await request(app).put('/mutation').expect(429);
     await request(app).get('/mutation').expect(204);
   });
+  it('does not spend credential attempts on MFA reads or logout, even after login is limited', async () => {
+    let limiter;
+    jest.isolateModules(() => {
+      require('../../config/env').authRateLimitMax = 1;
+      limiter = require('../rate-limit.middleware').authRateLimiter;
+    });
+    const app = express();
+    app.use('/auth', limiter);
+    app.all('/auth/:action', (req, res) => res.status(204).end());
+    await request(app).get('/auth/mfa').expect(204);
+    await request(app).post('/auth/logout').expect(204);
+    await request(app).post('/auth/login').expect(204);
+    await request(app).post('/auth/login').expect(429);
+    await request(app).get('/auth/mfa').expect(204);
+    await request(app).post('/auth/logout').expect(204);
+    await request(app).post('/auth/register').expect(429);
+  });
 });

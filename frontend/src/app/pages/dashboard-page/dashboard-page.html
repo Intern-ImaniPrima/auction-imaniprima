@@ -234,7 +234,7 @@
             <dd>Buyer dan seller</dd>
           </div>
           <div>
-            <dt>Kelayakan supply</dt>
+            <dt>Kelayakan produk</dt>
             <dd>Produk marketplace</dd>
           </div>
           <div>
@@ -298,7 +298,7 @@
 
           <div class="admin-auction-list">
             @for (auction of adminRecentAuctions(); track auction.id) {
-              <article>
+              <a class="admin-auction-row" [routerLink]="['/auctions', auction.id]">
                 <div>
                   <strong>{{ auction.title }}</strong>
                   <small>
@@ -309,7 +309,7 @@
                 <span class="item-status" [attr.data-status]="auction.status">
                   {{ auctionStatusLabel(auction.status) }}
                 </span>
-              </article>
+              </a>
             }
             @if (adminRecentAuctions().length === 0) {
               <div class="compact-empty">Belum ada aktivitas lelang untuk ditampilkan.</div>
@@ -342,154 +342,158 @@
       </div>
     }
 
-    <section class="buyer-resume" aria-labelledby="buyer-resume-title">
-      <div class="buyer-resume-copy">
-        @if (buyerMetrics().pendingPayments > 0) {
-          <h2 id="buyer-resume-title">
-            {{ buyerMetrics().pendingPayments }} pesanan menunggu pembayaran
-          </h2>
-          <span>Selesaikan pembayaran agar jadwal dan layanan Anda dikonfirmasi.</span>
-          <a routerLink="/orders">Lanjutkan pembayaran <svg iconArrowRight size="17"></svg></a>
-        } @else if (buyerMetrics().inProgress > 0) {
-          <h2 id="buyer-resume-title">{{ buyerMetrics().inProgress }} layanan sedang diproses</h2>
-          <span>Pantau jadwal dan perkembangan layanan yang sudah dikonfirmasi.</span>
-          <a routerLink="/orders">Pantau pesanan <svg iconArrowRight size="17"></svg></a>
-        } @else {
-          <h2 id="buyer-resume-title">Temukan layanan untuk kebutuhan berikutnya</h2>
-          <span>Bandingkan produk siap sewa atau publikasikan kebutuhan khusus Anda.</span>
-          <a routerLink="/rentals">Jelajahi layanan <svg iconArrowRight size="17"></svg></a>
-        }
-      </div>
-
-      <dl class="buyer-account-pulse">
-        <div>
-          <dt>Saldo wallet</dt>
-          <dd>
-            {{ buyerMetrics().walletBalance | money: buyerMetrics().walletCurrency }}
-          </dd>
-        </div>
-        <div>
-          <dt>Layanan berjalan</dt>
-          <dd>{{ buyerMetrics().inProgress }}</dd>
-        </div>
-        <div>
-          <dt>Kebutuhan aktif</dt>
-          <dd>{{ buyerMetrics().activeRequests }}</dd>
-        </div>
-      </dl>
-    </section>
-
-    <section class="buyer-start" aria-labelledby="buyer-start-title">
-      <header>
-        <h2 id="buyer-start-title">Pilih cara mendapatkan layanan</h2>
-      </header>
-      <div>
-        <a routerLink="/rentals">
-          <span><svg iconShakeHands size="24"></svg></span>
-          <div>
-            <strong>Sewa langsung</strong>
-            <small>Pilih produk dan jadwal yang sudah tersedia.</small>
-          </div>
-          <svg iconArrowRight size="18"></svg>
-        </a>
-        <a routerLink="/buyer/requests">
-          <span><svg iconAuction size="24"></svg></span>
-          <div>
-            <strong>Lelang balik</strong>
-            <small>Buat kebutuhan dan bandingkan penawaran seller.</small>
-          </div>
-          <svg iconArrowRight size="18"></svg>
-        </a>
-        <a routerLink="/orders">
-          <span><svg iconFileList3 size="24"></svg></span>
-          <div>
-            <strong>Pesanan saya</strong>
-            <small>Lanjutkan pembayaran dan pantau layanan berjalan.</small>
-          </div>
-          <svg iconArrowRight size="18"></svg>
-        </a>
-        <a routerLink="/finance">
-          <span><svg iconWallet3 size="24"></svg></span>
-          <div>
-            <strong>Wallet</strong>
-            <small>Isi saldo dan selesaikan pembayaran.</small>
-          </div>
-          <svg iconArrowRight size="18"></svg>
-        </a>
-      </div>
-    </section>
-
-    <div class="buyer-home-columns">
-      <section class="buyer-activity" aria-labelledby="buyer-activity-title">
-        <header>
-          <div>
-            <h2 id="buyer-activity-title">Pesanan terbaru</h2>
-          </div>
-          <a routerLink="/orders">Lihat semua <svg iconArrowRight size="16"></svg></a>
-        </header>
-
-        <div class="buyer-activity-list">
-          @for (activity of buyerActivities(); track activity.kind + activity.id) {
-            <a [routerLink]="activity.route">
-              <span class="buyer-activity-marker" [attr.data-kind]="activity.kind">
-                @if (activity.kind === 'RENTAL') {
-                  <svg iconShakeHands size="19"></svg>
-                } @else {
-                  <svg iconAuction size="19"></svg>
-                }
-              </span>
-              <div>
-                <strong>{{ activity.title }}</strong>
-                <small>
-                  {{ activity.kind === 'RENTAL' ? 'Sewa langsung' : 'Lelang balik' }} |
-                  {{ activity.createdAt | date: 'd MMM y' }}
-                </small>
-              </div>
-              <div class="buyer-activity-value">
-                <strong>
-                  {{ activity.amount | money: activity.currency }}
-                </strong>
-                <span class="item-status" [attr.data-status]="activity.status">
-                  {{ transactionStatusLabel(activity.status) }}
-                </span>
-              </div>
-              <svg iconArrowRight size="17"></svg>
-            </a>
+    @if (buyerLoading()) {
+      <section role="status" aria-label="Memuat ringkasan"><app-spinner /></section>
+    } @else {
+      <section class="buyer-resume" aria-labelledby="buyer-resume-title">
+        <div class="buyer-resume-copy">
+          @if (buyerMetrics().pendingPayments > 0) {
+            <h2 id="buyer-resume-title">
+              {{ buyerMetrics().pendingPayments }} pesanan menunggu pembayaran
+            </h2>
+            <span>Selesaikan pembayaran agar jadwal dan layanan Anda dikonfirmasi.</span>
+            <a routerLink="/orders">Lanjutkan pembayaran <svg iconArrowRight size="17"></svg></a>
+          } @else if (buyerMetrics().inProgress > 0) {
+            <h2 id="buyer-resume-title">{{ buyerMetrics().inProgress }} layanan sedang diproses</h2>
+            <span>Pantau jadwal dan perkembangan layanan yang sudah dikonfirmasi.</span>
+            <a routerLink="/orders">Pantau pesanan <svg iconArrowRight size="17"></svg></a>
+          } @else {
+            <h2 id="buyer-resume-title">Temukan layanan untuk kebutuhan berikutnya</h2>
+            <span>Bandingkan produk siap sewa atau publikasikan kebutuhan khusus Anda.</span>
+            <a routerLink="/rentals">Jelajahi layanan <svg iconArrowRight size="17"></svg></a>
           }
-          @if (buyerActivities().length === 0) {
-            <div class="compact-empty">
-              Belum ada pesanan. Mulai dari layanan yang Anda butuhkan.
+        </div>
+
+        <dl class="buyer-account-pulse">
+          <div>
+            <dt>Saldo wallet</dt>
+            <dd>
+              {{ buyerMetrics().walletBalance | money: buyerMetrics().walletCurrency }}
+            </dd>
+          </div>
+          <div>
+            <dt>Layanan berjalan</dt>
+            <dd>{{ buyerMetrics().inProgress }}</dd>
+          </div>
+          <div>
+            <dt>Kebutuhan aktif</dt>
+            <dd>{{ buyerMetrics().activeRequests }}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="buyer-start" aria-labelledby="buyer-start-title">
+        <header>
+          <h2 id="buyer-start-title">Pilih cara mendapatkan layanan</h2>
+        </header>
+        <div>
+          <a routerLink="/rentals">
+            <span><svg iconShakeHands size="24"></svg></span>
+            <div>
+              <strong>Sewa langsung</strong>
+              <small>Pilih produk dan jadwal yang sudah tersedia.</small>
             </div>
-          }
+            <svg iconArrowRight size="18"></svg>
+          </a>
+          <a routerLink="/buyer/requests">
+            <span><svg iconAuction size="24"></svg></span>
+            <div>
+              <strong>Lelang balik</strong>
+              <small>Buat kebutuhan dan bandingkan penawaran seller.</small>
+            </div>
+            <svg iconArrowRight size="18"></svg>
+          </a>
+          <a routerLink="/orders">
+            <span><svg iconFileList3 size="24"></svg></span>
+            <div>
+              <strong>Pesanan saya</strong>
+              <small>Lanjutkan pembayaran dan pantau layanan berjalan.</small>
+            </div>
+            <svg iconArrowRight size="18"></svg>
+          </a>
+          <a routerLink="/finance">
+            <span><svg iconWallet3 size="24"></svg></span>
+            <div>
+              <strong>Wallet</strong>
+              <small>Isi saldo dan selesaikan pembayaran.</small>
+            </div>
+            <svg iconArrowRight size="18"></svg>
+          </a>
         </div>
       </section>
 
-      <section class="buyer-request-preview" aria-labelledby="buyer-request-preview-title">
-        <header>
-          <div>
-            <h2 id="buyer-request-preview-title">Kebutuhan terbaru</h2>
-          </div>
-          <a routerLink="/buyer/requests">Kelola <svg iconArrowRight size="16"></svg></a>
-        </header>
+      <div class="buyer-home-columns">
+        <section class="buyer-activity" aria-labelledby="buyer-activity-title">
+          <header>
+            <div>
+              <h2 id="buyer-activity-title">Pesanan terbaru</h2>
+            </div>
+            <a routerLink="/orders">Lihat semua <svg iconArrowRight size="16"></svg></a>
+          </header>
 
-        <div class="buyer-request-list">
-          @for (request of buyerRecentRequests(); track request.id) {
-            <a [routerLink]="['/buyer/requests', request.id]">
-              <div>
-                <strong>{{ request.title }}</strong>
-                <small>Jadwal {{ request.startAt | date: 'd MMM y, HH.mm' }} WIB</small>
+          <div class="buyer-activity-list">
+            @for (activity of buyerActivities(); track activity.kind + activity.id) {
+              <a [routerLink]="activity.route">
+                <span class="buyer-activity-marker" [attr.data-kind]="activity.kind">
+                  @if (activity.kind === 'RENTAL') {
+                    <svg iconShakeHands size="19"></svg>
+                  } @else {
+                    <svg iconAuction size="19"></svg>
+                  }
+                </span>
+                <div>
+                  <strong>{{ activity.title }}</strong>
+                  <small>
+                    {{ activity.kind === 'RENTAL' ? 'Sewa langsung' : 'Lelang balik' }} |
+                    {{ activity.createdAt | date: 'd MMM y' }}
+                  </small>
+                </div>
+                <div class="buyer-activity-value">
+                  <strong>
+                    {{ activity.amount | money: activity.currency }}
+                  </strong>
+                  <span class="item-status" [attr.data-status]="activity.status">
+                    {{ transactionStatusLabel(activity.status) }}
+                  </span>
+                </div>
+                <svg iconArrowRight size="17"></svg>
+              </a>
+            }
+            @if (buyerActivities().length === 0) {
+              <div class="compact-empty">
+                Belum ada pesanan. Mulai dari layanan yang Anda butuhkan.
               </div>
-              <span class="item-status" [attr.data-status]="request.status">
-                {{ requestStatusLabel(request.status) }}
-              </span>
-              <svg iconArrowRight size="17"></svg>
-            </a>
-          }
-          @if (buyerRecentRequests().length === 0) {
-            <div class="compact-empty">Belum ada kebutuhan khusus yang dibuat.</div>
-          }
-        </div>
-      </section>
-    </div>
+            }
+          </div>
+        </section>
+
+        <section class="buyer-request-preview" aria-labelledby="buyer-request-preview-title">
+          <header>
+            <div>
+              <h2 id="buyer-request-preview-title">Kebutuhan terbaru</h2>
+            </div>
+            <a routerLink="/buyer/requests">Kelola <svg iconArrowRight size="16"></svg></a>
+          </header>
+
+          <div class="buyer-request-list">
+            @for (request of buyerRecentRequests(); track request.id) {
+              <a [routerLink]="['/buyer/requests', request.id]">
+                <div>
+                  <strong>{{ request.title }}</strong>
+                  <small>Jadwal {{ request.startAt | date: 'd MMM y, HH.mm' }} WIB</small>
+                </div>
+                <span class="item-status" [attr.data-status]="request.status">
+                  {{ requestStatusLabel(request.status) }}
+                </span>
+                <svg iconArrowRight size="17"></svg>
+              </a>
+            }
+            @if (buyerRecentRequests().length === 0) {
+              <div class="compact-empty">Belum ada kebutuhan khusus yang dibuat.</div>
+            }
+          </div>
+        </section>
+      </div>
+    }
   }
 </div>

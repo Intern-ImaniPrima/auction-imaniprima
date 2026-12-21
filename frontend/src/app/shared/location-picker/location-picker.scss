@@ -97,6 +97,36 @@ app-location-picker {
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     background: var(--color-surface-muted);
+    transition: border-color 160ms ease;
+  }
+
+  .map-frame.is-confirmed {
+    border: 2px solid var(--color-brand);
+  }
+
+  .pin-confirmed-badge {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 2;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    background: var(--color-brand);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 22%);
+    pointer-events: none;
+  }
+
+  .pin-confirmed-badge::after {
+    content: '';
+    position: absolute;
+    left: 10px;
+    top: 6px;
+    width: 6px;
+    height: 11px;
+    border: solid var(--color-text-inverse);
+    border-width: 0 2.5px 2.5px 0;
+    transform: rotate(45deg);
   }
 
   .picker-canvas {
@@ -137,9 +167,9 @@ app-location-picker {
 
   .pin-status {
     margin: 0;
-    color: var(--color-success-text);
+    color: var(--color-text-secondary);
     font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
+    font-weight: var(--weight-medium);
   }
 
   .pin-status.pending {

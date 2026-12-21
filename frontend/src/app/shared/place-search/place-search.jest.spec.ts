@@ -17,7 +17,7 @@ describe('PlaceSearch', () => {
     const maps = {
       configuration: signal(config),
       load: jest.fn(async () => config),
-      search: jest.fn<(query: string) => Promise<PlaceResult[]>>(),
+      search: jest.fn<MapServices['search']>(),
       resolveLink: jest.fn<MapServices['resolveLink']>(),
     };
     TestBed.configureTestingModule({
@@ -134,5 +134,62 @@ describe('PlaceSearch', () => {
     result.click();
     expect(selected).toHaveBeenCalledWith(place);
     expect(component.results()).toEqual([]);
+  });
+
+  it('triggers debounced autocomplete when typing at least 3 characters and forwards regionHint', async () => {
+    jest.useFakeTimers();
+    try {
+      const { component, maps, fixture } = render(true);
+      fixture.componentRef.setInput('regionHint', 'Kota Tangerang Selatan, Banten');
+      fixture.detectChanges();
+      maps.search.mockResolvedValue([
+        {
+          id: 'kenanga',
+          label: 'Jalan Kenanga',
+          address: 'Tangerang Selatan',
+          point: { latitude: -6.27, longitude: 106.73 },
+        },
+      ]);
+
+      component.update('jl. kenanga');
+      expect(maps.search).not.toHaveBeenCalled();
+
+      jest.advanceTimersByTime(400);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(maps.search).toHaveBeenCalledWith('jl. kenanga', {
+        mode: 'autocomplete',
+        regionHint: 'Kota Tangerang Selatan, Banten',
+      });
+      expect(component.results()).toHaveLength(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('auto-resolves pasted share text and OSM shortlinks after 300ms', async () => {
+    jest.useFakeTimers();
+    try {
+      const { component, maps, selected } = render(true);
+      maps.resolveLink.mockResolvedValue({
+        point: { latitude: -3.702392, longitude: 122.574462 },
+        query: null,
+      });
+
+      component.update('Lokasi saya https://osm.org/go/t25N2A--?m');
+      jest.advanceTimersByTime(300);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(maps.resolveLink).toHaveBeenCalledWith('https://osm.org/go/t25N2A--?m');
+      expect(selected).toHaveBeenCalledWith(
+        expect.objectContaining({
+          point: { latitude: -3.702392, longitude: 122.574462 },
+        }),
+      );
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

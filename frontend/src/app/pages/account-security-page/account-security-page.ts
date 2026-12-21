@@ -1,4 +1,4 @@
-import { Component, HostListener, OnInit, inject, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import {
   AbstractControl,
@@ -9,6 +9,8 @@ import {
 } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AppIcon } from '../../shared/icon/icon';
+import { AccountSettingsNav } from '../../shared/account-settings-nav/account-settings-nav';
+import { PasswordRequirements } from '../../shared/password-requirements/password-requirements';
 import { MfaApiService, MfaSetup, MfaStatus, MfaChange } from '../../core/mfa-api.service';
 import { SessionService } from '../../core/session.service';
 import {
@@ -21,7 +23,16 @@ import { Spinner } from '../../shared/spinner/spinner';
 
 @Component({
   selector: 'app-account-security-page',
-  imports: [Spinner, DatePipe, ReactiveFormsModule, RouterLink, AppIcon, AppFeedback],
+  imports: [
+    Spinner,
+    DatePipe,
+    ReactiveFormsModule,
+    RouterLink,
+    AppIcon,
+    AppFeedback,
+    AccountSettingsNav,
+    PasswordRequirements,
+  ],
   templateUrl: './account-security-page.html',
   styleUrl: './account-security-page.scss',
 })
@@ -37,6 +48,54 @@ export class AccountSecurityPage implements OnInit {
   readonly error = signal<string | null>(null);
   readonly message = signal<string | null>(null);
   readonly action = signal<'recovery' | 'disable' | null>(null);
+  readonly activePanel = signal<'password' | 'mfa' | null>(null);
+  readonly currentPasswordVisible = signal(false);
+  readonly newPasswordVisible = signal(false);
+  readonly confirmPasswordVisible = signal(false);
+  readonly mfaPasswordVisible = signal(false);
+  readonly mfaChangePasswordVisible = signal(false);
+
+  readonly isAdmin = computed(() => this.session.user().roles.includes('ADMIN'));
+  readonly isSeller = computed(() => this.session.user().roles.includes('VENDOR'));
+  readonly emailVerified = computed(() => Boolean(this.session.user().emailVerifiedAt));
+  readonly mfaStep = computed<1 | 2 | 3>(() =>
+    this.recoveryCodes().length ? 3 : this.setup() ? 2 : 1,
+  );
+  readonly passwordPanelOpen = computed(() => this.activePanel() === 'password');
+  readonly mfaPanelOpen = computed(
+    () =>
+      this.activePanel() === 'mfa' ||
+      Boolean(this.session.user().mfaEnrollmentRequired) ||
+      Boolean(this.setup()) ||
+      this.recoveryCodes().length > 0 ||
+      Boolean(this.action()),
+  );
+  readonly protectionProgress = computed(() => {
+    const mfaReady = Boolean(this.status()?.enabled);
+    const emailReady = this.emailVerified();
+    const checks = this.isAdmin()
+      ? [mfaReady, emailReady]
+      : [mfaReady, emailReady, this.session.user().verificationStatus === 'VERIFIED'];
+    const completed = checks.filter(Boolean).length;
+    const total = checks.length;
+    return {
+      completed,
+      total,
+      percent: Math.round((completed / total) * 100),
+    };
+  });
+  readonly verificationBadgeLabel = computed(() => {
+    switch (this.session.user().verificationStatus) {
+      case 'VERIFIED':
+        return 'Terverifikasi';
+      case 'PENDING':
+        return 'Sedang ditinjau';
+      case 'REJECTED':
+        return 'Perlu perbaikan';
+      default:
+        return 'Belum diajukan';
+    }
+  });
   readonly passwordForm = this.fb.nonNullable.group({
     password: ['', [Validators.required, passwordByteLimit]],
   });
@@ -77,6 +136,7 @@ export class AccountSecurityPage implements OnInit {
   }
 
   startSetup(): void {
+    this.activePanel.set('mfa');
     if (this.busy() || !this.status() || this.passwordForm.invalid) {
       this.passwordForm.markAllAsTouched();
       return;
@@ -122,6 +182,7 @@ export class AccountSecurityPage implements OnInit {
       next: (result) => {
         this.changeForm.reset();
         this.action.set(null);
+        this.activePanel.set(null);
         this.accept(result);
       },
       error: () => {
@@ -133,6 +194,7 @@ export class AccountSecurityPage implements OnInit {
 
   changePassword(): void {
     if (this.busy() || this.newPasswordForm.invalid) {
+      this.activePanel.set('password');
       this.newPasswordForm.markAllAsTouched();
       return;
     }
@@ -141,6 +203,7 @@ export class AccountSecurityPage implements OnInit {
     this.session.changePassword(value.currentPassword, value.newPassword).subscribe({
       next: () => {
         this.newPasswordForm.reset();
+        this.activePanel.set(null);
         this.busy.set(false);
         this.message.set('Password berhasil diganti. Sesi di perangkat lain sudah dikeluarkan.');
       },
@@ -158,6 +221,7 @@ export class AccountSecurityPage implements OnInit {
   acknowledgeCodes(): void {
     this.codesSaved.set(true);
     this.recoveryCodes.set([]);
+    this.activePanel.set(null);
   }
 
   downloadCodes(): void {
@@ -183,6 +247,48 @@ export class AccountSecurityPage implements OnInit {
   @HostListener('window:beforeunload', ['$event'])
   beforeUnload(event: BeforeUnloadEvent): void {
     if (this.recoveryCodes().length && !this.codesSaved()) event.preventDefault();
+  }
+
+  toggleCurrentPassword(): void {
+    this.currentPasswordVisible.update((visible) => !visible);
+  }
+
+  toggleNewPassword(): void {
+    this.newPasswordVisible.update((visible) => !visible);
+  }
+
+  toggleConfirmPassword(): void {
+    this.confirmPasswordVisible.update((visible) => !visible);
+  }
+
+  toggleMfaPassword(): void {
+    this.mfaPasswordVisible.update((visible) => !visible);
+  }
+
+  toggleMfaChangePassword(): void {
+    this.mfaChangePasswordVisible.update((visible) => !visible);
+  }
+
+  openPanel(panel: 'password' | 'mfa'): void {
+    this.error.set(null);
+    this.message.set(null);
+    this.activePanel.update((current) => (current === panel ? null : panel));
+  }
+
+  closePanel(): void {
+    this.activePanel.set(null);
+    this.error.set(null);
+  }
+
+  cancelPasswordChange(): void {
+    this.newPasswordForm.reset();
+    this.closePanel();
+  }
+
+  cancelMfaSetup(): void {
+    this.passwordForm.reset();
+    this.setup.set(null);
+    this.closePanel();
   }
 
   private begin(): void {

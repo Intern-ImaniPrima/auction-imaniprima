@@ -321,6 +321,15 @@ describe('AdminMarketplaceConfigPage', () => {
     expect(component.totalAttributeCount()).toBe(2);
   });
 
+  it.each(['-1', '0', '1.5', ''])('does not silently clamp invalid display order %s', (value) => {
+    component.setSection('CATEGORIES');
+    component.openCreateAttribute();
+    component.updateAttributeSortOrder({ target: { value } } as unknown as Event);
+    component.saveAttribute();
+    expect(component.attributeFormError()).toContain('Urutan tampilan');
+    expect(marketplaceApi.createCategoryAttribute).not.toHaveBeenCalled();
+  });
+
   it('requires confirmation before deactivating a category attribute', () => {
     const existingAttribute = category().attributes?.[0] as CategoryAttribute;
     const inactiveAttribute: CategoryAttribute = {
@@ -484,5 +493,18 @@ describe('AdminMarketplaceConfigPage', () => {
     expect(optionValues).not.toContain('minute');
     expect(optionValues).not.toContain('month');
     expect(optionValues).not.toContain('service');
+  });
+
+  it('explains marketplace mode and payment simulation choices inline', () => {
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Banyak Seller dapat mendaftar');
+    expect(fixture.nativeElement.textContent).toContain('mengisi saldo wallet simulasi');
+
+    component.setMarketplaceMode('SINGLE_SELLER');
+    component.setPaymentMode('MARK_AS_PAID');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Hanya satu pengelola atau Seller');
+    expect(fixture.nativeElement.textContent).toContain('tanpa pemotongan saldo wallet');
   });
 });

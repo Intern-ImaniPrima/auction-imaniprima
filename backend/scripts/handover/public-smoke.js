@@ -179,7 +179,8 @@ async function publicSmoke(source, { binary, binarySha256 }) {
       upstreamOrigin,
       backendPort: config.port,
       dist,
-      ...gate
+      ...gate,
+      clientIpSource: 'cloudflare-loopback'
     });
     await new Promise((resolve, reject) => {
       gateway.once('error', reject);

@@ -172,8 +172,8 @@ export class AdminListingsPage implements OnInit {
     }
   }
 
-  load(showNotice = false): void {
-    this.notice.set(null);
+  load(showNotice = false, preserveNotice = false): void {
+    if (!preserveNotice) this.notice.set(null);
     this.error.set(null);
     this.loadFailed.set(false);
     this.cancelDecision();
@@ -233,11 +233,17 @@ export class AdminListingsPage implements OnInit {
         error: (requestError) => {
           if (sequence !== this.loadSequence) return;
           this.assets.set([]);
+          this.totalItems.set(0);
+          this.totalPages.set(1);
+          this.counts.set({
+            PENDING_APPROVAL: 0,
+            ACTIVE: 0,
+            REJECTED: 0,
+            ALL: 0,
+          });
           this.selectedAssetId.set(null);
           this.loadFailed.set(true);
-          this.error.set(
-            this.apiErrorMessage(requestError, 'Antrean produk belum dapat dimuat dari server.'),
-          );
+          this.error.set(this.apiErrorMessage(requestError, 'Antrean produk belum dapat dimuat.'));
         },
       });
   }
@@ -449,7 +455,7 @@ export class AdminListingsPage implements OnInit {
     const media = this.selectedMedia();
 
     if (!media) {
-      return 'Media kompatibilitas produk';
+      return 'Belum ada foto produk';
     }
 
     const details = [
@@ -554,10 +560,13 @@ export class AdminListingsPage implements OnInit {
 
     return (
       {
+        minute: 'Menit',
         hour: 'Jam',
         day: 'Hari',
         night: 'Malam',
         week: 'Minggu',
+        month: 'Bulan',
+        service: 'Layanan',
         booking: 'Pemesanan',
       }[unit.toLowerCase()] ?? unit
     );
@@ -639,7 +648,7 @@ export class AdminListingsPage implements OnInit {
     );
     this.selectedAssetId.set(null);
     this.resetReviewForm();
-    this.load();
+    this.load(false, true);
     this.notice.set(
       decision === 'APPROVE'
         ? `Produk ${reviewedAsset.name} telah disetujui dan sekarang aktif.`

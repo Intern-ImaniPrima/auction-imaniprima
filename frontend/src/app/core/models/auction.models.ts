@@ -99,6 +99,7 @@ export interface Bid {
     baseLocation?: string;
     quantity?: number;
     fulfillmentMode?: ReverseFulfillmentMode;
+    requireMatchingSpecs?: boolean;
     priceBasis?: BidPriceBasis;
     unitOfferAmount?: number | null;
     offeredTotalAmount?: number;
@@ -151,6 +152,7 @@ export interface ServiceRequest {
   quantity?: number;
   maxQuantity?: number | null;
   fulfillmentMode?: ReverseFulfillmentMode;
+  requireMatchingSpecs?: boolean;
   currency: string;
   status: ServiceRequestStatus;
   metadata?: Record<string, unknown> | null;

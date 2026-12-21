@@ -582,7 +582,7 @@
     }
 
     .checklist-items > div:nth-child(-n + 2) {
-      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      border-bottom: 1px solid var(--color-border);
     }
   }
 
@@ -679,7 +679,7 @@
     .checklist-items > div,
     .checklist-items > div:nth-child(2) {
       border-right: 0;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      border-bottom: 1px solid var(--color-border);
     }
 
     .checklist-items > div:last-child {

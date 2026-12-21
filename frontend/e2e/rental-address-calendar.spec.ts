@@ -151,6 +151,34 @@ const dailyAsset = {
   defaultPriceAmount: 2000000,
   metadata: { imageUrl: '/images/marketplace/heavy-equipment-excavator.jpg' },
 };
+
+test('invalid requested quantity stays visible and cannot silently become a smaller booking', async ({
+  page,
+}, info) => {
+  const multiAsset = { ...asset, totalQuantity: 2 };
+  await fixtures(
+    page,
+    'BUYER',
+    multiAsset,
+    slots.map((slot) => ({ ...slot, totalQuantity: 2 })),
+  );
+  await page.goto(`/rentals/${asset.id}`);
+  const quantity = page.getByLabel('Jumlah unit', { exact: true });
+  await quantity.fill('99');
+  await quantity.blur();
+  await expect(quantity).toHaveValue('99');
+  await expect(page.getByRole('alert').filter({ hasText: 'Stok produk ini 2 unit' })).toBeVisible();
+  const bookingButtons = page.getByRole('button', { name: 'Periksa pesanan', exact: true });
+  expect(await bookingButtons.count()).toBeGreaterThan(0);
+  for (const button of await bookingButtons.all()) await expect(button).toBeDisabled();
+  await quantity.fill('1.5');
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'bilangan bulat mulai dari 1' }),
+  ).toBeVisible();
+  await quantity.fill('2');
+  await expect(page.getByRole('alert').filter({ hasText: 'Stok produk ini' })).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('quantity-correction.png'), fullPage: true });
+});
 const quarterlySlots = [
   {
     ...slots[0],

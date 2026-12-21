@@ -1,4 +1,5 @@
 const { Prisma } = require('@prisma/client');
+const { isDeepStrictEqual } = require('node:util');
 const HttpError = require('../../utils/http-error');
 const { trackingMode } = require('../tracking/tracking-policy');
 const { isNoPreference } = require('../../utils/request-preference');
@@ -9,7 +10,6 @@ function text(value) {
     .toLowerCase();
 }
 
-// Matching is advisory: BR-19 gates participation by category, not exact catalogue specs.
 function compareOfferAttributes(asset, request) {
   const values = new Map((asset.attributeValues || []).map((item) => [item.categoryAttributeId, item]));
   return (request.requestedAttributeValues || []).map((required) => {
@@ -23,13 +23,17 @@ function compareOfferAttributes(asset, request) {
         matches = Number.isFinite(left) && Number.isFinite(right) && left >= right;
       } else if (type === 'BOOLEAN') {
         matches = offered.normalizedBoolean === required.normalizedBoolean;
+      } else if (type === 'JSON') {
+        matches = isDeepStrictEqual(offered.value, required.value);
       } else {
         const left = text(offered.normalizedText ?? offered.value);
         const right = text(required.normalizedText ?? required.value);
         matches = Boolean(
           left &&
           right &&
-          (type === 'SINGLE_SELECT' ? left === right : left.includes(right) || right.includes(left))
+          (type === 'SINGLE_SELECT' || request.requireMatchingSpecs
+            ? left === right
+            : left.includes(right) || right.includes(left))
         );
       }
     }

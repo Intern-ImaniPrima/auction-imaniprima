@@ -67,6 +67,7 @@ function buildServiceRequestData(payload, existing = {}) {
   if (payload.title !== undefined) data.title = payload.title;
   if (payload.quantity !== undefined) data.quantity = payload.quantity;
   if (payload.fulfillmentMode !== undefined) data.fulfillmentMode = payload.fulfillmentMode;
+  if (payload.requireMatchingSpecs !== undefined) data.requireMatchingSpecs = payload.requireMatchingSpecs;
   if (payload.maxQuantity !== undefined) data.maxQuantity = payload.maxQuantity;
   if (payload.description !== undefined) data.description = payload.description || null;
   if (payload.originLocation !== undefined) data.originLocation = payload.originLocation || null;

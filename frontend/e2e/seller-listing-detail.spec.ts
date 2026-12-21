@@ -312,6 +312,25 @@ async function mockRejectedListingReview(page: Page): Promise<{ submissions: () 
       }),
     }),
   );
+  await page.route(`**/api/v1/assets/${LISTING_ID}/media`, async (route) => {
+    listing = {
+      ...listing,
+      media: [
+        ...(listing.media || []),
+        {
+          id: MEDIA_ID,
+          assetId: LISTING_ID,
+          url: '/images/marketplace/courier-service.jpg',
+          originalName: 'armada.png',
+          mimeType: 'image/png',
+          sizeBytes: 128,
+          sortOrder: (listing.media || []).length,
+          createdAt: '2026-07-27T03:00:00.000Z',
+        },
+      ],
+    };
+    await route.fulfill({ status: 201, json: apiData(listing) });
+  });
   await page.route(`**/api/v1/assets/${LISTING_ID}/submit`, async (route) => {
     submissionCount += 1;
     listing = {
@@ -629,7 +648,7 @@ test('seller completes draft setup and resumes saved progress', async ({ page },
   await confirm.getByRole('button', { name: 'Konfirmasi kirim', exact: true }).click();
   const completed = page.getByRole('region', { name: 'Persiapan selesai' });
   await expect(completed).toContainText('4/4 langkah selesai');
-  await expect(completed).toContainText('antrean Administrator');
+  await expect(completed).toContainText('antrean peninjauan');
   expect(submissions).toBe(1);
   await expectNoHorizontalOverflow(page);
   await completed.screenshot({ path: testInfo.outputPath('seller-setup-complete.png') });
@@ -643,7 +662,7 @@ test('seller follows admin feedback and confirms a rejected produk resubmission'
   const requests = await mockRejectedListingReview(page);
   await page.goto(`/assets/${LISTING_ID}`);
 
-  await expect(page.getByText('Catatan dari Admin')).toBeVisible();
+  await expect(page.getByText('Catatan peninjauan', { exact: true })).toBeVisible();
   await expect(
     page.getByText('Tambahkan foto armada dan perjelas area layanan sebelum dikirim ulang.'),
   ).toBeVisible();
@@ -661,14 +680,24 @@ test('seller follows admin feedback and confirms a rejected produk resubmission'
   await expect(dialog.getByText('4/5 lengkap')).toBeVisible();
   await expect(dialog.getByText('Foto sampul tersedia')).toBeVisible();
   await expect(dialog.getByText('1 bagian masih belum lengkap.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Konfirmasi kirim ulang' })).toBeDisabled();
   await expectNoHorizontalOverflow(page);
   await capture(page, testInfo.outputPath('seller-listing-resubmit-confirmation.png'));
 
+  await dialog.getByRole('button', { name: 'Periksa kembali' }).click();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'armada.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jN1sAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  });
+  await page.getByRole('button', { name: 'Kirim ulang untuk ditinjau' }).click();
+  await expect(dialog.getByText('5/5 lengkap')).toBeVisible();
   await dialog.getByRole('button', { name: 'Konfirmasi kirim ulang' }).click();
 
-  await expect(
-    page.getByText('Produk berhasil dikirim untuk ditinjau Administrator.'),
-  ).toBeVisible();
+  await expect(page.getByText('Produk berhasil dikirim untuk ditinjau.')).toBeVisible();
   await expect(page.getByText('Menunggu tinjauan', { exact: true }).first()).toBeVisible();
   expect(requests.submissions()).toBe(1);
   await expectNoHorizontalOverflow(page);

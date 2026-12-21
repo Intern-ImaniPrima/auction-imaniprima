@@ -10,7 +10,9 @@
   </header>
 
   @if (notice(); as message) {
-    <app-feedback tone="success" [message]="message" />
+    <div id="verification-review-result" tabindex="-1">
+      <app-feedback tone="success" [message]="message" />
+    </div>
   }
   @if (!loadFailed() && error(); as message) {
     <app-feedback tone="error" [message]="message" />
@@ -51,8 +53,7 @@
           type="search"
           placeholder="Nama, email, perusahaan, atau nomor dokumen"
           [value]="searchQuery()"
-          (change)="setSearch($event)"
-          (keydown.enter)="setSearch($event)"
+          (input)="setSearch($event)"
         />
       </div>
     </label>
@@ -292,17 +293,19 @@
                 <p>{{ documentTypeLabel(request.documentType) }}</p>
               </div>
               <div class="document-actions">
-                <button
-                  type="button"
-                  class="preview-button"
-                  [disabled]="previewBusyId() !== null"
-                  (click)="previewDocument(request)"
-                >
-                  <svg iconEye size="17"></svg>
-                  <span>{{
-                    previewBusyId() === request.id ? 'Membuka' : 'Pratinjau dokumen'
-                  }}</span>
-                </button>
+                @if (canPreviewDocument(request.documentMimeType)) {
+                  <button
+                    type="button"
+                    class="preview-button"
+                    [disabled]="previewBusyId() !== null"
+                    (click)="previewDocument(request)"
+                  >
+                    <svg iconEye size="17"></svg>
+                    <span>{{
+                      previewBusyId() === request.id ? 'Membuka' : 'Pratinjau dokumen'
+                    }}</span>
+                  </button>
+                }
                 <button
                   type="button"
                   class="download-button"
@@ -320,11 +323,48 @@
               <div>
                 <strong>{{ request.documentOriginalName || 'Dokumen verifikasi' }}</strong>
                 <p>
-                  {{ request.documentMimeType || 'Tipe file tidak tersedia' }} |
+                  {{ mimeTypeLabel(request.documentMimeType) }} |
                   {{ fileSize(request.documentSizeBytes) }}
                 </p>
               </div>
             </div>
+
+            @for (attachment of request.attachments; track attachment.id) {
+              <div class="document-file">
+                <span><svg iconFileText size="23"></svg></span>
+                <div>
+                  <strong>{{ attachment.documentOriginalName }}</strong>
+                  <p>
+                    {{ documentTypeLabel(attachment.documentType) }} |
+                    {{ mimeTypeLabel(attachment.documentMimeType) }} |
+                    {{ fileSize(attachment.documentSizeBytes) }}
+                  </p>
+                  <div class="document-actions">
+                    @if (canPreviewDocument(attachment.documentMimeType)) {
+                      <button
+                        type="button"
+                        class="preview-button"
+                        [disabled]="previewBusyId() !== null"
+                        (click)="previewDocument(request, attachment)"
+                      >
+                        <svg iconEye size="17"></svg>
+                        <span>{{
+                          previewBusyId() === attachment.id ? 'Membuka' : 'Pratinjau dokumen'
+                        }}</span>
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      class="download-button"
+                      [disabled]="downloadBusyId() !== null"
+                      (click)="downloadDocument(request, attachment)"
+                    >
+                      <svg iconDownload2 size="17"></svg> Unduh dokumen pendukung {{ $index + 1 }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            }
 
             <dl class="document-metadata">
               <div>
@@ -497,9 +537,9 @@
       >
         <header>
           <div>
-            <p>Pratinjau dokumen terautentikasi</p>
+            <p>Pratinjau dokumen</p>
             <h2 id="document-preview-title">{{ preview.name }}</h2>
-            <span>{{ preview.mimeType }}</span>
+            <span>{{ mimeTypeLabel(preview.mimeType) }}</span>
           </div>
           <button
             type="button"

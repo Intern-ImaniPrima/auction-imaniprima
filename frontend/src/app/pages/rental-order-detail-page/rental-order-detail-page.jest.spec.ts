@@ -407,7 +407,7 @@ describe('RentalOrderDetailPage', () => {
     expect(rentalApi.getRental).toHaveBeenCalledTimes(2);
     expect(fixture.componentInstance.rental()?.status).toBe('COMPLETED');
     expect(fixture.componentInstance.notice()).toBe(
-      'Layanan sewa selesai. Timeline diperbarui secara otomatis.',
+      'Layanan sewa selesai. Riwayat pesanan diperbarui secara otomatis.',
     );
   });
 

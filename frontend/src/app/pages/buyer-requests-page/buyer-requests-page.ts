@@ -32,6 +32,7 @@ import { isNoPreference } from '../../core/request-preference';
 import { requestReferenceImages } from '../../core/request-reference-images';
 import { UnsavedChangesService } from '../../core/unsaved-changes.service';
 import { AppFeedback } from '../../shared/feedback/feedback';
+import { ToastService } from '../../shared/feedback/toast.service';
 import { AppIcon } from '../../shared/icon/icon';
 import { AppModal } from '../../shared/modal/modal';
 import { Showcase, ShowcaseSide, ShowcaseSlide } from '../../shared/showcase/showcase';
@@ -146,6 +147,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     });
   }
   private readonly realtime = inject(NotificationRealtimeService);
+  private readonly toast = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private wasConnected = false;
   private offerRefreshRevision = 0;
@@ -208,24 +210,36 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
   }
   readonly attributeOptionLabel = attributeOptionLabel;
   readonly address = signal<RegionAddress | null>(null);
+  readonly addressDraft = signal<Partial<RegionAddress> | null>(null);
   readonly addressEdited = signal(false);
   readonly hasDestination = signal(false);
   readonly destinationAddress = signal<RegionAddress | null>(null);
+  readonly destinationAddressDraft = signal<Partial<RegionAddress> | null>(null);
   setDestinationAddress(address: RegionAddress | null): void {
     this.destinationAddress.set(address);
     this.requestForm.controls.destinationLocation.setValue(
       address ? regionAddressLabel(address) : '',
     );
   }
+  setDestinationAddressDraft(draft: Partial<RegionAddress> | null): void {
+    this.destinationAddressDraft.set(draft);
+  }
   setAddress(address: RegionAddress | null): void {
     this.addressEdited.set(true);
     this.address.set(address);
     this.requestForm.controls.originLocation.setValue(address ? regionAddressLabel(address) : '');
   }
+  setAddressDraft(draft: Partial<RegionAddress> | null): void {
+    this.addressEdited.set(true);
+    this.addressDraft.set(draft);
+  }
   toggleDestination(event: Event): void {
     const enabled = (event.target as HTMLInputElement).checked;
     this.hasDestination.set(enabled);
-    if (!enabled) this.setDestinationAddress(null);
+    if (!enabled) {
+      this.setDestinationAddress(null);
+      this.setDestinationAddressDraft(null);
+    }
   }
   readonly pageSize = 6;
   private readonly fb = inject(FormBuilder);
@@ -302,7 +316,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     startAt: [localDateTime(4, 9), Validators.required],
     endAt: [localDateTime(4, 17), Validators.required],
     biddingEndAt: [localDateTime(3, 9), Validators.required],
-    maxBudget: [0, [Validators.required, Validators.min(1)]],
+    maxBudget: this.fb.control<number | null>(null, [Validators.required, Validators.min(1)]),
     quantity: [
       1,
       [Validators.required, Validators.min(1), Validators.max(10000), Validators.pattern(/^\d+$/)],
@@ -313,6 +327,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
       Validators.pattern(/^\d+$/),
     ]),
     fulfillmentMode: this.fb.nonNullable.control<ReverseFulfillmentMode>('SINGLE_SELLER'),
+    requireMatchingSpecs: this.fb.nonNullable.control(false),
     currency: ['IDR', [Validators.required, Validators.minLength(3), Validators.maxLength(3)]],
   });
   private readonly requestFormValue = toSignal(this.requestForm.valueChanges, {
@@ -339,10 +354,11 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
       startAt: localDateTime(4, 9),
       endAt: localDateTime(4, 17),
       biddingEndAt: localDateTime(3, 9),
-      maxBudget: 0,
+      maxBudget: null,
       quantity: 1,
       maxQuantity: null,
       fulfillmentMode: 'SINGLE_SELLER',
+      requireMatchingSpecs: false,
       currency: this.bookingPolicy()?.defaultCurrency || 'IDR',
     });
     this.requestBaseline = this.requestFingerprint();
@@ -539,7 +555,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
       },
       error: () =>
         this.notice.set(
-          'Ketentuan verifikasi belum dapat dimuat. Server akan memeriksanya saat disimpan.',
+          'Ketentuan verifikasi belum dapat dimuat dan akan diperiksa kembali saat disimpan.',
         ),
     });
     this.requestBaseline = this.requestFingerprint();
@@ -645,9 +661,11 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     this.requestSaved = false;
     this.scheduleSeen.set(false);
     this.address.set(null);
+    this.addressDraft.set(null);
     this.addressEdited.set(false);
     this.hasDestination.set(false);
     this.destinationAddress.set(null);
+    this.destinationAddressDraft.set(null);
     this.requestForm.reset({
       categoryId: '',
       title: '',
@@ -656,10 +674,11 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
       destinationLocation: '',
       startAt: localDateTime(4, 9),
       endAt: localDateTime(4, 17),
-      maxBudget: 0,
+      maxBudget: null,
       quantity: 1,
       maxQuantity: null,
       fulfillmentMode: 'SINGLE_SELLER',
+      requireMatchingSpecs: false,
       currency: 'IDR',
     });
     this.selectedCategoryId.set('');
@@ -732,6 +751,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
 
     // The schedule is only the Buyer's once they have seen step 2.
     this.scheduleSeen.set(true);
+    this.error.set(null);
     this.createStep.set(step);
   }
 
@@ -749,16 +769,24 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     if (this.action() || this.requestSaved) return;
     this.requestFormSubmitted.set(true);
     this.requestForm.markAllAsTouched();
-    if (this.addressEdited() && !this.address()) {
-      this.error.set('Lengkapi wilayah dan alamat jalan sebelum menyimpan kebutuhan.');
+    const category = this.selectedCategory();
+    if (!this.serviceDetailsValid()) {
+      this.error.set('Periksa kembali isian layanan sebelum menyimpan permintaan.');
+      this.createStep.set(1);
+      focusFormError(this.host.nativeElement);
       return;
     }
-    if (this.hasDestination() && !this.destinationAddress()) {
-      this.error.set('Lengkapi wilayah dan alamat lokasi tujuan.');
+    if (!this.requestLocationsValid()) {
+      this.createStep.set(2);
+      focusFormError(this.host.nativeElement);
+      return;
+    }
+    if (!this.scheduleBudgetValid()) {
+      this.createStep.set(2);
+      focusFormError(this.host.nativeElement);
       return;
     }
 
-    const category = this.selectedCategory();
     if (this.requestForm.invalid || !category || !this.dynamicAttributesValid(category)) {
       this.error.set('Periksa kembali isian wajib sebelum menyimpan permintaan.');
       focusFormError(this.host.nativeElement);
@@ -769,21 +797,23 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     const startAt = parseWibDateTime(value.startAt);
     const endAt = parseWibDateTime(value.endAt);
     const biddingEnd = parseWibDateTime(value.biddingEndAt);
-    if (
-      publish &&
-      (!Number.isFinite(+biddingEnd) || +biddingEnd <= Date.now() || +biddingEnd >= +startAt)
-    ) {
-      this.error.set('Batas penawaran harus setelah sekarang dan sebelum layanan dimulai.');
+    if (publish && !this.biddingDeadlineValid(startAt)) {
+      this.createStep.set(2);
+      focusFormError(this.host.nativeElement);
       return;
     }
 
     if (startAt.getTime() <= Date.now()) {
       this.error.set('Jadwal layanan harus dimulai di masa mendatang.');
+      this.createStep.set(2);
+      focusFormError(this.host.nativeElement);
       return;
     }
 
     if (endAt <= startAt) {
       this.error.set('Waktu layanan selesai harus setelah waktu mulai.');
+      this.createStep.set(2);
+      focusFormError(this.host.nativeElement);
       return;
     }
 
@@ -796,7 +826,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
           value: this.normalizedAttributeValue(attribute, this.attributeValue(attribute.id)),
         }));
     } catch {
-      this.error.set('Nilai atribut JSON belum menggunakan format yang valid.');
+      this.error.set('Nilai spesifikasi tambahan belum menggunakan format yang valid.');
       return;
     }
 
@@ -817,12 +847,13 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
           : undefined,
         startAt: startAt.toISOString(),
         endAt: endAt.toISOString(),
-        maxBudget: value.maxBudget,
+        maxBudget: value.maxBudget ?? 0,
         quantity: value.quantity,
         maxQuantity:
           value.maxQuantity && value.maxQuantity > value.quantity ? value.maxQuantity : null,
         // One unit cannot be split, so a single-unit need always goes to one Seller.
         fulfillmentMode: value.quantity > 1 ? value.fulfillmentMode : 'SINGLE_SELLER',
+        ...(value.requireMatchingSpecs ? { requireMatchingSpecs: true } : {}),
         currency: value.currency.toUpperCase(),
         status: publish ? 'OPEN' : 'DRAFT',
         requestedAttributeValues,
@@ -844,7 +875,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
                   auctionType: 'REVERSE',
                   startAt: new Date().toISOString(),
                   endAt: biddingEnd.toISOString(),
-                  startingPrice: value.maxBudget,
+                  startingPrice: value.maxBudget ?? 0,
                   currency: value.currency.toUpperCase(),
                 })
                 .pipe(
@@ -862,7 +893,7 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
           clearFormDraft(this.draftKey);
           this.requestSaved = true;
           this.statusFilter.set('ALL');
-          this.notice.set(
+          this.toast.success(
             publish
               ? 'Permintaan sudah diterbitkan dan siap menerima penawaran Seller.'
               : 'Draf permintaan berhasil dibuat. Periksa detailnya sebelum dibuka ke seller.',
@@ -872,10 +903,12 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
         error: (error) => {
           this.error.set(this.errorMessage(error, 'Permintaan belum berhasil disimpan.'));
           if (createdRequest) {
-            this.notice.set(
+            this.toast.info(
               'Kebutuhan sudah tersimpan, tetapi lelang belum terbit. Lanjutkan dari detail kebutuhan ini; tidak perlu membuat ulang.',
             );
             void this.router.navigate(['/buyer/requests', createdRequest.id]);
+          } else {
+            focusFormError(this.host.nativeElement);
           }
         },
       });
@@ -1161,6 +1194,10 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     return auction.status === 'OPEN' && new Date(auction.startAt).getTime() <= Date.now();
   }
 
+  bidScheduleFuture(bid: Bid, request: ServiceRequest): boolean {
+    return Date.parse(bid.offeredStartAt || request.startAt) > Date.now();
+  }
+
   readonly workflowStage = workflowStage;
 
   readonly quantityRangeLabel = quantityRangeLabel;
@@ -1293,33 +1330,40 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
     );
   }
 
-  // Step 2 holds the place as well as the time: location, schedule and budget.
-  private scheduleBudgetValid(): boolean {
-    this.requestFormSubmitted.set(true);
+  private requestLocationsValid(): boolean {
     if (this.hasDestination() && !this.destinationAddress()) {
       this.error.set('Lengkapi wilayah dan alamat lokasi tujuan.');
       return false;
     }
     const category = this.selectedCategory();
     if (
-      category &&
-      this.activeCategoryAttributes(category).some(
-        (attribute) => attribute.isRequired && isPrimaryLocationAttribute(category, attribute),
-      ) &&
-      !this.address()
+      !this.address() &&
+      (this.addressEdited() ||
+        (category &&
+          this.activeCategoryAttributes(category).some(
+            (attribute) => attribute.isRequired && isPrimaryLocationAttribute(category, attribute),
+          )))
     ) {
       this.error.set('Lengkapi lokasi pelaksanaan dari provinsi hingga alamat jalan.');
       return false;
     }
+    return true;
+  }
+
+  private scheduleBudgetValid(): boolean {
+    this.requestFormSubmitted.set(true);
+    if (!this.requestLocationsValid()) return false;
     const controls = this.requestForm.controls;
     controls.startAt.markAsTouched();
     controls.endAt.markAsTouched();
+    controls.biddingEndAt.markAsTouched();
     controls.maxBudget.markAsTouched();
     controls.currency.markAsTouched();
 
     if (
       controls.startAt.invalid ||
       controls.endAt.invalid ||
+      controls.biddingEndAt.invalid ||
       controls.maxBudget.invalid ||
       controls.currency.invalid
     ) {
@@ -1328,6 +1372,10 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
 
     const startAt = parseWibDateTime(controls.startAt.value);
     const endAt = parseWibDateTime(controls.endAt.value);
+    if (!Number.isFinite(+startAt) || !Number.isFinite(+endAt)) {
+      this.error.set('Isi tanggal dan waktu layanan yang sah.');
+      return false;
+    }
     if (startAt.getTime() <= Date.now()) {
       this.error.set('Jadwal layanan harus dimulai di masa mendatang.');
       return false;
@@ -1337,7 +1385,18 @@ export class BuyerRequestsPage implements OnInit, OnDestroy {
       return false;
     }
 
+    if (!this.biddingDeadlineValid(startAt)) return false;
+
     this.error.set(null);
+    return true;
+  }
+
+  private biddingDeadlineValid(startAt: Date): boolean {
+    const deadline = parseWibDateTime(this.requestForm.controls.biddingEndAt.value);
+    if (!Number.isFinite(+deadline) || +deadline <= Date.now() || +deadline >= +startAt) {
+      this.error.set('Batas penawaran harus setelah sekarang dan sebelum layanan dimulai.');
+      return false;
+    }
     return true;
   }
 

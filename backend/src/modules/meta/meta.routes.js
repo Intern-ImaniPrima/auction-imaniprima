@@ -11,7 +11,7 @@ const { authenticate } = require('../../middlewares/auth.middleware');
 const { createRateLimiter, regionRateLimiter } = require('../../middlewares/rate-limit.middleware');
 const mapsLimit = createRateLimiter({
   windowMs: 60_000,
-  limit: 30,
+  limit: 60,
   message: 'Terlalu banyak pencarian lokasi. Tunggu sebentar lalu coba lagi.'
 });
 

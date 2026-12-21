@@ -4,6 +4,7 @@ const prisma = require('../../config/prisma');
 const { VERIFICATION_DECISIONS, VERIFICATION_REQUEST_STATUSES } = require('../../constants/verifications');
 const { NOTIFICATION_TYPES } = require('../../constants/notifications');
 const HttpError = require('../../utils/http-error');
+const logger = require('../../utils/logger');
 const {
   createStoredFileDownload,
   deleteStoredFile,
@@ -66,7 +67,8 @@ async function createSubmittedRequest(userId, payload) {
         documentMimeType: payload.documentMimeType || null,
         documentSizeBytes: payload.documentSizeBytes || null,
         companyName: payload.companyName || null,
-        submittedNote: payload.submittedNote || null
+        submittedNote: payload.submittedNote || null,
+        ...(payload.attachments?.length ? { attachments: { create: payload.attachments } } : {})
       },
       include: verificationRequestInclude
     });
@@ -102,23 +104,44 @@ function assertUploadedDocument(request) {
   }
 }
 
-async function submitWithUpload(userId, payload, file) {
+function documentFields(storedDocument) {
+  return {
+    documentUrl: storedDocument.storageUrl,
+    documentOriginalName: storedDocument.originalName,
+    documentMimeType: storedDocument.mimetype,
+    documentSizeBytes: storedDocument.size
+  };
+}
+
+async function submitWithUpload(userId, payload, file, attachments = []) {
   await assertCanSubmit(userId);
 
-  const storedDocument = await saveVerificationDocument(file);
-
+  const stored = [];
+  async function store(document) {
+    const saved = await saveVerificationDocument(document);
+    stored.push(saved);
+    return documentFields(saved);
+  }
   try {
+    const primary = await store(file);
+    const supplementary = [];
+    for (const [position, attachment] of attachments.entries()) {
+      supplementary.push({
+        ...(await store(attachment.file)),
+        documentType: attachment.documentType,
+        position
+      });
+    }
     return await createSubmittedRequest(userId, {
       ...payload,
-      documentUrl: storedDocument.storageUrl,
-      documentOriginalName: storedDocument.originalName,
-      documentMimeType: storedDocument.mimetype,
-      documentSizeBytes: storedDocument.size,
-      // The file name is stored separately; an empty note stays empty instead of an English filler.
-      submittedNote: payload.submittedNote || null
+      ...primary,
+      attachments: supplementary
     });
   } catch (error) {
-    await deleteStoredFile(storedDocument.storageUrl);
+    const cleanup = await Promise.allSettled(stored.map((document) => deleteStoredFile(document.storageUrl)));
+    if (cleanup.some((result) => result.status === 'rejected')) {
+      logger.warn('verification_upload_cleanup_failed', { userId });
+    }
     throw error;
   }
 }
@@ -208,13 +231,19 @@ async function review(id, reviewerId, payload) {
   const verificationRequest = await prisma.$transaction(async (tx) => {
     // Submissions and reviews serialize on the same account before changing its verification.
     await tx.$queryRaw`SELECT id FROM users WHERE id = CAST(${existingRequest.userId} AS uuid) FOR UPDATE`;
-    const current = await tx.verificationRequest.findUnique({ where: { id } });
+    const current = await tx.verificationRequest.findUnique({
+      where: { id },
+      include: { attachments: true }
+    });
     if (!current || current.status !== VERIFICATION_REQUEST_STATUSES.PENDING) {
       throw new HttpError(409, 'Pengajuan verifikasi ini sudah ditinjau.', {
         code: 'VERIFICATION_ALREADY_REVIEWED'
       });
     }
-    if (payload.decision === VERIFICATION_DECISIONS.APPROVE) assertUploadedDocument(current);
+    if (payload.decision === VERIFICATION_DECISIONS.APPROVE) {
+      assertUploadedDocument(current);
+      for (const attachment of current.attachments || []) assertUploadedDocument(attachment);
+    }
     await tx.user.update({
       where: {
         id: existingRequest.userId
@@ -259,7 +288,7 @@ async function review(id, reviewerId, payload) {
   return serializeVerificationRequest(verificationRequest, { userId: reviewerId, roles: ['ADMIN'] });
 }
 
-async function getDocument(id, auth) {
+async function getDocument(id, auth, attachmentId) {
   const verificationRequest = await prisma.verificationRequest.findUnique({
     where: {
       id
@@ -274,11 +303,17 @@ async function getDocument(id, auth) {
     throw new HttpError(403, 'Verification document access is not allowed');
   }
 
-  assertUploadedDocument(verificationRequest);
-  const extension = path.extname(verificationRequest.documentUrl);
-  const downloadName = `${verificationRequest.documentType.toLowerCase()}-${verificationRequest.id}${extension}`;
+  const document = attachmentId
+    ? await prisma.verificationAttachment.findFirst({
+        where: { id: attachmentId, verificationRequestId: id }
+      })
+    : verificationRequest;
+  if (!document) throw new HttpError(404, 'Verification document not found');
+  assertUploadedDocument(document);
+  const extension = path.extname(document.documentUrl);
+  const downloadName = `${document.documentType.toLowerCase()}-${document.id}${extension}`;
 
-  return createStoredFileDownload(verificationRequest.documentUrl, {
+  return createStoredFileDownload(document.documentUrl, {
     disposition: 'attachment',
     downloadName
   });

@@ -567,11 +567,28 @@ model VerificationRequest {
 
   user     User  @relation("UserVerificationRequests", fields: [userId], references: [id], onDelete: Cascade)
   reviewer User? @relation("VerificationReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  attachments VerificationAttachment[]
 
   @@index([userId])
   @@index([status])
   @@index([reviewerId])
   @@map("verification_requests")
+}
+
+model VerificationAttachment {
+  id                    String                   @id @default(uuid()) @db.Uuid
+  verificationRequestId String                   @map("verification_request_id") @db.Uuid
+  documentType          VerificationDocumentType @map("document_type")
+  documentUrl           String                   @map("document_url") @db.VarChar(500)
+  documentOriginalName  String                   @map("document_original_name") @db.VarChar(255)
+  documentMimeType      String                   @map("document_mime_type") @db.VarChar(120)
+  documentSizeBytes     Int                      @map("document_size_bytes")
+  position              Int
+
+  request VerificationRequest @relation(fields: [verificationRequestId], references: [id], onDelete: Cascade)
+
+  @@unique([verificationRequestId, position])
+  @@map("verification_attachments")
 }
 
 model MarketplaceConfig {
@@ -891,6 +908,7 @@ enum BidPriceBasis {
 
 model ServiceRequest {
   fulfillmentMode ReverseFulfillmentMode @default(SINGLE_SELLER) @map("fulfillment_mode")
+  requireMatchingSpecs Boolean @default(false) @map("require_matching_specs")
   quantityPeriods Json? @map("quantity_periods")
   id                  String               @id @default(uuid()) @db.Uuid
   buyerId             String               @map("buyer_id") @db.Uuid

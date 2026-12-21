@@ -117,7 +117,7 @@ export class AdminAuditState {
         },
         error: () => {
           if (!this.isAdmin() || this.session.user().id !== actorId) return;
-          this.auditError.set('Riwayat aktivitas tidak dapat dimuat dari backend.');
+          this.auditError.set('Riwayat aktivitas belum dapat dimuat.');
           this.auditLoaded.set(true);
           this.auditLoading.set(false);
         },
@@ -199,7 +199,7 @@ export class AdminAuditState {
         },
         error: () => {
           if (!this.isAdmin() || this.session.user().id !== actorId) return;
-          this.auditDetailError.set('Detail audit tidak dapat diperbarui dari backend.');
+          this.auditDetailError.set('Detail aktivitas belum dapat diperbarui.');
           this.auditDetailLoading.set(false);
         },
       });

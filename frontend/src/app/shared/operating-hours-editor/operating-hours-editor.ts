@@ -46,20 +46,28 @@ import { validOperatingHours } from '../../core/operating-hours';
         <div class="times">
           <label
             >Jam buka
-            <input
-              type="time"
+            <select
               aria-label="Jam buka"
               [value]="opensAt()"
-              (input)="setTime('opensAt', $any($event.target).value)"
-          /></label>
+              (change)="setTime('opensAt', $any($event.target).value)"
+            >
+              @for (time of timeOptions(opensAt()); track time) {
+                <option [value]="time">{{ time }}</option>
+              }
+            </select></label
+          >
           <label
             >Jam tutup
-            <input
-              type="time"
+            <select
               aria-label="Jam tutup"
               [value]="closesAt()"
-              (input)="setTime('closesAt', $any($event.target).value)"
-          /></label>
+              (change)="setTime('closesAt', $any($event.target).value)"
+            >
+              @for (time of timeOptions(closesAt()); track time) {
+                <option [value]="time">{{ time }}</option>
+              }
+            </select></label
+          >
         </div>
         <small>WIB · Pemakaian dalam satu sesi buka</small>
         @if (!valid()) {
@@ -79,6 +87,16 @@ export class OperatingHoursEditor implements ControlValueAccessor, Validator {
   readonly days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'].map(
     (full, index) => ({ value: index + 1, label: full.slice(0, 3), full }),
   );
+  private readonly baseTimeSlots = Array.from({ length: 48 }, (_, index) => {
+    const hour = String(Math.floor(index / 2)).padStart(2, '0');
+    const minute = index % 2 === 0 ? '00' : '30';
+    return `${hour}:${minute}`;
+  });
+  timeOptions(current: string): string[] {
+    return current && !this.baseTimeSlots.includes(current)
+      ? [current, ...this.baseTimeSlots].sort()
+      : this.baseTimeSlots;
+  }
   private change: (value: OperatingHours | null) => void = () => undefined;
   private touched: () => void = () => undefined;
   private value(): OperatingHours | null {

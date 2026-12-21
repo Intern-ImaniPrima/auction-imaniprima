@@ -251,7 +251,7 @@
         @if (vm.auditDetailLoading()) {
           <div class="audit-detail-loading" aria-live="polite">
             <svg iconRefresh class="spin" size="17"></svg>
-            Memperbarui detail dari backend...
+            Memperbarui detail...
           </div>
         }
         @if (vm.auditDetailError()) {
@@ -284,7 +284,7 @@
                 [class.wait]="vm.auditStatusClass(auditLog.statusCode) === 'wait'"
                 [class.stop]="vm.auditStatusClass(auditLog.statusCode) === 'stop'"
               >
-                {{ vm.auditResultLabel(auditLog.statusCode) }} {{ auditLog.statusCode }}
+                {{ vm.auditResultLabel(auditLog.statusCode) }}
               </span>
             </dd>
           </div>
@@ -304,7 +304,7 @@
                 <dd>{{ vm.auditMetadataValue(auditLog, 'method') }}</dd>
               </div>
               <div>
-                <dt>Path API</dt>
+                <dt>Tujuan</dt>
                 <dd>{{ vm.auditMetadataValue(auditLog, 'path') }}</dd>
               </div>
               <div>
@@ -320,8 +320,8 @@
 
           <section class="audit-metadata">
             <div>
-              <h3>Metadata tersanitasi</h3>
-              <span>Nilai sensitif disamarkan oleh backend.</span>
+              <h3>Informasi tambahan</h3>
+              <span>Nilai sensitif disamarkan secara otomatis.</span>
             </div>
             <pre>{{ vm.formatAuditMetadata(auditLog.metadata) }}</pre>
           </section>

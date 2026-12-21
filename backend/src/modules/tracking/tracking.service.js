@@ -196,7 +196,7 @@ async function list(auth, query, view = 'catalog') {
       ]
     });
   } else if (view !== 'admin') asset.ownerId = auth.userId;
-  else if (!isAdmin(auth)) throw new HttpError(403, 'Akses admin diperlukan.');
+  else if (!isAdmin(auth)) throw new HttpError(403, 'Anda tidak memiliki izin untuk mengakses data ini.');
   if (query.assetId) where.assetId = query.assetId;
   if (view === 'catalog') {
     const full = await fullyOccupiedAssetIds(prisma, new Date());
@@ -240,10 +240,7 @@ async function create(auth, user, payload) {
     if (asset.locationMode !== LOCATION_MODES.MOVING)
       throw new HttpError(409, 'Pilih mode Aset bergerak pada listing sebelum menambahkan pelacakan.');
     if (!asset.category?.trackingEnabled)
-      throw new HttpError(
-        409,
-        'Kategori listing ini belum mendukung pelacakan. Minta Admin mengaktifkannya di konfigurasi kategori.'
-      );
+      throw new HttpError(409, 'Kategori produk ini tidak mendukung fitur pelacakan.');
     let total = asset.totalQuantity;
     const stockWhere = asset.inventoryPoolId ? { inventoryPoolId: asset.inventoryPoolId } : { id: asset.id };
     if (asset.inventoryPoolId) {

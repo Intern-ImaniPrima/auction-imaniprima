@@ -297,8 +297,15 @@ async function create(auth, user, payload) {
       throw new HttpError(400, 'Jumlah unit hanya didukung untuk sewa langsung dan lelang balik.');
     }
     const quote = resolveBidQuote(payload, auction, quantity);
-    if (bidAsset) await assertNoScheduleConflict(bidAsset, schedule, tx, quantity, quantityPeriods);
     const offerSnapshot = buildOfferSnapshot(bidAsset, auction.serviceRequest, quantity);
+    if (auction.serviceRequest?.requireMatchingSpecs) {
+      const mismatches = offerSnapshot?.attributes.filter((attribute) => attribute.needsReview);
+      if (!offerSnapshot || mismatches?.length) {
+        const fields = mismatches?.map((attribute) => attribute.label).join(', ');
+        throw new HttpError(422, `Buyer mewajibkan spesifikasi yang sesuai${fields ? `: ${fields}` : '.'}`);
+      }
+    }
+    if (bidAsset) await assertNoScheduleConflict(bidAsset, schedule, tx, quantity, quantityPeriods);
     const bestBid = await getBestActiveBid(auction, tx);
     assertBidAmount(
       { amount: quote.priceBasis === PER_UNIT ? quote.unitOfferAmount : quote.amount },

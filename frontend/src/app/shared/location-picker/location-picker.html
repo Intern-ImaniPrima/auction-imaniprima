@@ -26,23 +26,28 @@
 
 @if (mode() === 'MOVING') {
   <p class="mode-note">
-    Titik di peta adalah pangkalan atau titik temu, bukan posisi unit saat ini. Posisi saat disewa
-    diatur di <a routerLink="/tracking">Pelacakan armada</a> sebagai simulasi; sampai rute
-    didaftarkan, posisinya belum dikonfigurasi.
+    Titik di peta adalah pangkalan atau titik temu, bukan posisi unit saat ini.
+    @if (trackingEnabled()) {
+      Posisi saat disewa dapat diatur di <a routerLink="/tracking">Pelacakan armada</a> sebagai
+      simulasi; sampai rute didaftarkan, posisinya belum dikonfigurasi.
+    }
   </p>
 }
 
 <section class="pin-section" aria-labelledby="pin-heading">
   <h4 id="pin-heading">{{ mode() === 'MOVING' ? 'Titik pangkalan' : 'Titik lokasi' }}</h4>
-  @if (showSearch()) {
+  @if (showSearch() || editingPin()) {
     <app-place-search
       [disabled]="disabled()"
-      label="Cari alamat atau tempat"
+      label="Cari tempat atau tempel tautan peta"
       (selected)="choosePlace($event)"
     />
   }
 
-  <div class="map-frame">
+  <div class="map-frame" [class.is-confirmed]="confirmed()">
+    @if (confirmed()) {
+      <span class="pin-confirmed-badge" aria-hidden="true"></span>
+    }
     <div
       #canvas
       class="picker-canvas"
@@ -86,28 +91,48 @@
   }
 
   <div class="pin-actions">
-    <button
-      type="button"
-      class="primary-button"
-      appButton
-      [disabled]="disabled() || !unconfirmed()"
-      (click)="confirm()"
-    >
-      Konfirmasi titik
-    </button>
     @if (unconfirmed()) {
+      <button
+        type="button"
+        class="primary-button"
+        appButton
+        [disabled]="disabled()"
+        (click)="confirm()"
+      >
+        Konfirmasi titik
+      </button>
       <button type="button" class="quiet-button" [disabled]="disabled()" (click)="discard()">
         Batalkan perubahan
       </button>
+    } @else if (confirmed() && !editingPin()) {
+      <button type="button" class="quiet-button" [disabled]="disabled()" (click)="startEditPin()">
+        Edit titik
+      </button>
+    } @else if (!editingPin()) {
+      <button type="button" class="quiet-button" [disabled]="disabled()" (click)="startEditPin()">
+        Cari tempat / tempel tautan
+      </button>
+      <button
+        type="button"
+        class="quiet-button"
+        [disabled]="disabled() || locating()"
+        (click)="locateMe()"
+      >
+        {{ locating() ? 'Membaca lokasi...' : 'Gunakan lokasi saya' }}
+      </button>
+    } @else {
+      <button
+        type="button"
+        class="quiet-button"
+        [disabled]="disabled() || locating()"
+        (click)="locateMe()"
+      >
+        {{ locating() ? 'Membaca lokasi...' : 'Gunakan lokasi saya' }}
+      </button>
+      <button type="button" class="quiet-button" [disabled]="disabled()" (click)="stopEditPin()">
+        Selesai
+      </button>
     }
-    <button
-      type="button"
-      class="quiet-button"
-      [disabled]="disabled() || locating()"
-      (click)="locateMe()"
-    >
-      {{ locating() ? 'Membaca lokasi...' : 'Gunakan lokasi saya' }}
-    </button>
     @if (point() || draft()) {
       <button type="button" class="danger-button" [disabled]="disabled()" (click)="remove()">
         Hapus titik

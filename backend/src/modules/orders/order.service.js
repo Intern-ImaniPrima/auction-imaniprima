@@ -242,10 +242,7 @@ async function cancel(id, auth, input = {}) {
     // Cancelling one share cancels every Seller's share, so it follows the group route: only the
     // Buyer who made the award or an Admin, never one of the Sellers.
     if (!isAdmin(auth) && existingOrder.buyerId !== auth.userId) {
-      throw new HttpError(
-        403,
-        'Hanya Buyer pemilik alokasi atau Admin yang dapat membatalkan pesanan beberapa Seller.'
-      );
+      throw new HttpError(403, 'Anda tidak memiliki izin untuk membatalkan pesanan ini.');
     }
     // One Seller's share of an unpaid multi-Seller award cannot be dropped alone.
     const order = await prisma.$transaction(async (tx) => {

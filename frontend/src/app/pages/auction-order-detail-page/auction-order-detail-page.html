@@ -17,7 +17,7 @@
   }
 
   @if (loading()) {
-    <div class="order-state">Menyiapkan detail pesanan...</div>
+    <div class="order-state"><app-spinner size="large" label="Memuat detail pesanan" /></div>
   } @else if (loadFailed()) {
     <section class="order-state error-state load-failure" role="alert">
       <svg iconRefresh size="28"></svg>
@@ -144,7 +144,9 @@
         </span>
         <div>
           <strong>Pembayaran</strong>
-          <small>{{ isPaid() ? 'Sudah dikonfirmasi' : 'Wallet' }}</small>
+          <small>{{
+            isPaid() ? 'Sudah dikonfirmasi' : isMarkAsPaidMode() ? 'Konfirmasi manual' : 'Wallet'
+          }}</small>
         </div>
       </li>
       <li
@@ -178,7 +180,7 @@
       <section class="confirmation-banner">
         <span><svg iconCheckboxCircle size="25"></svg></span>
         <div>
-          <strong>Pesanan reverse auction telah selesai</strong>
+          <strong>Pesanan lelang balik telah selesai</strong>
           <p>Catatan pelaksanaan dan riwayat transaksi tetap tersedia untuk pemeriksaan.</p>
         </div>
       </section>
@@ -217,13 +219,13 @@
           <dl class="detail-list">
             <div>
               <dt><svg iconAuction size="16"></svg>Lelang</dt>
-              <dd>{{ currentOrder.auction?.title || currentOrder.auctionId }}</dd>
+              <dd>{{ currentOrder.auction?.title || 'Lelang balik' }}</dd>
             </div>
             @if (isAdmin() || isBuyer()) {
               <div>
                 <dt><svg iconUser3 size="16"></svg>Seller terpilih</dt>
                 <dd>
-                  <strong>{{ currentOrder.vendor?.name || currentOrder.vendorId }}</strong>
+                  <strong>{{ currentOrder.vendor?.name || 'Seller terpilih' }}</strong>
                   @if (currentOrder.vendor?.email) {
                     <span class="party-email">{{ currentOrder.vendor?.email }}</span>
                   }
@@ -239,7 +241,7 @@
               <div>
                 <dt><svg iconUser3 size="16"></svg>Buyer</dt>
                 <dd>
-                  <strong>{{ currentOrder.buyer?.name || currentOrder.buyerId }}</strong>
+                  <strong>{{ currentOrder.buyer?.name || 'Buyer' }}</strong>
                   <span class="party-email">{{ currentOrder.buyer?.email || '-' }}</span>
                   @if (currentOrder.buyer?.verificationStatus === 'VERIFIED') {
                     <span class="verified"
@@ -316,8 +318,9 @@
           targetType="AUCTION_ORDER"
           [targetId]="currentOrder.id"
           [evidence]="currentOrder.fulfillmentEvidence || []"
-          [canManage]="currentOrder.status === 'CONFIRMED' && (isSeller() || isAdmin())"
-          [immutable]="currentOrder.status !== 'CONFIRMED'"
+          [canManage]="isSeller() || isAdmin()"
+          [immutable]="currentOrder.status !== 'CONFIRMED' && currentOrder.status !== 'COMPLETED'"
+          [appendOnly]="currentOrder.status === 'COMPLETED'"
           (evidenceChanged)="updateFulfillmentEvidence($event)"
         />
 
@@ -450,7 +453,7 @@
               <span><svg iconWallet3 size="18"></svg></span>
               <div>
                 <p>Pembayaran</p>
-                <h2>{{ isMarkAsPaidMode() ? 'Konfirmasi Admin' : 'Wallet' }}</h2>
+                <h2>{{ isMarkAsPaidMode() ? 'Konfirmasi Pembayaran' : 'Wallet' }}</h2>
               </div>
             </div>
 
@@ -468,7 +471,7 @@
             @if (isMarkAsPaidMode()) {
               <div class="shortfall-row" role="status">
                 <span>Mode pembayaran</span>
-                <strong>Menunggu konfirmasi Admin (MARK_AS_PAID)</strong>
+                <strong>Menunggu konfirmasi pembayaran</strong>
               </div>
             } @else if (shortfall() > 0) {
               <div class="shortfall-row">
@@ -518,15 +521,26 @@
               </strong>
             </div>
 
-            @if (!isMarkAsPaidMode()) {
+            @if (!isMarkAsPaidMode() && shortfall() === 0 && !paymentExpired()) {
               <button
                 type="button"
                 class="pay-button"
-                [disabled]="shortfall() > 0 || action() !== null || paymentExpired()"
+                [disabled]="action() !== null"
                 (click)="paymentReviewOpen.set(true)"
               >
                 <svg iconBankCard size="18"></svg>
                 {{ action() === 'PAY' ? 'Memproses pembayaran...' : 'Bayar sekarang' }}
+              </button>
+            }
+            @if (canCancel() && !currentOrder.orderGroupId) {
+              <button
+                type="button"
+                class="admin-danger full"
+                [disabled]="orderActionBusy() !== null"
+                (click)="requestOrderAction('CANCEL')"
+              >
+                <svg iconProhibited size="18"></svg>
+                {{ orderActionBusy() === 'CANCEL' ? 'Memproses...' : 'Batalkan pesanan' }}
               </button>
             }
             @if (paymentExpired()) {
@@ -703,7 +717,7 @@
 @if (paymentReviewOpen() && order(); as currentOrder) {
   <app-payment-review-dialog
     [fixedOffer]="true"
-    [subject]="currentOrder.serviceRequest?.title || currentOrder.auction?.title || currentOrder.id"
+    [subject]="currentOrder.serviceRequest?.title || currentOrder.auction?.title || 'Pesanan'"
     [seller]="currentOrder.vendor?.name || 'Seller terpilih'"
     [startAt]="fulfillmentStartAt()"
     [endAt]="fulfillmentEndAt()"
@@ -726,9 +740,7 @@
 @if (orderConfirmation(); as pendingAction) {
   <app-admin-order-action-dialog
     [action]="pendingAction"
-    [subject]="
-      order()?.auction?.title || order()?.serviceRequest?.title || order()?.id || 'Pesanan'
-    "
+    [subject]="order()?.auction?.title || order()?.serviceRequest?.title || 'Pesanan'"
     [busy]="orderActionBusy() !== null"
     [reasonRequired]="isAdmin()"
     [completionNoteRequired]="true"

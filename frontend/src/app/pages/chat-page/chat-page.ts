@@ -199,13 +199,13 @@ export class ChatPage implements OnInit {
           'Halo, terima kasih sudah menghubungi kami.',
           'Mohon info tanggal, jam, dan jumlah unit yang dibutuhkan.',
           'Pesanan Anda sudah kami siapkan sesuai jadwal.',
-          'Mohon kirim alamat dan jam pengantaran.',
+          'Mohon kirim alamat dan jam pelaksanaan.',
         ]
       : [
           'Halo, apakah jadwal ini masih tersedia?',
           'Apa saja yang sudah termasuk dalam harga?',
           'Saya sudah membayar. Mohon konfirmasi kesiapan layanan.',
-          'Lokasi dan jam pengantaran: ',
+          'Lokasi dan jam pelaksanaan: ',
         ],
   );
   private activeId = '';

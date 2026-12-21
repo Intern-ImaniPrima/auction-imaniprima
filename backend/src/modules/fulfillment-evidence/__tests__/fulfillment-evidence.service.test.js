@@ -253,7 +253,18 @@ describe('Fulfillment evidence service', () => {
     });
   });
 
-  it('keeps evidence immutable after the order is completed', async () => {
+  it('allows the assigned Seller to add evidence without reopening a completed order', async () => {
+    prisma.order.findUnique.mockResolvedValue(target({ status: 'COMPLETED' }));
+    prisma.fulfillmentEvidence.count.mockResolvedValue(0);
+    await expect(
+      fulfillmentEvidenceService.preflightUpload(PAYMENT_TARGET_TYPES.AUCTION_ORDER, orderId, sellerAuth)
+    ).resolves.toBeUndefined();
+    await expect(
+      fulfillmentEvidenceService.preflightUpload(PAYMENT_TARGET_TYPES.AUCTION_ORDER, orderId, buyerAuth)
+    ).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it('does not let existing evidence be removed after the order is completed', async () => {
     prisma.order.findUnique.mockResolvedValue(target({ status: 'COMPLETED' }));
     prisma.fulfillmentEvidence.findFirst.mockResolvedValue(evidence());
 
@@ -261,7 +272,7 @@ describe('Fulfillment evidence service', () => {
       fulfillmentEvidenceService.remove(PAYMENT_TARGET_TYPES.AUCTION_ORDER, orderId, evidenceId, sellerAuth)
     ).rejects.toMatchObject({
       statusCode: 409,
-      message: 'Fulfillment evidence can only be changed on confirmed orders'
+      message: 'Bukti layanan tidak dapat dihapus setelah pesanan selesai.'
     });
 
     expect(prisma.fulfillmentEvidence.delete).not.toHaveBeenCalled();

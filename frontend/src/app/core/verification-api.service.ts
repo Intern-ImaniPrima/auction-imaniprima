@@ -9,6 +9,7 @@ export interface SubmitVerificationUploadPayload {
   documentNumber?: string;
   companyName?: string;
   submittedNote?: string;
+  attachments?: readonly { type: DocumentType; file: File }[];
 }
 
 @Injectable({
@@ -31,12 +32,17 @@ export class VerificationApiService {
     this.setOptionalField(body, 'documentNumber', payload.documentNumber);
     this.setOptionalField(body, 'companyName', payload.companyName);
     this.setOptionalField(body, 'submittedNote', payload.submittedNote);
+    for (const attachment of payload.attachments || []) {
+      body.append('attachments', attachment.file, attachment.file.name);
+      body.append('attachmentTypes', attachment.type);
+    }
 
     return this.api.post<VerificationRequest>('/verifications/upload', body);
   }
 
-  downloadDocument(id: string): Observable<Blob> {
-    return this.api.getBlob(`/verifications/${id}/document`);
+  downloadDocument(id: string, attachmentId?: string): Observable<Blob> {
+    const documentPath = attachmentId ? `documents/${attachmentId}` : 'document';
+    return this.api.getBlob(`/verifications/${id}/${documentPath}`);
   }
 
   private setOptionalField(body: FormData, key: string, value?: string): void {

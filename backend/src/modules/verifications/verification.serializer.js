@@ -37,6 +37,19 @@ function serializeVerificationRequest(verificationRequest, auth = null) {
     documentOriginalName: verificationRequest.documentOriginalName,
     documentMimeType: verificationRequest.documentMimeType,
     documentSizeBytes: verificationRequest.documentSizeBytes,
+    ...(verificationRequest.attachments?.length
+      ? {
+          attachments: verificationRequest.attachments.map(
+            ({ id, documentType, documentOriginalName, documentMimeType, documentSizeBytes }) => ({
+              id,
+              documentType,
+              documentOriginalName,
+              documentMimeType,
+              documentSizeBytes
+            })
+          )
+        }
+      : {}),
     companyName: verificationRequest.companyName,
     submittedNote: verificationRequest.submittedNote,
     reviewNote: verificationRequest.reviewNote,
@@ -50,6 +63,7 @@ function serializeVerificationRequest(verificationRequest, auth = null) {
 }
 
 const verificationRequestInclude = {
+  attachments: { orderBy: { position: 'asc' } },
   user: {
     select: {
       id: true,

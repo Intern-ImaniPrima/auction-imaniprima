@@ -240,9 +240,15 @@
         {{
           session.hasRole('VENDOR')
             ? 'Pesanan akan muncul setelah Buyer memesan produk Anda atau memilih penawaran Anda.'
-            : 'Pesanan akan muncul setelah Anda melakukan booking atau memilih seller.'
+            : 'Pesanan akan muncul setelah Anda membuat pesanan sewa atau memilih seller.'
         }}
       </p>
+      @if (!session.hasRole('VENDOR')) {
+        <div class="empty-actions">
+          <a routerLink="/rentals">Jelajahi produk</a>
+          <a routerLink="/buyer/requests/new">Buat kebutuhan</a>
+        </div>
+      }
     </section>
   }
 </div>

@@ -326,7 +326,7 @@
                 ? bidQuery()
                   ? 'Coba gunakan kata pencarian lain.'
                   : 'Pilih status penawaran lainnya.'
-                : 'Penawaran reverse auction yang Anda kirim akan muncul di sini.'
+                : 'Penawaran lelang balik yang Anda kirim akan muncul di sini.'
             }}
           </p>
         </div>
@@ -342,9 +342,9 @@
             @for (bid of sortedBids(); track bid.id) {
               <article class="bid-row clickable-card">
                 <div class="bid-auction">
-                  <span>Reverse auction</span>
+                  <span>Lelang balik</span>
                   <strong>{{
-                    bid.auction?.title || auctionForBid(bid)?.title || bid.auctionId
+                    bid.auction?.title || auctionForBid(bid)?.title || 'Lelang balik'
                   }}</strong>
                   <small>{{ bid.asset?.name || 'Tanpa produk terkait' }}</small>
                 </div>
@@ -504,6 +504,9 @@
 
               <section class="detail-section">
                 <h2>Spesifikasi diminta</h2>
+                @if (request.requireMatchingSpecs) {
+                  <p class="strict-spec-note">Buyer mewajibkan spesifikasi yang sesuai.</p>
+                }
                 @if ((request.requestedAttributeValues || []).length > 0) {
                   <dl class="specification-list">
                     @for (attribute of request.requestedAttributeValues; track attribute.id) {
@@ -554,9 +557,11 @@
                         @if (!match.eligible) {
                           <span class="match-status">{{
                             match.asset.status === 'PENDING_APPROVAL'
-                              ? 'Sedang ditinjau Admin'
+                              ? 'Sedang dalam peninjauan'
                               : 'Perlu dilengkapi atau diaktifkan'
                           }}</span>
+                        } @else if (request.requireMatchingSpecs && !match.specificationsMatch) {
+                          <span class="match-status">Spesifikasi tidak memenuhi syarat</span>
                         }
                       </li>
                     }

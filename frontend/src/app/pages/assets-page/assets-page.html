@@ -34,7 +34,7 @@
       tone="error"
       [message]="
         bookingPolicy()?.verificationStatus === 'PENDING'
-          ? 'Verifikasi usaha sedang ditinjau Admin.'
+          ? 'Verifikasi usaha sedang dalam proses peninjauan.'
           : 'Lengkapi verifikasi usaha sebelum menambahkan produk.'
       "
     >
@@ -201,15 +201,13 @@
                   </button>
                 } @else {
                   @if (canSubmit(asset)) {
-                    <button
-                      type="button"
+                    <a
                       class="submit-action"
-                      [disabled]="action() === 'SUBMIT:' + asset.id"
-                      (click)="submitListing(asset)"
+                      [routerLink]="['/assets', asset.id]"
+                      [queryParams]="{ setup: 1 }"
                     >
-                      <svg iconSendPlane size="15"></svg>
-                      Kirim
-                    </button>
+                      Periksa kesiapan
+                    </a>
                   }
                   <span class="row-links">
                     <a
@@ -282,7 +280,7 @@
             <small>{{ statusLabel(asset.status) }} | {{ slotCount(asset.id) }} jadwal</small>
           </button>
         } @empty {
-          <p>Belum ada listing yang dapat dipilih.</p>
+          <p>Belum ada produk yang dapat dipilih.</p>
         }
       </aside>
 
@@ -294,16 +292,12 @@
               <h2>{{ asset.name }}</h2>
               <span><svg iconMapPin size="14"></svg>{{ asset.baseLocation }}</span>
             </div>
-            <button
-              type="button"
-              class="primary-action"
-              appButton
-              [disabled]="asset.status === 'ARCHIVED'"
-              (click)="openScheduleForm()"
-            >
-              <svg iconAdd size="17"></svg>
-              Tambah jadwal
-            </button>
+            @if (asset.status !== 'ARCHIVED') {
+              <button type="button" class="primary-action" appButton (click)="openScheduleForm()">
+                <svg iconAdd size="17"></svg>
+                Tambah jadwal
+              </button>
+            }
           </header>
 
           <div class="schedule-context">
@@ -337,13 +331,12 @@
                       ><small>{{ availability.startAt | date: 'MMM' }}</small></span
                     >
                     <span
-                      ><strong>{{ availability.startAt | date: 'EEEE, dd MMMM y' }}</strong
-                      ><small
-                        >{{ availability.startAt | date: 'HH.mm' }}-{{
-                          availability.endAt | date: 'HH.mm'
-                        }}
-                        WIB</small
-                      ></span
+                      ><strong>{{
+                        availability.startAt | bookingRange: availability.endAt
+                      }}</strong>
+                      <small>{{
+                        serviceDurationLabel(availability.startAt, availability.endAt)
+                      }}</small></span
                     >
                   </div>
                   <span class="schedule-duration"
@@ -612,10 +605,11 @@
                 <app-address-picker
                   [suggestion]="mapAddressSuggestion()"
                   (changed)="setAddress($event)"
-                  (placeSelected)="locationPicker()!.choosePlace($event)"
+                  (placeSelected)="locationPicker()!.applyFromAddress($event)"
                 />
                 <app-location-picker
                   [showSearch]="false"
+                  [trackingEnabled]="selectedCategory()?.trackingEnabled === true"
                   [mode]="locationMode()"
                   [point]="mapPoint()"
                   [address]="address()"
@@ -623,13 +617,13 @@
                   (pointChange)="mapPoint.set($event); pinPending.set(false)"
                   (addressSuggested)="mapAddressSuggestion.set($event)"
                 />
-                <app-tracking-choice
-                  [mode]="trackingMode()"
-                  [allowed]="
-                    locationMode() === 'MOVING' && selectedCategory()?.trackingEnabled === true
-                  "
-                  (changed)="trackingMode.set($event)"
-                />
+                @if (locationMode() === 'MOVING' && selectedCategory()?.trackingEnabled === true) {
+                  <app-tracking-choice
+                    [mode]="trackingMode()"
+                    [allowed]="true"
+                    (changed)="trackingMode.set($event)"
+                  />
+                }
                 @if (pinPending()) {
                   <p class="wizard-error" role="alert">
                     Konfirmasi titik baru di peta, atau batalkan perubahannya.
@@ -839,6 +833,16 @@
                       <dd>Per unit per {{ categoryDurationLabel(category) }}</dd>
                     </div>
                     <div>
+                      <dt>Tarif dasar</dt>
+                      <dd>
+                        {{
+                          (listingForm.controls.defaultPriceAmount.value ?? 0) > 0
+                            ? (listingForm.controls.defaultPriceAmount.value! | money: 'IDR')
+                            : 'Diatur per jadwal'
+                        }}
+                      </dd>
+                    </div>
+                    <div>
                       <dt>Jumlah unit</dt>
                       <dd>{{ listingForm.controls.totalQuantity.value }} unit</dd>
                     </div>
@@ -884,7 +888,7 @@
                       } @else {
                         <strong>Draf belum langsung tayang.</strong>
                         Setelah disimpan, tambahkan foto layanan serta jadwal dan harga sebelum
-                        dikirim kepada Admin.
+                        diajukan untuk peninjauan.
                       }
                     </p>
                   </div>
@@ -1004,25 +1008,24 @@
                 <small>Masukkan waktu selesai yang valid setelah waktu mulai.</small>
               }
             </div>
-            <label class="field-control">
-              <span>Tarif per {{ pricingUnitLabel() }}</span>
-              <input
-                type="number"
-                [min]="scheduleStatusValue() === 'AVAILABLE' ? 1 : 0"
-                formControlName="priceAmount"
-              />
-              @if (scheduleFormSubmitted() && scheduleForm.controls.priceAmount.invalid) {
-                <small>Masukkan tarif yang valid.</small>
-              }
-            </label>
-            <label
-              class="field-control"
-              [class.invalid]="scheduleFormSubmitted() && scheduleForm.controls.currency.invalid"
-              ><span>Mata uang</span><input type="text" maxlength="3" formControlName="currency" />
-              @if (scheduleFormSubmitted() && scheduleForm.controls.currency.invalid) {
-                <small>Gunakan kode mata uang tiga huruf, misalnya IDR.</small>
-              }
-            </label>
+            @if (scheduleStatusValue() !== 'BLOCKED') {
+              <label class="field-control">
+                <span>Tarif per {{ pricingUnitLabel() }}</span>
+                <input type="number" [min]="1" formControlName="priceAmount" />
+                @if (scheduleFormSubmitted() && scheduleForm.controls.priceAmount.invalid) {
+                  <small>Masukkan tarif yang valid.</small>
+                }
+              </label>
+              <label
+                class="field-control"
+                [class.invalid]="scheduleFormSubmitted() && scheduleForm.controls.currency.invalid"
+                ><span>Mata uang</span
+                ><input type="text" maxlength="3" formControlName="currency" />
+                @if (scheduleFormSubmitted() && scheduleForm.controls.currency.invalid) {
+                  <small>Gunakan kode mata uang tiga huruf, misalnya IDR.</small>
+                }
+              </label>
+            }
             <div class="field-control schedule-status-control">
               <span id="new-schedule-status-label">Status awal</span>
               <div

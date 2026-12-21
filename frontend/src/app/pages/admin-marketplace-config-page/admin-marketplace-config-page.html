@@ -102,6 +102,13 @@
                   Single seller
                 </button>
               </div>
+              <small class="policy-hint">
+                {{
+                  draft.marketplaceMode === 'SINGLE_SELLER'
+                    ? 'Single seller: Hanya satu pengelola atau Seller yang menawarkan produk sewa tanpa pendaftaran Seller umum.'
+                    : 'Multi seller: Banyak Seller dapat mendaftar, menerbitkan produk, dan bersaing menawar pada lelang balik.'
+                }}
+              </small>
             </fieldset>
 
             <fieldset class="field-group">
@@ -122,10 +129,17 @@
                   Tandai dibayar
                 </button>
               </div>
+              <small class="policy-hint">
+                {{
+                  draft.paymentSimulationMode === 'MARK_AS_PAID'
+                    ? 'Tandai dibayar: Pesanan dapat dikonfirmasi lunas secara langsung dalam mode simulasi tanpa pemotongan saldo wallet.'
+                    : 'Wallet: Buyer mengisi saldo wallet simulasi dan membayar pesanan melalui pemotongan saldo.'
+                }}
+              </small>
             </fieldset>
 
             <label class="text-field">
-              <span>Mata uang default</span>
+              <span>Mata uang utama</span>
               <input
                 type="text"
                 inputmode="text"
@@ -166,7 +180,9 @@
               <label class="toggle-row">
                 <span>
                   <strong>KYB wajib untuk seller</strong>
-                  <small>Seller harus terverifikasi sebelum mengelola produk dan supply.</small>
+                  <small
+                    >Seller harus terverifikasi sebelum mengelola produk dan ketersediaan.</small
+                  >
                 </span>
                 <input
                   type="checkbox"
@@ -418,16 +434,17 @@
                   <h4 id="attribute-heading">Slot atribut kategori</h4>
                   <p>Field yang diisi seller dan dapat digunakan buyer sebagai filter.</p>
                 </div>
-                <button
-                  class="secondary-button"
-                  appButton="secondary"
-                  type="button"
-                  [disabled]="category.status === 'ARCHIVED'"
-                  (click)="openCreateAttribute()"
-                >
-                  <svg iconAdd size="18"></svg>
-                  Tambah atribut
-                </button>
+                @if (category.status === 'ACTIVE') {
+                  <button
+                    class="secondary-button"
+                    appButton="secondary"
+                    type="button"
+                    (click)="openCreateAttribute()"
+                  >
+                    <svg iconAdd size="18"></svg>
+                    Tambah atribut
+                  </button>
+                }
               </div>
 
               @if (sortedSelectedAttributes().length === 0) {
@@ -538,8 +555,8 @@
       <div class="library-intro">
         <svg iconEqualizer3 size="22"></svg>
         <p>
-          Gunakan registry ini saat menyusun slot kategori. Definisi teknis tetap dikendalikan dari
-          codebase agar format dan validasi data konsisten di seluruh vertikal.
+          Daftar jenis atribut ini digunakan saat menyusun spesifikasi kategori agar format dan
+          pemeriksaan data konsisten di seluruh layanan.
         </p>
       </div>
 
@@ -555,7 +572,6 @@
             <span class="type-sequence">{{ index + 1 }}</span>
             <div class="type-identity">
               <h3>{{ attributeTypeName(type) }}</h3>
-              <code>{{ type.code }}</code>
             </div>
             <span class="type-value">{{ valueTypeLabel(type.valueType) }}</span>
             <p>{{ attributeTypeDescription(type) }}</p>
@@ -618,6 +634,10 @@
             [value]="categoryDraft().slug"
             (input)="updateCategoryDraft('slug', $event)"
           />
+          <small
+            >Pengenal singkat di tautan kategori, misalnya sewa-kapal. Kosongkan agar dibuat
+            otomatis.</small
+          >
         </label>
 
         <label class="text-field">
@@ -628,6 +648,10 @@
             [value]="categoryDraft().description"
             (input)="updateCategoryDraft('description', $event)"
           ></textarea>
+          <small
+            >Penjelasan singkat kategori yang tampil kepada Seller saat memilih jenis
+            layanan.</small
+          >
         </label>
 
         <label class="text-field">
@@ -641,6 +665,7 @@
             <option value="night">Malam</option>
             <option value="week">Minggu</option>
           </select>
+          <small>Satuan dasar perhitungan tarif sewa untuk semua produk pada kategori ini.</small>
         </label>
 
         <label class="toggle-row">
@@ -718,6 +743,10 @@
       </header>
 
       <div class="dialog-body form-stack">
+        <p class="dialog-hint">
+          Atribut menentukan kolom spesifikasi pada produk Seller, kebutuhan Buyer, dan filter
+          katalog.
+        </p>
         <div class="form-columns">
           <label class="text-field">
             <span>Tipe atribut</span>
@@ -732,10 +761,17 @@
                 </option>
               }
             </select>
+            <small>
+              {{
+                editingAttribute()
+                  ? 'Tipe atribut tidak dapat diubah setelah slot atribut dibuat.'
+                  : 'Menentukan format isian (angka, teks, pilihan, ya/tidak, atau lokasi).'
+              }}
+            </small>
           </label>
 
           <label class="text-field">
-            <span>Label untuk pengguna</span>
+            <span>Nama atribut</span>
             <input
               type="text"
               maxlength="140"
@@ -743,6 +779,7 @@
               [value]="attributeDraft().label"
               (input)="updateAttributeText('label', $event)"
             />
+            <small>Judul kolom yang tampil ke pengguna, misalnya Kapasitas muatan.</small>
           </label>
         </div>
 
@@ -776,11 +813,12 @@
           <span>Urutan tampilan</span>
           <input
             type="number"
-            min="0"
+            min="1"
             step="1"
-            [value]="attributeDraft().sortOrder"
+            [value]="attributeDraft().sortOrder + 1"
             (input)="updateAttributeSortOrder($event)"
           />
+          <small>Angka lebih kecil tampil lebih dahulu di formulir.</small>
         </label>
 
         @if (selectedAttributeType()?.valueType === 'SINGLE_SELECT') {
@@ -792,7 +830,7 @@
               [value]="attributeDraft().optionsText"
               (input)="updateAttributeText('optionsText', $event)"
             ></textarea>
-            <small>Contoh: STANDARD, SECURE, PRIORITY</small>
+            <small>Contoh: Standar, Prioritas, Khusus</small>
           </label>
           @for (option of draftOptions(); track option) {
             <label class="text-field">
@@ -818,6 +856,10 @@
               <option value="PRIMARY_AREA">Area alamat utama</option>
               <option value="MANUAL">Lokasi khusus / area layanan</option>
             </select>
+            <small
+              >Gunakan Area alamat utama agar terisi dari wilayah produk, atau isi manual
+              terpisah.</small
+            >
           </label>
         }
 
@@ -954,10 +996,10 @@
         </h2>
         <p>
           @if (pendingStatus.targetActive) {
-            Atribut akan kembali tersedia untuk produk, job request, dan filter baru.
+            Atribut akan kembali tersedia untuk produk, kebutuhan layanan, dan filter baru.
           } @else {
-            Atribut tidak lagi tersedia untuk input baru. Data pada produk dan job request lama
-            tetap tersimpan.
+            Atribut tidak lagi tersedia untuk input baru. Data pada produk dan kebutuhan layanan
+            lama tetap tersimpan.
           }
         </p>
         <footer>

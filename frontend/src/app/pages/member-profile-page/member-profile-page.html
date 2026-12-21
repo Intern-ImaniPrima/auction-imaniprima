@@ -25,8 +25,6 @@
             }}</span>
             @if (profile.member.verified) {
               <span class="verified"><svg iconVerifiedBadge size="16"></svg>Terverifikasi</span>
-            } @else {
-              <span class="unverified">Belum terverifikasi</span>
             }
           </p>
         </div>
@@ -117,8 +115,8 @@
           <form class="search" (submit)="search($event)">
             <input
               type="search"
-              aria-label="Cari produk di toko"
-              placeholder="Cari di toko ini"
+              aria-label="Cari produk Seller"
+              placeholder="Cari produk Seller"
               [value]="query()"
               (input)="setQuery($event)"
               maxlength="120"
@@ -138,11 +136,9 @@
             <article class="listing">
               <a
                 [routerLink]="
-                  session.hasRole('BUYER')
-                    ? ['/rentals', listing.id]
-                    : session.user().id === profile.member.id
-                      ? ['/assets', listing.id]
-                      : null
+                  session.user().id === profile.member.id
+                    ? ['/assets', listing.id]
+                    : ['/rentals', listing.id]
                 "
               >
                 <div class="image">
@@ -198,7 +194,7 @@
             <svg iconVerifiedBadge size="18"></svg>
             {{
               profile.member.verified
-                ? 'Identitas sudah diverifikasi oleh admin marketplace.'
+                ? 'Identitas sudah terverifikasi.'
                 : 'Identitas belum diverifikasi.'
             }}
           </li>

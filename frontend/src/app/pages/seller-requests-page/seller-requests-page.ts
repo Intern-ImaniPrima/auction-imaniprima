@@ -98,7 +98,7 @@ export class SellerRequestsPage implements OnInit, OnDestroy {
   readonly error = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
   readonly activeTab = signal<SellerRequestTab>('OPEN');
-  readonly opportunityFilter = signal<OpportunityFilter>('ALL');
+  readonly opportunityFilter = signal<OpportunityFilter>('MATCHED');
   readonly query = signal('');
   readonly opportunitySort = signal<SellerOpportunitySort>('DEADLINE_ASC');
   readonly opportunityPage = signal(1);

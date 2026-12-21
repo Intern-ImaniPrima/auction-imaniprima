@@ -98,6 +98,15 @@
   text-decoration: none;
 }
 
+.table-title-link {
+  color: var(--color-brand-text);
+  text-decoration: none;
+}
+
+.table-title-link:hover strong {
+  text-decoration: underline;
+}
+
 .market-workspace,
 .market-results {
   min-width: 0;

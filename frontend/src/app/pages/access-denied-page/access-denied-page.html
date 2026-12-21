@@ -7,25 +7,27 @@
       <h1 class="page-title">Halaman tidak tersedia</h1>
     </div>
 
-    <div class="access-context">
-      <p>
-        Anda masuk sebagai <strong>{{ activeRolesLabel() || 'pengguna' }}</strong
-        >. Halaman ini hanya tersedia untuk
-        <strong>{{ requiredRolesLabel() || 'role lain' }}</strong
-        >.
-      </p>
-      <span>Akun aktif: {{ session.user().name }}</span>
-    </div>
+    @if (session.isActiveSession()) {
+      <div class="access-context">
+        <p>
+          Anda masuk sebagai <strong>{{ activeRolesLabel() || 'pengguna' }}</strong
+          >. Halaman ini tidak tersedia untuk akun Anda.
+        </p>
+        <span>Akun aktif: {{ session.user().name }}</span>
+      </div>
+    }
 
     @if (error(); as message) {
       <app-feedback tone="error" [message]="message" />
     }
 
     <div class="button-row">
-      <button type="button" class="btn secondary" (click)="changeSession()">
-        <svg iconUser3 size="17"></svg>
-        Gunakan akun lain
-      </button>
+      @if (session.isActiveSession()) {
+        <button type="button" class="btn secondary" (click)="changeSession()">
+          <svg iconUser3 size="17"></svg>
+          Gunakan akun lain
+        </button>
+      }
       <a [routerLink]="suggestedRoute()" class="btn primary">
         <svg iconArrowLeft size="17"></svg>
         Kembali ke {{ suggestedLabel() }}

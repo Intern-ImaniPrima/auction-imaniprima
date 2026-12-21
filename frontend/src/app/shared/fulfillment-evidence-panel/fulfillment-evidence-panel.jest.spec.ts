@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { FulfillmentEvidence, User } from '../../core/models';
 import { OperationsApiService } from '../../core/operations-api.service';
@@ -146,5 +146,22 @@ describe('FulfillmentEvidencePanel', () => {
 
     expect(fixture.componentInstance.selectedFile()).toBeNull();
     expect(fixture.componentInstance.error()).toBe('Gunakan file PDF, JPG, PNG, atau WebP.');
+  });
+
+  it('sanitizes raw transport errors instead of exposing internal message details', () => {
+    operationsApi.uploadOrderEvidence.mockReturnValue(
+      throwError(() => new Error('Http failure response for http://localhost:3000/api/internal')),
+    );
+    const file = new File(['content'], 'serah-terima.pdf', { type: 'application/pdf' });
+    const fileInput = document.createElement('input');
+    Object.defineProperty(fileInput, 'files', {
+      value: { item: () => file },
+    });
+
+    fixture.componentInstance.selectFile({ target: fileInput } as unknown as Event);
+    fixture.componentInstance.upload();
+
+    expect(fixture.componentInstance.error()).toBe('File bukti belum berhasil diunggah.');
+    expect(fixture.componentInstance.error()).not.toContain('localhost');
   });
 });

@@ -197,4 +197,40 @@ describe('LocationPicker', () => {
     component.retryTiles();
     expect(component.tilesFailed()).toBe(false);
   });
+
+  it('auto-confirms pin from address search without recheck and reveals search via Edit titik', async () => {
+    const { component, points, fixture } = await render();
+    fixture.componentRef.setInput('showSearch', false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-place-search')).toBeNull();
+
+    const selectedPlace = {
+      id: 'osm-1',
+      label: 'Gedung Sate',
+      address: 'Jalan Diponegoro 22, Bandung',
+      point: { latitude: -6.9025, longitude: 107.6188 },
+    };
+    component.applyFromAddress(selectedPlace);
+    fixture.componentRef.setInput('point', selectedPlace.point);
+    fixture.detectChanges();
+
+    expect(points).toEqual([selectedPlace.point]);
+    expect(component.unconfirmed()).toBe(false);
+    expect(component.confirmed()).toBe(true);
+    expect(fixture.nativeElement.querySelector('.map-frame.is-confirmed')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.pin-confirmed-badge')).not.toBeNull();
+
+    fixture.componentRef.setInput('address', bandung);
+    fixture.detectChanges();
+    expect(component.recheck()).toBe(false);
+
+    const actionLabels = [...fixture.nativeElement.querySelectorAll('.pin-actions button')].map(
+      (btn: Element) => btn.textContent?.trim(),
+    );
+    expect(actionLabels).toEqual(['Edit titik', 'Hapus titik']);
+
+    component.startEditPin();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-place-search')).not.toBeNull();
+  });
 });

@@ -10,6 +10,7 @@ import {
   signal,
   untracked,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
@@ -34,17 +35,22 @@ const LEVELS = ['provinces', 'regencies', 'districts', 'villages'];
   styleUrl: './address-picker.scss',
 })
 export class AddressPicker {
+  private static nextId = 0;
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
   private readonly maps = inject(MapServices);
+  readonly streetInputId = `address-street-${++AddressPicker.nextId}`;
   readonly label = input('Alamat');
   readonly initial = input<RegionAddress | null>(null);
+  readonly draft = input<Partial<RegionAddress> | null>(null);
   readonly suggestion = input<Partial<RegionAddress> | null>(null);
   readonly legacyLabel = input('');
   readonly changed = output<RegionAddress | null>();
+  readonly draftChanged = output<Partial<RegionAddress> | null>();
   readonly placeSelected = output<PlaceResult>();
   readonly resolvingAddress = signal(false);
   readonly addressNotice = signal<string | null>(null);
+  readonly attentionStage = signal<number | 'street' | null>(null);
   readonly labels = ['Provinsi', 'Kabupaten / Kota', 'Kecamatan', 'Kelurahan / Desa'];
   readonly selected = signal<Array<Region | null>>([null, null, null, null]);
   readonly street = signal('');
@@ -53,11 +59,20 @@ export class AddressPicker {
   readonly options = signal<Region[]>([]);
   readonly loading = signal(false);
   readonly failed = signal(false);
+  readonly regionHint = computed(() => {
+    const [province, regency] = this.selected();
+    const parts = [regency?.name, province?.name].filter(Boolean);
+    return parts.length ? parts.join(', ') : null;
+  });
+  readonly streetFilled = computed(() => this.street().trim().length >= 5);
   readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('regionDialog');
   readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('regionSearch');
+  readonly regionButtons = viewChildren<ElementRef<HTMLButtonElement>>('regionButton');
+  readonly streetInput = viewChild<ElementRef<HTMLTextAreaElement>>('streetInput');
   private sequence = 0;
   private addressSequence = 0;
   private lastEmitted: RegionAddress | null | undefined;
+  private lastDraftEmitted: Partial<RegionAddress> | null | undefined;
   readonly filtered = computed(() =>
     this.options().filter((item) =>
       item.name.toLocaleLowerCase('id').includes(this.query().trim().toLocaleLowerCase('id')),
@@ -66,17 +81,26 @@ export class AddressPicker {
 
   constructor() {
     effect(() => {
-      const address = this.initial();
-      if (address === this.lastEmitted) return;
+      const address = this.initial() ?? this.draft();
+      if (address === this.lastEmitted || address === this.lastDraftEmitted) return;
       this.addressSequence++;
       this.resolvingAddress.set(false);
+      this.attentionStage.set(null);
       this.selected.set(
         address
           ? [
-              { code: address.provinceCode, name: address.province || address.provinceCode },
-              { code: address.regencyCode, name: address.regency || address.regencyCode },
-              { code: address.districtCode, name: address.district || address.districtCode },
-              { code: address.villageCode, name: address.village || address.villageCode },
+              address.provinceCode
+                ? { code: address.provinceCode, name: address.province || address.provinceCode }
+                : null,
+              address.regencyCode
+                ? { code: address.regencyCode, name: address.regency || address.regencyCode }
+                : null,
+              address.districtCode
+                ? { code: address.districtCode, name: address.district || address.districtCode }
+                : null,
+              address.villageCode
+                ? { code: address.villageCode, name: address.village || address.villageCode }
+                : null,
             ]
           : [null, null, null, null],
       );
@@ -87,6 +111,7 @@ export class AddressPicker {
       if (!address) return;
       this.addressSequence++;
       this.resolvingAddress.set(false);
+      this.attentionStage.set(null);
       untracked(() => this.applySuggestion(address));
     });
     this.destroyRef.onDestroy(() => this.addressSequence++);
@@ -104,26 +129,51 @@ export class AddressPicker {
       const result = await this.maps.reverse(place.point);
       if (sequence !== this.addressSequence) return;
       if (result.address) {
-        this.applySuggestion(result.address);
+        const suggestedAddress = { ...result.address };
+        if (
+          !(suggestedAddress.street || '').trim() &&
+          place.id !== 'maps-link' &&
+          place.id !== 'coordinates' &&
+          this.isUsablePlaceLabel(place.label, suggestedAddress)
+        ) {
+          suggestedAddress.street = place.label.trim().slice(0, 300);
+        }
+        if (place.streetHint) {
+          const currentStreet = (suggestedAddress.street || '').trim();
+          if (!currentStreet.toLowerCase().includes(place.streetHint.toLowerCase())) {
+            suggestedAddress.street = [currentStreet, place.streetHint]
+              .filter(Boolean)
+              .join(' ')
+              .slice(0, 300);
+          }
+        }
+        this.applySuggestion(suggestedAddress);
+        const missing = this.nextMissingStage(this.selected(), this.street());
+        this.attentionStage.set(missing);
         this.addressNotice.set(
-          result.address.villageCode &&
-            result.address.street &&
-            result.address.street.trim().length >= 5
+          missing === null
             ? 'Alamat dari peta terisi. Periksa nomor bangunan, RT/RW, dan patokan.'
-            : result.address.villageCode
+            : missing === 'street'
               ? 'Wilayah dari peta terisi. Lengkapi nama jalan, nomor bangunan, dan patokan.'
-              : 'Sebagian wilayah belum ditemukan. Lengkapi pilihan wilayah dan alamat.',
+              : `Sebagian wilayah belum ditemukan. Lengkapi pilihan ${this.labels[missing]} dan detail alamat.`,
         );
+        queueMicrotask(() => {
+          if (sequence === this.addressSequence) this.focusAttentionField(missing);
+        });
       } else {
+        const missing = this.nextMissingStage(this.selected(), this.street());
+        this.attentionStage.set(missing);
         this.addressNotice.set(
           'Wilayah titik ini belum ditemukan. Pilih wilayah dan isi alamat manual.',
         );
       }
     } catch {
-      if (sequence === this.addressSequence)
+      if (sequence === this.addressSequence) {
+        this.attentionStage.set(this.nextMissingStage(this.selected(), this.street()));
         this.addressNotice.set(
           'Alamat peta belum dapat dibaca. Coba lagi atau isi wilayah dan alamat manual.',
         );
+      }
     } finally {
       if (sequence === this.addressSequence) this.resolvingAddress.set(false);
     }
@@ -142,9 +192,51 @@ export class AddressPicker {
       );
     }
     this.selected.set(selected);
-    this.street.set(address.street || '');
+    const streetValue = address.street || '';
+    this.street.set(streetValue);
+    this.attentionStage.set(this.nextMissingStage(selected, streetValue));
     this.close();
     this.emit();
+  }
+
+  private nextMissingStage(
+    selected: Array<Region | null>,
+    streetText: string,
+  ): number | 'street' | null {
+    const missingRegionIndex = selected.findIndex((item) => !item);
+    if (missingRegionIndex !== -1) return missingRegionIndex;
+    return streetText.trim().length < 5 ? 'street' : null;
+  }
+
+  private isUsablePlaceLabel(label: string, address: Partial<RegionAddress>): boolean {
+    const trimmed = String(label || '').trim();
+    if (trimmed.length < 3) return false;
+    if (
+      /\bhttps?:\/\//i.test(trimmed) ||
+      /^(www\.|maps\.app\.goo\.gl|goo\.gl\/|maps\.google\.|openstreetmap\.org|osm\.org)/i.test(
+        trimmed,
+      )
+    ) {
+      return false;
+    }
+    if (/^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(trimmed)) return false;
+    if (/^(rt|rw)\s*0*\d+/i.test(trimmed)) return false;
+    const lowered = trimmed.toLocaleLowerCase('id');
+    const adminValues = [address.province, address.regency, address.district, address.village]
+      .filter((value): value is string => Boolean(value))
+      .map((value) => value.trim().toLocaleLowerCase('id'));
+    return !adminValues.includes(lowered);
+  }
+
+  private focusAttentionField(stage: number | 'street' | null): void {
+    if (typeof stage === 'number') {
+      const button = this.regionButtons()[stage]?.nativeElement;
+      if (button && !button.disabled) button.focus();
+      return;
+    }
+    if (stage === 'street') {
+      this.streetInput()?.nativeElement.focus();
+    }
   }
 
   open(index: number): void {
@@ -192,6 +284,9 @@ export class AddressPicker {
     this.selected.update((items) =>
       items.map((item, position) => (position < index ? item : position === index ? region : null)),
     );
+    if (this.attentionStage() !== null) {
+      this.attentionStage.set(this.nextMissingStage(this.selected(), this.street()));
+    }
     this.emit();
     if (index < 3) {
       this.stage.set(index + 1);
@@ -211,12 +306,29 @@ export class AddressPicker {
     this.addressSequence++;
     this.resolvingAddress.set(false);
     this.street.set((event.target as HTMLTextAreaElement).value);
+    if (this.attentionStage() !== null) {
+      this.attentionStage.set(this.nextMissingStage(this.selected(), this.street()));
+    }
     this.emit();
   }
 
   private emit(): void {
     const [province, regency, district, village] = this.selected();
-    if (!province || !regency || !district || !village || this.street().trim().length < 5) {
+    const streetText = this.street().trim();
+    const partialDraft: Partial<RegionAddress> | null =
+      province || regency || district || village || streetText
+        ? {
+            ...(province ? { provinceCode: province.code, province: province.name } : {}),
+            ...(regency ? { regencyCode: regency.code, regency: regency.name } : {}),
+            ...(district ? { districtCode: district.code, district: district.name } : {}),
+            ...(village ? { villageCode: village.code, village: village.name } : {}),
+            ...(streetText ? { street: streetText } : {}),
+          }
+        : null;
+    this.lastDraftEmitted = partialDraft;
+    this.draftChanged.emit(partialDraft);
+
+    if (!province || !regency || !district || !village || streetText.length < 5) {
       this.lastEmitted = null;
       this.changed.emit(null);
       return;

@@ -175,7 +175,10 @@ async function collectStorageReferences(database, storage) {
         id: true,
         documentUrl: true,
         documentMimeType: true,
-        documentSizeBytes: true
+        documentSizeBytes: true,
+        attachments: {
+          select: { id: true, documentUrl: true, documentMimeType: true, documentSizeBytes: true }
+        }
       }
     }),
     database.fulfillmentEvidence.findMany({
@@ -243,13 +246,17 @@ async function collectStorageReferences(database, storage) {
     }
   }
 
-  for (const request of verificationRecords) {
+  const verificationDocuments = verificationRecords.flatMap(({ attachments, ...request }) => [
+    { request, type: 'VERIFICATION_REQUEST' },
+    ...(attachments || []).map((attachment) => ({ request: attachment, type: 'VERIFICATION_ATTACHMENT' }))
+  ]);
+  for (const { request, type } of verificationDocuments) {
     addReference(
       state,
       referenceDescriptor({
         storageUrl: request.documentUrl,
         namespace: 'verifications',
-        referenceType: 'VERIFICATION_REQUEST',
+        referenceType: type,
         referenceId: request.id,
         field: 'documentUrl',
         contentType: request.documentMimeType,

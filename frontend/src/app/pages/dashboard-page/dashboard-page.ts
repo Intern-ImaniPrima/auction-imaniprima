@@ -271,9 +271,7 @@ export class DashboardPage implements OnInit {
           this.buyerApiWallet.set(wallet);
         },
         error: (error) => {
-          this.buyerError.set(
-            error?.error?.message || 'Ringkasan Buyer belum dapat dimuat dari backend.',
-          );
+          this.buyerError.set(error?.error?.message || 'Ringkasan Buyer belum dapat dimuat.');
         },
       });
   }
@@ -296,9 +294,7 @@ export class DashboardPage implements OnInit {
           this.adminApiNotifications.set(notifications.items);
         },
         error: (error) => {
-          this.adminError.set(
-            error?.error?.message || 'Ringkasan Administrator belum dapat dimuat dari backend.',
-          );
+          this.adminError.set(error?.error?.message || 'Ringkasan admin belum dapat dimuat.');
         },
       });
   }
@@ -339,9 +335,7 @@ export class DashboardPage implements OnInit {
           this.sellerApiAvailabilities.set(availabilities);
         },
         error: (error) => {
-          this.sellerError.set(
-            error?.error?.message || 'Ringkasan Seller belum dapat dimuat dari backend.',
-          );
+          this.sellerError.set(error?.error?.message || 'Ringkasan Seller belum dapat dimuat.');
         },
       });
   }

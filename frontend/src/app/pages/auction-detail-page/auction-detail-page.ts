@@ -69,6 +69,7 @@ import {
 } from '../seller-requests-page/seller-request-match';
 
 import { AppFeedback } from '../../shared/feedback/feedback';
+import { MoneyInputDirective } from '../../shared/money-input.directive';
 import { MoneyPipe } from '../../shared/money.pipe';
 import { Spinner } from '../../shared/spinner/spinner';
 
@@ -87,6 +88,7 @@ interface AuctionRoomData extends SellerSupply {
   imports: [
     RequestReferenceGallery,
     Spinner,
+    MoneyInputDirective,
     MoneyPipe,
     MemberActions,
     DatePipe,
@@ -137,7 +139,7 @@ export class AuctionDetailPage implements OnInit {
 
   readonly bidForm = this.fb.nonNullable.group({
     assetId: ['', Validators.required],
-    amount: [0, [Validators.required, Validators.min(1)]],
+    amount: this.fb.control<number | null>(null, [Validators.required, Validators.min(1)]),
     quantity: [1, [Validators.required, Validators.min(1), Validators.pattern(/^\d+$/)]],
     priceBasis: ['FIXED_PACKAGE' as BidPriceBasis],
     notes: ['', [Validators.maxLength(1000)]],
@@ -155,6 +157,9 @@ export class AuctionDetailPage implements OnInit {
   );
   readonly needsSpecReview = computed(() =>
     Boolean(this.selectedMatch() && !this.selectedMatch()!.specificationsMatch),
+  );
+  readonly blocksSpecMismatch = computed(
+    () => !!this.request()?.requireMatchingSpecs && this.needsSpecReview(),
   );
   readonly offeredSchedule = computed(() => {
     const draft = this.bidDraft();
@@ -193,6 +198,9 @@ export class AuctionDetailPage implements OnInit {
   readonly quantityError = computed(() => {
     const quantity = Number(this.bidDraft().quantity);
     const { minimum, maximum } = this.quantityBounds();
+    if (maximum < minimum) {
+      return `Produk ini hanya memiliki ${maximum} unit, sedangkan kebutuhan meminta minimal ${minimum} unit dari satu Seller. Pilih produk dengan stok yang cukup.`;
+    }
     if (!Number.isInteger(quantity) || quantity < minimum || quantity > maximum) {
       return minimum === maximum
         ? `Penawaran harus untuk tepat ${minimum} unit.`
@@ -284,6 +292,7 @@ export class AuctionDetailPage implements OnInit {
 
   readonly request = computed(() => this.auction()?.serviceRequest || null);
   readonly isReverseAuction = computed(() => this.auction()?.auctionType === 'REVERSE');
+  readonly isAdmin = computed(() => this.session.hasRole('ADMIN'));
   readonly isBuyerOwner = computed(() => {
     const auction = this.auction();
     return Boolean(
@@ -375,12 +384,13 @@ export class AuctionDetailPage implements OnInit {
   readonly workflowStage = computed(() => {
     const auction = this.auction();
     if (!auction) return 1;
-    if (auction.order) return 4;
+    if (auction.order || auction.orderGroup) return 4;
     if (this.winningBid()) return 3;
     if (['SCHEDULED', 'OPEN', 'CLOSED'].includes(auction.status)) return 2;
     return 1;
   });
   readonly backRoute = computed(() => {
+    if (this.isAdmin()) return '/admin';
     const auction = this.auction();
     if (this.isBuyerOwner() && auction?.serviceRequestId) {
       return `/buyer/requests/${auction.serviceRequestId}`;
@@ -560,7 +570,9 @@ export class AuctionDetailPage implements OnInit {
       eligible.some((match) => match.asset.id === bid.assetId),
     );
     const referenceAmount =
-      current?.priceBasis === 'PER_UNIT' ? (current.unitOfferAmount ?? 0) : current?.amount || 0;
+      current?.priceBasis === 'PER_UNIT'
+        ? (current.unitOfferAmount ?? null)
+        : (current?.amount ?? null);
     this.bidForm.controls.amount.setValidators([
       Validators.required,
       Validators.min(1),
@@ -632,6 +644,7 @@ export class AuctionDetailPage implements OnInit {
       this.bidForm.invalid ||
       this.action() ||
       this.scheduleError() ||
+      this.blocksSpecMismatch() ||
       this.quantityError()
     )
       return;
@@ -658,8 +671,8 @@ export class AuctionDetailPage implements OnInit {
         auctionId: auction.id,
         assetId: selectedMatch.asset.id,
         ...(this.perUnitOffer()
-          ? { priceBasis: 'PER_UNIT' as const, unitOfferAmount: value.amount }
-          : { amount: value.amount }),
+          ? { priceBasis: 'PER_UNIT' as const, unitOfferAmount: value.amount ?? 0 }
+          : { amount: value.amount ?? 0 }),
         quantity: value.quantity,
         currency: auction.currency,
         notes: value.notes.trim() || undefined,

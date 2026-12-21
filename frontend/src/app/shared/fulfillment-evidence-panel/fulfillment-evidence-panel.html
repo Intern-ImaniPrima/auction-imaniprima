@@ -3,7 +3,7 @@
     <span class="header-icon"><svg iconAttachment size="19"></svg></span>
     <div>
       <h2 id="fulfillment-evidence-heading">Bukti layanan</h2>
-      <small>Dokumen hanya dapat diakses oleh pihak transaksi dan admin.</small>
+      <small>Dokumen disimpan secara privat untuk pihak yang terkait dengan transaksi ini.</small>
     </div>
     <span class="file-count">{{ items().length }}/{{ maxFiles() }} file</span>
   </header>
@@ -64,6 +64,13 @@
           placeholder="Contoh: Dokumen serah terima ditandatangani di lokasi."
           [formControl]="noteControl"
         ></textarea>
+        @if (noteControl.touched && noteControl.invalid) {
+          <small class="field-error" role="alert"
+            >Catatan harus terdiri dari 3 sampai 500 karakter.</small
+          >
+        } @else {
+          <small>Minimal 3 karakter jika diisi.</small>
+        }
       </div>
 
       <div class="upload-actions">
@@ -102,7 +109,8 @@
               <p>{{ item.note }}</p>
             }
             <small>
-              {{ fileSize(item.sizeBytes) }} · {{ item.createdAt | date: 'd MMM y, HH.mm' }} WIB
+              {{ fileSize(item.sizeBytes) }} ·
+              {{ item.createdAt | date: 'd MMM y, HH.mm' : '+0700' }} WIB
               @if (item.uploader?.name) {
                 · {{ item.uploader?.name }}
               }
@@ -157,7 +165,7 @@
       <svg iconFileText size="24"></svg>
       <div>
         <strong>Belum ada bukti layanan</strong>
-        <p>Dokumentasi yang ditambahkan seller atau admin akan muncul di sini.</p>
+        <p>Dokumentasi layanan yang diunggah akan muncul di sini.</p>
       </div>
     </div>
   }

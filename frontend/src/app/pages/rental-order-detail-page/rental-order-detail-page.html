@@ -239,7 +239,7 @@
             </div>
             <div class="listing-copy">
               <strong>{{ currentRental.asset?.name || 'Layanan sewa langsung' }}</strong>
-              <span>{{ currentRental.vendor?.name || currentRental.vendorId }}</span>
+              <span>{{ currentRental.vendor?.name || 'Seller' }}</span>
               @if (currentRental.vendor?.verificationStatus === 'VERIFIED') {
                 <small class="verified">
                   <svg iconVerifiedBadge size="15"></svg>
@@ -270,7 +270,7 @@
               </dd>
             </div>
             <div>
-              <dt>Lokasi aset Seller</dt>
+              <dt>Lokasi produk</dt>
               <dd>
                 {{
                   transactionAddress(
@@ -348,8 +348,9 @@
           targetType="RENTAL_ORDER"
           [targetId]="currentRental.id"
           [evidence]="currentRental.fulfillmentEvidence || []"
-          [canManage]="currentRental.status === 'CONFIRMED' && (isSeller() || isAdmin())"
-          [immutable]="currentRental.status !== 'CONFIRMED'"
+          [canManage]="isSeller() || isAdmin()"
+          [immutable]="currentRental.status !== 'CONFIRMED' && currentRental.status !== 'COMPLETED'"
+          [appendOnly]="currentRental.status === 'COMPLETED'"
           (evidenceChanged)="updateFulfillmentEvidence($event)"
         />
 
@@ -433,7 +434,7 @@
               </p>
             } @else if (currentRental.status === 'COMPLETED') {
               <h2>Transaksi telah selesai</h2>
-              <p>Timeline dan bukti transaksi tetap tersedia untuk pemeriksaan.</p>
+              <p>Riwayat dan bukti transaksi tetap tersedia untuk pemeriksaan.</p>
             } @else {
               <h2>Transaksi dibatalkan</h2>
               <p>Jadwal sudah dilepas dan tidak ada tindakan lanjutan.</p>
@@ -470,7 +471,7 @@
           } @else {
             @if (currentRental.status === 'PENDING_PAYMENT') {
               <h2>Selesaikan pembayaran</h2>
-              <p>Pesanan belum aktif sebelum pembayaran wallet dikonfirmasi.</p>
+              <p>Pesanan belum aktif sebelum pembayaran dikonfirmasi.</p>
             } @else if (currentRental.status === 'CONFIRMED') {
               <h2>
                 {{
@@ -582,11 +583,11 @@
             @if (isAdmin()) {
               <div>
                 <dt>Buyer</dt>
-                <dd>{{ currentRental.buyer?.name || currentRental.buyerId }}</dd>
+                <dd>{{ currentRental.buyer?.name || 'Buyer' }}</dd>
               </div>
               <div>
                 <dt>Seller</dt>
-                <dd>{{ currentRental.vendor?.name || currentRental.vendorId }}</dd>
+                <dd>{{ currentRental.vendor?.name || 'Seller' }}</dd>
               </div>
             } @else {
               <div>
@@ -619,7 +620,7 @@
                       ? 'Tidak dilanjutkan'
                       : currentRental.status === 'COMPLETED'
                         ? 'Lunas / transaksi selesai'
-                        : 'Lunas melalui wallet'
+                        : 'Lunas'
                 }}
               </dd>
             </div>
@@ -695,7 +696,7 @@
             {{
               isAdmin()
                 ? 'dapat digunakan untuk penelusuran audit dan koordinasi transaksi.'
-                : 'dapat digunakan saat menghubungi admin operasional.'
+                : 'dapat digunakan saat menghubungi layanan dukungan.'
             }}
           </p>
         </section>
@@ -717,7 +718,7 @@
 @if (confirmation(); as pendingAction) {
   <app-admin-order-action-dialog
     [action]="pendingAction"
-    [subject]="rental()?.asset?.name || rental()?.id || 'Pesanan sewa'"
+    [subject]="rental()?.asset?.name || 'Pesanan sewa'"
     [busy]="actionBusy() !== null"
     [reasonRequired]="isAdmin()"
     (confirmed)="confirmAction($event)"

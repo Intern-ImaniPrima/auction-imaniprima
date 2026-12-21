@@ -50,6 +50,7 @@ import { MoneyPipe } from '../../shared/money.pipe';
 import { OrderChangePanel } from '../../shared/order-change-panel/order-change-panel';
 import { NotificationTextPipe } from '../../shared/notification-text.pipe';
 import { ToastService } from '../../shared/feedback/toast.service';
+import { Spinner } from '../../shared/spinner/spinner';
 
 type AuctionOrderStep = 'REQUEST' | 'AUCTION' | 'SELECTED' | 'PAYMENT' | 'FULFILLMENT';
 type StepState = 'complete' | 'active' | 'upcoming';
@@ -74,6 +75,7 @@ type StepState = 'complete' | 'active' | 'upcoming';
     TopUpForm,
     OrderTrackingPanel,
     OrderSpecificationSnapshotPanel,
+    Spinner,
   ],
   templateUrl: './auction-order-detail-page.html',
   styleUrls: ['./auction-order-detail-page.scss', './order-workspace.scss'],
@@ -282,9 +284,7 @@ export class AuctionOrderDetailPage implements OnInit {
   topUp(amount: number): void {
     const order = this.order();
     if (this.isMarkAsPaidMode()) {
-      this.error.set(
-        'Pembayaran dikonfirmasi langsung oleh Admin (mode MARK_AS_PAID); saldo wallet tidak digunakan.',
-      );
+      this.error.set('Pembayaran dikonfirmasi secara manual; saldo wallet tidak digunakan.');
       return;
     }
     if (!order || !this.isBuyer() || !(amount > 0) || this.paymentExpired() || this.action())
@@ -308,7 +308,7 @@ export class AuctionOrderDetailPage implements OnInit {
           this.action.set(null);
         },
         error: (error) => {
-          this.error.set(error?.error?.message || 'Top-up belum berhasil.');
+          this.error.set(error?.error?.message || 'Isi saldo belum berhasil.');
           this.action.set(null);
         },
       });
@@ -317,9 +317,7 @@ export class AuctionOrderDetailPage implements OnInit {
   pay(): void {
     const order = this.order();
     if (this.isMarkAsPaidMode()) {
-      this.error.set(
-        'Pembayaran dikonfirmasi langsung oleh Admin (mode MARK_AS_PAID); saldo wallet tidak digunakan.',
-      );
+      this.error.set('Pembayaran dikonfirmasi secara manual; saldo wallet tidak digunakan.');
       return;
     }
 
@@ -442,7 +440,10 @@ export class AuctionOrderDetailPage implements OnInit {
   }
 
   canCancel(): boolean {
-    return this.isAdmin() && this.order()?.status === 'PENDING_PAYMENT';
+    return (
+      (this.isAdmin() || (this.isBuyer() && !this.order()?.orderGroupId)) &&
+      this.order()?.status === 'PENDING_PAYMENT'
+    );
   }
 
   canComplete(): boolean {
@@ -603,7 +604,7 @@ export class AuctionOrderDetailPage implements OnInit {
       error: () => {
         if (sequence !== this.realtimeRefreshSequence || !update) return;
 
-        this.error.set('Perubahan realtime diterima, tetapi detail terbaru belum dapat dimuat.');
+        this.error.set('Pembaruan terbaru belum dapat dimuat. Muat ulang halaman.');
       },
     });
   }

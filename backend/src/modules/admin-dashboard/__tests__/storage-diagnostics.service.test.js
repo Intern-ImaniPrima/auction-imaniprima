@@ -226,7 +226,7 @@ describe('Storage diagnostics service', () => {
       select: { storageUrl: true, thumbnailStorageUrl: true }
     });
     expect(database.verificationRequest.findMany).toHaveBeenCalledWith({
-      select: { documentUrl: true }
+      select: { documentUrl: true, attachments: { select: { documentUrl: true } } }
     });
     expect(database.fulfillmentEvidence.findMany).toHaveBeenCalledWith({
       select: { storageUrl: true }
@@ -236,18 +236,24 @@ describe('Storage diagnostics service', () => {
   it('returns healthy when every managed reference exists and no orphan remains', async () => {
     const listingImage = storedObject('listings', 'listing.webp', 120, 72);
     const verificationDocument = storedObject('verifications', 'document.pdf', 240, 72);
+    const verificationAttachment = storedObject('verifications', 'support.pdf', 120, 72);
     const fulfillmentDocument = storedObject('fulfillment-evidence', 'proof.pdf', 180, 72);
     const storage = createStorage({
       inventories: {
         listings: [listingImage],
-        verifications: [verificationDocument],
+        verifications: [verificationDocument, verificationAttachment],
         'fulfillment-evidence': [fulfillmentDocument]
       }
     });
     const database = createDatabase({
       media: [{ storageUrl: listingImage.storageUrl, thumbnailStorageUrl: null }],
       fulfillmentEvidence: [{ storageUrl: fulfillmentDocument.storageUrl }],
-      verificationRequests: [{ documentUrl: verificationDocument.storageUrl }]
+      verificationRequests: [
+        {
+          documentUrl: verificationDocument.storageUrl,
+          attachments: [{ documentUrl: verificationAttachment.storageUrl }]
+        }
+      ]
     });
 
     const result = await storageDiagnosticsService.getDiagnostics({
@@ -261,7 +267,7 @@ describe('Storage diagnostics service', () => {
     expect(result.status).toBe(OPERATIONAL_HEALTH_STATUSES.HEALTHY);
     expect(result.alerts).toEqual([]);
     expect(result.totals).toMatchObject({
-      storedObjects: 3,
+      storedObjects: 4,
       missingReferences: 0,
       orphanObjects: 0,
       eligibleOrphanObjects: 0

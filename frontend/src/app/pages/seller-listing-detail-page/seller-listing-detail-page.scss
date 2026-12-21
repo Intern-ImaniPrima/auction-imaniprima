@@ -1,3 +1,4 @@
+/* Responsive rules loaded cleanly; avoid over-specific status-band resets. */
 @use '../../shared/styles/seller-clean' as seller-clean;
 
 :host {
@@ -7,18 +8,8 @@
   --seller-muted: var(--color-text-secondary);
 }
 
-:host-context(.seller-shell) .listing-detail-page {
-  gap: 30px;
-}
-
 :host-context(.seller-shell) .listing-detail-page .listing-heading h1 {
   font-size: var(--text-4xl);
-}
-
-:host-context(.seller-shell) .listing-detail-page .status-band {
-  min-height: 82px;
-  border-left-width: 4px;
-  background: var(--seller-soft);
 }
 
 :host-context(.seller-shell) .listing-detail-page .overview-layout {
@@ -457,12 +448,15 @@ button:disabled {
 
 .status-band {
   min-height: 68px;
+  margin-top: 16px;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
   gap: 12px;
-  border-bottom: 1px solid var(--color-border);
-  padding: 12px 15px;
+  border: 1px solid var(--color-border);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
   background: var(--color-page);
 }
 
@@ -471,6 +465,7 @@ button:disabled {
 }
 
 .status-band[data-status='REJECTED'] {
+  border-color: var(--color-danger);
   background: var(--color-danger-soft);
 }
 

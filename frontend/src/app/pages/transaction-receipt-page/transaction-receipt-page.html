@@ -157,7 +157,7 @@
         <dl class="field-grid">
           <div>
             <dt>Nomor pesanan</dt>
-            <dd class="technical-id">{{ currentReceipt.transaction.targetId }}</dd>
+            <dd class="technical-id">#{{ shortReference(currentReceipt.transaction.targetId) }}</dd>
           </div>
           <div>
             <dt>Status saat pembayaran</dt>
@@ -184,7 +184,7 @@
         }
         @if (currentReceipt.payment.markedPaidNote) {
           <div class="transaction-note">
-            <span>Catatan konfirmasi admin</span>
+            <span>Catatan konfirmasi pembayaran</span>
             <p>{{ currentReceipt.payment.markedPaidNote }}</p>
           </div>
         }
